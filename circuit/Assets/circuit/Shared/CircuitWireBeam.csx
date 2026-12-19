@@ -1,30 +1,21 @@
 /// <summary>
-/// Draws one Circuit wire as a line between the two components it joins. Lives on the
-/// target-side link object of the wire, so it goes away with the wire and travels in dupes.
+/// A legacy Circuit wire's beam. Inert since wires became data: a wire is drawn by the client's
+/// <see cref="CircuitWireDrawer"/> from the target's synced sources, and no object carries the
+/// wire. Kept as a component (with its <c>From</c>/<c>To</c> properties) so saves and dupes from
+/// older builds load; the migration lane removes it when it adopts the wire's old link pair.
 /// </summary>
 [Hide]
 public sealed class CircuitWireBeam : Component
 {
 	/// <summary>
-	/// The object of the component driving the wire.
+	/// The object of the component driving the wire (kept for old saves; unused).
 	/// </summary>
-	[Property, Sync( SyncFlags.FromHost )]
+	[Property]
 	public GameObject From { get; set; }
 
 	/// <summary>
-	/// The object of the component the wire feeds.
+	/// The object of the component the wire feeds (kept for old saves; unused).
 	/// </summary>
-	[Property, Sync( SyncFlags.FromHost )]
+	[Property]
 	public GameObject To { get; set; }
-
-	protected override void OnUpdate()
-	{
-		if ( !From.IsValid() || !To.IsValid() ) return;
-
-		var from = From.WorldPosition;
-		var to = To.WorldPosition;
-		if ( !CircuitView.Near( from ) && !CircuitView.Near( to ) ) return;
-
-		DebugOverlay.Line( from, to, CircuitLook.Accent );
-	}
 }

@@ -18,6 +18,7 @@ public sealed class CircuitChipEditor : Panel
 	readonly Panel preview;
 	int shownAnswers = -1;
 	string shownSource;
+	string shownName;
 	string previewSource;
 	RealTimeSince sinceEdit;
 
@@ -87,8 +88,17 @@ public sealed class CircuitChipEditor : Panel
 			// The program changed from outside (copied from a chip).
 			source.Text = tool.Source ?? "";
 			shownSource = source.Text;
-			nameEntry.Text = tool.FileName ?? "";
 			sinceEdit = 0;
+		}
+
+		// The file name changed from outside (a preset or a chip copy applied while the editor is
+		// open), whether or not the program text changed with it. Only what the editor put there
+		// is overwritten, so a name the player is typing (not saved yet) stays.
+		var name = tool.FileName ?? "";
+		if ( shownName != name )
+		{
+			shownName = name;
+			nameEntry.Text = name;
 		}
 
 		if ( previewSource != shownSource && sinceEdit > 0.4f ) RefreshPreview();

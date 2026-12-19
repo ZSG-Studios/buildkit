@@ -82,8 +82,16 @@ public sealed class CircuitInspectTool : ToolMode
 		CircuitHost.Hooks().Watch?.Invoke( Rpc.Caller, target as CircuitComponent );
 	}
 
+	protected override void OnEnabled()
+	{
+		base.OnEnabled();
+
+		if ( !IsProxy ) CircuitWirePrefs.State().ToolsOut++;
+	}
+
 	protected override void OnDisabled()
 	{
+		if ( !IsProxy && CircuitWirePrefs.State().ToolsOut > 0 ) CircuitWirePrefs.State().ToolsOut--;
 		if ( watcher.Watching is not null && !IsProxy ) Watch( null );
 		watcher.Forget();
 
