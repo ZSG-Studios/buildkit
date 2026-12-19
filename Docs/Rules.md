@@ -25,7 +25,7 @@ The script compiler accepts a subset of C#, and Sandbox's compiled code can do t
 - A compile error only shows as a console warning such as `circuit/shared/x.csx(5,1): …`. The editor's own `LastCompileSucceeded` covers compiled code only. `Check.ps1 -Compile` is the real check.
 - **Declarations:** no `struct` (class and enum only), no generic methods (`void X<T>()`), and no custom attribute classes. Attribute arguments must be literals: `[Range( 0, 8 )]` works, `[Range( 0, MaxSlot )]` with a const doesn't.
 - **Properties:** only `{ get; set; }` auto-properties. For read-only, use a backing field with an expression-bodied getter. `{ get; }` and `{ get; private set; }` fail.
-- **Types:** `Func`/`Action` with 5 or more type arguments, value tuples in generics (`Queue<(double, double)>`) and `GameObjectSystem<ScriptType>` are unavailable. Wrap several arguments in a small request class.
+- **Types:** `Func` with 5 or more type arguments, `Action` with 4 or more, value tuples in generics (`Queue<(double, double)>`) and `GameObjectSystem<ScriptType>` are unavailable. Wrap several arguments in a small request class.
 - **More blocked reflection:** `GetType()` on script types, `TypeDescription.Properties`, `ClassName` and attribute lookups.
 - **Unavailable calls:** `Game.Language.GetPhrase`, `Language`, `object.ReferenceEquals`, `Vector3.IsValid()` and `go.HasAccess( caller )`.
   - Text: scripts can't translate text themselves, so put player text in phrases the engine resolves (titles, hints, notices). `ToolStatus` text isn't translated.
@@ -36,7 +36,11 @@ The script compiler accepts a subset of C#, and Sandbox's compiled code can do t
   - `SteamId` conversions (use `Connection.Id`);
   - explicit interface methods called through the interface;
   - extension-method syntax on Sandbox's own extensions;
-  - lambdas that capture a script instance in a derived component.
+  - lambdas that capture a script instance in a derived component;
+  - `Game.Language.GetPhrase` in any form, and `GetType()` on a caught exception (read `e.Message` only);
+  - an `int` literal, or `cond ? x : null`, passed to a method overloaded on several types ("call is ambiguous"): write `12.0`, or cast the conditional.
+- **More unavailable types and calls:** `ICameraModifier` and `CameraView` (use `Local.IPlayerEvents.OnCameraPostSetup( CameraComponent )` and set the camera's transform and field of view), and `ConsoleSystem`, so ConVars can't be read by name. Public statics of Sandbox's internal classes (such as `LimitsSystem.MaxPropsPerPlayer`) can be read, but they may change with Sandbox updates.
+- **Text in UI:** `Label.Text = "#addon.key"` and `TextEntry.Placeholder = "#addon.key"` are translated by the engine. `ToolStatus` text and `Notices.AddNotice` labels are not (`Tokenize = false`), so give them literal text or turn tokenizing back on for the label.
 - **Engine checks:** setting `WorldPosition` to NaN throws. Check that every client vector and angle is finite before using it.
 - **One error, many messages:** an error in one file shows up as "requires unavailable type" or "depends on pending declaration" in every file that uses its types. Find the first real error.
 
