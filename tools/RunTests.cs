@@ -13,6 +13,7 @@
 var root = @"__ROOT__";
 var addons = "__ADDONS__".Split( ',', StringSplitOptions.RemoveEmptyEntries );
 var filter = "__FILTER__";
+var scale = "__SCALE__" == "1";
 var report = new Dictionary<string, object>();
 
 var sandbox = new Dictionary<string, string>();
@@ -41,7 +42,7 @@ foreach ( var addon in addons )
 			files[name] = await System.IO.File.ReadAllTextAsync( file, cancellationToken );
 
 			var className = System.IO.Path.GetFileNameWithoutExtension( file );
-			if ( folder.EndsWith( "Tests" ) && className.EndsWith( "Tests" ) && (filter.Length == 0 || className.Contains( filter )) )
+			if ( folder.EndsWith( "Tests" ) && className.EndsWith( "Tests" ) && (filter.Length == 0 || className.Contains( filter )) && (scale || !className.StartsWith( "BuildkitScale" )) )
 				tests.Add( className );
 		}
 	}

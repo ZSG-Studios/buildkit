@@ -21,7 +21,11 @@ param(
 	[string] $Only,
 
 	# Run only test classes whose name contains this.
-	[string] $Filter = ''
+	[string] $Filter = '',
+
+	# Also run the integration scale benchmarks (BuildkitScale*). They build thousands of objects
+	# and are heavy on the PC, so normal runs leave them out.
+	[switch] $Scale
 )
 
 $ErrorActionPreference = 'Stop'
@@ -43,7 +47,7 @@ try {
 	}
 	$cursor = Get-HarnessConsoleCursor
 
-	$report = Invoke-HarnessScript ( Join-Path $PSScriptRoot 'RunTests.cs' ) @{ ROOT = $BuildkitRoot; ADDONS = ( $selected -join ',' ); FILTER = $Filter }
+	$report = Invoke-HarnessScript ( Join-Path $PSScriptRoot 'RunTests.cs' ) @{ ROOT = $BuildkitRoot; ADDONS = ( $selected -join ',' ); FILTER = $Filter; SCALE = $( if ( $Scale ) { '1' } else { '0' } ) }
 	if ( $report.error ) { throw $report.error }
 
 	foreach ( $addon in $selected ) {

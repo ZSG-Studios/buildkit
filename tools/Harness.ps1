@@ -52,6 +52,21 @@ function Get-HarnessProcess {
 		Select-Object -First 1
 }
 
+# Keeps the harness editor from crowding the PC: below-normal priority, and only the upper half
+# of the CPU cores, so the cores Windows and the user's apps favour stay free even while it compiles.
+function Set-HarnessLimits( $process ) {
+	try { if ( $process.PriorityClass -ne 'BelowNormal' ) { $process.PriorityClass = 'BelowNormal' } } catch {}
+	try {
+		$cores = [Environment]::ProcessorCount
+		if ( $cores -ge 4 -and $cores -le 62 ) {
+			$all = ( [long]1 -shl $cores ) - 1
+			$low = ( [long]1 -shl [int]( $cores / 2 ) ) - 1
+			$mask = [IntPtr]( $all -bxor $low )
+			if ( $process.ProcessorAffinity -ne $mask ) { $process.ProcessorAffinity = $mask }
+		}
+	} catch {}
+}
+
 # Starts the harness editor minimized at below-normal priority, so it never takes focus or
 # starves the rest of the PC, and waits until it answers. Call it only while holding the lock.
 function Start-HarnessEditor {
@@ -59,7 +74,7 @@ function Start-HarnessEditor {
 	$project = Join-Path $script:HarnessFolder 'harness.sbproj'
 	$process = Start-Process -FilePath ( Join-Path $engine 'sbox-dev.exe' ) -ArgumentList @( '-project', "`"$project`"", '-mcp' ) -WindowStyle Minimized -PassThru
 	Start-Sleep -Seconds 5
-	try { $process.PriorityClass = 'BelowNormal' } catch {}
+	Set-HarnessLimits $process
 	Wait-HarnessEditor
 }
 
@@ -80,7 +95,7 @@ function Wait-HarnessEditor {
 
 # Script loading in the editor leaks a little memory on every run. Before a run, while holding
 # the lock: start the editor if it is gone, and restart it if it has grown past the limit.
-function Confirm-HarnessEditor( [int] $MaxMemoryMB = 10240 ) {
+function Confirm-HarnessEditor( [int] $MaxMemoryMB = 6144 ) {
 	$process = Get-HarnessProcess
 	if ( $process -and ( $process.PrivateMemorySize64 / 1MB ) -gt $MaxMemoryMB ) {
 		Write-Host "Harness editor uses $( [int]( $process.PrivateMemorySize64 / 1MB ) ) MB; restarting it."
@@ -89,7 +104,7 @@ function Confirm-HarnessEditor( [int] $MaxMemoryMB = 10240 ) {
 		$process = $null
 	}
 	if ( -not $process ) { Start-HarnessEditor; return }
-	try { if ( $process.PriorityClass -ne 'BelowNormal' ) { $process.PriorityClass = 'BelowNormal' } } catch {}
+	Set-HarnessLimits $process
 	Wait-HarnessEditor
 }
 
