@@ -4,7 +4,8 @@
 /// the tools it knows, and a stack places many objects from one action, so without this a player near
 /// a limit could pass it by a whole stack. The rules mirror Sandbox's LimitsSystem: they apply only in
 /// multiplayer, never to the host, a limit below zero is off, and the counts are the player's
-/// <see cref="PlayerData.SpawnCounts"/>, which Sandbox updates when the stack's post tool action fires.
+/// <see cref="PlayerData.SpawnCounts"/>, which the host updates as each step of a stack places copies.
+/// A running stack checks the room left again before every step (<see cref="Room"/>).
 /// </summary>
 public static class StackSandboxLimits
 {
@@ -42,15 +43,18 @@ public static class StackSandboxLimits
 	}
 
 	/// <summary>
-	/// Counts <paramref name="copies"/> toward <paramref name="owner"/>'s Sandbox limits directly, for a
-	/// stack whose tool went away before it could fire its post tool action (which is how Sandbox
-	/// normally hears about them). Sandbox ignores this outside multiplayer, as it does for every count.
+	/// Counts <paramref name="copies"/> toward <paramref name="owner"/>'s Sandbox limits as soon as they
+	/// are placed (the host calls it once per step of a stack), so Sandbox's limits see a long stack's
+	/// copies while it is still running, not only when its post tool action fires at the end. Sandbox
+	/// skips objects it already counted, so the post tool action doesn't count them again, and it ignores
+	/// this outside multiplayer, as it does for every count. <paramref name="copies"/> is read at once,
+	/// never kept.
 	/// </summary>
 	public static void Count( Connection owner, List<GameObject> copies )
 	{
 		if ( owner is null || copies is null || copies.Count == 0 ) return;
 
-		var counter = StackServerHost.State().CountOrphans;
+		var counter = StackServerHost.State().CountCopies;
 		if ( counter is not null )
 		{
 			counter( owner, copies );
@@ -79,16 +83,69 @@ public static class StackSandboxLimits
 	/// <paramref name="source"/> would create, or the first limit it would pass.
 	/// </summary>
 	public static StackRefusal Check( Connection caller, GameObject source, StackRequest request )
-		=> Applies( caller ) ? Fits( PlayerData.For( caller ), source, request ) : null;
+		=> Check( caller, source, request, request.Count );
+
+	/// <summary>
+	/// <see cref="Check(Connection, GameObject, StackRequest)"/> for <paramref name="copies"/> copies of
+	/// <paramref name="request"/> instead of its whole count.
+	/// </summary>
+	public static StackRefusal Check( Connection caller, GameObject source, StackRequest request, int copies )
+		=> Applies( caller ) ? Fits( PlayerData.For( caller ), source, request, copies ) : null;
+
+	/// <summary>
+	/// How many of the next <paramref name="wanted"/> copies still fit <paramref name="caller"/>'s Sandbox
+	/// limits right now (all of them when the limits don't apply). A running stack asks before each
+	/// step, because the player may have spawned other things since it started.
+	/// </summary>
+	public static int Room( Connection caller, GameObject source, StackRequest request, int wanted )
+	{
+		if ( wanted <= 0 ) return 0;
+		if ( !Applies( caller ) ) return wanted;
+
+		return RoomIn( PlayerData.For( caller ), source, request, wanted );
+	}
+
+	/// <summary>
+	/// <see cref="Room"/> against one player's counts (none: no room) and Sandbox's current maximums.
+	/// </summary>
+	public static int RoomIn( PlayerData data, GameObject source, StackRequest request, int wanted )
+	{
+		if ( wanted <= 0 ) return 0;
+
+		var model = source.IsValid() ? source.GetComponent<Prop>()?.Model : null;
+		var room = wanted;
+		room = Math.Min( room, RowRoom( data, Props, LimitsSystem.MaxPropsPerPlayer, 1, wanted ) );
+		if ( IsExplosive( model ) ) room = Math.Min( room, RowRoom( data, Explosives, LimitsSystem.MaxExplosivesPerPlayer, 1, wanted ) );
+		if ( IsRagdoll( model ) ) room = Math.Min( room, RowRoom( data, Ragdolls, LimitsSystem.MaxRagdolls, 1, wanted ) );
+		room = Math.Min( room, RowRoom( data, Constraints, LimitsSystem.MaxConstraints, ConstraintsPerCopy( request ), wanted ) );
+		return Math.Max( 0, room );
+	}
+
+	/// <summary>
+	/// How many copies, each bringing <paramref name="perCopy"/> objects of <paramref name="category"/>,
+	/// fit under <paramref name="max"/> (below zero: no limit, <paramref name="wanted"/>).
+	/// </summary>
+	static int RowRoom( PlayerData data, string category, int max, int perCopy, int wanted )
+	{
+		if ( max < 0 || perCopy <= 0 ) return wanted;
+
+		var used = data is null ? max : Used( data, category );
+		return Math.Max( 0, max - used ) / perCopy;
+	}
 
 	/// <summary>
 	/// The check itself, against one player's counts (none: no room, as Sandbox treats a player it has
 	/// no data for) and Sandbox's current maximums.
 	/// </summary>
 	public static StackRefusal Fits( PlayerData data, GameObject source, StackRequest request )
+		=> Fits( data, source, request, request.Count );
+
+	/// <summary>
+	/// <see cref="Fits(PlayerData, GameObject, StackRequest)"/> for <paramref name="count"/> copies.
+	/// </summary>
+	public static StackRefusal Fits( PlayerData data, GameObject source, StackRequest request, int count )
 	{
 		var model = source.GetComponent<Prop>()?.Model;
-		var count = request.Count;
 
 		return Row( data, Props, LimitsSystem.MaxPropsPerPlayer, count )
 			?? Row( data, Explosives, LimitsSystem.MaxExplosivesPerPlayer, IsExplosive( model ) ? count : 0 )

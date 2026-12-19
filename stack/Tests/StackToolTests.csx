@@ -32,6 +32,14 @@ public static class StackToolTests
 			check.True( layout.RotatePerItem, "layout per item" );
 			check.True( StackTool.MaxGhosts >= 1, "the ghost shows copies" );
 
+			// The crosshair: valid over a prop within the limit, and not while a stack is still placed.
+			check.True( StackTool.CanStack( true, 3, 0, 0 ), "a prop, a count and nothing running" );
+			check.True( !StackTool.CanStack( true, 3, 0, 1 ), "not while a stack is still being placed" );
+			check.True( !StackTool.CanStack( false, 3, 0, 0 ), "not without a prop" );
+			check.True( !StackTool.CanStack( true, 0, 0, 0 ), "not for no copies" );
+			check.True( !StackTool.CanStack( true, 3, 2, 0 ), "not past the host's limit" );
+			check.True( StackTool.CanStack( true, 2, 2, 0 ), "up to the host's limit" );
+
 			// Sandbox reads the status every frame: it must not need text a script can't translate.
 			tool.Pending = 3;
 			check.True( tool.Status is null, "no status text (the hints carry the state)" );

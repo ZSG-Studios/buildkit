@@ -12,7 +12,7 @@
   "hint.direction.right": { "en": "Change direction (now right)" },
   "hint.reset": { "en": "Reset offset and rotation" },
   "undo": { "en": "Stack" },
-  "done": { "en": "Stacked {count} props" },
+  "done": { "en": "Props stacked: {count}" },
   "group.layout": { "en": "Layout" },
   "group.options": { "en": "Options" },
   "setting.count": { "en": "Count" },
@@ -47,6 +47,7 @@
   "refuse.server_total": { "en": "The server allows {max} stacked props in all" },
   "refuse.rate": { "en": "Slow down: {max} stacks a minute" },
   "refuse.busy": { "en": "Wait for your stack to finish" },
+  "refuse.requests": { "en": "Slow down: {max} stack requests a second" },
   "refuse.out_of_world": { "en": "That stack would leave the world" },
   "refuse.server_limit": { "en": "Server limit for {category} is {max}: room for {left} more" }
 }

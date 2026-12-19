@@ -48,10 +48,10 @@ public sealed class StackServerState
 	public Func<Connection, bool> SandboxLimitsApply { get; set; }
 
 	/// <summary>
-	/// Replaces how copies whose tool went away are counted toward Sandbox's limits (null: Sandbox's
-	/// LimitsSystem counts them). Lets the tests see the call.
+	/// Replaces how placed copies are counted toward Sandbox's limits (null: Sandbox's LimitsSystem
+	/// counts them). Lets the tests see the call.
 	/// </summary>
-	public Action<Connection, List<GameObject>> CountOrphans { get; set; }
+	public Action<Connection, List<GameObject>> CountCopies { get; set; }
 
 	/// <summary>
 	/// The state for <paramref name="player"/>, created on first use.
@@ -83,6 +83,7 @@ public sealed class StackServerState
 	/// </summary>
 	public int AliveTotal()
 	{
+		Walks++;
 		var total = 0;
 		foreach ( var player in Players.Values )
 			total += player.Alive();
@@ -92,6 +93,29 @@ public sealed class StackServerState
 		Tracked = total;
 		return total;
 	}
+
+	/// <summary>
+	/// <see cref="AliveTotal"/> at most once per <paramref name="now"/>: a second call at the same time
+	/// (the same tick) returns <see cref="Tracked"/>, which is the walked total plus every copy added
+	/// since, so it is never too low. Many requests in one tick then walk the copies once.
+	/// </summary>
+	public int AliveTotalAt( float now )
+	{
+		if ( now == LastWalk ) return Tracked;
+
+		LastWalk = now;
+		return AliveTotal();
+	}
+
+	/// <summary>
+	/// When <see cref="AliveTotalAt"/> last walked the copies (NaN: never).
+	/// </summary>
+	public float LastWalk { get; set; } = float.NaN;
+
+	/// <summary>
+	/// How many times the recorded copies were walked (<see cref="AliveTotal"/>), for tests and diagnostics.
+	/// </summary>
+	public int Walks { get; set; }
 
 	/// <summary>
 	/// Copies of players who left, still counted toward the server's total while they exist.
@@ -146,7 +170,7 @@ public sealed class StackServerState
 
 	/// <summary>
 	/// Forgets every player, the copies of players who left, the server count, the tick cursor and
-	/// when the last prune ran. The queue and the policy are left alone.
+	/// when the last prune and walk ran. The queue and the policy are left alone.
 	/// </summary>
 	public void ForgetPlayers()
 	{
@@ -155,5 +179,6 @@ public sealed class StackServerState
 		Tracked = 0;
 		Cursor = 0;
 		LastPrune = float.NegativeInfinity;
+		LastWalk = float.NaN;
 	}
 }

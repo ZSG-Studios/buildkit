@@ -6,6 +6,11 @@
 public sealed class StackTestListener : Component, IToolActionEvents, Global.IUndoEvents
 {
 	/// <summary>
+	/// Hold back every undo (record it without removing anything). On by default.
+	/// </summary>
+	public bool Hold { get; set; } = true;
+
+	/// <summary>
 	/// Cancel every tool action.
 	/// </summary>
 	public bool Cancel { get; set; }
@@ -51,6 +56,6 @@ public sealed class StackTestListener : Component, IToolActionEvents, Global.IUn
 	{
 		Undone = e.Objects.ToList();
 		UndoName = e.Name;
-		e.Cancelled = true;
+		if ( Hold ) e.Cancelled = true;
 	}
 }

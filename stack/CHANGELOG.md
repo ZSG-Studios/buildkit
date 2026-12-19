@@ -1,6 +1,16 @@
 # Stack changelog
 
 ## Unreleased
+- Hostile-server fixes:
+  - New `StackPolicy.MaxRequestsPerSecond` (10, in `Reset`): every stack request counts, refused ones too, checked first in `StackServerHost.Begin` (refusal `stack.refuse.requests`, "Slow down: {max} stack requests a second"). Before, refused requests weren't rate-limited and could each walk every copy.
+  - `Check` now tests the per-minute stack rate before the per-player and server totals, and near `MaxTotalPropsServer` walks the copies at most once per tick (`StackServerState.AliveTotalAt`, `FitsServerTotal( int, float now )`, diagnostic `Walks`).
+  - Sandbox's limits hold while a stack runs: each tick's copies are counted toward the owner's limits as they are placed (new `StackJobEvents.Placed`, one call per step), and each step places only what still fits (`StackSandboxLimits.Room`), stopping with the limit's line once the room is gone. Before, copies were counted only when the stack ended, so spawning by other means meanwhile could pass the limit by a whole stack. The test hook `CountOrphans` is now `CountCopies`.
+  - A stack of more than `StackTool.DirectUndoMax` (4) copies is one hidden `StackUndoBundle` in the undo history instead of one entry object per copy, since Sandbox sends the owner their whole history for each object added. Undoing it removes the copies and stops a stack still being placed; bundles with nothing left remove themselves (`StackUndoBundle.Sweep`, 64 copies a tick from the queue tick). Undo listeners see the bundle for big stacks; read `Members`.
+  - A stack left running across a map change no longer keeps its player busy: `Check` stops a stack whose original is gone or in another scene (`StackServerHost.ReleaseStale`), and `Start` makes sure the scene has a queue runner before anything else.
+  - The crosshair is invalid while your stack is still being placed, and primary sends nothing then (`StackTool.CanStack`).
+  - The finished notice reads "Props stacked: {count}" (was "Stacked {count} props", wrong for one).
+  - README: new budgets in Performance and limits; Known limits reworded for the server total (one walk per tick near the limit), the undo bundle, per-tick Sandbox limit checks and map changes.
+  - Tested: `StackRequestLimitTests`, `StackStaleTests`, `StackSandboxRunningTests`, `StackUndoBatchTests`, `StackToolTests` (crosshair), updated `StackToolActionTests` and `StackServerTotalTests`.
 - Scale (many players):
   - New `StackPolicy.SpawnsPerTickTotal` (32): all queued stacks together place at most this many copies per fixed update, shared round-robin from the stack after the last one served, so the per-tick cost stays flat as the player count grows (64 players stacking at once was 256 copies a tick). Measured: about 5 ms for a tick of 32 copies in the editor.
   - New `StackPolicy.MaxTotalPropsServer` (0, off): a server-wide total of stacked copies (all players, players who left, and copies queued stacks have still to place), refusal `stack.refuse.server_total`. Checked against a running count that is corrected only near the limit.

@@ -83,6 +83,6 @@ public static class StackFixture
 		StackServerHost.Clear( Game.ActiveScene );
 		StackServerHost.Policy().Reset();
 		StackServerHost.State().SandboxLimitsApply = null;
-		StackServerHost.State().CountOrphans = null;
+		StackServerHost.State().CountCopies = null;
 	}
 }

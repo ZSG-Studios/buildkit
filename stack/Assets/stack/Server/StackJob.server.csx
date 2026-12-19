@@ -6,6 +6,7 @@ public sealed class StackJob
 {
 	readonly List<Transform> placements;
 	readonly List<GameObject> copies = new();
+	readonly List<GameObject> stepCopies = new();
 	int ticks;
 
 	/// <summary>
@@ -55,7 +56,10 @@ public sealed class StackJob
 	/// <summary>
 	/// Places up to <paramref name="count"/> more copies. Stops early, and finishes the job, when the
 	/// original is gone or no longer a usable prop, the owner lost access to it, a placed copy was
-	/// removed (undone), or the tool says to stop. A count of 0 or less does nothing: the job waits.
+	/// removed (undone), or the tool says to stop. Places only as many as still fit the owner's Sandbox
+	/// limits (<see cref="StackSandboxLimits.Room"/>), and stops with the limit's refusal line once that
+	/// is fewer than asked. The step's copies are reported together in one
+	/// <see cref="StackJobEvents.Placed"/> call. A count of 0 or less does nothing: the job waits.
 	/// Returns true once the job is done.
 	/// </summary>
 	public bool Step( int count )
@@ -70,11 +74,49 @@ public sealed class StackJob
 			return true;
 		}
 
-		for ( int n = 0; n < count && copies.Count < placements.Count; n++ )
-			PlaceNext();
+		// Sandbox's limits were checked for the whole stack when it started, but the owner may have
+		// spawned other things since: place only what still fits, and stop when nothing does.
+		var wanted = Math.Min( count, placements.Count - copies.Count );
+		var room = StackSandboxLimits.Room( Owner, Source, Request, wanted );
+
+		try
+		{
+			for ( int n = 0; n < room; n++ )
+				PlaceNext();
+		}
+		finally
+		{
+			Flush();
+		}
+
+		if ( room < wanted )
+		{
+			var full = StackSandboxLimits.Check( Owner, Source, Request, 1 );
+			if ( full is not null ) StackRefuse.Send( Owner, full.Reason, full.Tokens );
+			Finish();
+			return true;
+		}
 
 		if ( copies.Count >= placements.Count ) Finish();
 		return Done;
+	}
+
+	/// <summary>
+	/// Reports this step's copies in one <see cref="StackJobEvents.Placed"/> call (so they are counted
+	/// and added to the undo entry once per step, not once per copy), then forgets them.
+	/// </summary>
+	void Flush()
+	{
+		if ( stepCopies.Count == 0 ) return;
+
+		try
+		{
+			Events.Placed?.Invoke( stepCopies );
+		}
+		finally
+		{
+			stepCopies.Clear();
+		}
 	}
 
 	/// <summary>
@@ -115,6 +157,7 @@ public sealed class StackJob
 		var previous = index == 0 ? Source : copies[index - 1];
 		var copy = StackCopier.Spawn( Source, placements[index], Request, Owner );
 		copies.Add( copy );
+		stepCopies.Add( copy );
 
 		if ( Request.Weld == StackWeld.Chain )
 			StackConstraints.Weld( copy, previous, !Request.NoCollide, Owner );

@@ -26,6 +26,12 @@ public sealed class StackPolicy
 	public int MaxStacksPerMinute { get; set; } = 30;
 
 	/// <summary>
+	/// How many stack requests one player may send in any second, refused ones included. Checked
+	/// before anything else, so a flood of requests costs the host almost nothing.
+	/// </summary>
+	public int MaxRequestsPerSecond { get; set; } = 10;
+
+	/// <summary>
 	/// How many copies each queued stack places per fixed update, at most (at least 1).
 	/// </summary>
 	public int SpawnsPerTick { get; set; } = 4;
@@ -46,6 +52,7 @@ public sealed class StackPolicy
 		MaxTotalProps = 500;
 		MaxTotalPropsServer = 0;
 		MaxStacksPerMinute = 30;
+		MaxRequestsPerSecond = 10;
 		SpawnsPerTick = 4;
 		SpawnsPerTickTotal = 32;
 	}

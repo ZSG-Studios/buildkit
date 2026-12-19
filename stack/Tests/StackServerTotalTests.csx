@@ -27,24 +27,25 @@ public static class StackServerTotalTests
 			state.Queue.Clear();
 			check.Equal( 3, state.Tracked, "its copies are counted for the server" );
 
-			var over = StackServerHost.Check( me, prop, StackFixture.Request( 2 ), Time.Now );
+			var over = StackServerHost.Check( me, prop, StackFixture.Request( 2 ), Time.Now + 1f );
 			check.Equal( "stack.refuse.server_total", over?.Reason, "3 + 2 is past the server total" );
 			check.Equal( "4", over?.Tokens?["max"], "the refusal names the total" );
-			check.Equal( null, StackServerHost.Check( me, prop, StackFixture.Request( 1 ), Time.Now )?.Reason, "3 + 1 fits" );
+			check.Equal( null, StackServerHost.Check( me, prop, StackFixture.Request( 1 ), Time.Now + 2f )?.Reason, "3 + 1 fits" );
 
 			// Another player's copies count, and still count after they leave.
 			var someone = Guid.NewGuid();
 			state.Players[someone] = new StackPlayerState();
 			state.AddCopy( state.Players[someone], other );
-			check.Equal( "stack.refuse.server_total", StackServerHost.Check( me, prop, StackFixture.Request( 1 ), Time.Now )?.Reason, "another player's copy counts" );
+			check.Equal( "stack.refuse.server_total", StackServerHost.Check( me, prop, StackFixture.Request( 1 ), Time.Now + 3f )?.Reason, "another player's copy counts" );
 			check.Equal( 1, state.Prune( new HashSet<Guid> { me.Id } ), "they leave" );
 			check.Equal( 1, state.Departed().Count, "their copy is kept for the count" );
-			check.Equal( "stack.refuse.server_total", StackServerHost.Check( me, prop, StackFixture.Request( 1 ), Time.Now )?.Reason, "a departed player's copy still counts" );
-
+			check.Equal( "stack.refuse.server_total", StackServerHost.Check( me, prop, StackFixture.Request( 1 ), Time.Now + 4f )?.Reason, "a departed player's copy still counts" );
+			// Removing a copy frees room: the running count is corrected when it says the limit is near
+			// (each check here is a later tick, since one tick walks the copies at most once).
 			// Removing a copy frees room: the running count is corrected when it says the limit is near.
 			StackFixture.Destroy( other );
 			check.Equal( 4, state.Tracked, "the running count hasn't seen it yet" );
-			check.Equal( null, StackServerHost.Check( me, prop, StackFixture.Request( 1 ), Time.Now )?.Reason, "the removed copy frees room" );
+			check.Equal( null, StackServerHost.Check( me, prop, StackFixture.Request( 1 ), Time.Now + 5f )?.Reason, "the removed copy frees room" );
 			check.Equal( 3, state.Tracked, "and the running count is corrected" );
 			check.Equal( 0, state.Departed().Count, "gone copies of departed players are dropped" );
 

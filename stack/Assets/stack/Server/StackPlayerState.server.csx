@@ -20,6 +20,12 @@ public sealed class StackPlayerState
 	public List<float> Starts { get; set; } = new();
 
 	/// <summary>
+	/// When this player sent stack requests that were let through to the checks, for
+	/// <see cref="StackPolicy.MaxRequestsPerSecond"/>.
+	/// </summary>
+	public List<float> Requests { get; set; } = new();
+
+	/// <summary>
 	/// Whether a stack of this player's is still being placed.
 	/// </summary>
 	public bool IsBusy() => Active is not null && !Active.Done;

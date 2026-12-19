@@ -1,7 +1,7 @@
 /// <summary>
 /// A stack whose tool goes away while it is being placed stops, keeps what it placed, and its end
-/// doesn't touch the removed tool: no undo, no tracking and no post tool action. The host counts the
-/// copies toward the owner's Sandbox limits itself instead.
+/// doesn't touch the removed tool: no undo, no tracking and no post tool action. The copies placed
+/// so far were counted toward the owner's Sandbox limits by the host as they were placed.
 /// </summary>
 public static class StackToolGoneTests
 {
@@ -25,7 +25,7 @@ public static class StackToolGoneTests
 		{
 			Connection countedFor = null;
 			var counted = new List<GameObject>();
-			StackServerHost.State().CountOrphans = ( Connection owner, List<GameObject> copies ) =>
+			StackServerHost.State().CountCopies = ( Connection owner, List<GameObject> copies ) =>
 			{
 				countedFor = owner;
 				counted.AddRange( copies );

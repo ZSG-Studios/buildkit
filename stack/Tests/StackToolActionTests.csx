@@ -25,8 +25,8 @@ public static class StackToolActionTests
 		try
 		{
 			StackServerHost.Policy().SpawnsPerTick = 2;
-			var orphans = new List<int>();
-			StackServerHost.State().CountOrphans = ( Connection owner, List<GameObject> copies ) => orphans.Add( copies.Count );
+			var counted = new List<int>();
+			StackServerHost.State().CountCopies = ( Connection owner, List<GameObject> copies ) => counted.Add( copies.Count );
 
 			// The RPC clamps what the client sent: unknown direction and space, a NaN offset.
 			tool.Stack( prop, 3, 99, 7, new Vector3( float.NaN, 0, 0 ), Angles.Zero, false,
@@ -50,6 +50,7 @@ public static class StackToolActionTests
 			check.Equal( 1, tool.Pending, "each copy updates what is left" );
 			check.Equal( "2/3", tool.Status?.Primary, "and the progress" );
 			check.Equal( 0, listener.Posted, "no post action before the stack ends" );
+			check.Equal( "2", string.Join( ",", counted ), "the first tick's copies count toward Sandbox's limits at once" );
 			StackServerHost.Tick();
 			placed.AddRange( job.Copies() );
 
@@ -58,7 +59,7 @@ public static class StackToolActionTests
 			check.Equal( 0, tool.PendingTotal, "no stack size once done" );
 			check.True( tool.Status is null, "no status once done" );
 			check.Equal( 1, listener.Posted, "one post tool action" );
-			check.Equal( 0, orphans.Count, "the host doesn't count the copies a second time" );
+			check.Equal( "2,1", string.Join( ",", counted ), "each tick's copies are counted once, nothing again at the end" );
 			check.Equal( 3, listener.Created?.Count ?? -1, "it reports the three copies as created" );
 			check.True( listener.Created is not null && listener.Created.All( x => placed.Contains( x ) ), "the created objects are the copies" );
 

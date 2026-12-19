@@ -16,6 +16,13 @@ public sealed class StackTool : ToolMode
 	public const int MaxGhosts = 50;
 
 	/// <summary>
+	/// Stacks of up to this many copies put each copy in the undo entry itself, so undo listeners see
+	/// the copies. Bigger stacks use one <see cref="StackUndoBundle"/>: Sandbox sends the owner their
+	/// whole undo history for every object added to an entry, which for a big stack was one history per copy.
+	/// </summary>
+	public const int DirectUndoMax = 4;
+
+	/// <summary>
 	/// How many copies to place.
 	/// </summary>
 	[Property, Range( 1, 100 ), Step( 1 ), Title( "#stack.setting.count" ), Group( "#stack.group.layout" ), Order( 0 )]
@@ -160,19 +167,28 @@ public sealed class StackTool : ToolMode
 
 	/// <summary>
 	/// The crosshair is valid over a prop the player may use when the count is within the host's limit
-	/// (the host refuses the rest). The ghost shows where the copies will go.
+	/// and no stack of theirs is still being placed (the host refuses the rest). The ghost shows where
+	/// the copies will go.
 	/// </summary>
 	public override void OnControl()
 	{
 		var select = TraceSelect();
 		var source = select.IsValid() ? StackSource.Find( select.GameObject ) : null;
-		var withinLimit = HostMaxPerStack <= 0 || Count <= HostMaxPerStack;
-		IsValidState = source is not null && Count >= 1 && withinLimit && OwnableExtensions.HasAccess( source, Connection.Local );
+		IsValidState = CanStack( source is not null, Count, HostMaxPerStack, Pending )
+			&& OwnableExtensions.HasAccess( source, Connection.Local );
 
 		if ( source is not null ) DrawGhosts( source );
 
 		base.OnControl();
 	}
+
+	/// <summary>
+	/// Whether a click would be worth sending: there is a prop to stack, the count is at least 1 and
+	/// within the host's limit (<paramref name="hostMax"/>, 0: none), and no stack is still being placed
+	/// (<paramref name="pending"/> copies to come). Ownership is checked separately.
+	/// </summary>
+	public static bool CanStack( bool hasSource, int count, int hostMax, int pending )
+		=> hasSource && count >= 1 && (hostMax <= 0 || count <= hostMax) && pending <= 0;
 
 	/// <summary>
 	/// One tinted ghost of the prop per copy (up to <see cref="MaxGhosts"/>). Copies past the host's
@@ -190,6 +206,9 @@ public sealed class StackTool : ToolMode
 
 	void OnStack()
 	{
+		// The host refuses a second stack while one runs; don't send the click.
+		if ( Pending > 0 ) return;
+
 		var select = TraceSelect();
 		if ( !select.IsValid() || StackSource.Find( select.GameObject ) is null ) return;
 
@@ -228,9 +247,11 @@ public sealed class StackTool : ToolMode
 	/// <summary>
 	/// Host: one stack action for <paramref name="caller"/>, the tool's owner. Fires the tool action
 	/// (listeners may cancel it), checks the target is theirs, then hands the clamped request to the
-	/// host hook. Each copy goes into one undo group; when the stack ends its copies are tracked and the
-	/// post tool action fires. Returns null when the stack was queued, or why not (a
-	/// <see cref="StackRefusal.Quiet"/> one when a listener cancelled it).
+	/// host hook. The copies go into one undo entry: each copy itself for up to <see cref="DirectUndoMax"/>
+	/// copies, one <see cref="StackUndoBundle"/> for more (undoing it removes them all, and stops a stack
+	/// still being placed). When the stack ends its
+	/// copies are tracked and the post tool action fires. Returns null when the stack was queued, or why
+	/// not (a <see cref="StackRefusal.Quiet"/> one when a listener cancelled it).
 	/// </summary>
 	public StackRefusal Act( Connection caller, GameObject target, StackRequest request )
 	{
@@ -241,11 +262,12 @@ public sealed class StackTool : ToolMode
 		if ( start is null || request is null ) return StackRefusal.Of( "stack.refuse.unavailable" );
 
 		var group = ++undoGroup;
+		var undo = new StackUndoTarget { Group = group };
 		var events = new StackJobEvents
 		{
-			Alive = () => IsPresent(),
-			Spawned = ( GameObject copy, int remaining ) => OnSpawned( copy, remaining, group ),
-			Finished = ( List<GameObject> copies ) => OnFinished( copies )
+			Alive = () => IsPresent() && undo.IsOpen(),
+			Spawned = ( GameObject copy, int remaining ) => OnSpawned( copy, remaining, undo ),
+			Finished = ( List<GameObject> copies ) => OnFinished( copies, undo )
 		};
 
 		var refusal = start( new StackStart { Caller = caller, Target = target, Request = request, Events = events } );
@@ -253,6 +275,14 @@ public sealed class StackTool : ToolMode
 		{
 			Pending = request.Count;
 			PendingTotal = request.Count;
+
+			// A big stack is one hidden bundle in the undo history: one history update, not one per copy.
+			if ( request.Count > DirectUndoMax )
+			{
+				undo.Bundle = StackUndoBundle.Create( Scene );
+				undo.Bundle.Filling = true;
+				AddUndoObject( undo.Bundle.GameObject, "#stack.undo", group );
+			}
 		}
 		return refusal;
 	}
@@ -268,17 +298,20 @@ public sealed class StackTool : ToolMode
 	/// </summary>
 	bool IsPresent() => this.IsValid() && Player.IsValid();
 
-	void OnSpawned( GameObject copy, int remaining, int group )
+	void OnSpawned( GameObject copy, int remaining, StackUndoTarget undo )
 	{
 		if ( !IsPresent() ) return;
 
-		AddUndoObject( copy, "#stack.undo", group );
+		if ( undo.Bundle is null ) AddUndoObject( copy, "#stack.undo", undo.Group );
+		else undo.Bundle.Add( copy );
+
 		Pending = remaining;
 	}
 
 	// The stack can end ticks after the click, by which time the tool or its player may be gone.
-	void OnFinished( List<GameObject> copies )
+	void OnFinished( List<GameObject> copies, StackUndoTarget undo )
 	{
+		if ( undo.Bundle.IsValid() ) undo.Bundle.Filling = false;
 		if ( !this.IsValid() ) return;
 
 		Pending = 0;
