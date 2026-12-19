@@ -225,6 +225,90 @@ public sealed class CircuitSystemState
 	public readonly CircuitTickBudget Removal = new CircuitTickBudget { Name = "removal" };
 
 	/// <summary>
+	/// The grouping lane (CircuitPolicySettings.GroupMsPerTick): ensuring group pairs, the sweep's
+	/// grouping repair and the release queue's checks, opened at the start of every step. Work done
+	/// between steps (a wire made by a tool) is carried into its next window.
+	/// </summary>
+	public readonly CircuitTickBudget Grouping = new CircuitTickBudget { Name = "grouping" };
+
+	/// <summary>
+	/// The migration lane (CircuitPolicySettings.MigrationMsPerTick): converting legacy link-pair
+	/// wires to data wires, opened at the start of every step and skipped on catch-up steps.
+	/// </summary>
+	public readonly CircuitTickBudget Migration = new CircuitTickBudget { Name = "migration" };
+
+	/// <summary>
+	/// How many grouping checks (ensures, release checks) this step has made, against
+	/// CircuitPolicySettings.GroupChecksPerTick. Reset at the start of every step.
+	/// </summary>
+	public int GroupChecks;
+
+	/// <summary>
+	/// How many group pairs this step has made: the step's first is the grouping lane's admitted
+	/// item (about 1.5 ms — two new objects), later ones only while the lane has time. Reset at
+	/// the start of every step.
+	/// </summary>
+	public int GroupPairs;
+
+	/// <summary>
+	/// Group pairs queued for release (the target-side object of each), drained a few a step by
+	/// <see cref="CircuitGrouping.StepDrain"/>. A pair goes only when it is still tagged and
+	/// stamped and no live wire remains between its roots.
+	/// </summary>
+	public readonly Queue<GameObject> GroupQueue = new();
+
+	/// <summary>
+	/// The objects in <see cref="GroupQueue"/>, so a pair is queued once.
+	/// </summary>
+	public readonly HashSet<GameObject> GroupQueued = new();
+
+	/// <summary>
+	/// Per wired component: the root's joint-count hash at its last grouping-verified sweep visit.
+	/// Unchanged since then means grouping was verified and the visit skips the checks; changed
+	/// means the checks run again. Kept in step with <see cref="GroupStable"/>.
+	/// </summary>
+	public readonly Dictionary<CircuitComponent, int> GroupVerified = new();
+
+	/// <summary>
+	/// Per wired component: how many sweep visits in a row have shown the same
+	/// <see cref="GroupVerified"/> stamp (the root settled). The migration lane migrates a
+	/// component's legacy wires at 2. Kept in step with <see cref="GroupVerified"/>.
+	/// </summary>
+	public readonly Dictionary<CircuitComponent, int> GroupStable = new();
+
+	/// <summary>
+	/// Where the migration lane carries on next tick (an index into <see cref="Order"/>).
+	/// </summary>
+	public int MigrationCursor;
+
+	/// <summary>
+	/// The wire-undo tokens (one per wiring click group), their index and their hidden root.
+	/// Undo runs through the tick runner's <see cref="Global.IUndoEvents"/> listener.
+	/// </summary>
+	public readonly CircuitWireUndo UndoTokens = new();
+
+	/// <summary>
+	/// Reused set of connected owner ids for the token sweep's departed cleanup (every 32 ticks).
+	/// </summary>
+	public readonly HashSet<Guid> ConnectedScratch = new();
+
+	/// <summary>
+	/// Neighbours of one root, gathered while checking whether two roots are joint-grouped (the
+	/// grouping lane's scratch, reused between checks).
+	/// </summary>
+	public readonly HashSet<GameObject> NeighbourScratch = new();
+
+	/// <summary>
+	/// Neighbours of the second root (see <see cref="NeighbourScratch"/>).
+	/// </summary>
+	public readonly HashSet<GameObject> NeighbourScratchB = new();
+
+	/// <summary>
+	/// The distinct source roots of the component the sweep is verifying (reused between checks).
+	/// </summary>
+	public readonly HashSet<GameObject> GroupScratch = new();
+
+	/// <summary>
 	/// Host time evaluations took since the last step began, outside it (wires made, pastes, stock
 	/// Sandbox inputs). Bounded by MaxWorkMsBetweenSteps and carried into the next window of <see cref="Gates"/>.
 	/// </summary>

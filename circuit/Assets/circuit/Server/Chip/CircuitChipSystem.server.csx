@@ -605,10 +605,9 @@ public static class CircuitChipSystem
 
 	static void RemoveWire( CircuitComponent target, CircuitWire wire )
 	{
-		target.Wires.Remove( wire );
-		CircuitSystem.Recount( target );
-		if ( wire.Link.IsValid() ) wire.Link.Destroy();
-		if ( CircuitSystem.ResetInput( target, wire.Input ) ) CircuitSystem.MarkDirty( target );
+		// The one removal path: the wire's data goes, the roots' group pair is queued for release,
+		// the input resets (CircuitWiring.RemoveWire).
+		CircuitWiring.RemoveWire( target, wire );
 	}
 
 	/// <summary>

@@ -1,8 +1,11 @@
 /// <summary>
 /// One Circuit wire, stored on the component it feeds (an input has at most one wire). The
 /// fields are [Property], so saves and dupes keep the wire and remap its references.
-/// <see cref="Link"/> is this end of the <see cref="ManualLink"/> pair that groups the two objects
-/// into one contraption; destroying either end of the pair (undo, remover) ends the wire.
+/// A format-1 wire is data only: the host delivers along it and no object carries it. Its
+/// <see cref="Link"/> is null. The two ends' roots are joined for the Duplicator by at most one
+/// shared <see cref="ManualLink"/> pair (CircuitGrouping), or by the joints they already have.
+/// A format-0 wire is a legacy wire from an older build: it rides its own link pair and is
+/// migrated to data by the host a few seconds after it arrives.
 /// </summary>
 public sealed class CircuitWire
 {
@@ -27,14 +30,23 @@ public sealed class CircuitWire
 	public string Output { get; set; }
 
 	/// <summary>
-	/// The target-side object of the link pair carrying this wire.
+	/// 0: a legacy wire that rides the link pair in <see cref="Link"/>. 1: a data wire, no object
+	/// carries it. Old saves (and dupes of them) read as 0 and are migrated; new wires are 1.
+	/// </summary>
+	[Property]
+	public int Format { get; set; }
+
+	/// <summary>
+	/// The target-side object of the wire's own link pair. Legacy wires (format 0) carry one;
+	/// data wires keep it null. Kept for the stable [Property] name so old saves load.
 	/// </summary>
 	[Property]
 	public GameObject Link { get; set; }
 
 	/// <summary>
-	/// Whether the wire still works: its source and its link both exist. A destroyed link stays
-	/// valid until the frame ends (undo destroys it that way), so it is checked as well.
+	/// Whether the wire still works: its source exists, and for a legacy wire its pair too. A
+	/// destroyed source or link stays valid until the frame ends (undo destroys them that way),
+	/// so both are checked as well.
 	/// </summary>
-	public bool IsLive => Source.IsValid() && Link.IsValid() && !Link.IsDestroyed;
+	public bool IsLive => Source.IsValid() && !Source.GameObject.IsDestroyed && (Format >= 1 || (Link.IsValid() && !Link.IsDestroyed));
 }

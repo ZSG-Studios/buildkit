@@ -124,6 +124,15 @@ public class CircuitComponent : Component
 	public string WiredInputs { get; set; } = "";
 
 	/// <summary>
+	/// The object id of each distinct live source of this component's wires, space separated, set
+	/// by the host whenever wires change. The client's wire drawer draws one line from each listed
+	/// source to here; a wire is data and no object carries it. Empty when nothing feeds this
+	/// component. A component at the wire cap (64) carries about 2.4 KB.
+	/// </summary>
+	[Sync( SyncFlags.FromHost )]
+	public string WireSources { get; set; } = "";
+
+	/// <summary>
 	/// Whether input <paramref name="inputId"/> has a wire: from <see cref="Wires"/> on the host,
 	/// from the synced <see cref="WiredInputs"/> on clients.
 	/// </summary>
@@ -149,6 +158,29 @@ public class CircuitComponent : Component
 		}
 
 		return ids.Count == 0 ? "" : "," + string.Join( ",", ids ) + ",";
+	}
+
+	/// <summary>
+	/// The <see cref="WireSources"/> text for the current <see cref="Wires"/>: each distinct live
+	/// source's object id, space separated. Host only.
+	/// </summary>
+	public string ListWireSources()
+	{
+		if ( Wires.Count == 0 ) return "";
+
+		var ids = new List<string>();
+		foreach ( var wire in Wires )
+		{
+			if ( wire is null || !wire.IsLive || wire.Source is null ) continue;
+
+			var go = wire.Source.GameObject;
+			if ( go is null || go.IsDestroyed ) continue;
+
+			var id = go.Id.ToString();
+			if ( !ids.Contains( id ) ) ids.Add( id );
+		}
+
+		return ids.Count == 0 ? "" : string.Join( " ", ids );
 	}
 
 	/// <summary>
@@ -414,11 +446,14 @@ public class CircuitComponent : Component
 	{
 		base.OnEnabled();
 
+		// The client drawer reads synced WireSources ids against this machine's objects.
+		CircuitWireRegistry.Register( this );
 		if ( Networking.IsHost ) CircuitHost.Hooks().Attach?.Invoke( this );
 	}
 
 	protected override void OnDisabled()
 	{
+		CircuitWireRegistry.Forget( this );
 		if ( Networking.IsHost ) CircuitHost.Hooks().Detach?.Invoke( this );
 
 		base.OnDisabled();

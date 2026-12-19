@@ -76,6 +76,56 @@ public sealed class CircuitPolicySettings
 	public int ImmediateRoots { get; set; } = 8;
 
 	/// <summary>
+	/// Circuit's grouping lane: how many milliseconds per fixed step ensuring group pairs (at most
+	/// one ManualLink pair per unordered root pair), the sweep's grouping repair and the release
+	/// queue's checks may take. Runs on catch-up steps too. 0 or less: no time limit.
+	/// </summary>
+	public float GroupMsPerTick { get; set; } = 0.25f;
+
+	/// <summary>
+	/// The most grouping checks (ensures, release checks) one fixed step makes. A check the count
+	/// or the lane refuses is retried on the component's next sweep visit. 0 or less: no count cap.
+	/// </summary>
+	public int GroupChecksPerTick { get; set; } = 32;
+
+	/// <summary>
+	/// Whether two roots already joined by joints (the way Sandbox's Duplicator walks a
+	/// contraption) are grouped without a ManualLink pair. False always makes a pair per cross-root
+	/// wire pair, which old Blueprint copies and saves expect; true keeps the object count down.
+	/// </summary>
+	public bool GroupByJoints { get; set; } = true;
+
+	/// <summary>
+	/// The migration lane (a Bulk lane): how many milliseconds per fixed step converting legacy
+	/// link-pair wires (format 0) to data wires (format 1) may take. Skipped on catch-up steps.
+	/// 0 or less: no time limit.
+	/// </summary>
+	public float MigrationMsPerTick { get; set; } = 0.5f;
+
+	/// <summary>
+	/// The most legacy wires one fixed step migrates (migrated or pruned).
+	/// </summary>
+	public int MigrationsPerTick { get; set; } = 32;
+
+	/// <summary>
+	/// Whether legacy wires are migrated to data wires at all. False keeps every legacy wire on its
+	/// own link pair and beam (the old build's object count).
+	/// </summary>
+	public bool MigrateLegacyWires { get; set; } = true;
+
+	/// <summary>
+	/// How long (real seconds) a component's root must have been attached before its wires
+	/// migrate, so a paste or a moving build isn't picked apart while it settles.
+	/// </summary>
+	public float MigrateAfterSeconds { get; set; } = 5;
+
+	/// <summary>
+	/// The most wire-undo tokens one player may have. A token past it is destroyed (its wires
+	/// stay); the oldest go first.
+	/// </summary>
+	public int MaxWireUndosPerPlayer { get; set; } = 256;
+
+	/// <summary>
 	/// How many components (wireless radios) may be tuned to one channel at once. One past it stays
 	/// silent (it neither sends nor hears) until a member leaves. 0 or less: no limit.
 	/// </summary>
@@ -126,8 +176,9 @@ public sealed class CircuitPolicySettings
 	public int MaxComponentsTotal { get; set; }
 
 	/// <summary>
-	/// How many wires may feed one player's components together (each wire is two networked link
-	/// objects). Checked when a player wires; pasted wires aren't refused but count. 0 or less: no limit.
+	/// How many wires may feed one player's components together (a wire is data; the ManualLink
+	/// pairs grouping roots are at most one per root pair). Checked when a player wires; pasted
+	/// wires aren't refused but count. 0 or less: no limit.
 	/// </summary>
 	public int MaxWiresPerPlayer { get; set; } = 2000;
 
@@ -161,6 +212,14 @@ public sealed class CircuitPolicySettings
 		RemovalMsPerTick = fresh.RemovalMsPerTick;
 		RemoveObjectsPerTick = fresh.RemoveObjectsPerTick;
 		ImmediateRoots = fresh.ImmediateRoots;
+		GroupMsPerTick = fresh.GroupMsPerTick;
+		GroupChecksPerTick = fresh.GroupChecksPerTick;
+		GroupByJoints = fresh.GroupByJoints;
+		MigrationMsPerTick = fresh.MigrationMsPerTick;
+		MigrationsPerTick = fresh.MigrationsPerTick;
+		MigrateLegacyWires = fresh.MigrateLegacyWires;
+		MigrateAfterSeconds = fresh.MigrateAfterSeconds;
+		MaxWireUndosPerPlayer = fresh.MaxWireUndosPerPlayer;
 		MaxMembersPerChannel = fresh.MaxMembersPerChannel;
 		MaxWiresPerComponent = fresh.MaxWiresPerComponent;
 		ReadoutEveryTicks = fresh.ReadoutEveryTicks;

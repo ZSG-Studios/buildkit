@@ -6,9 +6,11 @@
 /// Runs <see cref="CircuitSystem.TickIfDue"/> once per fixed update from one hidden, unsaved,
 /// unnetworked object, instead of every Circuit component asking each fixed update. Also hears
 /// chat once for every chip (<see cref="CircuitSystemState.Chat"/>), so a chat line costs one
-/// call per listening chip rather than one per chip. Created on demand by <see cref="Ensure"/>.
+/// call per listening chip rather than one per chip, and hears Sandbox's undos once for every
+/// wire-undo token in the scene (<see cref="CircuitWireUndo"/>), so an undo costs one lookup per
+/// removed object instead of work inside each token. Created on demand by <see cref="Ensure"/>.
 /// </summary>
-public sealed class CircuitTickRunner : Component, IChatEvent
+public sealed class CircuitTickRunner : Component, IChatEvent, Global.IUndoEvents
 {
 	/// <summary>
 	/// The name of the runner's object.
@@ -20,7 +22,7 @@ public sealed class CircuitTickRunner : Component, IChatEvent
 		if ( !Networking.IsHost ) return;
 
 		// The meter times Circuit's whole step and spots catch-up steps (the engine running a second
-		// step in the same frame), on which the removal lane does nothing.
+		// step in the same frame), on which the removal and migration lanes do nothing.
 		var catchUp = CircuitTickMeter.BeginTick( Time.Delta * 1000 );
 		try
 		{
@@ -41,6 +43,17 @@ public sealed class CircuitTickRunner : Component, IChatEvent
 
 		var chat = CircuitSystem.State().Chat;
 		if ( chat is not null && chat( e.Sender, e.Message ) ) e.Suppress = true;
+	}
+
+	/// <summary>
+	/// An undo has run: the wire-undo tokens it removed take their wires off their targets (the
+	/// only place wire data is removed by an undo; a token's own OnDestroy does no wire work).
+	/// </summary>
+	public void OnUndone( UndoEvent e )
+	{
+		if ( !Networking.IsHost || e is null ) return;
+
+		CircuitSystem.State().UndoTokens.Undone( e );
 	}
 
 	/// <summary>

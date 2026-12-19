@@ -162,7 +162,9 @@ public sealed class CircuitWireTool : ToolMode
 	}
 
 	/// <summary>
-	/// Wires <c>source.output</c> into <c>target.input</c> on the host. Wires made by one click
+	/// Wires <c>source.output</c> into <c>target.input</c> on the host. A wire is data: the host
+	/// records it on this click group's undo token and makes one only when the group had none, so
+	/// one click's wires undo together and no object per wire is spawned. Wires made by one click
 	/// share <paramref name="group"/>, so they undo together.
 	/// </summary>
 	[Rpc.Host( NetFlags.OwnerOnly )]
@@ -184,21 +186,16 @@ public sealed class CircuitWireTool : ToolMode
 		}
 
 		var link = CircuitHost.Hooks().Link;
-		var result = link is null ? CircuitHostResult.Refuse( "circuit.refuse.unavailable" ) : link( new CircuitLinkRequest { Caller = caller, Source = from, Output = output, Target = to, Input = input } );
+		var result = link is null ? CircuitHostResult.Refuse( "circuit.refuse.unavailable" ) : link( new CircuitLinkRequest { Caller = caller, Source = from, Output = output, Target = to, Input = input, Group = group } );
 		if ( !result.Ok )
 		{
 			CircuitRefuse.Send( caller, result.Reason );
 			return;
 		}
 
-		// Owner first, then spawn: prop protection reads the owner from the first snapshot.
-		var targetLink = result.Object;
-		var sourceLink = targetLink.GetComponent<ManualLink>( true )?.Body;
-		SetOwner( targetLink, sourceLink );
-		sourceLink?.NetworkSpawn( true, null );
-		targetLink.NetworkSpawn( true, null );
-		Track( targetLink, sourceLink );
-		AddUndoObject( targetLink, "#circuit.undo.wire", group );
+		// One undo entry per click, holding the click's wires through its hidden token. A group
+		// that still had a live token records onto it (no entry), so it can't undo twice.
+		if ( result.New && result.Object.IsValid() ) AddUndoObject( result.Object, "#circuit.undo.wire", group );
 
 		FirePostToolAction( ToolInput.Primary );
 	}
@@ -245,8 +242,16 @@ public sealed class CircuitWireTool : ToolMode
 		CircuitHost.Hooks().Watch?.Invoke( Rpc.Caller, target as CircuitComponent );
 	}
 
+	protected override void OnEnabled()
+	{
+		base.OnEnabled();
+
+		if ( !IsProxy ) CircuitWirePrefs.State().ToolsOut++;
+	}
+
 	protected override void OnDisabled()
 	{
+		if ( !IsProxy && CircuitWirePrefs.State().ToolsOut > 0 ) CircuitWirePrefs.State().ToolsOut--;
 		if ( watcher.Watching is not null && !IsProxy ) Watch( null );
 		watcher.Forget();
 

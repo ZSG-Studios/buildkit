@@ -28,4 +28,10 @@ public sealed class CircuitLinkRequest
 	/// The target's input id.
 	/// </summary>
 	public string Input { get; set; }
+
+	/// <summary>
+	/// The click group the wire belongs to (the tool counts clicks): every wire of one group is
+	/// recorded on the same undo token, so one undo takes them all together.
+	/// </summary>
+	public int Group { get; set; }
 }

@@ -70,7 +70,7 @@ public static class CircuitSystem
 			}
 
 			state.Inert.Remove( component );
-			var entry = new CircuitComponentEntry { Owner = owner, AttachedAt = state.Tick, Chip = component is CircuitChipComponent };
+			var entry = new CircuitComponentEntry { Owner = owner, AttachedAt = state.Tick, Chip = component is CircuitChipComponent, AttachedAge = 0 };
 			state.Entries[component] = entry;
 			state.Live.Add( component );
 			state.Order.Add( component );
@@ -118,6 +118,7 @@ public static class CircuitSystem
 		state.Thinkers.Remove( component );
 		state.Emitters.Remove( component );
 		state.Readouts.Remove( component );
+		CircuitGrouping.Forget( component );
 
 		if ( state.Sources.TryGetValue( component, out var sources ) )
 		{
@@ -317,7 +318,10 @@ public static class CircuitSystem
 	// time spent since the step began outside it (MaxWorkMsBetweenSteps).
 	static bool GatesHave( CircuitPolicySettings policy )
 	{
-		// The first evaluation of a step always runs, so carried time can slow the queue but never stall it.
+		// The step's first evaluation always runs. The stamped budget admits a window's first item,
+		// but the tidy-up sweeps run before the queue and count as items too, so on a very small
+		// lane they would otherwise leave no evaluation for the step at all. (This is a lane-order
+		// guarantee, not the carry-over stall the template fixed.)
 		if ( state.Stepping ) return state.Work == 0 || state.Gates.Has();
 
 		var limit = policy.MaxWorkMsBetweenSteps;
@@ -361,6 +365,8 @@ public static class CircuitSystem
 		state.Tick++;
 		state.Work = 0;
 		state.OutsideMs = 0;
+		state.GroupChecks = 0;
+		state.GroupPairs = 0;
 		state.Evaluations.Clear();
 		state.WorkByOwner.Clear();
 		state.WorkMsByOwner.Clear();
@@ -368,15 +374,18 @@ public static class CircuitSystem
 		state.Gates.Begin( policy.MaxWorkMsPerTick, false );
 		state.Carried = state.Gates.Spent;
 		state.Removal.Begin( policy.RemovalMsPerTick, catchUp );
+		state.Grouping.Begin( policy.GroupMsPerTick, false );
 
 		state.Stepping = true;
 		try
 		{
 			RefreshRecent( RecentChecksPerTick );
+			CircuitGrouping.StepDrain();
 			Sweep();
 			CheckDeparted();
 			RetryInert();
 			CircuitBus.Step();
+			CircuitWireMigration.Step( catchUp );
 			Requeue();
 			Flush();
 
@@ -388,6 +397,15 @@ public static class CircuitSystem
 
 			var every = Math.Max( 1, policy.ReadoutEveryTicks );
 			if ( state.Tick % every == 0 ) SendReadouts();
+
+			// Dead undo tokens and departed players' tokens go a few a step, in the gate lane.
+			if ( state.Tick % 32 == 0 ) CircuitOwners.AddConnectedIds( state.ConnectedScratch );
+			state.UndoTokens.Sweep( Math.Max( 4, policy.MaxWireUndosPerPlayer / 8 ) );
+			if ( state.Tick % 32 == 0 )
+			{
+				state.UndoTokens.PruneDeparted( state.Runner?.Scene, state.ConnectedScratch );
+				state.ConnectedScratch.Clear();
+			}
 
 			CircuitRemoval.Step( state.Removal, policy.RemoveObjectsPerTick );
 		}
@@ -527,6 +545,11 @@ public static class CircuitSystem
 
 		var wired = component.ListWiredInputs();
 		if ( component.WiredInputs != wired ) component.WiredInputs = wired;
+
+		// The client drawer reads this: each distinct live source's object id.
+		var sources = component.ListWireSources();
+		if ( component.WireSources != sources ) component.WireSources = sources;
+
 		if ( !state.Entries.TryGetValue( component, out var entry ) ) return;
 
 		var wires = component.Wires.Count;
@@ -687,6 +710,11 @@ public static class CircuitSystem
 		Rekey( component );
 		if ( !state.Entries.ContainsKey( component ) ) return;
 		if ( component.EmitsNative && !state.Emitters.Contains( component ) && component.NativeLinked() ) state.Emitters.Add( component );
+
+		// The grouping lane rides the sweep: re-verify this component's source roots when its root
+		// changed since the last visit (a few checks a step, the rest carries over), and keep the
+		// settled stamp the migration lane reads.
+		if ( component.Wires.Count > 0 ) CircuitGrouping.Verify( component );
 	}
 
 	static void CheckDeparted()
@@ -728,6 +756,11 @@ public static class CircuitSystem
 			component.Wires.RemoveAt( i );
 			removed = true;
 			if ( wire is null ) continue;
+
+			// The roots' group pair may now be redundant; the release queue checks and destroys it
+			// a few a step (it never touches a pair that still carries a live wire).
+			var sourceRoot = wire.Source?.GameObject?.Root;
+			if ( sourceRoot is not null && component.GameObject.IsValid() ) CircuitGrouping.Release( sourceRoot, component.GameObject.Root );
 
 			if ( component.WireInto( wire.Input ) is null && ResetInput( component, wire.Input ) )
 				MarkDirty( component );

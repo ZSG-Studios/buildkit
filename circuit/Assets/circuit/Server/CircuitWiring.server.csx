@@ -3,9 +3,12 @@
 //
 
 /// <summary>
-/// Makes and removes Circuit wires on the host. A wire is a <see cref="CircuitWire"/> on the
-/// target component plus a <see cref="ManualLink"/> pair joining the two objects, so the Duplicator
-/// treats them as one contraption and removing the link (undo, remover) removes the wire.
+/// Makes and removes Circuit wires on the host. A wire is data: a <see cref="CircuitWire"/> with
+/// format 1 on the target component (no object per wire). What used to be per wire — the
+/// ManualLink pair that joined the two contraptions and the beam — is now at most one shared,
+/// sentinel-stamped pair per unordered root pair (<see cref="CircuitGrouping"/>), and the wire is
+/// drawn by the client from the target's synced <c>WireSources</c>. A wire rides the caller's
+/// <see cref="CircuitWireUndoToken"/> for that click group, so undo works exactly as before.
 /// Ownership is checked by the tool (CanTarget on both ends) before it calls these.
 /// </summary>
 public static class CircuitWiring
@@ -30,9 +33,11 @@ public static class CircuitWiring
 
 	/// <summary>
 	/// Wires <c>Source.Output</c> into <c>Target.Input</c>, replacing any wire already in that
-	/// input, and delivers the output's current value. Returns the target-side link object for the
-	/// undo entry; its <see cref="ManualLink.Body"/> is the source side. Both are disabled and not yet
-	/// networked: the caller sets their owner, then enables and spawns them.
+	/// input, and delivers the output's current value. The wire is recorded on the caller's undo
+	/// token for the request's click group (a new one when the group had none left), so the result
+	/// carries that token for the tool to undo with — <see cref="CircuitHostResult.New"/> says
+	/// whether it is a token made by this call. Also asks <see cref="CircuitGrouping"/> to join the
+	/// two roots when nothing else already does.
 	/// </summary>
 	public static CircuitHostResult Link( CircuitLinkRequest request )
 	{
@@ -52,15 +57,25 @@ public static class CircuitWiring
 		var existing = target.WireInto( input.Id );
 		if ( existing is not null ) Remove( target, existing );
 
-		var link = CreateLink( source, target );
-		target.Wires.Add( new CircuitWire { Input = input.Id, Source = source, Output = output.Id, Link = link } );
+		var undo = CircuitSystem.State().UndoTokens;
+		var token = undo.TokenFor( request.Caller.Id, request.Group );
+		var isNew = token is null;
+		if ( isNew ) token = undo.Make( target.GameObject.Scene, request.Caller.Id, request.Group );
+
+		target.Wires.Add( new CircuitWire { Input = input.Id, Source = source, Output = output.Id, Format = 1, Link = null } );
+		token.Record( target, input.Id, source, output.Id );
 
 		CircuitSystem.Listen( source, target );
 		CircuitSystem.Recount( target );
 		if ( target.Accept( input.Id, output.Value ) ) CircuitSystem.MarkDirty( target );
+
+		// One contraption, the way the old per-wire pairs made it: a group pair when joints and
+		// any existing pair fall short. Charged to the grouping lane (carried into its next window
+		// from this RPC).
+		CircuitGrouping.Ensure( source.GameObject.Root, target.GameObject.Root );
 		CircuitSystem.Flush();
 
-		return CircuitHostResult.Done( link );
+		return CircuitHostResult.Done( token.GameObject, isNew );
 	}
 
 	/// <summary>
@@ -80,34 +95,24 @@ public static class CircuitWiring
 	}
 
 	/// <summary>
-	/// Takes a wire off its target, destroys its link pair and resets the input it fed.
+	/// Takes a wire off its target and asks <see cref="CircuitGrouping"/> to release the roots'
+	/// pair when no live wire is left between them (released a few a step from the queue). Resets
+	/// the input the wire fed. Called by unwiring, the chip's port re-declaration and the undo.
 	/// </summary>
-	static void Remove( CircuitComponent target, CircuitWire wire )
+	public static void RemoveWire( CircuitComponent target, CircuitWire wire )
 	{
-		target.Wires.Remove( wire );
-		CircuitSystem.Recount( target );
-		if ( wire.Link.IsValid() ) wire.Link.Destroy();
-
-		if ( CircuitSystem.ResetInput( target, wire.Input ) ) CircuitSystem.MarkDirty( target );
+		Remove( target, wire );
 	}
 
-	/// <summary>
-	/// Makes the link pair: one object under each root, each pointing at the other. Returns the
-	/// target-side one. Like Sandbox's own link pairs, both start disabled and not networked: the
-	/// tool sets their owner first (prop protection reads it from the first snapshot), then spawns them.
-	/// </summary>
-	static GameObject CreateLink( CircuitComponent source, CircuitComponent target )
+	static void Remove( CircuitComponent target, CircuitWire wire )
 	{
-		var targetLink = new GameObject( target.GameObject.Root, false, "circuit_link" );
-		var sourceLink = new GameObject( source.GameObject.Root, false, "circuit_link" );
+		var sourceRoot = wire.Source?.GameObject?.Root;
 
-		targetLink.AddComponent<ManualLink>().Body = sourceLink;
-		sourceLink.AddComponent<ManualLink>().Body = targetLink;
+		target.Wires.Remove( wire );
+		CircuitSystem.Recount( target );
 
-		var beam = targetLink.AddComponent<CircuitWireBeam>();
-		beam.From = source.GameObject;
-		beam.To = target.GameObject;
+		if ( sourceRoot is not null && target.GameObject is { } go ) CircuitGrouping.Release( sourceRoot, go.Root );
 
-		return targetLink;
+		if ( CircuitSystem.ResetInput( target, wire.Input ) ) CircuitSystem.MarkDirty( target );
 	}
 }

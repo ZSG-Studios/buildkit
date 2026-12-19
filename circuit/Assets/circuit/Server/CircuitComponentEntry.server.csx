@@ -25,6 +25,12 @@ public sealed class CircuitComponentEntry
 	public long AttachedAt;
 
 	/// <summary>
+	/// How long ago (real seconds) it attached, for the migration lane's settle time
+	/// (MigrateAfterSeconds).
+	/// </summary>
+	public RealTimeSince AttachedAge;
+
+	/// <summary>
 	/// Whether it is a chip (counted in <see cref="CircuitSystemState.ChipsByOwner"/>).
 	/// </summary>
 	public bool Chip;

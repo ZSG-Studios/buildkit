@@ -9,9 +9,17 @@ public sealed class CircuitHostResult
 	public string Reason { get; set; }
 
 	/// <summary>
-	/// The object the action made (a spawned component's object, or a wire's link), if any.
+	/// The object the action made (a spawned component's object, or a wiring click's undo token),
+	/// if any.
 	/// </summary>
 	public GameObject Object { get; set; }
+
+	/// <summary>
+	/// Whether <see cref="Object"/> was made by this call: for a wire, whether the undo token is a
+	/// new one (the tool puts a new token in the player's undo; a click group that already had one
+	/// records onto it without a new entry).
+	/// </summary>
+	public bool New { get; set; }
 
 	/// <summary>
 	/// Whether the action worked.
@@ -27,4 +35,10 @@ public sealed class CircuitHostResult
 	/// A success that made <paramref name="made"/>.
 	/// </summary>
 	public static CircuitHostResult Done( GameObject made ) => new() { Object = made };
+
+	/// <summary>
+	/// A success that made <paramref name="made"/>, freshly (<see cref="New"/>) or by recording
+	/// onto something that was already there.
+	/// </summary>
+	public static CircuitHostResult Done( GameObject made, bool isNew ) => new() { Object = made, New = isNew };
 }
