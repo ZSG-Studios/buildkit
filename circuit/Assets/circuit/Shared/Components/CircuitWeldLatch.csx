@@ -2,8 +2,8 @@
 /// Physics: joins the prop it's welded to (or itself) to whatever prop its short beam (straight out
 /// of its face, up to its Range) touches. While Weld is on the two are welded; while NoCollide is
 /// on they pass through each other. Turning an input off undoes it. The joins are rebuilt from the
-/// inputs, so they aren't saved or duplicated themselves. Weld and NoCollide are also Sandbox
-/// signal ports.
+/// inputs, so they aren't saved or duplicated themselves. It only joins props its owner has
+/// access to. Weld and NoCollide are also Sandbox signal ports.
 /// </summary>
 [Title( "#circuit.component.latch" ), Icon( "link" )]
 public sealed class CircuitWeldLatch : CircuitComponent
@@ -77,7 +77,7 @@ public sealed class CircuitWeldLatch : CircuitComponent
 	}
 
 	/// <summary>
-	/// The prop its beam touches now, or null.
+	/// The prop its beam touches now that its owner may join to, or null.
 	/// </summary>
 	public GameObject Find()
 	{
@@ -86,7 +86,7 @@ public sealed class CircuitWeldLatch : CircuitComponent
 		if ( !hit.IsValid() || ToolMode.IsWorldObject( hit ) ) return null;
 
 		var body = hit.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndAncestors );
-		if ( body is null || body.GameObject.Root == Anchor().Root ) return null;
+		if ( body is null || body.GameObject.Root == Anchor().Root || !CircuitPhysics.MayJoin( this, body.GameObject ) ) return null;
 
 		return body.GameObject;
 	}

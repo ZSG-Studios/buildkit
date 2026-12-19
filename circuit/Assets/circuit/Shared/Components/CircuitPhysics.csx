@@ -105,4 +105,17 @@ public static class CircuitPhysics
 		if ( join.IsValid() ) join.Destroy();
 		return null;
 	}
+
+	/// <summary>
+	/// Whether <paramref name="component"/> may weld or no-collide <paramref name="target"/>: it
+	/// belongs to nobody, or the component's owner has access to it (so a latch can't grab
+	/// another player's props).
+	/// </summary>
+	public static bool MayJoin( CircuitComponent component, GameObject target )
+	{
+		if ( !component.IsValid() || !target.IsValid() ) return false;
+
+		var ownable = target.Components.Get<Ownable>( FindMode.EverythingInSelfAndAncestors );
+		return !ownable.IsValid() || OwnableExtensions.HasAccess( target, component.Owner );
+	}
 }

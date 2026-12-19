@@ -1,9 +1,9 @@
 /// <summary>
 /// Comms: the fixed end of a data connection. Every tick without a plug it takes the nearest free
-/// data plug within its Range, welding the plug's prop to its own if Weld is set; once plugged, its
-/// A–D inputs come out of the plug's OutA–OutD and the plug's come out of its own. It lets go when
-/// Eject turns on, or when the plug is pulled beyond twice its Range. Eject and Connected are also
-/// Sandbox signal ports.
+/// data plug within its Range, welding the plug's prop to its own if Weld is set and its owner has
+/// access to that prop. Once plugged, its A–D inputs come out of the plug's OutA–OutD and the
+/// plug's come out of its own. It lets go when Eject turns on, or when the plug is pulled beyond
+/// twice its Range. Eject and Connected are also Sandbox signal ports.
 /// </summary>
 [Title( "#circuit.component.socket" ), Icon( "electrical_services" )]
 public sealed class CircuitDataSocket : CircuitComponent
@@ -128,7 +128,7 @@ public sealed class CircuitDataSocket : CircuitComponent
 		plug.Socket = this;
 
 		var body = CircuitPhysics.Body( plug );
-		if ( Weld && body.IsValid() ) Hold = CircuitPhysics.Join( CircuitPhysics.Body( this )?.GameObject ?? GameObject, body.GameObject, true );
+		if ( Weld && body.IsValid() && CircuitPhysics.MayJoin( this, body.GameObject ) ) Hold = CircuitPhysics.Join( CircuitPhysics.Body( this )?.GameObject ?? GameObject, body.GameObject, true );
 
 		Exchange();
 		return true;

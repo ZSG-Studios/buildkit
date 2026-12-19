@@ -208,5 +208,11 @@ public static class CircuitPhysicsComponentTests
 
 		latch.Range = 99999;
 		check.Equal( CircuitWeldLatch.MaxReach, latch.Range, "range is clamped" );
+
+		latch.Range = 32;
+		Ownable.Set( box, Connection.Local );
+		check.True( latch.Find() is null && !CircuitPhysics.MayJoin( latch, box ), "an owned prop isn't joined by a latch nobody owns" );
+		Ownable.Set( latch.GameObject, Connection.Local );
+		check.True( latch.Find() == box && CircuitPhysics.MayJoin( latch, box ), "but is by its owner's latch" );
 	}
 }
