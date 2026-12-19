@@ -83,8 +83,9 @@ it goes, and at its end the same checks run as before, the blueprint is held and
 copy waits while one is being made ("Your last copy is still arriving").
 
 **Big undos go over a few steps.** Undoing (or cancelling, or discarding) a paste of more than `ImmediateRoots`
-roots hands them to the removal queue: at once they are hidden from everything (`NotSaved`, bodies frozen, out
-of every selection), the undo-history entry goes as usual and the next undo reaches the older entry at once;
+roots hands them to the removal queue: at once they are hidden from everything (`NotSaved`, disabled with
+everything under them, out of every selection), the undo-history entry goes as usual and the next undo reaches
+the older entry at once;
 then the Removal lane removes them newest first, owner by owner, at most `RemoveObjectsPerTick` objects a step.
 32 roots or more show a "Removing n objects" notice. They still count toward Sandbox's prop limits until gone.
 
@@ -145,10 +146,13 @@ Measured in the editor (single machine; `Tests/BlueprintCostTests.csx`, `Bluepri
 `BlueprintBudgetTests`, `BlueprintUndoSliceTests`, `BlueprintPasteRequestTests`), warm unless said:
 - 500-prop copy: the RPC (checks and area selection, nothing serialized) 8 to 22 ms warm depending on how
   full the scene is; before, the whole copy was serialized in the RPC: 48 to 52 ms for the same 500 props.
-  The Copy lane then serializes 32 slices of 16 roots over 63 steps (each step serializes one slice and
-  walks that slice's JSON for its groups), the slowest step 8 to 13 ms (the 1 ms limit plus one
-  slice-and-walk item), and holds the blueprint at the end. A 500-prop paste request afterwards: about
-  12 ms, of which about 10 ms is the one-time shape read of the blueprint (cached on the clip).
+  The Copy lane then serializes 32 slices of 16 roots over 63 steps (a step serializes one slice or walks
+  one batch of the merged blueprint for its groups) and holds the blueprint at the end: at 50 Hz the
+  download starts about 1.3 s after the request. The slowest step is the last one, which joins the slices
+  and writes the whole text, 8 to 13 ms warm (Known limits: it grows with the copy); the slice and walk
+  steps stay within the 1 ms limit plus one item, and halving `CopySliceRoots` (8, measured) does not
+  lower the slowest step, only doubles the wait. A 500-prop paste request afterwards: about 12 ms, of
+  which about 10 ms is the one-time shape read of the blueprint (cached on the clip).
 - A 500-prop paste of loose props under the default lanes: 251 steps, 1.9 ms per step on average, the
   slowest warm step 5.5 ms, the largest single item 5.4 ms (one read slice of 8 objects). Before the
   sliced reads, the same paste's worst tick was 20.5 to 22.2 ms, and a 500-prop welded group was read in
@@ -157,8 +161,8 @@ Measured in the editor (single machine; `Tests/BlueprintCostTests.csx`, `Bluepri
 - Eight players each pasting 20 props (a driven clock, 0.2 ms per item): every owner's first read in the
   first step, and every step within its limit plus its largest item. On the real clock: 31 steps to read
   eight 20-root pastes, worst step 5.2 ms, largest item 5.1 ms.
-- Undo of a 200-prop paste: the undo call 4.6 to 4.8 ms (Sandbox's undo plus the hand-over, 1.3 ms for 200
-  roots, plus the burst within the Removal window); the rest removed over 3 to 4 steps, 0.6 to 0.8 ms of
+- Undo of a 200-prop paste: the undo call 4.6 to 4.8 ms (Sandbox's undo plus the hand-over, about 1.1 ms for
+  200 roots, plus the burst within the Removal window); the rest removed over 3 to 4 steps, 0.6 to 0.8 ms of
   Removal time in all. Before, the undo frame destroyed every root at once: 4.1 to 7.6 ms warm and 61.6 ms cold
   for 500 props, then up to 16.5 ms in the next frame's real destroy.
 - Shape check 2.8 ms for 500 props, a scene-id snapshot of about 2,500 objects 37 ms, then 200 lookups
@@ -218,7 +222,7 @@ Accepted trade-offs, with why:
   removes whole roots with `Destroy()`, because the engine's docs don't say `DestroyImmediate` sends the network
   destroy the same way: the Removal lane times only the call, and the real destroy lands at the start of the
   next frame, untimed, bounded by `RemoveObjectsPerTick`. The undo call itself still pays Sandbox's own undo
-  and the hand-over (marking each root, about 1.3 ms for 200). A script reload loses the queue (development
+  and the hand-over (marking each root, about 1.1 ms for 200). A script reload loses the queue (development
   only): its roots stay hidden until the scene ends. Sandbox's own bulk removals (cleanup, a player leaving,
   Duplicator undo) stay one-frame.
 - **A root flagged NotSaved by anyone is out of reach.** Selections never take a root on its way out of the

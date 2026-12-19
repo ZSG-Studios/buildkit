@@ -2,7 +2,7 @@
 /// A big paste's undo doesn't destroy everything in one frame. A 200-root paste (frozen props) is undone
 /// through Sandbox's undo:
 /// - its history entry goes at once (OnUndone once, the hidden bundle in it), and the undo call is cheap;
-/// - every root left is NotSaved and frozen at once, waiting in the removal queue;
+/// - every root left is NotSaved and disabled at once, waiting in the removal queue;
 /// - each step of the Removal lane stays within its limit plus one root and removes at most
 ///   RemoveObjectsPerTick objects, and all are gone within the predicted steps;
 /// - the next undo, in the same step, reaches the older entry (a small paste made before it).
@@ -102,7 +102,8 @@ public static class BlueprintUndoSliceTests
 		check.True( burst <= policy.RemoveObjectsPerTick, $"the undo's own burst removes at most a step's objects ({burst})" );
 		check.True( left.Count > 0, "most roots wait for later steps" );
 		check.True( left.All( x => (x.Flags & GameObjectFlags.NotSaved) != 0 ), "every waiting root is NotSaved at once" );
-		check.True( left.All( x => x.Components.GetAll<Rigidbody>( FindMode.EverythingInSelfAndDescendants ).All( r => !r.MotionEnabled ) ), "and frozen" );
+		check.True( left.All( x => !x.Enabled && !x.Active ), "and inert: the queue makes each root NotSaved and disabled" );
+		check.True( left.All( x => x.Components.GetAll<Rigidbody>( FindMode.EverythingInSelfAndDescendants ).All( r => !r.Active ) ), "with every body inactive under it" );
 		check.True( left.All( x => BlueprintRemoval.IsPending( x ) ), "and pending removal" );
 		check.True( small.Roots.All( x => x.IsValid() && !x.IsDestroyed ), "the older paste is untouched" );
 
@@ -134,7 +135,7 @@ public static class BlueprintUndoSliceTests
 		check.Equal( 0, BlueprintRemoval.Queue().OwnerCount, "the queue ends empty" );
 		numbers.Add( $"removal_steps={steps} removal_ms_total={spent:0.###} objects={objects}" );
 
-		// What the hand-over alone costs (NotSaved and frozen, per root), without Sandbox's undo or the burst.
+		// What the hand-over alone costs (NotSaved and disabled, per root), without Sandbox's undo or the burst.
 		var spare = new List<GameObject>();
 		for ( var i = 0; i < Count; i++ ) spare.Add( world.Prop( new Vector3( (i % 20) * 40f, (i / 20) * 40f, 400f ), "undo_slice_spare" ) );
 		watch.Restart();
