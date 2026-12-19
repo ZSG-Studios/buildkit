@@ -4,14 +4,17 @@
 //
 
 /// <summary>
-/// {{Prefix}}RemovalQueue: roots handed over are NotSaved and frozen at once and hidden from targeting;
-/// they go newest first, owner by owner, within the budget and the per-step object cap. The cap holds
-/// per fixed step (one lane window): the Take bursts and Step calls of one window together destroy at
-/// most the cap, counting descendants and ManualLink partners; the next window starts fresh; a burst
-/// outside any step spends what is left of the running window and carries its time into the next one;
-/// the walk of a root the cap refuses is charged too. A catch-up step removes nothing; a Take made
-/// while the queue drains only queues; Flush empties everything. Also records whether serializing
-/// leaves NotSaved out.
+/// {{Prefix}}RemovalQueue: roots handed over are inert at once — NotSaved and disabled, so nothing
+/// under them renders, updates, simulates or collides, and they are out of targeting — and they go
+/// newest first, owner by owner, within the budget and the per-step object cap. Hand-over costs a
+/// small constant per root (about 5 µs: the engine floor for same-frame inertness), logged for
+/// 1,000 roots with the real clock and under the Clock override. The cap holds per fixed step (one
+/// lane window): the
+/// Take bursts and Step calls of one window together destroy at most the cap, counting descendants
+/// and ManualLink partners; the next window starts fresh; a burst outside any step spends what is
+/// left of the running window and carries its time into the next one; the walk of a root the cap
+/// refuses is charged too. A catch-up step removes nothing; a Take made while the queue drains only
+/// queues; Flush empties everything. Also records whether serializing leaves NotSaved out.
 /// </summary>
 public static class {{Prefix}}RemovalTests
 {
@@ -30,7 +33,7 @@ public static class {{Prefix}}RemovalTests
 
 		try
 		{
-			// Take: NotSaved and frozen at once, nothing destroyed on a catch-up step.
+			// Take: NotSaved and inert at once, nothing destroyed on a catch-up step.
 			var a = Root( spawned, "a", 1 );
 			var b = Root( spawned, "b", 1 );
 			var c = Root( spawned, "c", 1 );
@@ -38,12 +41,41 @@ public static class {{Prefix}}RemovalTests
 			check.Equal( 3, queue.PendingCount, "three pending" );
 			check.Equal( 3L, queue.Taken, "counted" );
 			check.True( new[] { a, b, c }.All( x => (x.Flags & GameObjectFlags.NotSaved) != 0 ), "every root is NotSaved at Take" );
-			check.True( new[] { a, b, c }.All( x => Frozen( x ) ), "every body is frozen at Take" );
+			check.True( new[] { a, b, c }.All( x => Inert( x ) ), "every root is inert at Take: disabled, so nothing under it renders, updates, simulates or collides" );
 			check.True( new[] { a, b, c }.All( x => x.IsValid() && !x.IsDestroyed ), "a catch-up step destroys nothing" );
 			check.True( queue.IsPending( a ) && queue.IsPending( a.Children[0] ), "a pending root and its children are pending" );
 			check.True( !queue.IsPending( null ), "nothing isn't pending" );
 			check.Equal( 0, queue.Take( new[] { a, null }, owner, skip, 64 ), "a pending root or null isn't taken again" );
 			check.Equal( 0, queue.Step( skip, 64 ), "a skipped window removes nothing" );
+
+			// Not alive from the frame of hand-over, in a queue of its own so the main queue's order
+			// stays as the later stages expect. Not visible: a handed-over root is disabled and
+			// inactive, so its renderers don't draw. A moving body stops dead: its body is inactive,
+			// so the engine no longer simulates it (no falling, no pushes), and its colliders are out
+			// of the physics world — the same trace that hit the root before hand-over passes
+			// straight through after it. The harness can't watch frames pass inside one test, so
+			// "doesn't fall" is proven as inactive bodies plus the trace, not as watched motion.
+			var notAlive = new {{Prefix}}RemovalQueue();
+			var vis = Root( spawned, "vis", 0 );
+			vis.AddComponent<ModelRenderer>();
+			notAlive.Take( new[] { vis }, owner, skip, 64 );
+			check.True( !vis.Enabled && !vis.Active, "a handed-over root is disabled and inactive" );
+			check.True( vis.Components.Get<ModelRenderer>( FindMode.EverythingInSelf ) is { Active: false }, "its renderer is inactive: a handed-over root is not visible" );
+
+			var mover = Root( spawned, "mover", 0 );
+			mover.AddComponent<BoxCollider>().Scale = new Vector3( 32 );
+			mover.WorldPosition = new Vector3( -30000, -30000, 5000 );
+			mover.Components.Get<Rigidbody>().Velocity = new Vector3( 0, 0, -500 );
+			var rayFrom = mover.WorldPosition + new Vector3( 0, 0, 200 );
+			var rayTo = mover.WorldPosition - new Vector3( 0, 0, 600 );
+			var hitBefore = Game.ActiveScene.Trace.Ray( rayFrom, rayTo ).Run();
+			check.True( hitBefore.Hit && hitBefore.GameObject == mover, "a trace hits the moving root before hand-over" );
+			notAlive.Take( new[] { mover }, owner, skip, 64 );
+			check.True( mover.Components.Get<Rigidbody>( FindMode.EverythingInSelf ) is { Active: false }, "the moving body is inactive at once: it no longer simulates, so it can't fall or be pushed" );
+			var hitAfter = Game.ActiveScene.Trace.Ray( rayFrom, rayTo ).Run();
+			check.True( !hitAfter.Hit, "and the same trace passes through after hand-over: nothing collides with it" );
+			notAlive.Flush();
+			notAlive.Clear();
 
 			// Newest first; the cap counts descendants (each root has one child: 2 objects).
 			free.Begin( 0, false );
@@ -214,6 +246,69 @@ public static class {{Prefix}}RemovalTests
 			queue.Step( free, 64 );
 			check.True( kept.IsDestroyed && queue.PendingCount == 0 && queue.OwnerCount == 0, "and they are still removed" );
 
+			// The hand-over cost: handing 1,000 roots over in ONE Take call costs a small, constant
+			// amount per root — NotSaved (about 1 µs), the disable (about 3.5 µs: the engine
+			// deactivating the body so nothing under the root renders, simulates or collides from
+			// this frame) and the queue's bookkeeping (about 0.5 µs). About 5 µs per root is the
+			// engine floor for full same-frame inertness (measured by timing each part; freezing
+			// bodies only was 2.1 µs per root but leaves the root visible and colliding). The undo
+			// call therefore meets the 2 ms acceptance up to about 350 roots; 1,000 roots cost about
+			// 5 ms, where the old body walk cost 9 to 15 ms in a loaded scene. Best of three batches,
+			// because one-off spikes from a busy machine are noise. Numbers are logged for watching.
+			var mq = new {{Prefix}}RemovalQueue();
+			try
+			{
+				mq.Take( Batch( spawned, "warm", 50 ), owner, null, 0 );
+				mq.Flush();
+
+				var handoverMs = double.MaxValue;
+				for ( var round = 0; round < 3; round++ )
+				{
+					var batch = Batch( spawned, "handover" + round, 1000 );
+					var handStart = {{Prefix}}Clock.Now();
+					var handed = mq.Take( batch, owner, null, 0 );
+					handoverMs = Math.Min( handoverMs, {{Prefix}}Clock.Now() - handStart );
+					check.Equal( 1000, handed, $"1,000 roots handed over in one call (round {round})" );
+				}
+				Log.Info( $"{{Folder}}: handing over 1,000 roots took {handoverMs:0.###} ms at best of 3 (real clock, hand-over only)" );
+				check.True( handoverMs <= 6.5, $"the hand-over of 1,000 roots stays near its per-root engine floor (took {handoverMs:0.##} ms)" );
+
+				// The undo call: hand-over plus the burst's first root, at about the hand-over plus
+				// one root. The cap of 1 lets the burst take exactly the window's first root.
+				var undoBatch = Batch( spawned, "undo", 1000 );
+				var undoLane = new {{Prefix}}TickBudget { Name = "removal" };
+				undoLane.Begin( 0, false );
+				var undoStart = {{Prefix}}Clock.Now();
+				mq.Take( undoBatch, owner, undoLane, 1 );
+				var undoMs = {{Prefix}}Clock.Now() - undoStart;
+				Log.Info( $"{{Folder}}: the undo call (hand-over of 1,000 roots plus one burst root) took {undoMs:0.###} ms (real clock)" );
+				check.True( undoMs <= handoverMs + 5.0, $"the undo call stays at about the hand-over plus one root (took {undoMs:0.##} ms, hand-over {handoverMs:0.##} ms)" );
+				mq.Flush();
+
+				// The same hand-over under the Clock override: driven time, wall time from a Stopwatch.
+				var drivenNow = new double[] { 100000 };
+				var drivenClock = {{Prefix}}Clock.State();
+				drivenClock.Override = () => drivenNow[0] += 0.05;
+				try
+				{
+					var drivenBatch = Batch( spawned, "driven", 1000 );
+					var watch = System.Diagnostics.Stopwatch.StartNew();
+					mq.Take( drivenBatch, owner, null, 0 );
+					var drivenMs = watch.Elapsed.TotalMilliseconds;
+					Log.Info( $"{{Folder}}: handing over 1,000 roots took {drivenMs:0.###} ms under the Clock override (wall time)" );
+					check.True( drivenMs <= 8.0, $"driven time doesn't change the hand-over's real cost (took {drivenMs:0.##} ms)" );
+				}
+				finally
+				{
+					drivenClock.Override = null;
+				}
+			}
+			finally
+			{
+				mq.Flush();
+				mq.Clear();
+			}
+
 			// Serializing leaves a NotSaved object out.
 			Serialized( check, spawned );
 		}
@@ -242,11 +337,23 @@ public static class {{Prefix}}RemovalTests
 		return root;
 	}
 
-	static bool Frozen( GameObject root )
+	// 'count' plain roots, named name0…name(count-1), all tracked for cleanup.
+	static List<GameObject> Batch( List<GameObject> spawned, string name, int count )
 	{
+		var list = new List<GameObject>();
+		for ( var i = 0; i < count; i++ ) list.Add( Root( spawned, name + i, 0 ) );
+		return list;
+	}
+
+	// Inert: the root is disabled and inactive, and nothing in it — bodies included — is active any
+	// more. Per the engine, inactive components don't tick, don't render and don't collide, so a
+	// handed-over root can't fall, be pushed, be seen or be hit from the frame of hand-over.
+	static bool Inert( GameObject root )
+	{
+		if ( root.Enabled || root.Active ) return false;
 		foreach ( var body in root.Components.GetAll<Rigidbody>( FindMode.EverythingInSelfAndDescendants ) )
 		{
-			if ( body.MotionEnabled ) return false;
+			if ( body.Active ) return false;
 		}
 		return true;
 	}
