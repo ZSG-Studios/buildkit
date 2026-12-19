@@ -26,6 +26,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $failures = New-Object System.Collections.Generic.List[string]
+$declared = New-Object System.Collections.Generic.List[string]
 
 function Fail( [string] $message ) { $failures.Add( $message ) }
 
@@ -80,6 +81,7 @@ foreach ( $addon in $addons | Where-Object { -not $Only -or ( $Only -split ',' )
 		$typePattern = '(?m)^(?:public |internal )?(?:sealed |static |abstract |partial )*(?:class|interface|struct|enum|record) (\w+)'
 		foreach ( $match in [regex]::Matches( $text, $typePattern ) ) {
 			$type = $match.Groups[1].Value
+			$declared.Add( "$type ($relative)" )
 			if ( -not ( $type.StartsWith( $prefix ) -or $type.StartsWith( "I$prefix" ) ) ) {
 				Fail "${name}: $relative declares $type, which must start with $prefix"
 			}
@@ -90,6 +92,7 @@ foreach ( $addon in $addons | Where-Object { -not $Only -or ( $Only -split ',' )
 	$langPath = Join-Path $scriptRoot "$name.lang"
 	if ( -not ( Test-Path $langPath ) ) { Fail "${name}: missing $name/$name.lang"; continue }
 	$lang = Get-Content $langPath -Raw | ConvertFrom-Json
+	if ( $lang.'@prefix' -cne $name ) { Fail "${name}: $name.lang must declare @prefix $name" }
 	$keys = @( $lang.PSObject.Properties.Name | Where-Object { $_ -ne '@prefix' } | ForEach-Object { "$name.$_" } )
 	# A key ending in a resource extension (".sound", ".model" …) is read as a file path in .sent files.
 	foreach ( $key in $keys ) { if ( $key -match '\.(sound|model|material|prefab|scene|sent|vpcf|vmdl|vmat|vsnd|shader|json|png|jpg)$' ) { Fail "${name}: phrase $key ends like a resource file; rename it" } }
@@ -107,6 +110,9 @@ foreach ( $addon in $addons | Where-Object { -not $Only -or ( $Only -split ',' )
 		}
 	}
 }
+
+# Across addons: a top-level type name declared twice would collide when the addons load together.
+$declared | Group-Object { ( $_ -split ' ' )[0] } | Where-Object { $_.Count -gt 1 } | ForEach-Object { Fail "type $( $_.Name ) is declared more than once: $( $_.Group -join ', ' )" }
 
 if ( $Compile ) {
 	. ( Join-Path $PSScriptRoot 'Harness.ps1' )

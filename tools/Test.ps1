@@ -67,7 +67,7 @@ try {
 		if ( Test-Path $file ) { Get-Content $file | Where-Object { $_ -and $_ -notmatch '^\s*#' } }
 	} )
 	foreach ( $problem in Get-HarnessConsoleProblems $cursor ) {
-		if ( $expected | Where-Object { $problem -match $_ } ) { Write-Host "EXPECTED console: $problem"; continue }
+		if ( $expected | Where-Object { ( $problem -replace ' \(x\d+\)$', '' ) -match $_ } ) { Write-Host "EXPECTED console: $problem"; continue }
 		Write-Host "FAIL console: $problem"; $failed++
 	}
 }

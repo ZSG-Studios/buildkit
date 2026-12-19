@@ -78,7 +78,7 @@ Each project starts as a copy of the `sandbox.addon` template: `ParentPackage: f
 - **Host.** Queued spawn (N per tick). `StackPolicy` limits max per stack, total props and rate. One undo group, with owner set.
 
 ## Phase 2: Circuit core
-- **Types:** Number, Bool, String, Vector, Angle, Entity, Array, Table (`CircuitValue`). Ports are declared with `[CircuitInput]`/`[CircuitOutput]`.
+- **Types:** Number, Bool, String, Vector, Angle, Entity, Array, Table (`CircuitValue`). Ports are declared in each component's `DefinePorts` (scripts can't declare or read custom attributes).
 - **Native bridge:** every Number and Bool port is *also* a real Sandbox signal port. Circuit gates can then drive stock thrusters, lights, wheels and motors, and stock buttons and seats can feed Circuit.
 - **`CircuitSystem` (host):** delivers on change, has a per-tick loop guard, and stores wires as `[Property]` refs plus a `ManualLink` pair, so saves and dupes keep them.
 - **Tools:**
