@@ -1,0 +1,43 @@
+/// <summary>
+/// <see cref="AlignPolicy.Reset"/> puts every limit back to the defaults a new policy has, so a host
+/// game or a test can undo its changes in one call.
+/// </summary>
+public static class AlignPolicyTests
+{
+	public static string Run()
+	{
+		var check = new AlignCheck();
+		var defaults = new AlignPolicy();
+		var policy = new AlignPolicy
+		{
+			MaxConstructs = 1,
+			MaxReach = 2f,
+			BoundsSlack = 3f,
+			MaxMoveDistance = 4f,
+			MaxOffset = 5f,
+			MinGrid = 6f,
+			MaxGrid = 7f,
+			MaxUndoMarkers = 8,
+			MaxRequestsPerSecond = 9,
+		};
+
+		policy.Reset();
+		check.Equal( defaults.MaxConstructs, policy.MaxConstructs, "Reset restores MaxConstructs" );
+		check.Near( defaults.MaxReach, policy.MaxReach, 0.0001f, "Reset restores MaxReach" );
+		check.Near( defaults.BoundsSlack, policy.BoundsSlack, 0.0001f, "Reset restores BoundsSlack" );
+		check.Near( defaults.MaxMoveDistance, policy.MaxMoveDistance, 0.0001f, "Reset restores MaxMoveDistance" );
+		check.Near( defaults.MaxOffset, policy.MaxOffset, 0.0001f, "Reset restores MaxOffset" );
+		check.Near( defaults.MinGrid, policy.MinGrid, 0.0001f, "Reset restores MinGrid" );
+		check.Near( defaults.MaxGrid, policy.MaxGrid, 0.0001f, "Reset restores MaxGrid" );
+		check.Equal( defaults.MaxUndoMarkers, policy.MaxUndoMarkers, "Reset restores MaxUndoMarkers" );
+		check.Equal( defaults.MaxRequestsPerSecond, policy.MaxRequestsPerSecond, "Reset restores MaxRequestsPerSecond" );
+
+		// The documented defaults.
+		check.Equal( 32, policy.MaxConstructs, "32 constructs" );
+		check.Near( 4608f, policy.MaxReach, 0.0001f, "4608 reach" );
+		check.Equal( 128, policy.MaxUndoMarkers, "128 undo markers" );
+		check.Equal( 10, policy.MaxRequestsPerSecond, "10 requests per second" );
+
+		return check.Result();
+	}
+}

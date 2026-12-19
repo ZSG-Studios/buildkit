@@ -9,7 +9,26 @@ public sealed class AlignRateLimit
 	/// </summary>
 	public const float Window = 1f;
 
+	/// <summary>
+	/// How often, in seconds, the host looks for players who left (<see cref="PruneDue"/>).
+	/// </summary>
+	public const float PruneInterval = 5f;
+
 	readonly Dictionary<Guid, List<float>> times = new();
+	float lastPrune = float.NaN;
+
+	/// <summary>
+	/// Whether it is time to look for players who left: the first call, then once every
+	/// <paramref name="interval"/> seconds (or at once if the clock went back, after a map change).
+	/// Returns true at most once per interval, and records <paramref name="now"/> when it does.
+	/// </summary>
+	public bool PruneDue( float now, float interval )
+	{
+		if ( !float.IsNaN( lastPrune ) && now >= lastPrune && now - lastPrune < interval ) return false;
+
+		lastPrune = now;
+		return true;
+	}
 
 	/// <summary>
 	/// Drops this player's times older than the window (or from a later clock, after a map change),
@@ -45,9 +64,12 @@ public sealed class AlignRateLimit
 
 	/// <summary>
 	/// Forgets every player whose id isn't in <paramref name="connected"/>. Returns how many were forgotten.
+	/// A null or empty set is read as "unknown" and forgets nobody.
 	/// </summary>
 	public int Prune( HashSet<Guid> connected )
 	{
+		if ( connected is null || connected.Count == 0 ) return 0;
+
 		var gone = times.Keys.Where( id => !connected.Contains( id ) ).ToList();
 		foreach ( var id in gone )
 		{
@@ -58,7 +80,11 @@ public sealed class AlignRateLimit
 	}
 
 	/// <summary>
-	/// Forgets every player's requests.
+	/// Forgets every player's requests, and when it last looked for players who left.
 	/// </summary>
-	public void Clear() => times.Clear();
+	public void Clear()
+	{
+		times.Clear();
+		lastPrune = float.NaN;
+	}
 }

@@ -1,6 +1,11 @@
 # Align changelog
 
 ## Unreleased
+### Wave 3
+- `AlignPolicy.Reset()` puts every limit back to its default (as `StackPolicy` and `BlueprintPolicy` have).
+- Players who left are looked for at most every 5 seconds (`AlignRateLimit.PruneInterval`), not on every request, and their undo markers are removed on any request, not only actions.
+- A player list that is empty (a game hiding `Connection.All`) or missing the caller forgets nobody, so it can't remove every undo marker and break undo of earlier actions.
+
 ### Finishing pass
 - Removing and clearing constructs and averaging points go through the host game's tool-action events (reload and secondary), so a host game can cancel them, and removing and clearing count against the request rate limit (new hook `AlignHostHooks.Edit`).
 - Players who leave are forgotten: their request times on every request, their undo markers on the next action.

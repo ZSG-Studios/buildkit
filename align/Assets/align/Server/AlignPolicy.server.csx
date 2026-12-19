@@ -49,4 +49,20 @@ public sealed class AlignPolicy
 	/// than anyone clicks the toolgun by hand, so only spam is refused.
 	/// </summary>
 	public int MaxRequestsPerSecond { get; set; } = 10;
+
+	/// <summary>
+	/// Puts every limit back to its default.
+	/// </summary>
+	public void Reset()
+	{
+		MaxConstructs = 32;
+		MaxReach = 4608f;
+		BoundsSlack = 16f;
+		MaxMoveDistance = 16384f;
+		MaxOffset = 4096f;
+		MinGrid = 0.125f;
+		MaxGrid = 1024f;
+		MaxUndoMarkers = 128;
+		MaxRequestsPerSecond = 10;
+	}
 }

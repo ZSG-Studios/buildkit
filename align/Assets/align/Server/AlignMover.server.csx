@@ -58,11 +58,12 @@ public static class AlignMover
 
 	/// <summary>
 	/// Removes the undo markers of players who are no longer connected (their undo history went with
-	/// them). Markers with no owner are left alone. Returns how many were removed.
+	/// them). Markers with no owner are left alone. A null or empty set is read as "unknown" (a game
+	/// may hide <c>Connection.All</c>) and removes nothing. Returns how many were removed.
 	/// </summary>
 	public static int PruneDeparted( Scene scene, HashSet<Guid> connected )
 	{
-		if ( scene is null ) return 0;
+		if ( scene is null || connected is null || connected.Count == 0 ) return 0;
 
 		var gone = scene.GetAll<AlignUndoMarker>()
 			.Where( x => x.IsValid() && !x.GameObject.IsDestroyed && x.OwnerId != Guid.Empty && !connected.Contains( x.OwnerId ) )

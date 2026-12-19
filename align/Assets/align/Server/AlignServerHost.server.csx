@@ -62,31 +62,56 @@ public static class AlignServerHost
 		var reason = Admit( caller );
 		if ( reason is not null ) return AlignActionResult.Refuse( reason );
 
-		var scene = request?.Target?.Scene;
-		if ( scene is not null ) AlignMover.PruneDeparted( scene, Connected() );
-
 		return AlignActions.Act( caller, request );
 	}
 
 	/// <summary>
-	/// Forgets the request times of players who are no longer connected. Returns how many were forgotten.
-	/// Their undo markers are removed on the next action (<see cref="AlignMover.PruneDeparted"/>), and
-	/// their constructs live on their tool, which leaves with their player.
+	/// Forgets players who are no longer connected, now: their request times, and their undo markers in
+	/// the active scene. Their constructs live on their tool, which leaves with their player. Requests
+	/// do this on their own every <see cref="AlignRateLimit.PruneInterval"/> seconds. Returns how many
+	/// players' request times were forgotten.
 	/// </summary>
-	public static int PruneDeparted() => rate.Prune( Connected() );
+	public static int PruneDeparted() => Prune( Game.ActiveScene, Connected(), null );
+
+	/// <summary>
+	/// Forgets the players who aren't in <paramref name="connected"/>: their request times, and their undo
+	/// markers in <paramref name="scene"/>. Does nothing when the set can't be trusted: when it is empty
+	/// (a game may hide <c>Connection.All</c>) or doesn't hold <paramref name="caller"/> (when given).
+	/// Returns how many players' request times were forgotten.
+	/// </summary>
+	public static int Prune( Scene scene, HashSet<Guid> connected, Connection caller )
+	{
+		if ( !Trusted( connected, caller ) ) return 0;
+
+		AlignMover.PruneDeparted( scene, connected );
+		return rate.Prune( connected );
+	}
+
+	/// <summary>
+	/// Whether <paramref name="connected"/> looks like the real player list: not empty, and holding
+	/// <paramref name="caller"/> when one is given.
+	/// </summary>
+	public static bool Trusted( HashSet<Guid> connected, Connection caller )
+	{
+		if ( connected is null || connected.Count == 0 ) return false;
+
+		return caller is null || connected.Contains( caller.Id );
+	}
 
 	static HashSet<Guid> Connected() => Connection.All.Select( c => c.Id ).ToHashSet();
 
 	/// <summary>
 	/// Whether a request from <paramref name="caller"/> may run now: there is a caller and they are
-	/// under the rate limit. Every admitted request counts, even one refused later. Returns null or a
-	/// reason code.
+	/// under the rate limit. Every admitted request counts, even one refused later. Players who left
+	/// are forgotten first, at most once every <see cref="AlignRateLimit.PruneInterval"/> seconds.
+	/// Returns null or a reason code.
 	/// </summary>
 	static string Admit( Connection caller )
 	{
 		if ( caller is null ) return "align.refuse.unavailable";
 
-		PruneDeparted();
+		if ( rate.PruneDue( Time.Now, AlignRateLimit.PruneInterval ) ) Prune( Game.ActiveScene, Connected(), caller );
+
 		return rate.TryUse( caller.Id, Time.Now, policy.MaxRequestsPerSecond ) ? null : "align.refuse.rate";
 	}
 }
