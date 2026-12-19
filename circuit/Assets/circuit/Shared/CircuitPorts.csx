@@ -1,0 +1,62 @@
+/// <summary>
+/// The inputs and outputs a <see cref="CircuitComponent"/> declares in its <c>DefinePorts</c>.
+/// Scripts can't read attributes by reflection, so ports are declared here explicitly, in order.
+/// </summary>
+public sealed class CircuitPorts
+{
+	readonly List<CircuitPort> inputs = new();
+	readonly List<CircuitPort> outputs = new();
+
+	/// <summary>
+	/// The inputs, in declaration order.
+	/// </summary>
+	public IReadOnlyList<CircuitPort> Inputs => inputs;
+
+	/// <summary>
+	/// The outputs, in declaration order.
+	/// </summary>
+	public IReadOnlyList<CircuitPort> Outputs => outputs;
+
+	/// <summary>
+	/// Declares an input. Ids are unique per component and never change once released.
+	/// </summary>
+	public CircuitPort Input( string id, CircuitType type )
+	{
+		var port = new CircuitPort( id, type, true, null );
+		inputs.Add( port );
+		return port;
+	}
+
+	/// <summary>
+	/// Declares an output. For Number and Bool outputs pass <paramref name="native"/>, which reads
+	/// the component's matching <c>[SignalOutput]</c> property, so stock Sandbox inputs can be wired to it too.
+	/// </summary>
+	public CircuitPort Output( string id, CircuitType type, System.Func<SignalOutput> native = null )
+	{
+		var port = new CircuitPort( id, type, false, native );
+		outputs.Add( port );
+		return port;
+	}
+
+	/// <summary>
+	/// The input with this id (ignoring case), or null.
+	/// </summary>
+	public CircuitPort FindInput( string id ) => Find( inputs, id );
+
+	/// <summary>
+	/// The output with this id (ignoring case), or null.
+	/// </summary>
+	public CircuitPort FindOutput( string id ) => Find( outputs, id );
+
+	static CircuitPort Find( List<CircuitPort> ports, string id )
+	{
+		if ( string.IsNullOrEmpty( id ) ) return null;
+
+		foreach ( var port in ports )
+		{
+			if ( string.Equals( port.Id, id, StringComparison.OrdinalIgnoreCase ) ) return port;
+		}
+
+		return null;
+	}
+}

@@ -1,0 +1,37 @@
+/// <summary>
+/// One Circuit wire, stored on the component it feeds (an input has at most one wire). The
+/// fields are [Property], so saves and dupes keep the wire and remap its references.
+/// <see cref="Link"/> is this end of the <see cref="ManualLink"/> pair that groups the two objects
+/// into one contraption; destroying either end of the pair (undo, remover) ends the wire.
+/// </summary>
+public sealed class CircuitWire
+{
+	/// <summary>
+	/// The id of the input this wire feeds.
+	/// </summary>
+	[Property]
+	public string Input { get; set; }
+
+	/// <summary>
+	/// The component whose output drives the wire.
+	/// </summary>
+	[Property]
+	public CircuitComponent Source { get; set; }
+
+	/// <summary>
+	/// The id of the source's output.
+	/// </summary>
+	[Property]
+	public string Output { get; set; }
+
+	/// <summary>
+	/// The target-side object of the link pair carrying this wire.
+	/// </summary>
+	[Property]
+	public GameObject Link { get; set; }
+
+	/// <summary>
+	/// Whether the wire still works: its source and its link both exist.
+	/// </summary>
+	public bool IsLive => Source.IsValid() && Link.IsValid();
+}

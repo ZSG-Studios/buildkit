@@ -1,0 +1,51 @@
+/// <summary>
+/// Memory: when Store turns on, Out takes Data and keeps it until the next time. Reset puts Out
+/// back to 0. All ports are also Sandbox signal ports.
+/// </summary>
+[Title( "#circuit.gate.latch" ), Icon( "save" )]
+public sealed class CircuitLatchGate : CircuitComponent
+{
+	bool wasStoring;
+
+	/// <summary>
+	/// The value to remember, as a stock Sandbox signal input.
+	/// </summary>
+	[SignalInput]
+	public float Data { get => (float)Number( "Data" ); set => Receive( "Data", value ); }
+
+	/// <summary>
+	/// Remembers Data when it turns on, as a stock Sandbox signal input.
+	/// </summary>
+	[SignalInput]
+	public bool Store { get => Bool( "Store" ); set => Receive( "Store", value ); }
+
+	/// <summary>
+	/// Clears the memory to 0 while on, as a stock Sandbox signal input.
+	/// </summary>
+	[SignalInput]
+	public bool Reset { get => Bool( "Reset" ); set => Receive( "Reset", value ); }
+
+	/// <summary>
+	/// The remembered value, as a stock Sandbox signal output.
+	/// </summary>
+	[Property, Sync( SyncFlags.FromHost ), Hide, SignalOutput.Analog]
+	public SignalOutput Out { get; set; } = new();
+
+	protected override void DefinePorts( CircuitPorts ports )
+	{
+		ports.Input( "Data", CircuitType.Number );
+		ports.Input( "Store", CircuitType.Bool );
+		ports.Input( "Reset", CircuitType.Bool );
+		ports.Output( "Out", CircuitType.Number, () => Out );
+	}
+
+	protected override void Evaluate()
+	{
+		var storing = Bool( "Store" );
+		var rising = storing && !wasStoring;
+		wasStoring = storing;
+
+		if ( Bool( "Reset" ) ) Set( "Out", 0.0 );
+		else if ( rising ) Set( "Out", Number( "Data" ) );
+	}
+}

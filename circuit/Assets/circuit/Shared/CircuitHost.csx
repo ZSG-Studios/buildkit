@@ -1,15 +1,53 @@
 /// <summary>
-/// The host side of Circuit, as hooks. The tools are shared, but the work and the rules run only on
-/// the host, in Server/CircuitServerHost.server.csx, which fills these in when it loads. Clients never
-/// have that file, so on a client every hook is null.
+/// The host side of Circuit, as hooks. Components and tools are shared, but delivery, wiring and
+/// spawning run only on the host, in Server/*.server.csx, which fills these in when it loads.
+/// Clients never have those files, so on a client every hook is null and callers do nothing
+/// (components) or refuse with <c>circuit.refuse.unavailable</c> (tools).
 /// </summary>
 public sealed class CircuitHostHooks
 {
 	/// <summary>
-	/// Checks whether a player may use Circuit on an object. Returns null when they may, or a
-	/// refusal reason code (a phrase key) when they may not.
+	/// A component came alive on the host: start delivering to and from it.
 	/// </summary>
-	public System.Func<Connection, GameObject, string> Probe { get; set; }
+	public System.Action<CircuitComponent> Attach { get; set; }
+
+	/// <summary>
+	/// A component went away on the host: stop delivering to and from it.
+	/// </summary>
+	public System.Action<CircuitComponent> Detach { get; set; }
+
+	/// <summary>
+	/// A component's output took a new value: deliver it down every wire from that output.
+	/// </summary>
+	public System.Action<CircuitComponent, CircuitPort> OutputChanged { get; set; }
+
+	/// <summary>
+	/// Something outside Circuit (a stock Sandbox signal) changed a component's input: evaluate it.
+	/// </summary>
+	public System.Action<CircuitComponent> InputChanged { get; set; }
+
+	/// <summary>
+	/// Called by every component each fixed update; runs one Circuit tick per fixed update.
+	/// </summary>
+	public System.Action Tick { get; set; }
+
+	/// <summary>
+	/// Wires an output into an input for a player. Returns the link object to put in their
+	/// undo, or a refusal reason.
+	/// </summary>
+	public System.Func<CircuitLinkRequest, CircuitHostResult> Link { get; set; }
+
+	/// <summary>
+	/// Removes the wire into <c>target.input</c> for a player. Returns null, or a refusal reason.
+	/// </summary>
+	public System.Func<Connection, CircuitComponent, string, string> Unlink { get; set; }
+
+	/// <summary>
+	/// Makes a catalogue component on a surface, welded to the object there or frozen on the
+	/// world. The object isn't network spawned yet, so the tool can set its owner first.
+	/// Returns the object, or a refusal reason.
+	/// </summary>
+	public System.Func<CircuitSpawnRequest, CircuitHostResult> Spawn { get; set; }
 }
 
 /// <summary>

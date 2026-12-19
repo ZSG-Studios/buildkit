@@ -1,0 +1,67 @@
+// Circuit's component list. Colours and sizes come from Sandbox's theme only.
+@import "/UI/Theme.scss";
+
+.circuit-catalog
+{
+	flex-direction: column;
+	width: 100%;
+	gap: 4px;
+}
+
+.circuit-search
+{
+	width: 100%;
+}
+
+.circuit-list
+{
+	flex-direction: column;
+	gap: 2px;
+}
+
+.circuit-category
+{
+	margin-top: 6px;
+	color: $ui-text-muted;
+	text-transform: uppercase;
+}
+
+.circuit-row
+{
+	flex-direction: row;
+	align-items: center;
+	gap: 6px;
+	padding: 4px 6px;
+	border: 1px solid transparent;
+	border-radius: $ui-menu-radius;
+	color: $ui-text;
+	cursor: pointer;
+
+	&:hover
+	{
+		background-color: $ui-hover-fill;
+	}
+
+	.circuit-title
+	{
+		flex-grow: 1;
+	}
+
+	.circuit-check
+	{
+		opacity: 0;
+	}
+
+	&.selected
+	{
+		border-color: $color-accent;
+
+		.circuit-check
+		{
+			opacity: 1;
+			color: $color-accent;
+		}
+	}
+}
+
+@import "/UI/Theme/Apply.scss";
