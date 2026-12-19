@@ -1,39 +1,48 @@
 //
-// Host only. Splits a blueprint's roots into groups that can be read apart. The engine resolves a
-// reference between objects (a weld's body, a link, a wire) only when both are read in one batch, so
-// roots that refer to each other, directly or through others, form one group and are read together.
-// Roots that share nothing are each their own group. Found with one walk over the blueprint's JSON,
-// which also collects every id it holds. The walk is itself sliced: a paste walks a few roots per tick
-// within the runner's read budget (Step), and the held blueprint keeps the finished result for its
-// next pastes.
+// Host only. Splits a blueprint's roots into strongly connected components that can be read apart.
+// The engine resolves a reference to an object read in an EARLIER batch or in the same one
+// (BlueprintSplitReadTests), so the components are read in reference order - a component another one
+// refers to comes first - and packed into slices of at most ReadSliceObjects objects
+// (BlueprintPasteJob). Roots that refer to each other in a cycle (a link pair, a wire loop) form one
+// component and are read together; roots that share nothing are each their own. A component of more
+// objects than the policy's MaxGroupObjects can't be read within one bounded item, so the blueprint is
+// refused with group_too_big; a single root holding more than that is refused during the walk itself,
+// without walking the rest of its tree. Found with one walk over the blueprint's JSON, which also
+// collects every id it holds. The walk is itself sliced: a paste walks a few roots per tick within the
+// runner's read budget, a copy job a batch per step, and the held blueprint keeps the finished result
+// for its next pastes.
 //
 
 using System.Text.Json.Nodes;
 
 /// <summary>
-/// The groups of roots one paste reads together, and every object and component id the blueprint holds.
+/// The components of roots one paste reads, in read order, and every object and component id the
+/// blueprint holds.
 /// </summary>
 public sealed class BlueprintClusters
 {
 	readonly List<List<string>> references = new();
 	readonly Dictionary<string, int> owner = new();
 	readonly HashSet<string> seen = new();
-	readonly List<int> parent = new();
+	readonly List<HashSet<int>> linked = new();
 
 	/// <summary>
-	/// The groups, each a list of root indices in blueprint order, ordered by their first root. Empty
-	/// until <see cref="IsComplete"/>.
+	/// The strongly connected components, in read order: a component another one refers to comes before
+	/// the ones referring to it, and each one's roots are in blueprint order. Empty until
+	/// <see cref="IsComplete"/>.
 	/// </summary>
 	public List<List<int>> Groups { get; set; } = new();
 
 	/// <summary>
 	/// Every object and component id the blueprint holds, in lower case, each once, in blueprint order
-	/// (as <see cref="BlueprintSanitizer.CollectIds"/> finds them). Whole once <see cref="IsComplete"/>.
+	/// (as <see cref="BlueprintSanitizer.CollectIds"/> finds them). Whole once <see cref="IsComplete"/>,
+	/// unless <see cref="TooBig"/> stopped the walk early.
 	/// </summary>
 	public List<string> Ids { get; set; } = new();
 
 	/// <summary>
-	/// How many objects, children included, each root walked so far holds, by root index.
+	/// How many objects, children included, each root walked so far holds, by root index. A root alone
+	/// past <see cref="GroupCap"/> is counted only up to the cap plus one.
 	/// </summary>
 	public List<int> Sizes { get; set; } = new();
 
@@ -43,18 +52,33 @@ public sealed class BlueprintClusters
 	public int Walked => Sizes.Count;
 
 	/// <summary>
-	/// True once every root is walked and the groups are found.
+	/// True once every root is walked and the components are found, or the walk stopped on
+	/// <see cref="TooBig"/>.
 	/// </summary>
 	public bool IsComplete { get; private set; }
 
 	/// <summary>
-	/// The objects, children included, the largest group holds: the most one read of this blueprint costs.
+	/// The objects, children included, the largest component holds: the most one read of this blueprint
+	/// costs. Only meaningful once <see cref="IsComplete"/> and not <see cref="TooBig"/>.
 	/// </summary>
 	public int Largest => Groups.Count == 0 ? 0 : Groups.Max( x => x.Sum( i => Sizes[i] ) );
 
 	/// <summary>
-	/// The groups of <paramref name="roots"/>, found at once. Entries that aren't objects are left out
-	/// of every group.
+	/// True when a root alone (with every child under it) held more than <see cref="GroupCap"/> objects:
+	/// the blueprint is refused whatever the rest of it holds, and the rest was not walked.
+	/// </summary>
+	public bool TooBig { get; private set; }
+
+	/// <summary>
+	/// The refusal backstop while walking: a root alone bigger than this marks <see cref="TooBig"/>
+	/// without walking its whole tree. 0 or less counts every root in full. Set from the policy before
+	/// walking.
+	/// </summary>
+	public int GroupCap { get; set; }
+
+	/// <summary>
+	/// The components of <paramref name="roots"/>, found at once. Entries that aren't objects are left
+	/// out of every component.
 	/// </summary>
 	public static BlueprintClusters Find( JsonArray roots )
 	{
@@ -64,26 +88,39 @@ public sealed class BlueprintClusters
 	}
 
 	/// <summary>
-	/// Walks the next roots of <paramref name="roots"/> while <paramref name="driver"/>'s read budget takes
-	/// their objects (<see cref="BlueprintPasteDriver.TryReserve"/>; null walks them all), and finds the
-	/// groups after the last. Returns <see cref="IsComplete"/>.
+	/// Walks the next roots of <paramref name="roots"/> while <paramref name="driver"/>'s read budget
+	/// takes their objects (<see cref="BlueprintPasteDriver.TryReserve"/>; null walks them all), at most
+	/// <paramref name="maxRoots"/> of them this call (0 for no limit), and finds the components after
+	/// the last. Returns <see cref="IsComplete"/>.
 	/// </summary>
-	public bool Step( JsonArray roots, BlueprintPasteDriver driver )
+	public bool Step( JsonArray roots, BlueprintPasteDriver driver, int maxRoots = 0 )
 	{
 		if ( IsComplete ) return true;
 
 		var count = roots?.Count ?? 0;
-		while ( Walked < count )
+		var left = maxRoots <= 0 ? int.MaxValue : maxRoots;
+		while ( Walked < count && left > 0 )
 		{
 			var i = Walked;
 			var root = roots[i] as JsonObject;
-			var size = root is null ? 0 : CountObjects( root );
+
+			// A root alone past the cap can never be read within one item: refuse now, without walking
+			// the rest of its tree (a root with thousands of children is found in the first few).
+			var size = root is null ? 0 : CountObjects( root, GroupCap );
+			if ( GroupCap > 0 && size > GroupCap )
+			{
+				TooBig = true;
+				IsComplete = true;
+				return true;
+			}
+
 			if ( driver is not null && size > 0 && !driver.TryReserve( size ) ) return false;
 
 			Sizes.Add( size );
-			parent.Add( i );
+			linked.Add( new HashSet<int>() );
 			var referenced = new List<string>();
 			references.Add( referenced );
+			left--;
 			if ( root is null ) continue;
 
 			var defined = new List<string>();
@@ -93,46 +130,118 @@ public sealed class BlueprintClusters
 				if ( seen.Add( id ) ) Ids.Add( id );
 
 				// An id two roots both claim joins them: reading them apart would give one of them the wrong id.
-				if ( owner.TryGetValue( id, out var other ) ) Union( i, other );
+				if ( owner.TryGetValue( id, out var other ) )
+				{
+					linked[i].Add( other );
+					linked[other].Add( i );
+				}
 				else owner[id] = i;
 			}
 		}
 
-		Finish( roots, count );
-		return true;
+		if ( Walked >= count )
+		{
+			Finish( roots, count );
+			return true;
+		}
+
+		return false;
 	}
 
 	void Finish( JsonArray roots, int count )
 	{
+		// The edges between roots: each one references the root that defines the id (the id claims made
+		// one above are already there, both ways).
 		for ( var i = 0; i < count; i++ )
 		{
 			foreach ( var id in references[i] )
 			{
-				if ( owner.TryGetValue( id, out var other ) && other != i ) Union( i, other );
+				if ( owner.TryGetValue( id, out var other ) && other != i ) linked[i].Add( other );
 			}
 		}
 
-		var groupOf = new Dictionary<int, List<int>>();
-		for ( var i = 0; i < count; i++ )
+		var edges = new List<int[]>( count );
+		for ( var i = 0; i < count; i++ ) edges.Add( linked[i].ToArray() );
+
+		// Strongly connected components, iterative Tarjan: explicit stacks, no recursion, no generics.
+		// Components come out in read order - everything a component can reach is completed, and so
+		// emitted, before the component referring to it.
+		var index = new int[count];
+		var low = new int[count];
+		var onStack = new bool[count];
+		for ( var i = 0; i < count; i++ ) index[i] = -1;
+
+		var stack = new List<int>();
+		var callNode = new List<int>();
+		var callEdge = new List<int>();
+		var next = 0;
+
+		for ( var start = 0; start < count; start++ )
 		{
-			if ( roots[i] is not JsonObject ) continue;
+			if ( index[start] >= 0 || roots[start] is not JsonObject ) continue;
 
-			var top = Top( i );
-			if ( !groupOf.TryGetValue( top, out var group ) )
+			index[start] = low[start] = next++;
+			stack.Add( start );
+			onStack[start] = true;
+			callNode.Add( start );
+			callEdge.Add( 0 );
+
+			while ( callNode.Count > 0 )
 			{
-				group = new List<int>();
-				groupOf[top] = group;
-				Groups.Add( group );
-			}
+				var v = callNode[callNode.Count - 1];
+				var node = edges[v];
+				var at = callEdge[callNode.Count - 1];
+				if ( at < node.Length )
+				{
+					callEdge[callNode.Count - 1] = at + 1;
+					var w = node[at];
+					if ( index[w] < 0 )
+					{
+						index[w] = low[w] = next++;
+						stack.Add( w );
+						onStack[w] = true;
+						callNode.Add( w );
+						callEdge.Add( 0 );
+					}
+					else if ( onStack[w] && index[w] < low[v] ) low[v] = index[w];
+				}
+				else
+				{
+					if ( low[v] == index[v] )
+					{
+						var group = new List<int>();
+						int w;
+						do
+						{
+							w = stack[stack.Count - 1];
+							stack.RemoveAt( stack.Count - 1 );
+							onStack[w] = false;
+							group.Add( w );
+						}
+						while ( w != v );
 
-			group.Add( i );
+						group.Sort();
+						Groups.Add( group );
+					}
+
+					// The two call stacks are parallel: drop one frame from both, by the same index.
+					var top = callNode.Count - 1;
+					callNode.RemoveAt( top );
+					callEdge.RemoveAt( top );
+					if ( callNode.Count > 0 )
+					{
+						var parent = callNode[callNode.Count - 1];
+						if ( low[v] < low[parent] ) low[parent] = low[v];
+					}
+				}
+			}
 		}
 
-		// Only the groups, ids and sizes are kept with the held blueprint.
+		// Only the components, ids and sizes are kept with the held blueprint.
 		references.Clear();
 		owner.Clear();
 		seen.Clear();
-		parent.Clear();
+		linked.Clear();
 		IsComplete = true;
 	}
 
@@ -160,39 +269,19 @@ public sealed class BlueprintClusters
 		}
 	}
 
-	// One root entry and every child under it.
-	static int CountObjects( JsonObject obj )
+	// One root entry and every child under it, counted at most to cap + 1: a root alone past the cap is
+	// refused, so the rest of its tree is never walked. 0 or less counts in full.
+	static int CountObjects( JsonObject obj, int cap )
 	{
 		var count = 1;
 		if ( obj["Children"] is not JsonArray children ) return count;
 
 		foreach ( var child in children )
 		{
-			if ( child is JsonObject childObject ) count += CountObjects( childObject );
+			if ( child is JsonObject childObject ) count += CountObjects( childObject, cap );
+			if ( cap > 0 && count > cap ) return count;
 		}
 
 		return count;
-	}
-
-	int Top( int i )
-	{
-		while ( parent[i] != i )
-		{
-			parent[i] = parent[parent[i]];
-			i = parent[i];
-		}
-
-		return i;
-	}
-
-	void Union( int a, int b )
-	{
-		var x = Top( a );
-		var y = Top( b );
-		if ( x == y ) return;
-
-		// The smaller index leads, so groups keep blueprint order.
-		if ( x < y ) parent[y] = x;
-		else parent[x] = y;
 	}
 }

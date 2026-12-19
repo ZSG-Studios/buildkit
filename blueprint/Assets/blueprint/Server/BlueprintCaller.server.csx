@@ -28,6 +28,11 @@ public sealed class BlueprintCaller
 	public BlueprintDownload Download { get; private set; } = new();
 
 	/// <summary>
+	/// Their running or last copy, being serialized in the runner's Copy lane.
+	/// </summary>
+	public BlueprintCopyJob CopyJob { get; set; }
+
+	/// <summary>
 	/// Their running, queued or last paste.
 	/// </summary>
 	public BlueprintPasteJob Job { get; set; }
@@ -89,12 +94,13 @@ public sealed class BlueprintCaller
 	public long HeldChars => (long)(Clip?.Data?.Text?.Length ?? 0) + Upload.ReservedChars;
 
 	/// <summary>
-	/// Ends whatever they have running: a queued or running paste is cancelled, and the upload and
-	/// download are dropped.
+	/// Ends whatever they have running: a queued or running paste is cancelled, the copy being made is
+	/// dropped, and the upload and download are dropped.
 	/// </summary>
 	public void Stop()
 	{
 		if ( IsPasting ) Job.Cancel();
+		CopyJob?.Stop();
 		Upload.Reset();
 		Download.Reset();
 	}

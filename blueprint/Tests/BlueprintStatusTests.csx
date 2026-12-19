@@ -1,7 +1,8 @@
 /// <summary>
 /// The tool's status line, read by the toolgun HUD every frame, works in every state with plain numbers
 /// (the HUD shows status text as it is, and scripts can't translate words): nothing held, a blueprint
-/// held (its object count), a download coming in (its percentage) and a paste running (done/total).
+/// held (its object count), a download coming in (its percentage), a copy being made (done/total) and a
+/// paste running (done/total).
 /// </summary>
 public static class BlueprintStatusTests
 {
@@ -40,6 +41,14 @@ public static class BlueprintStatusTests
 
 			tool.PasteDone = 7;
 			check.Equal( "2", tool.Status?.Primary, "a finished paste goes back to the held count" );
+
+			tool.CopyTotal = 9;
+			tool.CopyDone = 4;
+			check.Equal( "4/9", tool.Status?.Primary, "a running copy shows done/total" );
+			check.True( tool.IsCopying, "a copy being made is Copying" );
+
+			tool.CopyDone = 9;
+			check.Equal( "2", tool.Status?.Primary, "a finished copy goes back to the held count" );
 		}
 		finally
 		{

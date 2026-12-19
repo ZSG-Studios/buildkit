@@ -89,6 +89,10 @@ public static class BlueprintUndoSliceTests
 		var undoMs = watch.Elapsed.TotalMilliseconds;
 		numbers.Add( $"undo_{Count}_ms={undoMs:0.###}" );
 
+		// Warm bound (measured about 4.6 to 4.8 ms: Sandbox's undo, the hand-over of 200 roots and one
+		// Removal burst). A regression back to destroying everything in the undo frame would pass it.
+		check.True( undoMs < 12.0, $"the undo call itself stays cheap ({undoMs:0.##} ms)" );
+
 		check.Equal( undone + 1, listener.Undone, "one undo ran" );
 		check.Equal( "#blueprint.undo.paste", listener.LastName, "the paste's entry" );
 		check.Equal( 1, listener.LastCount, "holding one object: its bundle" );

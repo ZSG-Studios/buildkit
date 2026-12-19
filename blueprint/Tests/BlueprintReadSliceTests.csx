@@ -1,10 +1,12 @@
 /// <summary>
-/// Reading a paste is sliced: roots that refer to each other (links, welds) form one group and are read
-/// together, so their references resolve, while unrelated roots are read a few per tick within
-/// PrepareObjectsPerTick (the request itself reads nothing). A 500-prop paste of loose props never reads more than the
-/// budget in a tick. The tick's read budget starts over only at a fixed tick, not with a new frame. The
-/// server's read rate and each player's read allowance hold even for the first read of a tick, and roots
-/// linked to another root are re-sent once the paste is in.
+/// Reading a paste is sliced: its roots are split into strongly connected components in reference order
+/// (a component another one refers to first), consecutive components are packed into read slices of at
+/// most ReadSliceObjects objects, so a reference to another slice points at a root read earlier, and the
+/// slices are read a few per tick within PrepareObjectsPerTick (the request itself reads nothing). A
+/// 500-prop paste of loose props never reads more than the budget in a tick. The tick's read budget
+/// starts over only at a fixed tick, not with a new frame. The server's read rate and each player's read
+/// allowance hold even for the first read of a tick, and roots linked to another root are re-sent once
+/// the paste is in.
 /// </summary>
 public static class BlueprintReadSliceTests
 {
@@ -54,10 +56,12 @@ public static class BlueprintReadSliceTests
 		if ( data is null ) return;
 
 		var clusters = BlueprintClusters.Find( data.Objects );
-		check.Equal( 3, clusters.Groups.Count, "three groups: the linked pair, the loose prop and the welded pair" );
+		check.Equal( 4, clusters.Groups.Count, "four components: the linked pair, the loose prop and each end of the weld" );
 		check.Equal( data.TotalObjects, clusters.Sizes.Sum(), "sizes count every object" );
-		check.True( clusters.Groups.All( x => x.SequenceEqual( x.OrderBy( i => i ) ) ), "each group in blueprint order" );
-		check.Equal( clusters.Groups.Max( x => x.Sum( i => clusters.Sizes[i] ) ), clusters.Largest, "the largest group's cost" );
+		check.True( clusters.Groups.All( x => x.SequenceEqual( x.OrderBy( i => i ) ) ), "each component in blueprint order" );
+		check.Equal( clusters.Groups.Max( x => x.Sum( i => clusters.Sizes[i] ) ), clusters.Largest, "the largest component's cost" );
+		check.True( clusters.Groups[0].SequenceEqual( new[] { 0, 1 } ), "the linked pair is one component (they refer to each other)" );
+		check.True( clusters.Groups[2].SequenceEqual( new[] { 4 } ) && clusters.Groups[3].SequenceEqual( new[] { 3 } ), "the weld's anchor is read before the root holding the joint" );
 		var ids = BlueprintSanitizer.CollectIds( data.Objects );
 		check.True( ids.SequenceEqual( clusters.Ids ), "the walk collects the same ids as the sanitizer" );
 
@@ -100,7 +104,7 @@ public static class BlueprintReadSliceTests
 			world.Track( job.Roots );
 		}
 
-		check.True( job.IsPrepared, "the rest is read on later ticks" );
+		check.True( job.IsPrepared, "the rest is read on later ticks (read=" + job.ReadObjects + " walked=" + (job.Clusters?.Walked ?? -1) + " prepared=" + driver.PreparedThisTick + " done=" + job.IsDone + " cancelled=" + job.IsCancelled + " refusal=" + (job.Refusal ?? "none") + " groups=" + (job.Clusters?.Groups.Count ?? -1) + " tooBig=" + (job.Clusters?.TooBig ?? false) + " largest=" + (job.Clusters?.IsComplete == true ? job.Clusters.Largest : -1) + ")" );
 		check.Equal( 3, job.Roots.Count, "every root is read" );
 		job.RunToEnd();
 		world.Track( job.Roots );
@@ -213,7 +217,7 @@ public static class BlueprintReadSliceTests
 
 		check.True( job.IsDone && !job.IsCancelled, "the paste finishes" );
 		check.True( BlueprintCallers.For( world.Caller ).Clip.Clusters.IsComplete, "the held blueprint keeps its groups for the next paste" );
-		check.Equal( count, job.Roots.Count( x => x.IsValid() && x.Enabled ), "every prop is in" );
+		check.Equal( count, job.Roots.Count( x => x.IsValid() && x.Enabled ), "every prop is in (read=" + job.ReadObjects + " spawned=" + job.Spawned + " roots=" + job.Roots.Count + " valid=" + job.Roots.Count( x => x.IsValid() ) + " groups=" + (job.Clusters?.Groups.Count ?? -1) + " walked=" + (job.Clusters?.Walked ?? -1) + " total=" + job.TotalObjects + " prepared=" + job.IsPrepared + " done=" + job.IsDone + " refusal=" + (job.Refusal ?? "none") + ")" );
 		check.True( reads.Max() <= 16, $"no tick reads more than the budget: {reads.Max()}" );
 		check.True( reads.Count( x => x > 0 ) >= (count - 16) / 16, $"the reading is spread over ticks: {reads.Count( x => x > 0 )}" );
 		check.True( ticks.Max() < TickBudgetMs, $"the slowest tick took {ticks.Max():0} ms" );

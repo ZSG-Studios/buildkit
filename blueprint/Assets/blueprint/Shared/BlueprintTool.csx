@@ -64,6 +64,16 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	[Sync( SyncFlags.FromHost )] public int PasteTotal { get; set; }
 
 	/// <summary>
+	/// Roots of the running copy serialized so far. Set by the host.
+	/// </summary>
+	[Sync( SyncFlags.FromHost )] public int CopyDone { get; set; }
+
+	/// <summary>
+	/// Roots the running copy serializes, or 0. Set by the host.
+	/// </summary>
+	[Sync( SyncFlags.FromHost )] public int CopyTotal { get; set; }
+
+	/// <summary>
 	/// The host's transfer chunk size, so uploads are cut to fit. Set by the host.
 	/// </summary>
 	[Sync( SyncFlags.FromHost )] public int TransferChunkChars { get; set; }
@@ -114,7 +124,7 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 		base.OnStart();
 
 		RegisterAction( ToolInput.Primary, () => PrimaryHint(), OnPaste );
-		RegisterAction( ToolInput.Secondary, () => AreaSelect ? "#blueprint.hint.copy_area" : "#blueprint.hint.copy", OnCopy );
+		RegisterAction( ToolInput.Secondary, () => CopyHint(), OnCopy );
 		RegisterAction( ToolInput.Reload, () => Holding ? "#blueprint.hint.clear" : null, OnClear );
 	}
 
@@ -124,15 +134,17 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	public void BuildSettingsSheet( Panel body ) => BlueprintBrowser.Build( body, this );
 
 	/// <summary>
-	/// The paste progress ("3/40"), the download progress ("50%"), or how many objects the held
-	/// blueprint has ("40"). Numbers only: the HUD shows status text as it is, and scripts can't
-	/// translate words. The primary hint says "Pasting" while a paste runs.
+	/// The paste progress ("3/40"), the copy progress ("12/500"), the download progress ("50%"), or how
+	/// many objects the held blueprint has ("40"). Numbers only: the HUD shows status text as it is, and
+	/// scripts can't translate words. The primary hint says "Pasting" while a paste runs, and the
+	/// secondary hint "Copying" while a copy is being made.
 	/// </summary>
 	public override ToolStatus? Status
 	{
 		get
 		{
 			if ( IsPasting ) return new ToolStatus( $"{PasteDone}/{PasteTotal}" );
+			if ( IsCopying ) return new ToolStatus( $"{CopyDone}/{CopyTotal}" );
 
 			var download = clipboard.Download;
 			if ( download.IsActive ) return new ToolStatus( $"{(int)(download.Progress * 100)}%" );
@@ -143,12 +155,26 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 		}
 	}
 
-	bool IsPasting => PasteTotal > 0 && PasteDone < PasteTotal;
+	/// <summary>
+	/// Whether a paste of this player is still coming in.
+	/// </summary>
+	public bool IsPasting => PasteTotal > 0 && PasteDone < PasteTotal;
+
+	/// <summary>
+	/// Whether a copy for this player is still being made.
+	/// </summary>
+	public bool IsCopying => CopyTotal > 0 && CopyDone < CopyTotal;
 
 	string PrimaryHint()
 	{
 		if ( IsPasting ) return "#blueprint.hint.pasting";
 		return Holding ? "#blueprint.hint.paste" : null;
+	}
+
+	string CopyHint()
+	{
+		if ( IsCopying ) return "#blueprint.status.copying";
+		return AreaSelect ? "#blueprint.hint.copy_area" : "#blueprint.hint.copy";
 	}
 
 	/// <summary>
@@ -210,10 +236,28 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 		var progress = BlueprintHost.Hooks().Progress;
 		var owner = Network.Owner ?? Connection.Local;
 		var state = progress is null || owner is null ? null : progress( owner );
-		var total = state is null || state.Done ? 0 : state.Total;
-		var done = state is null || state.Done ? 0 : state.Count;
+		var total = 0;
+		var done = 0;
+		var copyTotal = 0;
+		var copyDone = 0;
+		if ( state is not null && !state.Done )
+		{
+			if ( state.Copying )
+			{
+				copyTotal = state.Total;
+				copyDone = state.Count;
+			}
+			else
+			{
+				total = state.Total;
+				done = state.Count;
+			}
+		}
+
 		if ( PasteTotal != total ) PasteTotal = total;
 		if ( PasteDone != done ) PasteDone = done;
+		if ( CopyTotal != copyTotal ) CopyTotal = copyTotal;
+		if ( CopyDone != copyDone ) CopyDone = copyDone;
 	}
 
 	void DrawPreview()
@@ -300,7 +344,9 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	}
 
 	/// <summary>
-	/// Copies on the host, which sends the blueprint back to the owner in chunks.
+	/// Starts a copy on the host, which makes it in its Copy lane and then sends the blueprint back to
+	/// the owner in chunks. The answer only says it started; the progress goes out through the synced
+	/// CopyDone and CopyTotal.
 	/// </summary>
 	[Rpc.Host( NetFlags.OwnerOnly )]
 	void RequestCopy( SelectionPoint point, float yaw, bool area, float areaSize, bool areaConnected )

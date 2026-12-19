@@ -121,9 +121,15 @@ public sealed class BlueprintTestWorld
 	}
 
 	/// <summary>
-	/// Root objects in the last copy or upload.
+	/// Roots of the last copy or upload.
 	/// </summary>
 	public int LastCount { get; set; }
+
+	/// <summary>
+	/// The refusal that ended the last copy in the Copy lane, or null. A refusal found when the copy is
+	/// made reaches the player as a notice, so tests read it here.
+	/// </summary>
+	public string LastCopyRefusal { get; set; }
 
 	/// <summary>
 	/// The blueprint JSON of the last copy.
@@ -143,6 +149,8 @@ public sealed class BlueprintTestWorld
 	/// <summary>
 	/// Copies <paramref name="target"/> and what's connected through the host hook, aimed at its position.
 	/// Returns the refusal reason or null; the result goes in <see cref="LastCount"/> and <see cref="LastText"/>.
+	/// A copy is made in the runner's Copy lane (the answer only says it started): this runs the lane to
+	/// the end, so the tests see the finished copy as they always did.
 	/// </summary>
 	public string Copy( GameObject target, float yaw = 0f )
 	{
@@ -154,13 +162,15 @@ public sealed class BlueprintTestWorld
 			Yaw = yaw
 		} );
 
-		LastCount = result.Count;
-		LastText = result.Text;
+		FinishCopy( result );
+		LastCount = BlueprintCallers.For( Caller )?.Clip?.Data?.Count ?? 0;
+		LastText = BlueprintCallers.For( Caller )?.Clip?.Data?.Text;
 		return result.Reason;
 	}
 
 	/// <summary>
 	/// Copies an area around <paramref name="offset"/> through the host hook; the refusal reason or null.
+	/// Like <see cref="Copy"/>, this runs the copy lane to the end.
 	/// </summary>
 	public string CopyArea( Vector3 offset, float size, bool connected )
 	{
@@ -174,8 +184,27 @@ public sealed class BlueprintTestWorld
 			AreaConnected = connected
 		} );
 
-		LastCount = result.Count;
+		FinishCopy( result );
+		LastCount = BlueprintCallers.For( Caller )?.Clip?.Data?.Count ?? 0;
 		return result.Reason;
+	}
+
+	// Runs a copy the lane accepted to the end (each StepCopies is one step). A refusal found later, or
+	// nothing held afterwards, leaves the counts as they were.
+	void FinishCopy( BlueprintResult result )
+	{
+		LastCopyRefusal = null;
+		if ( result.Refused ) return;
+
+		var session = BlueprintCallers.For( Caller );
+		var job = session?.CopyJob;
+		if ( job is null ) return;
+
+		var driver = BlueprintPasteDriver.For( Game.ActiveScene );
+		var guard = 0;
+		while ( !job.IsDone && driver is not null && guard++ < 2000 ) driver.StepCopies( false );
+
+		LastCopyRefusal = job.Refusal;
 	}
 
 	/// <summary>

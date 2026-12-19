@@ -24,6 +24,12 @@ public sealed class BlueprintResult
 	public string Text { get; set; }
 
 	/// <summary>
+	/// True when the action started and carries on over the next steps, such as a copy being serialized
+	/// in the Copy lane: <see cref="Count"/> of <see cref="Total"/> so far. The tool shows its progress.
+	/// </summary>
+	public bool Copying { get; set; }
+
+	/// <summary>
 	/// True when the action finished, such as the last chunk of an upload arriving.
 	/// </summary>
 	public bool Done { get; set; }

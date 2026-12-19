@@ -30,6 +30,10 @@ public static class BlueprintPolicyTests
 			policy.PasteObjectsPerTick = 1;
 			policy.ServerPasteObjectsPerTick = 0;
 			policy.PrepareObjectsPerTick = 0;
+			policy.ReadSliceObjects = 0;
+			policy.MaxGroupObjects = 0;
+			policy.CopyMsPerTick = 0;
+			policy.CopySliceRoots = 0;
 			policy.MaxTotalObjects = 1;
 			policy.ReadObjectsPerMinute = 0;
 			policy.ServerReadObjectsPerSecond = 0;
@@ -56,6 +60,10 @@ public static class BlueprintPolicyTests
 			check.Equal( 32, policy.ServerPasteObjectsPerTick, "Reset restores 32 objects per tick for all pastes" );
 			check.Equal( 8, policy.PrepareObjectsPerTick, "Reset restores 8 objects read per tick" );
 			check.True( policy.PasteMsPerTick == 1.5, "Reset restores 1.5 ms of paste work per step" );
+			check.Equal( 8, policy.ReadSliceObjects, "Reset restores 8 objects per read slice" );
+			check.Equal( 24, policy.MaxGroupObjects, "Reset restores the 24 object group cap" );
+			check.True( policy.CopyMsPerTick == 1.0, "Reset restores 1.0 ms of copy work per step" );
+			check.Equal( 16, policy.CopySliceRoots, "Reset restores 16 roots per copy slice" );
 			check.True( policy.RemovalMsPerTick == 0.5, "Reset restores 0.5 ms of removal per step" );
 			check.Equal( 64, policy.RemoveObjectsPerTick, "Reset restores 64 objects removed per step" );
 			check.Equal( 8, policy.ImmediateRoots, "Reset restores 8 roots removed at once" );

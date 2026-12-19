@@ -114,7 +114,13 @@ public static class BlueprintTransferTests
 			} );
 			check.True( !copy.Refused, "the copy is made: " + copy.Reason );
 			var mine = BlueprintCallers.For( world.Caller );
-			check.True( copy.Text is not null && copy.Text.Length > 1000, "it takes several chunks" );
+
+			// The copy is serialized in the Copy lane; its download starts when the job is done.
+			var lane = BlueprintPasteDriver.For( scene );
+			var guard = 0;
+			while ( mine.CopyJob is not null && !mine.CopyJob.IsDone && guard++ < 500 ) lane.StepCopies( false );
+			check.True( mine.CopyJob is null, "the copy is made in the lane" );
+			check.True( mine.Clip is not null && mine.Clip.Data.Text.Length > 1000, "it takes several chunks" );
 			check.Equal( 1, received.Count, "the first chunk goes at once, the rest wait for the rate" );
 			check.True( mine.Download.IsActive, "the rest is queued" );
 			check.Equal( "blueprint.refuse.downloading", world.Copy( p ), "another copy waits for it" );
@@ -169,7 +175,8 @@ public static class BlueprintTransferTests
 			BlueprintCallers.Release( holderId );
 			fakes.Clear();
 			policy.MaxHeldCharsTotal = text2.Length - 1;
-			check.Equal( "blueprint.refuse.server_busy", world.Copy( p ), "through the hook, a copy bigger than the cap is refused" );
+			check.Equal( null, world.Copy( p ), "through the hook, a copy bigger than the cap is taken by the request" );
+			check.Equal( "blueprint.refuse.server_busy", world.LastCopyRefusal, "and refused when it is made: the host couldn't hold it" );
 			check.Equal( "blueprint.refuse.server_busy", hooks.UploadBegin( world.Caller, text2.Length, BlueprintChunks.Count( text2.Length, policy.ChunkChars ) ).Reason, "so is such an upload" );
 			policy.MaxHeldCharsTotal = 64_000_000;
 

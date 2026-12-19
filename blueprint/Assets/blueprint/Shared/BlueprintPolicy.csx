@@ -71,6 +71,33 @@ public sealed class BlueprintPolicy
 	public double PasteMsPerTick { get; set; } = 1.5;
 
 	/// <summary>
+	/// The most objects, children included, one paste read (deserialize) batch takes. The paste's groups
+	/// are read in reference order (a group another refers to first) and packed into batches of this
+	/// size; one group that alone is bigger is read alone, and one bigger than
+	/// <see cref="MaxGroupObjects"/> is refused.
+	/// </summary>
+	public int ReadSliceObjects { get; set; } = 8;
+
+	/// <summary>
+	/// The most objects, children included, a group of roots that refer to each other in a cycle (which
+	/// no read order can split) may hold; a bigger one, also a single root holding more objects than
+	/// this, is refused at copy and at paste ("too connected"). 0 or less lifts the cap.
+	/// </summary>
+	public int MaxGroupObjects { get; set; } = 24;
+
+	/// <summary>
+	/// Milliseconds of host time per fixed step for making copies: serializing selected roots a batch at
+	/// a time, walking them for their groups, and the final checks and download start. The copy request
+	/// itself only selects and answers. Catch-up steps make no copies. 0 or less lifts it.
+	/// </summary>
+	public double CopyMsPerTick { get; set; } = 1.0;
+
+	/// <summary>
+	/// The most roots one copy serializes per batch in the Copy lane.
+	/// </summary>
+	public int CopySliceRoots { get; set; } = 16;
+
+	/// <summary>
 	/// Milliseconds of host time per fixed step for removing big undone or cancelled pastes a few roots at
 	/// a time, and for the undo-bundle sweep after it. Catch-up steps remove nothing. 0 or less lifts it.
 	/// </summary>
@@ -225,6 +252,10 @@ public sealed class BlueprintPolicy
 		ServerPasteObjectsPerTick = 32;
 		PrepareObjectsPerTick = 8;
 		PasteMsPerTick = 1.5;
+		ReadSliceObjects = 8;
+		MaxGroupObjects = 24;
+		CopyMsPerTick = 1.0;
+		CopySliceRoots = 16;
 		RemovalMsPerTick = 0.5;
 		RemoveObjectsPerTick = 64;
 		ImmediateRoots = 8;

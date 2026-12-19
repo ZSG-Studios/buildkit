@@ -1,18 +1,23 @@
 //
-// Host only. One paste, in stages. PrepareStep reads objects switched off and off the network, a group
-// of roots at a time within the runner's read budget: roots that refer to each other are one group
-// (BlueprintClusters) and are read in one batch, so references between them resolve (as in Sandbox's
-// Duplicator). Each group is checked against the blocklist, has its constraints stripped or bodies
-// frozen if asked, and gets its owner as it comes in. Once the last group is in, the host's checks run
-// (OnPrepared). Step then brings roots onto the network within a budget of objects per tick.
-// Constraints wait until every body is in, then switch on together, and the roots holding them, and
-// the roots linked or wired to another root, are re-sent to clients a few per tick.
-// BlueprintPasteDriver decides when each stage runs, one item per turn (one read, one batch of roots,
-// the constraint switch-on, or one re-send batch); Prepare, Step( n ) and RunToEnd run a paste by hand.
-// Reach, scale and real numbers are measured on each group as it is read, so the host's checks after
-// the last read don't walk the whole paste again. A cancelled or discarded paste of more than
-// ImmediateRoots roots hands them to BlueprintRemoval instead of destroying them in one call, and a paste
-// whose undo bundle was undone while it was still coming in cancels: no unreleased root is switched on.
+// Host only. One paste, in stages. PrepareStep reads objects switched off and off the network, one
+// slice of roots at a time within the runner's read budget: the blueprint's roots are split into
+// strongly connected components in reference order (BlueprintClusters), and consecutive components are
+// packed into slices of at most ReadSliceObjects objects, so a reference to another slice always
+// points at a root read in an earlier batch, where the engine resolves it (BlueprintSplitReadTests).
+// A component that can't be split and holds more than MaxGroupObjects objects refuses the paste with
+// group_too_big before anything is read. Each slice is checked against the blocklist, has its
+// constraints stripped or bodies frozen if asked, and gets its owner as it comes in. Once the last
+// slice is in, the host's checks run (OnPrepared). Step then brings roots onto the network within a
+// budget of objects per tick. Constraints wait until every body is in, then switch on together, and
+// the roots holding them, and the roots linked or wired to another root, are re-sent to clients a few
+// per tick.
+// BlueprintPasteDriver decides when each stage runs, one item per turn (one walk batch, one read
+// slice, one batch of roots, the constraint switch-on, or one re-send batch); Prepare, Step( n ) and
+// RunToEnd run a paste by hand. Reach, scale and real numbers are measured on each slice as it is
+// read, so the host's checks after the last read don't walk the whole paste again. A cancelled or
+// discarded paste of more than ImmediateRoots roots hands them to BlueprintRemoval instead of
+// destroying them in one call, and a paste whose undo bundle was undone while it was still coming in
+// cancels: no unreleased root is switched on.
 //
 
 using System.Text.Json.Nodes;
@@ -34,6 +39,7 @@ public sealed class BlueprintPasteJob
 	readonly List<int> sizes = new();
 	readonly List<GameObject> refresh = new();
 	readonly List<GameObject> linked = new();
+	readonly List<int> sliceRoots = new();
 	int refreshed;
 	bool releasing;
 	Dictionary<string, Guid> idMap;
@@ -236,12 +242,23 @@ public sealed class BlueprintPasteJob
 		// The first paste of a held blueprint walks it for its groups first, within the same budget.
 		started = true;
 		Clusters ??= new BlueprintClusters();
+		Clusters.GroupCap = BlueprintPolicy.Current().MaxGroupObjects;
 		var walked = Clusters.Walked;
 		var complete = Clusters.IsComplete;
 		if ( !Clusters.Step( source, driver ) ) return null;
 
 		// Under the runner, walking is an item of its own: the first group is read on the next turn.
 		if ( driver is not null && !complete && Clusters.Walked > walked ) return null;
+
+		// A group no read order can split (a cycle of roots, or one root alone) that is bigger than the
+		// cap would be one unbounded read: refuse before anything is read. Held blueprints walked under
+		// an older cap are refused the same way.
+		var policy = BlueprintPolicy.Current();
+		if ( Clusters.TooBig || ( policy.MaxGroupObjects > 0 && Clusters.Largest > policy.MaxGroupObjects ) )
+		{
+			Discard();
+			return Refuse( "blueprint.refuse.group_too_big" );
+		}
 
 		if ( idMap is null )
 		{
@@ -253,24 +270,41 @@ public sealed class BlueprintPasteJob
 		var sceneIds = (driver ?? BlueprintPasteDriver.Find( scene ))?.SceneIds ?? new BlueprintSceneIds( scene );
 
 		var groups = Clusters.Groups;
+		var maxSlice = policy.ReadSliceObjects <= 0 ? int.MaxValue : policy.ReadSliceObjects;
 		while ( nextGroup < groups.Count )
 		{
-			var group = groups[nextGroup];
-			var cost = 0;
-			foreach ( var index in group ) cost += Clusters.Sizes[index];
-			if ( driver is not null && !driver.TryReserve( cost ) ) return null;
+			// Consecutive components packed into one slice of at most ReadSliceObjects objects; one that
+			// alone is bigger (still within MaxGroupObjects) is a slice of its own. The components are in
+			// read order, so a reference to another slice always points at an earlier one. The slice is
+			// packed from nextGroup without committing to it: nextGroup only moves past the slice once it
+			// has been read, so a slice that waits for the next tick is packed again, whole.
+			sliceRoots.Clear();
+			var sliceObjects = 0;
+			var sliceEnd = nextGroup;
+			while ( sliceEnd < groups.Count )
+			{
+				var cost = 0;
+				foreach ( var index in groups[sliceEnd] ) cost += Clusters.Sizes[index];
+				if ( sliceRoots.Count > 0 && sliceObjects + cost > maxSlice ) break;
 
-			var refused = ReadGroup( group, sceneIds );
+				foreach ( var index in groups[sliceEnd] ) sliceRoots.Add( index );
+				sliceObjects += cost;
+				sliceEnd++;
+			}
+
+			if ( driver is not null && !driver.TryReserve( sliceObjects ) ) return null;
+
+			var refused = ReadGroup( sliceRoots, sceneIds );
 			if ( refused is not null )
 			{
 				Discard();
 				return Refuse( refused );
 			}
 
-			nextGroup++;
-			ReadObjects += cost;
+			nextGroup = sliceEnd;
+			ReadObjects += sliceObjects;
 
-			// Under the runner, one group per turn; the last group goes on to the host's checks.
+			// Under the runner, one slice per turn; the last one goes on to the host's checks.
 			if ( driver is not null && nextGroup < groups.Count ) return null;
 		}
 

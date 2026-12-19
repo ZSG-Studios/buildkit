@@ -73,9 +73,12 @@ public static class BlueprintReachTests
 			policy.MaxCopyDistance = 8192f;
 			check.Equal( null, world.CopyArea( Vector3.Zero, 200f, true ), "an area in reach copies" );
 
-			// The total object limit counts children: two props and their link pair are four objects.
+			// The total object limit counts children: two props and their link pair are four objects. The
+			// copy is checked when it is made (the RPC only knows the root count), so the request is
+			// taken and the refusal comes from the Copy lane; the held blueprint stays.
 			policy.MaxTotalObjects = 3;
-			check.Equal( "blueprint.refuse.too_many", world.Copy( a ), "a copy over the total limit is refused" );
+			check.Equal( null, world.Copy( a ), "a copy over the total limit is taken by the request" );
+			check.Equal( "blueprint.refuse.too_many", world.LastCopyRefusal, "and refused when it is made" );
 			check.Equal( "blueprint.refuse.too_many", world.Upload( text, policy.ChunkChars ), "an upload over the total limit is refused" );
 			policy.MaxTotalObjects = 2000;
 			check.Equal( null, world.Upload( text, policy.ChunkChars ), "it uploads under the default limit" );

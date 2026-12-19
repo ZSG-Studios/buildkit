@@ -9,6 +9,12 @@
 public sealed class BlueprintPasteBudget
 {
 	/// <summary>
+	/// The step this allowance was reset for: the runner stamps its budgets once per step and reuses the
+	/// objects, so no step allocates them again.
+	/// </summary>
+	public int Stamp { get; set; }
+
+	/// <summary>
 	/// The most roots it may bring in.
 	/// </summary>
 	public int Roots { get; set; }

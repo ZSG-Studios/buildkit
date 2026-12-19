@@ -17,6 +17,11 @@ public static class BlueprintCopyMergeTests
 		BlueprintPasteJob job = null;
 		try
 		{
+			// The fixture links every fifth root back along the chain, so one component of 20 roots
+			// (past MaxGroupObjects) holds it together. The test checks merged slices equal one copy,
+			// not the group cap (BlueprintGroupCapTests does), so it lifts the cap for the paste.
+			BlueprintPolicy.Current().MaxGroupObjects = 0;
+
 			var roots = new List<GameObject>();
 			for ( var i = 0; i < Count; i++ )
 			{

@@ -27,7 +27,11 @@ public static class BlueprintRefusalTests
 			policy.MaxObjects = 500;
 
 			policy.MaxChars = 100;
-			check.Equal( "blueprint.refuse.too_big", world.Copy( a ), "copying more than the size limit is refused" );
+
+			// A copy's size is only known when the Copy lane has serialized it, so the refusal comes
+			// there: the request itself is taken, and nothing is held afterwards.
+			check.Equal( null, world.Copy( a ), "a copy over the size limit is taken by the request" );
+			check.True( BlueprintCallers.For( world.Caller ).Clip is null, "but a blueprint too big for the limit is never held" );
 			policy.MaxChars = 8_000_000;
 
 			check.Equal( null, world.CopyArea( Vector3.Zero, 200f, false ), "an area copy is allowed" );

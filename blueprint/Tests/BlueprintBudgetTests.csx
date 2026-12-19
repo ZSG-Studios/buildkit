@@ -61,7 +61,8 @@ public static class BlueprintBudgetTests
 				jobs.Add( job );
 			}
 
-			// First reads: eight owners, eight one-object reads per 1.5 ms step at 0.2 ms each.
+			// First reads: eight owners, eight one-slice reads per 1.5 ms step at 0.2 ms each (a slice now
+			// packs up to ReadSliceObjects of the loose roots, but the item cost is what the clock says).
 			var firstRead = new int[Owners];
 			var turns = new List<int>();
 			var withinAll = true;
@@ -112,13 +113,14 @@ public static class BlueprintBudgetTests
 			foreach ( var job in new[] { a, b, c, other1, other2 } ) driver.Enqueue( job );
 
 			// Three items of time per step (0, 0.2 and 0.4 ms spent before each): one round of three owners.
+			// A read turn reads one slice now, so "one item" is ReadObjects > 0, not one root.
 			policy.PasteMsPerTick = 0.5;
 			driver.NewTick();
 			driver.StepPastes();
-			var greedyReads = a.ReadObjects + b.ReadObjects + c.ReadObjects;
+			var greedyReads = (a.ReadObjects > 0 ? 1 : 0) + (b.ReadObjects > 0 ? 1 : 0) + (c.ReadObjects > 0 ? 1 : 0);
 			check.Equal( 3, driver.TurnsThisStep, "three turns fit the step" );
 			check.Equal( 1, greedyReads, "the owner with three pastes got one of them" );
-			check.True( other1.ReadObjects == 1 && other2.ReadObjects == 1, "each other owner got one" );
+			check.True( other1.ReadObjects > 0 && other2.ReadObjects > 0, "each other owner got one" );
 
 			// Real clock: every paste to the end, each step within its limit plus its largest item.
 			BlueprintClock.State().Override = null;

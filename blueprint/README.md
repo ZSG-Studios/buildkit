@@ -17,8 +17,10 @@ Pick **Blueprint** from the toolgun's tool list (Building group).
 The ghost shows where the paste goes: white when it can go there, red when it can't. It turns with your
 view and rests on the surface you aim at. The tool's status line shows how many objects you hold (*40*).
 A paste comes in a few objects per tick: the Paste hint reads *Pasting* and the status line *12/40* until
-it's done, and a notice says when it is. While a copy comes back from the server the status line shows its
-progress (*50%*). The whole paste is one undo entry: one undo removes all of it, even mid-paste.
+it's done, and a notice says when it is. A copy is made over a few ticks after you ask (the Copy hint
+reads *Copying* and the status line *12/500* until it is), then comes back from the server with the status
+line showing its progress (*50%*). The whole paste is one undo entry: one undo removes all of it, even
+mid-paste.
 
 ## Settings
 Under the browser in the tool's settings sheet, in this order:
@@ -61,20 +63,24 @@ Every budget is a `BlueprintPolicy` field a host game can change; `Reset()` rest
 server with many players (64 and more) building at once smooth: no player's action can stall a tick, flood the
 network or fill the host's memory, and busy moments queue work instead of refusing it.
 
-**Time lanes.** Blueprint's host work runs in two fixed time budgets per fixed step (Buildkit's total is 8 ms per
-step, 40% of a 20 ms tick at 50 Hz, see `Docs/Rules.md`): the **Paste lane** (`PasteMsPerTick` 1.5 ms) and the
-**Removal lane** (`RemovalMsPerTick` 0.5 ms). Work is cut into items, and the lane checks its time before each
-one: the first item of a step always runs, later ones only while time is left, so a step spends at most its
-limit plus one item. Each item kind has a hard size: one read (the next roots walked for groups, or one group
-read in one batch), one batch of up to `PastePerTick` roots brought in, the constraint switch-on of one paste,
-one re-send batch of up to `ReleaseRootsPerTick` roots, one removed root. Both lanes do nothing on a catch-up
-step (the engine running a second step in one frame), so an overloaded server never doubles Blueprint's work.
-Turns go round by owner: a player with three pastes queued gets one turn per round, like everyone else.
+**Time lanes.** Blueprint's host work runs in three fixed time budgets per fixed step (Buildkit's total is 8 ms per
+step, 40% of a 20 ms tick at 50 Hz, see `Docs/Rules.md`): the **Paste lane** (`PasteMsPerTick` 1.5 ms), the
+**Copy lane** (`CopyMsPerTick` 1.0 ms) and the **Removal lane** (`RemovalMsPerTick` 0.5 ms). Work is cut into
+items, and the lane checks its time before each one: the first item of a step always runs, later ones only
+while time is left, so a step spends at most its limit plus one item. Each item kind has a hard size: one walk
+batch (the next roots looked at for their components), one read slice of at most `ReadSliceObjects` (8) objects,
+one batch of up to `PastePerTick` roots brought in, the constraint switch-on of one paste, one re-send batch of
+up to `ReleaseRootsPerTick` roots, one copy slice of `CopySliceRoots` (16) roots, one removed root. None of the
+lanes does anything on a catch-up step (the engine running a second step in one frame), so an overloaded server
+never doubles Blueprint's work. Turns go round by owner: a player with three pastes queued gets one turn per
+round, like everyone else.
 
 **Copy and paste are asynchronous.** The paste request only checks (shape, reach, spawn rules, allowances) and
-puts the paste in line; nothing is read in the RPC, and the status line shows *n/m* as it comes in. Copies are
-still serialized in their RPC (the sliced copy lane is next; `BlueprintCopyMergeTests` shows merged slices equal
-one copy).
+puts the paste in line; nothing is read in the RPC, and the status line shows *n/m* as it comes in. The copy
+request only checks and selects; nothing is serialized in the RPC either. The copy is made in the Copy lane, a
+slice of `CopySliceRoots` roots a step (several players' copies take turns), written from the per-slice JSON as
+it goes, and at its end the same checks run as before, the blueprint is held and its download starts. A second
+copy waits while one is being made ("Your last copy is still arriving").
 
 **Big undos go over a few steps.** Undoing (or cancelling, or discarding) a paste of more than `ImmediateRoots`
 roots hands them to the removal queue: at once they are hidden from everything (`NotSaved`, bodies frozen, out
@@ -85,6 +91,10 @@ then the Removal lane removes them newest first, owner by owner, at most `Remove
 | Field | Default | Scope | What it protects |
 |---|---|---|---|
 | `PasteMsPerTick` | 1.5 ms | server, per step | The Paste lane: reads, roots brought in, constraint switch-ons and re-sends of all pastes together. 0 or less lifts it. |
+| `CopyMsPerTick` | 1.0 ms | server, per step | The Copy lane: copies serialized, walked and checked, of all players together; one slice of `CopySliceRoots` roots per copy per step. 0 or less lifts it. |
+| `CopySliceRoots` | 16 | per copy, per step | Roots one copy serializes in a step. |
+| `ReadSliceObjects` | 8 | per read batch | Objects, children counted, one paste read (deserialize) batch takes. Components are read in reference order and packed into batches of this size; one bigger alone is read alone. |
+| `MaxGroupObjects` | 24 | per component | Objects, children counted, a component of roots that refer to each other in a cycle may hold; a bigger one, or one root alone with more, is refused at copy and paste ("too connected"). 0 or less lifts the cap. |
 | `RemovalMsPerTick` | 0.5 ms | server, per step | The Removal lane: queued roots removed, then the undo-bundle sweep in what is left. An undo's own burst draws from the same window. |
 | `RemoveObjectsPerTick` | 64 | server, per step | Objects removed per step, children and link partners counted; the first root of a step always goes. |
 | `ImmediateRoots` | 8 | per undo or cancel | Up to this many roots are removed at once, as before; more go through the removal queue. |
@@ -123,29 +133,36 @@ joints, built again when the scene's joint count changes or after a second; a co
 `MaxObjects`. The host's checks after the last read (real numbers, reach, scale) use what was measured group by
 group while reading, so they no longer walk the whole paste in one item.
 
-The worst a player can make one tick cost is still reading one group of roots that refer to each other, the
-one item the Paste lane always admits: at 0.55 to 0.7 ms per object, about 1.1 to 1.4 s for a group of
-`MaxTotalObjects` (2000) objects, such as one root with 2000 children. `ServerReadObjectsPerSecond` lets that
-happen at most once every 5 seconds for the whole server, and `ReadObjectsPerMinute` twice a minute for one
-player. Loose props, or several contraptions pasted together, are read 8 objects a tick. Splitting groups into
-reads of at most 8 objects is next (Known limits); until then a server wanting smaller worst cases lowers
-`MaxTotalObjects`.
+The worst a player can make one step cost is one read item, and every read is bounded: a slice of at most
+`ReadSliceObjects` (8) objects at about 0.55 to 0.7 ms per object, or a component that can't be split (a cycle
+of roots referring to each other) of up to `MaxGroupObjects` (24) objects, about 13 to 17 ms. Anything more
+tightly connected than that is refused before anything is read ("too connected", `MaxGroupObjects`). A server
+wanting smaller worst cases lowers both; a host allowing bigger contraptions raises `MaxGroupObjects` and gets
+the bigger single read with it. `ServerReadObjectsPerSecond` and `ReadObjectsPerMinute` still bound how often
+anyone can make the host read at all.
 
-Measured in the editor (single machine; `Tests/BlueprintCostTests.csx`, `BlueprintBudgetTests`,
-`BlueprintUndoSliceTests`, `BlueprintPasteRequestTests`), warm unless said:
-- 200-prop paste request: 1.7 to 5 ms warm (13 to 29 ms in a fresh script load), nothing read; it was
-  15 to 88 ms when the request read the first budget, and 334 to 357 ms for 500 props when it read all.
-- 200-prop paste under the default lanes: 130 to 177 steps, 3.3 to 3.7 ms per step on average, the slowest
-  warm step 4.3 to 5.9 ms, the largest single item 3.2 to 5.2 ms (one read). The first step after a script
-  load compiles the runner's code once: about 270 to 300 ms, cold only.
-- Eight players each pasting 20 props: 48 steps, slowest step 3.8 ms, largest item 0.94 ms; every step within
-  its limit plus its largest item; with a driven clock every owner gets its first read in the first step.
+Measured in the editor (single machine; `Tests/BlueprintCostTests.csx`, `BlueprintCopySliceTests`,
+`BlueprintBudgetTests`, `BlueprintUndoSliceTests`, `BlueprintPasteRequestTests`), warm unless said:
+- 500-prop copy: the RPC (checks and area selection, nothing serialized) 8 to 22 ms warm depending on how
+  full the scene is; before, the whole copy was serialized in the RPC: 48 to 52 ms for the same 500 props.
+  The Copy lane then serializes 32 slices of 16 roots over 63 steps (each step serializes one slice and
+  walks that slice's JSON for its groups), the slowest step 8 to 13 ms (the 1 ms limit plus one
+  slice-and-walk item), and holds the blueprint at the end. A 500-prop paste request afterwards: about
+  12 ms, of which about 10 ms is the one-time shape read of the blueprint (cached on the clip).
+- A 500-prop paste of loose props under the default lanes: 251 steps, 1.9 ms per step on average, the
+  slowest warm step 5.5 ms, the largest single item 5.4 ms (one read slice of 8 objects). Before the
+  sliced reads, the same paste's worst tick was 20.5 to 22.2 ms, and a 500-prop welded group was read in
+  one 334 to 357 ms tick. The first step after a script load compiles the runner's code once: about 270 to
+  300 ms, cold only.
+- Eight players each pasting 20 props (a driven clock, 0.2 ms per item): every owner's first read in the
+  first step, and every step within its limit plus its largest item. On the real clock: 31 steps to read
+  eight 20-root pastes, worst step 5.2 ms, largest item 5.1 ms.
 - Undo of a 200-prop paste: the undo call 4.6 to 4.8 ms (Sandbox's undo plus the hand-over, 1.3 ms for 200
   roots, plus the burst within the Removal window); the rest removed over 3 to 4 steps, 0.6 to 0.8 ms of
   Removal time in all. Before, the undo frame destroyed every root at once: 4.1 to 7.6 ms warm and 61.6 ms cold
   for 500 props, then up to 16.5 ms in the next frame's real destroy.
-- Area copy of 200 props 35 to 68 ms (still one item in the copy RPC), shape check 2.3 ms, a scene-id snapshot
-  of about 1,800 objects 21 ms, then 200 lookups 0.5 ms, joint index 0.1 ms.
+- Shape check 2.8 ms for 500 props, a scene-id snapshot of about 2,500 objects 37 ms, then 200 lookups
+  0.5 ms, joint index 1.3 ms.
 
 ## Known limits
 Accepted trade-offs, with why:
@@ -175,22 +192,19 @@ Accepted trade-offs, with why:
 - **Loading twice within a second drops both.** A load refused for the one second wait also drops the upload
   already coming in, so loading two files within a second leaves you holding neither ("Slow down a little").
   Keeping the first would mean the host tracks two uploads per player at once; loading again after a second works.
-- **A group of roots is read in one tick.** The engine resolves references between objects (wires, links,
-  joints) only when they are read in one batch, so roots that refer to each other, directly or through others,
-  are one group and are read together, however big. Unrelated roots are read a few per tick. A group bigger
-  than `PrepareObjectsPerTick` is read alone in its tick (about 0.55 to 0.7 ms per object, see
-  `integration/Docs/Scale.md`: 500 objects wired or welded into one group stall one tick for about a third of
-  a second, 334 to 357 ms; a group of `MaxTotalObjects` for up to 1.4 s). The server's and each player's
-  read allowances bound how often (Performance and limits). The engine does resolve a reference to an
-  object read in an earlier batch (`BlueprintSplitReadTests`: a weld, a Circuit-style component wire), so
-  reading groups in reference order in slices of at most `ReadSliceObjects` (8) objects, with a
-  `MaxGroupObjects` refusal for a tight cycle, is the next step; until it ships, this item is unbounded by
-  time. The walk that finds the groups is also per root: one root with thousands of children is walked in one
-  tick.
-- **A copy is made in one tick.** Serializing a contraption is still done in the copy RPC. Merged slices of
-  `DuplicationData.CreateFromObjects` equal one call (`BlueprintCopyMergeTests`, 100 welded and wired roots), so
-  a sliced copy lane (`CopyMsPerTick`, `CopySliceRoots`) is the next step. Until then
-  `CopiesPerSecondTotal`, `CopyObjectsPerSecondTotal` and `MaxObjects` bound how often and how big. An area copy looks at
+- **A cycle of roots is read in one batch.** The engine resolves a reference to a root read in an earlier
+  batch (`BlueprintSplitReadTests`: a weld's body, a Circuit-style component wire), so pastes are read in
+  reference order, a slice of at most `ReadSliceObjects` (8) objects at a time, and only roots that refer to
+  each other in a cycle - a link pair, a wire loop - have to go in one batch, however big. A cycle bigger
+  than `MaxGroupObjects` (24) objects, also one single root holding more objects than that, is refused at
+  copy and paste with "too connected" instead of being read as one unbounded item. A host whose contraptions
+  need more raises the cap and takes the bigger read with it. The walk that finds the components counts each
+  root's objects only up to the cap, so a root with thousands of children is refused within the first few,
+  not after walking them all.
+- **A copy's last step writes the whole text.** The Copy lane serializes `CopySliceRoots` (16) roots a step
+  and each slice's JSON as it goes, so no step writes the whole blueprint; at the end, one item joins the
+  text and runs the checks. That item grows with the copy's size (about 1.6 million characters for
+  `MaxObjects` 500), bounded by `MaxObjects` and `MaxChars`. The selection scan in the copy RPC looks at
   every root object in the scene (cheap checks first) rather than a physics query, which would miss objects
   without colliders. Connected copies share an index of every joint in the scene, built again when the joint
   count changes or after a second: a joint whose body was changed in that second (same count) may be followed
@@ -207,6 +221,11 @@ Accepted trade-offs, with why:
   and the hand-over (marking each root, about 1.3 ms for 200). A script reload loses the queue (development
   only): its roots stay hidden until the scene ends. Sandbox's own bulk removals (cleanup, a player leaving,
   Duplicator undo) stay one-frame.
+- **A root flagged NotSaved by anyone is out of reach.** Selections never take a root on its way out of the
+  world (waiting in Blueprint's removal queue, or flagged `NotSaved`), and a copy aimed at one is refused
+  ("Aim at an object"). That also means a prop another mod or the host game flags `NotSaved` for its own
+  reasons can no longer be copied or pasted there - Blueprint can't tell why a root is `NotSaved`, only that
+  removing it would never be saved.
 - **A paste's constraints switch on together.** Once every root is in, all of a paste's joints switch on in one
   item, so bodies are never joined to some and not others; for a paste with hundreds of joints that item is
   the biggest after a read.

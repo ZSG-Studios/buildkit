@@ -48,14 +48,17 @@ public static class BlueprintServerHost
 			if ( !canAccess( request.Target ) ) return BlueprintResult.Refuse( "blueprint.refuse.not_yours" );
 		}
 
-		// One copy coming back at a time: a cooldown alone would let downloads pile up.
+		// One copy coming back at a time: a cooldown alone would let downloads pile up. That also goes
+		// for the player's last copy still being made in the Copy lane.
 		if ( session.Download.IsActive ) return BlueprintResult.Refuse( "blueprint.refuse.downloading" );
+		if ( session.CopyJob is { IsDone: false } ) return BlueprintResult.Refuse( "blueprint.refuse.downloading" );
 
 		// A copy is a small request that makes the host serialize up to MaxObjects objects and send
 		// up to MaxChars back, so it is rate limited like a paste, per player and for the server.
 		if ( RealTime.Now - session.LastCopy < policy.CopyCooldown ) return BlueprintResult.Refuse( "blueprint.refuse.copy_cooldown" );
 		var driver = BlueprintPasteDriver.For( Game.ActiveScene );
-		if ( driver is not null && !driver.TakeCopySlot( RealTime.Now, policy.CopiesPerSecondTotal ) ) return BlueprintResult.Refuse( "blueprint.refuse.server_busy" );
+		if ( driver is null ) return BlueprintResult.Refuse( "blueprint.refuse.unavailable" );
+		if ( !driver.TakeCopySlot( RealTime.Now, policy.CopiesPerSecondTotal ) ) return BlueprintResult.Refuse( "blueprint.refuse.server_busy" );
 		session.LastCopy = RealTime.Now;
 
 		// The selection stops growing once it is over the limit: a copy too big is refused without
@@ -72,34 +75,17 @@ public static class BlueprintServerHost
 
 		// Serializing costs the host by the object: all players' copies together serialize only so many
 		// objects a second.
-		if ( driver is not null && !driver.TakeCopyObjects( RealTime.Now, objects.Count ) ) return BlueprintResult.Refuse( "blueprint.refuse.server_busy" );
+		if ( !driver.TakeCopyObjects( RealTime.Now, objects.Count ) ) return BlueprintResult.Refuse( "blueprint.refuse.server_busy" );
 
+		// Nothing is serialized here: the selection goes to the Copy lane, which serializes it a slice
+		// of roots at a time (BlueprintCopyJob) and runs the checks at its end. The player is told it
+		// is being made, and watches its progress like a paste's.
 		var origin = BlueprintPlacement.Origin( request.Point, request.Yaw );
-		var written = BlueprintData.WriteNode( DuplicationData.CreateFromObjects( objects, origin ), origin );
-		var text = written.ToJsonString();
-		if ( text.Length > policy.MaxChars ) return BlueprintResult.Refuse( "blueprint.refuse.too_big" );
+		var job = new BlueprintCopyJob( Game.ActiveScene, session, caller, objects, origin, request.Send );
+		session.CopyJob = job;
+		driver.EnqueueCopy( job );
 
-		// The caller's old blueprint goes when this one is held, so it doesn't count.
-		refused = CopyRoom( session, text.Length, policy );
-		if ( refused is not null ) return BlueprintResult.Refuse( refused );
-
-		// The tree just written is the blueprint: no need to parse its text again.
-		var data = BlueprintData.From( written, text );
-		if ( data is null ) return BlueprintResult.Refuse( "blueprint.refuse.bad_file" );
-		refused = ContentRefusal( data, policy );
-		if ( refused is not null ) return BlueprintResult.Refuse( refused );
-
-		session.Clip = new BlueprintClip( data );
-
-		if ( request.Send is not null )
-		{
-			session.Download.Start( text, policy.ChunkChars, request.Send );
-
-			// What the rates allow goes at once, so a small copy arrives without waiting for a tick.
-			driver?.SendDownloads( RealTime.Now );
-		}
-
-		return new BlueprintResult { Count = data.Count, Total = data.Count, Text = text, Done = true };
+		return new BlueprintResult { Count = 0, Total = objects.Count, Copying = true };
 	}
 
 	static bool OverHeld( BlueprintPolicy policy, long chars ) => policy.MaxHeldCharsTotal > 0 && chars > policy.MaxHeldCharsTotal;
@@ -345,14 +331,21 @@ public static class BlueprintServerHost
 	}
 
 	/// <summary>
-	/// The caller's queued or running paste.
+	/// The caller's queued or running paste, or the copy being made for them: Count of Total, Copying
+	/// for a copy in the Copy lane, Done when none of theirs is going.
 	/// </summary>
 	public static BlueprintResult Progress( Connection caller )
 	{
-		var job = BlueprintCallers.For( caller )?.Job;
-		if ( job is null ) return new BlueprintResult { Done = true };
+		var session = BlueprintCallers.For( caller );
+		if ( session is null ) return new BlueprintResult { Done = true };
 
-		return new BlueprintResult { Count = job.Spawned, Total = job.Total, Done = job.IsDone };
+		var job = session.Job;
+		if ( job is { IsDone: false } ) return new BlueprintResult { Count = job.Spawned, Total = job.Total, Done = job.IsDone };
+
+		var copy = session.CopyJob;
+		if ( copy is { IsDone: false } ) return new BlueprintResult { Count = copy.Done, Total = copy.Total, Copying = true };
+
+		return new BlueprintResult { Done = true };
 	}
 
 	/// <summary>
@@ -369,9 +362,12 @@ public static class BlueprintServerHost
 		return new BlueprintResult { Done = true };
 	}
 
-	// What a blueprint holds, checked for every copy, upload and paste: its roots, every object in all,
-	// and the cloud packages the host would install for it.
-	static string ContentRefusal( BlueprintData data, BlueprintPolicy policy )
+	/// <summary>
+	/// What a blueprint holds, checked for every copy (also at the end of a sliced one, from
+	/// <see cref="BlueprintCopyJob"/>), upload and paste: its roots, every object in all, and the cloud
+	/// packages the host would install for it.
+	/// </summary>
+	public static string ContentRefusal( BlueprintData data, BlueprintPolicy policy )
 	{
 		if ( data.Count > policy.MaxObjects || data.TotalObjects > policy.MaxTotalObjects ) return "blueprint.refuse.too_many";
 		if ( data.Packages.Count > policy.MaxPackages ) return "blueprint.refuse.too_many_packages";
