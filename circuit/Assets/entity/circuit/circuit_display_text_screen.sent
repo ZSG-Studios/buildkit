@@ -1,0 +1,10 @@
+{
+  "Prefab": "entity/circuit/circuit_display_text_screen.prefab",
+  "Title": "#circuit.component.text_screen",
+  "Description": "#circuit.sent.description",
+  "Category": "Circuit/Display",
+  "IncludeCode": false,
+  "Developer": false,
+  "__references": [],
+  "__version": 0
+}

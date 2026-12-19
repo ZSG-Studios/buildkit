@@ -1,0 +1,64 @@
+{
+  "RootObject": {
+    "__guid": "05a36c33-99dc-452e-8d34-823980410723",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "circuit_display_lamp",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "0.2,0.2,0.2",
+    "Tags": "removable",
+    "Enabled": true,
+    "NetworkMode": 2,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 1,
+    "Components": [
+      {
+        "__type": "Sandbox.ModelRenderer",
+        "__guid": "c6567632-e376-4d61-8c5b-aa1c41719d68",
+        "__enabled": true,
+        "Model": "models/dev/box.vmdl",
+        "RenderType": "On",
+        "Tint": "1,1,1,1"
+      },
+      {
+        "__type": "Sandbox.BoxCollider",
+        "__guid": "28666207-f8f3-4eb8-a18e-55d5581d4260",
+        "__enabled": true,
+        "Center": "0,0,0",
+        "Scale": "50,50,50",
+        "Static": false
+      },
+      {
+        "__type": "Sandbox.Rigidbody",
+        "__guid": "9ca9ad06-076f-4390-a630-48307500e4c2",
+        "__enabled": true,
+        "Gravity": true,
+        "MotionEnabled": true
+      },
+      {
+        "__type": "Sandbox.PointLight",
+        "__guid": "83d6fcb4-6f09-4061-8bc1-bb488a5d78ff",
+        "__enabled": false,
+        "Radius": 256,
+        "LightColor": "1,0.9,0.7,1",
+        "Shadows": false
+      },      {
+        "__type": "CircuitLamp",
+        "__guid": "c477a144-ab06-46f3-b6b6-dd4653c99de8",
+        "__enabled": true,
+        "CatalogId": "display.lamp"
+      }
+    ],
+    "Children": []
+  },
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "ResourceVersion": 2,
+  "__references": [],
+  "__version": 2
+}

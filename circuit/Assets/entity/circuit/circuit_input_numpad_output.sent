@@ -1,0 +1,10 @@
+{
+  "Prefab": "entity/circuit/circuit_input_numpad_output.prefab",
+  "Title": "#circuit.component.numpad_output",
+  "Description": "#circuit.sent.description",
+  "Category": "Circuit/Input",
+  "IncludeCode": false,
+  "Developer": false,
+  "__references": [],
+  "__version": 0
+}

@@ -1,0 +1,10 @@
+{
+  "Prefab": "entity/circuit/circuit_comms_radio.prefab",
+  "Title": "#circuit.component.radio",
+  "Description": "#circuit.sent.description",
+  "Category": "Circuit/Comms",
+  "IncludeCode": false,
+  "Developer": false,
+  "__references": [],
+  "__version": 0
+}

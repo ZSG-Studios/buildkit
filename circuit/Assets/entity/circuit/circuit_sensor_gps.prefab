@@ -1,0 +1,57 @@
+{
+  "RootObject": {
+    "__guid": "22e7c82a-67c6-4b30-9b5c-aa4622f07954",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "circuit_sensor_gps",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "0.2,0.2,0.2",
+    "Tags": "removable",
+    "Enabled": true,
+    "NetworkMode": 2,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 1,
+    "Components": [
+      {
+        "__type": "Sandbox.ModelRenderer",
+        "__guid": "4047baad-4651-49d6-999a-9c7dee5a79e9",
+        "__enabled": true,
+        "Model": "models/dev/box.vmdl",
+        "RenderType": "On",
+        "Tint": "1,1,1,1"
+      },
+      {
+        "__type": "Sandbox.BoxCollider",
+        "__guid": "9825ad19-e6ad-4773-8c91-60b24abb243d",
+        "__enabled": true,
+        "Center": "0,0,0",
+        "Scale": "50,50,50",
+        "Static": false
+      },
+      {
+        "__type": "Sandbox.Rigidbody",
+        "__guid": "f9e08cd1-724c-42c8-a326-dc4789ff8461",
+        "__enabled": true,
+        "Gravity": true,
+        "MotionEnabled": true
+      },
+      {
+        "__type": "CircuitGps",
+        "__guid": "d6c59f54-fc58-4bfd-8cc2-b80f49fec2a5",
+        "__enabled": true,
+        "CatalogId": "sensor.gps"
+      }
+    ],
+    "Children": []
+  },
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "ResourceVersion": 2,
+  "__references": [],
+  "__version": 2
+}

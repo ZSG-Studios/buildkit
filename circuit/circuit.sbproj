@@ -6,7 +6,7 @@
   "Ident": "circuit",
   "Schema": 1,
   "IncludeSourceFiles": false,
-  "Resources": "circuit/*\ncircuit/*/*\n*.csx\n*.lang\n*.sent\n*.scss",
+  "Resources": "circuit/*\ncircuit/*/*\n*.csx\n*.lang\n*.sent\n*.prefab\n*.scss",
   "PublishUsedAssetsOnly": false,
   "PackageReferences": [],
   "EditorReferences": null,

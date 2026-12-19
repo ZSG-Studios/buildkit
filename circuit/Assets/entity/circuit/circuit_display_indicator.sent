@@ -1,0 +1,10 @@
+{
+  "Prefab": "entity/circuit/circuit_display_indicator.prefab",
+  "Title": "#circuit.component.indicator",
+  "Description": "#circuit.sent.description",
+  "Category": "Circuit/Display",
+  "IncludeCode": false,
+  "Developer": false,
+  "__references": [],
+  "__version": 0
+}

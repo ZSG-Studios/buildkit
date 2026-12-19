@@ -1,0 +1,57 @@
+{
+  "RootObject": {
+    "__guid": "4e9545e9-d006-46f7-a3a5-0d643612ee0d",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "circuit_display_console_screen",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "0.2,0.2,0.2",
+    "Tags": "removable",
+    "Enabled": true,
+    "NetworkMode": 2,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 1,
+    "Components": [
+      {
+        "__type": "Sandbox.ModelRenderer",
+        "__guid": "e0c0cb09-0dc9-413c-9120-04a1a0ae0976",
+        "__enabled": true,
+        "Model": "models/dev/box.vmdl",
+        "RenderType": "On",
+        "Tint": "1,1,1,1"
+      },
+      {
+        "__type": "Sandbox.BoxCollider",
+        "__guid": "b1e43550-93b6-4888-93df-13e2b24de03a",
+        "__enabled": true,
+        "Center": "0,0,0",
+        "Scale": "50,50,50",
+        "Static": false
+      },
+      {
+        "__type": "Sandbox.Rigidbody",
+        "__guid": "2fffdc83-f416-43e4-9e43-0a75940e0b46",
+        "__enabled": true,
+        "Gravity": true,
+        "MotionEnabled": true
+      },
+      {
+        "__type": "CircuitConsoleScreen",
+        "__guid": "34622b62-9585-4a85-84f3-4d6ff5defe0e",
+        "__enabled": true,
+        "CatalogId": "display.console_screen"
+      }
+    ],
+    "Children": []
+  },
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "ResourceVersion": 2,
+  "__references": [],
+  "__version": 2
+}

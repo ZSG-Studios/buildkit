@@ -1,0 +1,57 @@
+{
+  "RootObject": {
+    "__guid": "0ad871cb-6419-4b0b-b8f7-42997d5bc57b",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "circuit_comms_plug",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "0.2,0.2,0.2",
+    "Tags": "removable",
+    "Enabled": true,
+    "NetworkMode": 2,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 1,
+    "Components": [
+      {
+        "__type": "Sandbox.ModelRenderer",
+        "__guid": "0426258c-6ba7-4427-847f-f9f9c412fde7",
+        "__enabled": true,
+        "Model": "models/dev/box.vmdl",
+        "RenderType": "On",
+        "Tint": "1,1,1,1"
+      },
+      {
+        "__type": "Sandbox.BoxCollider",
+        "__guid": "7165c5ac-5a1b-4c41-bfdd-ac2985729111",
+        "__enabled": true,
+        "Center": "0,0,0",
+        "Scale": "50,50,50",
+        "Static": false
+      },
+      {
+        "__type": "Sandbox.Rigidbody",
+        "__guid": "f9bd1a62-c740-494f-8b14-65e1b0c4f9e3",
+        "__enabled": true,
+        "Gravity": true,
+        "MotionEnabled": true
+      },
+      {
+        "__type": "CircuitDataPlug",
+        "__guid": "b1ad5926-640e-40d8-9558-a9721149f83a",
+        "__enabled": true,
+        "CatalogId": "comms.plug"
+      }
+    ],
+    "Children": []
+  },
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "ResourceVersion": 2,
+  "__references": [],
+  "__version": 2
+}

@@ -1,0 +1,57 @@
+{
+  "RootObject": {
+    "__guid": "5131336f-5576-49cd-919a-461096b051af",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "circuit_sensor_ranger",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "0.2,0.2,0.2",
+    "Tags": "removable",
+    "Enabled": true,
+    "NetworkMode": 2,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 1,
+    "Components": [
+      {
+        "__type": "Sandbox.ModelRenderer",
+        "__guid": "05f1fe6f-1829-44de-ad06-dedd8bce886f",
+        "__enabled": true,
+        "Model": "models/dev/box.vmdl",
+        "RenderType": "On",
+        "Tint": "1,1,1,1"
+      },
+      {
+        "__type": "Sandbox.BoxCollider",
+        "__guid": "1fe77b25-9106-4339-a2b2-13d5632107f0",
+        "__enabled": true,
+        "Center": "0,0,0",
+        "Scale": "50,50,50",
+        "Static": false
+      },
+      {
+        "__type": "Sandbox.Rigidbody",
+        "__guid": "95f2bc18-7881-417e-b806-fd70128fc099",
+        "__enabled": true,
+        "Gravity": true,
+        "MotionEnabled": true
+      },
+      {
+        "__type": "CircuitRanger",
+        "__guid": "c26d5cae-d9b0-4a57-886a-da92a5540751",
+        "__enabled": true,
+        "CatalogId": "sensor.ranger"
+      }
+    ],
+    "Children": []
+  },
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "ResourceVersion": 2,
+  "__references": [],
+  "__version": 2
+}

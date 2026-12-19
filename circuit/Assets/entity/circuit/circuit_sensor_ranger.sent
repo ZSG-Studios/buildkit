@@ -1,0 +1,10 @@
+{
+  "Prefab": "entity/circuit/circuit_sensor_ranger.prefab",
+  "Title": "#circuit.component.ranger",
+  "Description": "#circuit.sent.description",
+  "Category": "Circuit/Sensor",
+  "IncludeCode": false,
+  "Developer": false,
+  "__references": [],
+  "__version": 0
+}

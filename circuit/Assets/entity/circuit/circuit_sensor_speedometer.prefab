@@ -1,0 +1,57 @@
+{
+  "RootObject": {
+    "__guid": "adc304b3-111d-4506-9cd2-f039f76a687c",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "circuit_sensor_speedometer",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "0.2,0.2,0.2",
+    "Tags": "removable",
+    "Enabled": true,
+    "NetworkMode": 2,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 1,
+    "Components": [
+      {
+        "__type": "Sandbox.ModelRenderer",
+        "__guid": "df9b0ad8-8dce-4a38-88ad-85e06a321647",
+        "__enabled": true,
+        "Model": "models/dev/box.vmdl",
+        "RenderType": "On",
+        "Tint": "1,1,1,1"
+      },
+      {
+        "__type": "Sandbox.BoxCollider",
+        "__guid": "b3565a37-9f66-43eb-b892-b328ccbfcc6e",
+        "__enabled": true,
+        "Center": "0,0,0",
+        "Scale": "50,50,50",
+        "Static": false
+      },
+      {
+        "__type": "Sandbox.Rigidbody",
+        "__guid": "54f5743f-d87c-4e72-bd6b-8ee09f45d92f",
+        "__enabled": true,
+        "Gravity": true,
+        "MotionEnabled": true
+      },
+      {
+        "__type": "CircuitSpeedometer",
+        "__guid": "1ec96450-f0db-4115-981c-97bd6325f85d",
+        "__enabled": true,
+        "CatalogId": "sensor.speedometer"
+      }
+    ],
+    "Children": []
+  },
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "ResourceVersion": 2,
+  "__references": [],
+  "__version": 2
+}

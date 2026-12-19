@@ -1,0 +1,57 @@
+{
+  "RootObject": {
+    "__guid": "2db43de6-c31d-446e-8c6c-fa847b73c8ef",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "circuit_physics_forcer",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "0.2,0.2,0.2",
+    "Tags": "removable",
+    "Enabled": true,
+    "NetworkMode": 2,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 1,
+    "Components": [
+      {
+        "__type": "Sandbox.ModelRenderer",
+        "__guid": "cb3e7c42-c672-4452-b550-f03e74bc5009",
+        "__enabled": true,
+        "Model": "models/dev/box.vmdl",
+        "RenderType": "On",
+        "Tint": "1,1,1,1"
+      },
+      {
+        "__type": "Sandbox.BoxCollider",
+        "__guid": "a6937c8c-cf25-45ee-844d-a8f4992aa8c8",
+        "__enabled": true,
+        "Center": "0,0,0",
+        "Scale": "50,50,50",
+        "Static": false
+      },
+      {
+        "__type": "Sandbox.Rigidbody",
+        "__guid": "a6ad687f-0bba-4fa7-8f94-47850c541fcf",
+        "__enabled": true,
+        "Gravity": true,
+        "MotionEnabled": true
+      },
+      {
+        "__type": "CircuitForcer",
+        "__guid": "cbb658f6-1e55-495e-855f-c1943bdc37a1",
+        "__enabled": true,
+        "CatalogId": "physics.forcer"
+      }
+    ],
+    "Children": []
+  },
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "ResourceVersion": 2,
+  "__references": [],
+  "__version": 2
+}

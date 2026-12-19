@@ -1,0 +1,57 @@
+{
+  "RootObject": {
+    "__guid": "0220ff23-0083-4be3-ad94-9aa662c210dd",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "circuit_display_digital_screen",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "0.2,0.2,0.2",
+    "Tags": "removable",
+    "Enabled": true,
+    "NetworkMode": 2,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 1,
+    "Components": [
+      {
+        "__type": "Sandbox.ModelRenderer",
+        "__guid": "f164e84a-5d7d-4800-8440-34d376e59d34",
+        "__enabled": true,
+        "Model": "models/dev/box.vmdl",
+        "RenderType": "On",
+        "Tint": "1,1,1,1"
+      },
+      {
+        "__type": "Sandbox.BoxCollider",
+        "__guid": "f0b9d76d-6e1c-4c3e-af3a-7d5dc87c4c3b",
+        "__enabled": true,
+        "Center": "0,0,0",
+        "Scale": "50,50,50",
+        "Static": false
+      },
+      {
+        "__type": "Sandbox.Rigidbody",
+        "__guid": "665349f6-5a47-4646-9758-c372659fb8a6",
+        "__enabled": true,
+        "Gravity": true,
+        "MotionEnabled": true
+      },
+      {
+        "__type": "CircuitDigitalScreen",
+        "__guid": "12fcc1c0-4bec-42bf-86c9-46d7bdd2ca81",
+        "__enabled": true,
+        "CatalogId": "display.digital_screen"
+      }
+    ],
+    "Children": []
+  },
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "ResourceVersion": 2,
+  "__references": [],
+  "__version": 2
+}

@@ -1,0 +1,57 @@
+{
+  "RootObject": {
+    "__guid": "c666a7f5-fbb9-4ac5-a0bc-ce6e062d7bc8",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "circuit_physics_hoverball",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "0.2,0.2,0.2",
+    "Tags": "removable",
+    "Enabled": true,
+    "NetworkMode": 2,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 1,
+    "Components": [
+      {
+        "__type": "Sandbox.ModelRenderer",
+        "__guid": "29779a01-8c50-4780-828d-9969b8352c0d",
+        "__enabled": true,
+        "Model": "models/dev/box.vmdl",
+        "RenderType": "On",
+        "Tint": "1,1,1,1"
+      },
+      {
+        "__type": "Sandbox.BoxCollider",
+        "__guid": "9cd9b1a4-2d9f-4ad9-ae86-e50b9ab1cf1d",
+        "__enabled": true,
+        "Center": "0,0,0",
+        "Scale": "50,50,50",
+        "Static": false
+      },
+      {
+        "__type": "Sandbox.Rigidbody",
+        "__guid": "b3742104-91d3-4cb9-8ee6-919ccfdfc1ed",
+        "__enabled": true,
+        "Gravity": true,
+        "MotionEnabled": true
+      },
+      {
+        "__type": "CircuitHoverball",
+        "__guid": "1637ede5-e8b5-4fa6-9997-e8f2cb50a839",
+        "__enabled": true,
+        "CatalogId": "physics.hoverball"
+      }
+    ],
+    "Children": []
+  },
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "ResourceVersion": 2,
+  "__references": [],
+  "__version": 2
+}

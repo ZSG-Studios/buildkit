@@ -1,0 +1,57 @@
+{
+  "RootObject": {
+    "__guid": "c55bcc16-6cc3-4b8f-a3a9-02b4d5bd7eae",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "circuit_physics_hydraulic",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "0.2,0.2,0.2",
+    "Tags": "removable",
+    "Enabled": true,
+    "NetworkMode": 2,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 1,
+    "Components": [
+      {
+        "__type": "Sandbox.ModelRenderer",
+        "__guid": "0ff04d29-3a07-4465-8f37-bad2abec1667",
+        "__enabled": true,
+        "Model": "models/dev/box.vmdl",
+        "RenderType": "On",
+        "Tint": "1,1,1,1"
+      },
+      {
+        "__type": "Sandbox.BoxCollider",
+        "__guid": "013e9785-b463-4771-bd3e-cf5db5e45098",
+        "__enabled": true,
+        "Center": "0,0,0",
+        "Scale": "50,50,50",
+        "Static": false
+      },
+      {
+        "__type": "Sandbox.Rigidbody",
+        "__guid": "2399562f-cdf5-48de-908e-354d93a1bf59",
+        "__enabled": true,
+        "Gravity": true,
+        "MotionEnabled": true
+      },
+      {
+        "__type": "CircuitHydraulicController",
+        "__guid": "5c05ea95-6e8e-4525-a461-40ba964094f2",
+        "__enabled": true,
+        "CatalogId": "physics.hydraulic"
+      }
+    ],
+    "Children": []
+  },
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "ResourceVersion": 2,
+  "__references": [],
+  "__version": 2
+}

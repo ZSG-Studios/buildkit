@@ -1,0 +1,57 @@
+{
+  "RootObject": {
+    "__guid": "8a1e4bf1-d89d-47ea-8bf5-da3148c77932",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "circuit_input_camera",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "0.2,0.2,0.2",
+    "Tags": "removable",
+    "Enabled": true,
+    "NetworkMode": 2,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 1,
+    "Components": [
+      {
+        "__type": "Sandbox.ModelRenderer",
+        "__guid": "64f092b7-8a18-4acc-a794-d107910c35cd",
+        "__enabled": true,
+        "Model": "models/dev/box.vmdl",
+        "RenderType": "On",
+        "Tint": "1,1,1,1"
+      },
+      {
+        "__type": "Sandbox.BoxCollider",
+        "__guid": "7b79d8c6-4e4a-4602-8aa8-348fc6434294",
+        "__enabled": true,
+        "Center": "0,0,0",
+        "Scale": "50,50,50",
+        "Static": false
+      },
+      {
+        "__type": "Sandbox.Rigidbody",
+        "__guid": "ee61623c-43cd-4aaf-a1c2-ed63715f2bc4",
+        "__enabled": true,
+        "Gravity": true,
+        "MotionEnabled": true
+      },
+      {
+        "__type": "CircuitCameraController",
+        "__guid": "5e843d8a-c70a-424c-841e-2a2ab4a67fc5",
+        "__enabled": true,
+        "CatalogId": "input.camera"
+      }
+    ],
+    "Children": []
+  },
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "ResourceVersion": 2,
+  "__references": [],
+  "__version": 2
+}

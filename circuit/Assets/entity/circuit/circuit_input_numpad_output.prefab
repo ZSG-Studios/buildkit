@@ -1,0 +1,57 @@
+{
+  "RootObject": {
+    "__guid": "44ecc9dd-f5c7-4c28-aa32-67dd96eb859e",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "circuit_input_numpad_output",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "0.2,0.2,0.2",
+    "Tags": "removable",
+    "Enabled": true,
+    "NetworkMode": 2,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 1,
+    "Components": [
+      {
+        "__type": "Sandbox.ModelRenderer",
+        "__guid": "d143fe0f-0956-4238-9a2c-6831833a148f",
+        "__enabled": true,
+        "Model": "models/dev/box.vmdl",
+        "RenderType": "On",
+        "Tint": "1,1,1,1"
+      },
+      {
+        "__type": "Sandbox.BoxCollider",
+        "__guid": "e38841ae-7b21-4ce4-8105-3f0d94b7e4eb",
+        "__enabled": true,
+        "Center": "0,0,0",
+        "Scale": "50,50,50",
+        "Static": false
+      },
+      {
+        "__type": "Sandbox.Rigidbody",
+        "__guid": "c522508b-fbee-4c98-993c-43a29a6f7da8",
+        "__enabled": true,
+        "Gravity": true,
+        "MotionEnabled": true
+      },
+      {
+        "__type": "CircuitNumpadOutput",
+        "__guid": "1ae4d7b5-ca24-4e26-a40f-e22618a1c6bb",
+        "__enabled": true,
+        "CatalogId": "input.numpad_output"
+      }
+    ],
+    "Children": []
+  },
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "ResourceVersion": 2,
+  "__references": [],
+  "__version": 2
+}

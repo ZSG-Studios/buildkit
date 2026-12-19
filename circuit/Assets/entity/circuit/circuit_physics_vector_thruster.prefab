@@ -1,0 +1,57 @@
+{
+  "RootObject": {
+    "__guid": "16094003-5146-479e-8440-d75967410080",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "circuit_physics_vector_thruster",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "0.2,0.2,0.2",
+    "Tags": "removable",
+    "Enabled": true,
+    "NetworkMode": 2,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 1,
+    "Components": [
+      {
+        "__type": "Sandbox.ModelRenderer",
+        "__guid": "3b6912c0-0fa9-49c7-a5ca-47b681d8cb72",
+        "__enabled": true,
+        "Model": "models/dev/box.vmdl",
+        "RenderType": "On",
+        "Tint": "1,1,1,1"
+      },
+      {
+        "__type": "Sandbox.BoxCollider",
+        "__guid": "edb07791-1909-4d4e-94af-99845af77d12",
+        "__enabled": true,
+        "Center": "0,0,0",
+        "Scale": "50,50,50",
+        "Static": false
+      },
+      {
+        "__type": "Sandbox.Rigidbody",
+        "__guid": "66be8658-9994-498e-a0f1-197a9fd7dea0",
+        "__enabled": true,
+        "Gravity": true,
+        "MotionEnabled": true
+      },
+      {
+        "__type": "CircuitVectorThruster",
+        "__guid": "9032ec97-d7ca-4aab-96f7-6c667d57d4a7",
+        "__enabled": true,
+        "CatalogId": "physics.vector_thruster"
+      }
+    ],
+    "Children": []
+  },
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "ResourceVersion": 2,
+  "__references": [],
+  "__version": 2
+}

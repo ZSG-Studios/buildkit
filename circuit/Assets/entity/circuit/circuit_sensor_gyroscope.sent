@@ -1,0 +1,10 @@
+{
+  "Prefab": "entity/circuit/circuit_sensor_gyroscope.prefab",
+  "Title": "#circuit.component.gyroscope",
+  "Description": "#circuit.sent.description",
+  "Category": "Circuit/Sensor",
+  "IncludeCode": false,
+  "Developer": false,
+  "__references": [],
+  "__version": 0
+}

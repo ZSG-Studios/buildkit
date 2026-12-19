@@ -1,0 +1,57 @@
+{
+  "RootObject": {
+    "__guid": "1f1044e9-33d7-4aa6-b3a0-e5e96d17e2d0",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "circuit_physics_latch",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "0.2,0.2,0.2",
+    "Tags": "removable",
+    "Enabled": true,
+    "NetworkMode": 2,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 1,
+    "Components": [
+      {
+        "__type": "Sandbox.ModelRenderer",
+        "__guid": "7bf2de20-e23f-47ed-bb51-2da45b6e4139",
+        "__enabled": true,
+        "Model": "models/dev/box.vmdl",
+        "RenderType": "On",
+        "Tint": "1,1,1,1"
+      },
+      {
+        "__type": "Sandbox.BoxCollider",
+        "__guid": "25e55d44-71c0-4730-8efc-0d79ff06e056",
+        "__enabled": true,
+        "Center": "0,0,0",
+        "Scale": "50,50,50",
+        "Static": false
+      },
+      {
+        "__type": "Sandbox.Rigidbody",
+        "__guid": "29e100c1-8c74-4258-b73f-84783d770fdc",
+        "__enabled": true,
+        "Gravity": true,
+        "MotionEnabled": true
+      },
+      {
+        "__type": "CircuitWeldLatch",
+        "__guid": "4ab2c6b4-d180-4c01-82d1-03cce7841e0e",
+        "__enabled": true,
+        "CatalogId": "physics.latch"
+      }
+    ],
+    "Children": []
+  },
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "ResourceVersion": 2,
+  "__references": [],
+  "__version": 2
+}

@@ -1,0 +1,10 @@
+{
+  "Prefab": "entity/circuit/circuit_input_constant.prefab",
+  "Title": "#circuit.component.constant",
+  "Description": "#circuit.sent.description",
+  "Category": "Circuit/Input",
+  "IncludeCode": false,
+  "Developer": false,
+  "__references": [],
+  "__version": 0
+}

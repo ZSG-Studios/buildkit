@@ -1,0 +1,10 @@
+{
+  "Prefab": "entity/circuit/circuit_comms_plug.prefab",
+  "Title": "#circuit.component.plug",
+  "Description": "#circuit.sent.description",
+  "Category": "Circuit/Comms",
+  "IncludeCode": false,
+  "Developer": false,
+  "__references": [],
+  "__version": 0
+}

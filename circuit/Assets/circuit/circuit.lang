@@ -188,5 +188,6 @@
   "setting.width": { "en": "Width" },
   "setting.volume": { "en": "Volume" },
   "setting.pitch": { "en": "Pitch" },
-  "setting.mass": { "en": "Mass (kg)" }
+  "setting.mass": { "en": "Mass (kg)" },
+  "sent.description": { "en": "A Circuit component. Wire it up with the Circuit wire tool." }
 }

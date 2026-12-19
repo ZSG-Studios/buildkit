@@ -1,0 +1,57 @@
+{
+  "RootObject": {
+    "__guid": "b4854b19-06a3-40c8-a50e-eb4a3a5d9950",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "circuit_display_sound",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "0.2,0.2,0.2",
+    "Tags": "removable",
+    "Enabled": true,
+    "NetworkMode": 2,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 1,
+    "Components": [
+      {
+        "__type": "Sandbox.ModelRenderer",
+        "__guid": "c6a8df08-4411-46e8-8836-de0bfd9ac13b",
+        "__enabled": true,
+        "Model": "models/dev/box.vmdl",
+        "RenderType": "On",
+        "Tint": "1,1,1,1"
+      },
+      {
+        "__type": "Sandbox.BoxCollider",
+        "__guid": "55d8ddb1-94af-4508-b496-8a94abe1506a",
+        "__enabled": true,
+        "Center": "0,0,0",
+        "Scale": "50,50,50",
+        "Static": false
+      },
+      {
+        "__type": "Sandbox.Rigidbody",
+        "__guid": "302b3a8a-f077-4452-acda-cf1ffb09d97b",
+        "__enabled": true,
+        "Gravity": true,
+        "MotionEnabled": true
+      },
+      {
+        "__type": "CircuitSoundEmitter",
+        "__guid": "4bdf4137-3ee0-40bb-8e0e-74e165c113f1",
+        "__enabled": true,
+        "CatalogId": "display.sound"
+      }
+    ],
+    "Children": []
+  },
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "ResourceVersion": 2,
+  "__references": [],
+  "__version": 2
+}

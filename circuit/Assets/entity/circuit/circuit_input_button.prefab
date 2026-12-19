@@ -1,0 +1,57 @@
+{
+  "RootObject": {
+    "__guid": "3d1d85c0-5ac2-432d-90a1-de87f66fc317",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "circuit_input_button",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "0.2,0.2,0.2",
+    "Tags": "removable",
+    "Enabled": true,
+    "NetworkMode": 2,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 1,
+    "Components": [
+      {
+        "__type": "Sandbox.ModelRenderer",
+        "__guid": "33ca2fe9-4503-4131-a0cd-5617baa07192",
+        "__enabled": true,
+        "Model": "models/dev/box.vmdl",
+        "RenderType": "On",
+        "Tint": "1,1,1,1"
+      },
+      {
+        "__type": "Sandbox.BoxCollider",
+        "__guid": "97c68dcb-f57d-4123-9750-fc97e86c7699",
+        "__enabled": true,
+        "Center": "0,0,0",
+        "Scale": "50,50,50",
+        "Static": false
+      },
+      {
+        "__type": "Sandbox.Rigidbody",
+        "__guid": "37d18cea-d8d8-4d02-9188-6fa796953e40",
+        "__enabled": true,
+        "Gravity": true,
+        "MotionEnabled": true
+      },
+      {
+        "__type": "CircuitButton",
+        "__guid": "f3841cc9-f8b7-4c0e-a299-fefa9d68c182",
+        "__enabled": true,
+        "CatalogId": "input.button"
+      }
+    ],
+    "Children": []
+  },
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "ResourceVersion": 2,
+  "__references": [],
+  "__version": 2
+}

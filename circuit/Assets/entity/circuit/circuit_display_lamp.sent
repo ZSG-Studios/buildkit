@@ -1,0 +1,10 @@
+{
+  "Prefab": "entity/circuit/circuit_display_lamp.prefab",
+  "Title": "#circuit.component.lamp",
+  "Description": "#circuit.sent.description",
+  "Category": "Circuit/Display",
+  "IncludeCode": false,
+  "Developer": false,
+  "__references": [],
+  "__version": 0
+}

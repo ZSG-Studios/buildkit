@@ -1,0 +1,57 @@
+{
+  "RootObject": {
+    "__guid": "2777b9be-6347-479f-aac9-c77663ebc85b",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "circuit_sensor_target_finder",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "0.2,0.2,0.2",
+    "Tags": "removable",
+    "Enabled": true,
+    "NetworkMode": 2,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 1,
+    "Components": [
+      {
+        "__type": "Sandbox.ModelRenderer",
+        "__guid": "9148632e-fb28-43df-9ea3-6ce43ee684ad",
+        "__enabled": true,
+        "Model": "models/dev/box.vmdl",
+        "RenderType": "On",
+        "Tint": "1,1,1,1"
+      },
+      {
+        "__type": "Sandbox.BoxCollider",
+        "__guid": "bf109d34-072b-42ea-a260-21f2fd66b935",
+        "__enabled": true,
+        "Center": "0,0,0",
+        "Scale": "50,50,50",
+        "Static": false
+      },
+      {
+        "__type": "Sandbox.Rigidbody",
+        "__guid": "70134926-a5c3-4a9c-893c-54d0dc3ba4d8",
+        "__enabled": true,
+        "Gravity": true,
+        "MotionEnabled": true
+      },
+      {
+        "__type": "CircuitTargetFinder",
+        "__guid": "9bfcb7b6-e756-4fc6-8c20-b9ad84eae704",
+        "__enabled": true,
+        "CatalogId": "sensor.target_finder"
+      }
+    ],
+    "Children": []
+  },
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "ResourceVersion": 2,
+  "__references": [],
+  "__version": 2
+}
