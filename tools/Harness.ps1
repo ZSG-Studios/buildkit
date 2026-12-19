@@ -52,12 +52,19 @@ function Invoke-HarnessTool( [string] $Tool, [hashtable] $Arguments = $null ) {
 	$cli = Get-SboxCli
 	Push-Location $script:HarnessFolder
 	try {
-		if ( $Arguments ) {
-			$json = ( $Arguments | ConvertTo-Json -Compress ).Replace( '"', '\"' )
-			$output = & $cli --call $Tool $json 2>&1
-		}
-		else {
-			$output = & $cli --call $Tool 2>&1
+		# A busy editor can stall for a minute and then report that no editor is open or time out.
+		# Those are transient, so retry them a few times before giving up.
+		for ( $attempt = 1; $attempt -le 6; $attempt++ ) {
+			if ( $Arguments ) {
+				$json = ( $Arguments | ConvertTo-Json -Compress ).Replace( '"', '\"' )
+				$output = & $cli --call $Tool $json 2>&1
+			}
+			else {
+				$output = & $cli --call $Tool 2>&1
+			}
+			if ( $LASTEXITCODE -eq 0 ) { break }
+			if ( "$output" -notmatch 'No running editor|timeout|timed out' ) { break }
+			Start-Sleep -Seconds 20
 		}
 		if ( $LASTEXITCODE -ne 0 ) {
 			throw "sbox-cli $Tool failed (is the harness editor open? sbox-cli --project harness): $output"

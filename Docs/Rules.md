@@ -23,6 +23,22 @@ The script compiler accepts a subset of C#, and Sandbox's compiled code can do t
 - **Most of `TypeDescription` is blocked** (`Name`, `TargetType`, …). Don't find types by reflection; connect pieces explicitly.
 - **Shared code reaches the host through hooks.** `Shared/<Prefix>Host.csx` declares a `<Prefix>HostHooks` class of `Func<…>` properties. `Server/<Prefix>ServerHost.server.csx` assigns them in its startup statements. On clients the hooks stay null, so a tool calling one checks for null and refuses with `<addon>.refuse.unavailable`.
 - A compile error only shows as a console warning such as `circuit/shared/x.csx(5,1): …`. The editor's own `LastCompileSucceeded` covers compiled code only. `Check.ps1 -Compile` is the real check.
+- **Declarations:** no `struct` (class and enum only), no generic methods (`void X<T>()`), and no custom attribute classes. Attribute arguments must be literals: `[Range( 0, 8 )]` works, `[Range( 0, MaxSlot )]` with a const doesn't.
+- **Properties:** only `{ get; set; }` auto-properties. For read-only, use a backing field with an expression-bodied getter. `{ get; }` and `{ get; private set; }` fail.
+- **Types:** `Func`/`Action` with 5 or more type arguments, value tuples in generics (`Queue<(double, double)>`) and `GameObjectSystem<ScriptType>` are unavailable. Wrap several arguments in a small request class.
+- **More blocked reflection:** `GetType()` on script types, `TypeDescription.Properties`, `ClassName` and attribute lookups.
+- **Unavailable calls:** `Game.Language.GetPhrase`, `Language`, `object.ReferenceEquals`, `Vector3.IsValid()` and `go.HasAccess( caller )`.
+  - Text: scripts can't translate text themselves, so put player text in phrases the engine resolves (titles, hints, notices). `ToolStatus` text isn't translated.
+  - Instead of the others: use `==`, `float.IsFinite` on each axis, and `ToolMode.CanTarget` or `OwnableExtensions.HasAccess( go, caller )`.
+- **Some failures happen only at run time.** These compile but throw when they run, so only `tools/Test.ps1` catches them:
+  - tuple literals and deconstruction;
+  - target-typed `new()` passed as an argument;
+  - `SteamId` conversions (use `Connection.Id`);
+  - explicit interface methods called through the interface;
+  - extension-method syntax on Sandbox's own extensions;
+  - lambdas that capture a script instance in a derived component.
+- **Engine checks:** setting `WorldPosition` to NaN throws. Check that every client vector and angle is finite before using it.
+- **One error, many messages:** an error in one file shows up as "requires unavailable type" or "depends on pending declaration" in every file that uses its types. Find the first real error.
 
 ## The host decides
 - Every action goes owner → `[Rpc.Host( NetFlags.OwnerOnly )]` → `FireToolAction()` → `CanTarget()` → a `<Prefix>Host.Hooks()` hook → act → `SetOwner`, `Track`, `AddUndoObject` → `FirePostToolAction()`.

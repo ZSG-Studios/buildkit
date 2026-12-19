@@ -15,6 +15,20 @@ var report = new Dictionary<string, object>();
 
 if ( !Game.IsPlaying ) return new { error = "The harness editor must be in play mode (tools/Test.ps1 starts it)." };
 
+// Removes the given script files. RemoveFile refuses while another loaded file depends on a
+// file's types, so keep sweeping until a pass removes nothing. Returns the files still loaded.
+List<string> Unload( IEnumerable<string> names )
+{
+	var left = names.Reverse().ToList();
+	while ( left.Count > 0 )
+	{
+		var next = left.Where( n => !Game.Scripting.RemoveFile( n ).Success ).ToList();
+		if ( next.Count == left.Count ) break;
+		left = next;
+	}
+	return left;
+}
+
 foreach ( var addon in addons )
 {
 	var sources = new List<(string Name, string Text)>();
@@ -35,6 +49,9 @@ foreach ( var addon in addons )
 				tests.Add( className );
 		}
 	}
+
+	// Clear what an earlier check or test run of this addon may have left loaded.
+	Unload( sources.Select( s => s.Name ).Concat( sources.Select( s => s.Name.Replace( "buildkit_test/", "buildkit_check/" ) ) ) );
 
 	foreach ( var (name, text) in sources ) Game.Scripting.LoadFile( name, text );
 
@@ -63,7 +80,8 @@ foreach ( var addon in addons )
 		}
 	}
 
-	foreach ( var (name, _) in sources ) Game.Scripting.RemoveFile( name );
+	var stuck = Unload( sources.Select( s => s.Name ) );
+	if ( stuck.Count > 0 ) results["unload"] = "could not unload " + string.Join( ", ", stuck );
 
 	report[addon] = results;
 }
