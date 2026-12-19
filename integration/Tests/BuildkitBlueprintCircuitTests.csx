@@ -33,10 +33,10 @@ public static class BuildkitBlueprintCircuitTests
 			check.True( and.Input( "B" ).IsOn, "the constant reaches AND.B" );
 			button.Pressed.Emit( button, true );
 			check.True( BuildkitRig.Bool( and ), "pressing the button turns AND on" );
-			check.True( lamp.Lit, "the Circuit lamp lights" );
+			check.True( lamp.ShowingLit, "the Circuit lamp lights" );
 			check.True( light.On, "the stock light turns on" );
 			button.Pressed.Emit( button, false );
-			check.True( !lamp.Lit && !light.On, "releasing turns both off" );
+			check.True( !lamp.ShowingLit && !light.On, "releasing turns both off" );
 
 			// Copy from the button: the stock wire's link pair takes in the gate, and Circuit's pairs the rest.
 			var text = rig.Copy( button.GameObject );
@@ -90,16 +90,16 @@ public static class BuildkitBlueprintCircuitTests
 			check.True( copyAnd.Input( "B" ).IsOn, "the pasted constant reaches the pasted AND" );
 			copyButton.Pressed.Emit( copyButton, true );
 			check.True( BuildkitRig.Bool( copyAnd ), "pressing the pasted button turns the pasted AND on" );
-			check.True( copyLamp.Lit, "the pasted lamp lights" );
+			check.True( copyLamp.ShowingLit, "the pasted lamp lights" );
 			check.True( copyLight.On, "the pasted stock light turns on" );
-			check.True( !BuildkitRig.Bool( and ) && !lamp.Lit && !light.On, "the originals stay off" );
+			check.True( !BuildkitRig.Bool( and ) && !lamp.ShowingLit && !light.On, "the originals stay off" );
 
 			// The originals keep working, without touching the copy.
 			CircuitSystem.Step( 0 );
 			copyButton.Pressed.Emit( copyButton, false );
 			button.Pressed.Emit( button, true );
-			check.True( lamp.Lit && light.On, "the original lights again from its own button" );
-			check.True( !copyLamp.Lit && !copyLight.On, "the copy went off on its own release" );
+			check.True( lamp.ShowingLit && light.On, "the original lights again from its own button" );
+			check.True( !copyLamp.ShowingLit && !copyLight.On, "the copy went off on its own release" );
 			check.True( and.Wires.All( x => x.Source == constant ) && lamp.WireInto( "On" )?.Source == and, "the original wires still read the originals" );
 			check.True( button.Pressed.Connections.All( x => x.Target == and ), "the original stock wire still feeds the original AND" );
 		}

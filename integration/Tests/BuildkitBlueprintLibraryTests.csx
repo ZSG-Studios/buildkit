@@ -25,7 +25,7 @@ public static class BuildkitBlueprintLibraryTests
 			check.Equal( null, rig.Wire( not, "Out", lamp, "On" ), "NOT wires into the lamp" );
 			BuildkitRig.StockWire( not, not.Out, "Out", light, "On" );
 			CircuitSystem.Step( 0 );
-			check.True( lamp.Lit && light.On, "the original lights while the constant is 0" );
+			check.True( lamp.ShowingLit && light.On, "the original lights while the constant is 0" );
 
 			var text = rig.Copy( constant.GameObject );
 			check.True( text is not null, "the contraption copies: " + rig.LastReason );
@@ -57,14 +57,14 @@ public static class BuildkitBlueprintLibraryTests
 			check.True( copyNot.WireInto( "A" )?.Source == copyConstant, "NOT reads the pasted constant" );
 			check.True( copyLamp.WireInto( "On" )?.Source == copyNot, "the lamp reads the pasted NOT" );
 			check.True( copyNot.Out.Connections.Count == 1 && copyNot.Out.Connections[0].Target == copyLight, "the stock wire drives the pasted light" );
-			check.True( copyLamp.Lit, "the pasted lamp lights from its own wires" );
+			check.True( copyLamp.ShowingLit, "the pasted lamp lights from its own wires" );
 			check.True( copyLight.On, "the pasted stock light is on" );
 
 			// Change the pasted constant: only the copy goes dark.
 			copyConstant.Value = 1;
 			CircuitSystem.Step( 0 );
-			check.True( !copyLamp.Lit && !copyLight.On, "the copy follows its own constant" );
-			check.True( lamp.Lit && light.On, "the original stays lit" );
+			check.True( !copyLamp.ShowingLit && !copyLight.On, "the copy follows its own constant" );
+			check.True( lamp.ShowingLit && light.On, "the original stays lit" );
 		}
 		finally
 		{
