@@ -88,6 +88,8 @@ Every budget below is in the policy objects (`CircuitPolicy`, its `Components`, 
 | `ServerTimePerTickMs` (chips) | 2.5 ms | every chip run: turns, input, chat and start runs |
 | `RemovedEventMsPerTick` (chip `removed` events) | 2 ms | chips' `removed` events when many chips go at once |
 | `RemovalMsPerTick` (removal) | 0.5 ms | destroying a chip's holograms past `ImmediateRoots` (8), at most `RemoveObjectsPerTick` (64) objects a step; skipped on catch-up steps |
+| `GroupMsPerTick` / `GroupChecksPerTick` (grouping) | 0.25 ms / 32 checks | joining wired roots with at most one ManualLink pair per root pair (making a pair, the sweep's grouping repair, releasing pairs whose last wire went); runs on catch-up steps too |
+| `MigrationMsPerTick` / `MigrationsPerTick` (migration, a Bulk lane) | 0.5 ms / 32 wires | converting legacy per-wire link pairs to data wires; skipped on catch-up steps |
 
 These are the 64-player defaults. Before them a single step could spend 20 ms on gates, 12 ms on chips and any amount on `removed` events; a host with fewer players can raise them in the policy (the old values are in the table below).
 
@@ -96,7 +98,7 @@ These are the 64-player defaults. Before them a single step could spend 20 ms on
 | `MaxComponentsPerPlayer` | 1000 | player | object count from one player (components that arrive past it by paste, dupe or an owner change stay inert) |
 | `MaxComponentsTotal` | 0 (off) | server | object count on the server (the same: newcomers past it stay inert) |
 | `SpawnsPerSecond` / `LinksPerSecond` | 10 / 30 | player | spawn and wire spam |
-| `MaxWiresPerComponent` / `MaxWiresPerPlayer` | 64 / 2000 | component / player | network objects (each wire is 2) and the joiner snapshot |
+| `MaxWiresPerComponent` / `MaxWiresPerPlayer` | 64 / 2000 | component / player | the joiner snapshot and per-player counts (a wire is data; the group pairs joining roots are at most one per root pair) |
 | `MaxEvaluationsPerTick` | 4 | component | feedback loops |
 | `MaxWorkPerTick` | 4000 | server | evaluations per tick (about 90 ms at 23 µs each; the time budgets below are the real ceiling) |
 | `MaxWorkPerOwnerPerTick` | 2000 | player | one player's busy circuits starving everyone else's (owners are served in turn) |
@@ -134,6 +136,8 @@ These are the 64-player defaults. Before them a single step could spend 20 ms on
 Measured in the play-mode tests (one machine, scripts interpreted): an idle tick with about 520 live gates costs 0.26 ms (1.9 ms when every component is swept every tick); 100 idle chips add almost nothing once they sleep (0.17 ms per tick including the sweep, 0.75 ms before chips slept); detaching 200 components costs about 1–2 ms; compiling a small program costs about 0.25–0.6 ms and a cache hit 0.02 ms. The integration scale test's 2000 wired gates tick idle in about 0.4 ms.
 
 With the lanes (same machine): 2000 gates all changing at once settle over 27–79 steps with no step over 2.05 ms of gate time (the largest single item 0.12–0.34 ms), where before one step took up to its old 20 ms budget; 64 chips with a costly `removed` event removed in one call cost 3.1–4.6 ms instead of 60–87 ms (2 events ran, 62 skipped); a 64-member wireless channel emptying at once makes 0 deliveries (nobody is left to reset), where each leaver used to send a reset to every remaining member (about 2000 sends).
+
+**Wires are data.** A wire used to be three networked objects: a `circuit_link` under each root and a beam. Now it is a record on the target component (delivered on the host, drawn on clients from the synced source list), and two wired roots share at most one unnetworked `ManualLink` pair — and only when joints don't already join them. 1,900 wires used to be about 3,800 extra networked link objects plus 1,900 beam components; now they are none of those, with at most one pair (two small unnetworked objects) per root pair — 10 cross-contraption wires make at most 20 pair objects where the old build made 60 networked ones. Undo is one hidden token per click (never networked, never saved) instead of a networked link per wire, and destroying 2,000 wired gates no longer drags thousands of link objects along with them. A burst of wiring doesn't make all its pairs at once: the grouping lane makes a few a step (about 0.25 ms a step plus one pair, and one pair costs about a millisecond and a half — two new objects), so a 64-spoke hub wired in one tick completes its pairs over the next second or so.
 
 ## Known limits
 Accepted trade-offs, with the reason:

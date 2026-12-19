@@ -30,6 +30,9 @@ The script compiler accepts a subset of C#, and Sandbox's compiled code can do t
 - **Unavailable calls:** `Game.Language.GetPhrase`, `Language`, `object.ReferenceEquals`, `Vector3.IsValid()` and `go.HasAccess( caller )`.
   - Text: scripts can't translate text themselves, so put player text in phrases the engine resolves (titles, hints, notices). `ToolStatus` text isn't translated.
   - Instead of the others: use `==`, `float.IsFinite` on each axis, and `ToolMode.CanTarget` or `OwnableExtensions.HasAccess( go, caller )`.
+- **`Application` is unavailable in script modules** (found 26.12.19): reading `Application.IsDedicatedServer` throws `Name 'Application' is unavailable in this script module`, worst from engine callbacks — Circuit's `CircuitView.Near` used it and in a real game no wire or screen drew while every harness test passed. The whole answer is the scene's camera: no camera (a dedicated server, a cameraless editor) means no view and nothing to draw.
+- **`Component.IsDestroyed` doesn't resolve from scripts** (on a derived script type it reads as an unavailable member). Use `component.IsValid()` and `component.GameObject.IsDestroyed`; `GameObject.IsDestroyed` itself is fine.
+- **`Rigidbody.Joints` / `Collider.Joints` list a fresh joint only once physics has processed it** (a frame later, and never for a switched-off one). A `Joint` component itself names both ends (`GameObject` and `Body`) and is there at once, so walk `Joint` components when you need same-frame joints (Blueprint's copy and Circuit's grouping do).
 - **Some failures happen only at run time.** These compile but throw when they run, so only `tools/Test.ps1` catches them:
   - tuple literals and deconstruction;
   - target-typed `new()` passed as an argument;
@@ -62,7 +65,7 @@ The script compiler accepts a subset of C#, and Sandbox's compiled code can do t
 | Chip | `CircuitChipPolicy.ServerTimePerTickMs` 2.5 ms, `OwnerTimePerTickMs` 1.0 | circuit | one run: `TimePerRunMs` 5, `OpsPerTick` 1200 |
 | Chip `removed` events | `CircuitChipPolicy.RemovedEventMsPerTick` 2.0 ms | circuit | one run |
 | Circuit removal | `CircuitPolicy.RemovalMsPerTick` 0.5 ms | circuit | one root |
-| Circuit grouping | `CircuitPolicy.GroupMsPerTick` 0.25 ms, `GroupChecksPerTick` 32 | circuit | one check |
+| Circuit grouping | `CircuitPolicy.GroupMsPerTick` 0.25 ms, `GroupChecksPerTick` 32 | circuit | one check, or one new pair (about 1.5 ms — two new objects; the step's first pair is always admitted) |
 | Circuit migration (Bulk) | `CircuitPolicy.MigrationMsPerTick` 0.5 ms, `MigrationsPerTick` 32 | circuit | one wire |
 | Blueprint paste (Bulk) | `BlueprintPolicy.PasteMsPerTick` 1.5 ms; `ServerPasteObjectsPerTick` 32, `PrepareObjectsPerTick` 8 | blueprint | one read slice: `ReadSliceObjects` 8 (refused past `MaxGroupObjects` 24) |
 | Blueprint copy (Bulk) | `BlueprintPolicy.CopyMsPerTick` 1.0 ms | blueprint | one batch of `CopySliceRoots` 16 |
