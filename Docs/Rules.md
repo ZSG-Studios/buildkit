@@ -24,7 +24,7 @@ The script compiler accepts a subset of C#, and Sandbox's compiled code can do t
 - **Shared code reaches the host through hooks.** `Shared/<Prefix>Host.csx` declares a `<Prefix>HostHooks` class of `Func<…>` properties. `Server/<Prefix>ServerHost.server.csx` assigns them in its startup statements. On clients the hooks stay null, so a tool calling one checks for null and refuses with `<addon>.refuse.unavailable`.
 - A compile error only shows as a console warning such as `circuit/shared/x.csx(5,1): …`. The editor's own `LastCompileSucceeded` covers compiled code only. `Check.ps1 -Compile` is the real check.
 - **Declarations:** no `struct` (class and enum only), no generic methods (`void X<T>()`), and no custom attribute classes. Attribute arguments must be literals: `[Range( 0, 8 )]` works, `[Range( 0, MaxSlot )]` with a const doesn't.
-- **Properties:** only `{ get; set; }` auto-properties. For read-only, use a backing field with an expression-bodied getter. `{ get; }` and `{ get; private set; }` fail.
+- **Properties:** `{ get; set; }` and `{ get; private set; }` auto-properties work (both are used in passing addon code). `{ get; }` fails; for read-only, use a backing field with an expression-bodied getter.
 - **Types:** `Func` with 5 or more type arguments, `Action` with 4 or more, value tuples in generics (`Queue<(double, double)>`) and `GameObjectSystem<ScriptType>` are unavailable. Wrap several arguments in a small request class.
 - **More blocked reflection:** `GetType()` on script types, `TypeDescription.Properties`, `ClassName` and attribute lookups.
 - **Unavailable calls:** `Game.Language.GetPhrase`, `Language`, `object.ReferenceEquals`, `Vector3.IsValid()` and `go.HasAccess( caller )`.
