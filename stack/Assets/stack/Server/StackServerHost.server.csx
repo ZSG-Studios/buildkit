@@ -46,6 +46,9 @@ public static class StackServerHost
 		if ( policy.MaxTotalProps > 0 && player.Alive() + request.Count > policy.MaxTotalProps )
 			return StackRefusal.Limit( "stack.refuse.total", policy.MaxTotalProps );
 
+		if ( !FitsServerTotal( request.Count ) )
+			return StackRefusal.Limit( "stack.refuse.server_total", policy.MaxTotalPropsServer );
+
 		var sandbox = StackSandboxLimits.Check( caller, source, request );
 		if ( sandbox is not null ) return sandbox;
 
@@ -56,6 +59,25 @@ public static class StackServerHost
 			if ( !StackPlacement.InWorld( placement ) ) return StackRefusal.Of( "stack.refuse.out_of_world" );
 
 		return null;
+	}
+
+	/// <summary>
+	/// Whether <paramref name="adding"/> more copies fit the policy's server-wide total, counting every
+	/// player's stacked copies (also of players who left) and the copies queued stacks have still to
+	/// place. Cheap while far below the limit: it walks the copies only when the running count
+	/// (<see cref="StackServerState.Tracked"/>, never too low) says the limit may be reached.
+	/// </summary>
+	public static bool FitsServerTotal( int adding )
+	{
+		var max = state.Policy.MaxTotalPropsServer;
+		if ( max <= 0 ) return true;
+
+		var pending = 0;
+		foreach ( var job in state.Queue )
+			pending += job.Remaining();
+
+		if ( state.Tracked + pending + adding <= max ) return true;
+		return state.AliveTotal() + pending + adding <= max;
 	}
 
 	/// <summary>
@@ -96,7 +118,7 @@ public static class StackServerHost
 			Alive = events?.Alive,
 			Spawned = ( GameObject copy, int remaining ) =>
 			{
-				player.Copies.Add( copy );
+				state.AddCopy( player, copy );
 				events?.Spawned?.Invoke( copy, remaining );
 			},
 			Finished = ( List<GameObject> placed ) =>
@@ -116,31 +138,82 @@ public static class StackServerHost
 	}
 
 	/// <summary>
-	/// Steps every queued stack by the policy's spawns per tick and drops finished ones. Stacks of
-	/// players who left are stopped first. A stack that throws is stopped (keeping what it placed), so
-	/// one bad stack can't stall the others.
+	/// How often, in seconds, <see cref="Tick"/> forgets players who left (at most).
 	/// </summary>
-	public static void Tick()
+	public const float PruneEvery = 1f;
+
+	/// <summary>
+	/// <see cref="Tick(float)"/> at the current time. The queue runner calls it every fixed update.
+	/// </summary>
+	public static void Tick() => Tick( Time.Now );
+
+	/// <summary>
+	/// Steps the queued stacks and drops finished ones. Each stack places up to the policy's
+	/// <see cref="StackPolicy.SpawnsPerTick"/>, and all of them together up to
+	/// <see cref="StackPolicy.SpawnsPerTickTotal"/>: the budget is handed out round-robin, starting with
+	/// the stack after the last one served, so with more stacks than budget every stack still gets its
+	/// turn. Stacks of players who left are stopped first (at most every <see cref="PruneEvery"/>
+	/// seconds of <paramref name="now"/>). A stack that throws is stopped (keeping what it placed), so
+	/// one bad stack can't stall the others. Allocates nothing per tick.
+	/// </summary>
+	public static void Tick( float now )
 	{
 		if ( state.Queue.Count == 0 ) return;
 
-		PruneDeparted();
-
-		var perTick = Math.Max( 1, state.Policy.SpawnsPerTick );
-		foreach ( var job in state.Queue.ToList() )
+		if ( now - state.LastPrune >= PruneEvery || now < state.LastPrune )
 		{
+			state.LastPrune = now;
+			PruneDeparted();
+		}
+
+		var jobs = state.QueueSnapshot();
+		var count = jobs.Count;
+		var perJob = Math.Max( 1, state.Policy.SpawnsPerTick );
+		var budget = state.Policy.SpawnsPerTickTotal > 0 ? state.Policy.SpawnsPerTickTotal : int.MaxValue;
+		var start = state.Cursor >= 0 && state.Cursor < count ? state.Cursor : 0;
+		var next = ( start + 1 ) % count;
+
+		for ( int i = 0; i < count && budget > 0; i++ )
+		{
+			var index = ( start + i ) % count;
+			var job = jobs[index];
+			next = ( index + 1 ) % count;
+			if ( job.Done ) continue;
+
+			var before = job.Copies().Count;
 			try
 			{
-				job.Step( perTick );
+				job.Step( Math.Min( perJob, budget ) );
 			}
 			catch ( Exception e )
 			{
 				Log.Warning( $"Stack: a stack failed and was stopped: {e.Message}" );
 				job.Stop();
 			}
+
+			budget -= Math.Max( 0, job.Copies().Count - before );
 		}
 
 		state.Queue.RemoveAll( job => job.Done );
+		state.Cursor = NextCursor( jobs, next );
+	}
+
+	/// <summary>
+	/// Where the next tick starts: the queue index of the first stack still running, going round from
+	/// <paramref name="from"/> in this tick's snapshot.
+	/// </summary>
+	static int NextCursor( List<StackJob> jobs, int from )
+	{
+		for ( int k = 0; k < jobs.Count; k++ )
+		{
+			var job = jobs[( from + k ) % jobs.Count];
+			if ( job.Done ) continue;
+
+			var index = state.Queue.IndexOf( job );
+			if ( index >= 0 ) return index;
+		}
+
+		return 0;
 	}
 
 	/// <summary>
@@ -148,7 +221,7 @@ public static class StackServerHost
 	/// Returns how many were forgotten.
 	/// </summary>
 	public static int PruneDeparted()
-		=> state.Prune( Connection.All.Select( c => c.Id ).ToHashSet() );
+		=> state.Prune( state.Connected( Connection.All ) );
 
 	/// <summary>
 	/// Stops every queued stack (keeping what was placed), forgets all player state and removes the
@@ -160,7 +233,7 @@ public static class StackServerHost
 			job.Stop();
 
 		state.Queue.Clear();
-		state.Players.Clear();
+		state.ForgetPlayers();
 		StackQueueRunner.Remove( scene );
 	}
 }

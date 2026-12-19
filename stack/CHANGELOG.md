@@ -1,6 +1,14 @@
 # Stack changelog
 
 ## Unreleased
+- Scale (many players):
+  - New `StackPolicy.SpawnsPerTickTotal` (32): all queued stacks together place at most this many copies per fixed update, shared round-robin from the stack after the last one served, so the per-tick cost stays flat as the player count grows (64 players stacking at once was 256 copies a tick). Measured: about 5 ms for a tick of 32 copies in the editor.
+  - New `StackPolicy.MaxTotalPropsServer` (0, off): a server-wide total of stacked copies (all players, players who left, and copies queued stacks have still to place), refusal `stack.refuse.server_total`. Checked against a running count that is corrected only near the limit.
+  - The queue tick forgets departed players at most once a second instead of every fixed update, and reuses its buffers instead of allocating (no `ToList`, `HashSet` or LINQ per tick). `StackServerHost.Tick( float now )` takes the time for tests.
+  - `StackJob.Step( 0 )` now places nothing (the job waits for its turn); it used to place one.
+  - Copies of players who left keep counting toward the server total until removed.
+  - README: new "Performance and limits" section listing every budget; Known limits for the shared budget, constraints per copy, the one-second prune and the running count.
+  - Tested: `StackBudgetTests` (round-robin shares, 0 lifts it, 64 stacks at 32 a tick, reused buffers), `StackTickPruneTests`, `StackServerTotalTests`.
 - Wave 4:
   - README: in Limits, "went away" means the toolgun or the pawn; a disconnect isn't counted (Sandbox forgets departed players). Known limits now list that, that the tests can't watch Sandbox count copies, and the two test hooks on the host state.
 - Wave 3:

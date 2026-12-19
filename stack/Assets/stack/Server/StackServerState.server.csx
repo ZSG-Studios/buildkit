@@ -3,6 +3,11 @@
 /// </summary>
 public sealed class StackServerState
 {
+	readonly List<StackJob> tickBuffer = new();
+	readonly List<Guid> pruneBuffer = new();
+	readonly HashSet<Guid> connectedBuffer = new();
+	readonly List<GameObject> departed = new();
+
 	/// <summary>
 	/// The limits.
 	/// </summary>
@@ -17,6 +22,24 @@ public sealed class StackServerState
 	/// Per-player state, by connection id.
 	/// </summary>
 	public Dictionary<Guid, StackPlayerState> Players { get; set; } = new();
+
+	/// <summary>
+	/// Where the next tick starts handing out the server-wide spawn budget: the index in
+	/// <see cref="Queue"/> of the first stack not served last tick.
+	/// </summary>
+	public int Cursor { get; set; }
+
+	/// <summary>
+	/// When the tick last forgot departed players (<see cref="StackServerHost.PruneEvery"/>).
+	/// </summary>
+	public float LastPrune { get; set; } = float.NegativeInfinity;
+
+	/// <summary>
+	/// How many stacked copies were recorded with <see cref="AddCopy"/> and not yet seen gone: never
+	/// below the real count, so a check against it can only be too strict, and
+	/// <see cref="AliveTotal"/> corrects it.
+	/// </summary>
+	public int Tracked { get; set; }
 
 	/// <summary>
 	/// Replaces the rule for whether Sandbox's limits apply to a caller (null: Sandbox's own rule,
@@ -45,18 +68,92 @@ public sealed class StackServerState
 	}
 
 	/// <summary>
+	/// Records a new copy of <paramref name="player"/>'s, for their total and the server's.
+	/// </summary>
+	public void AddCopy( StackPlayerState player, GameObject copy )
+	{
+		player.Copies.Add( copy );
+		Tracked++;
+	}
+
+	/// <summary>
+	/// Stacked copies that still exist, of every player, including those who left. Walks every
+	/// recorded copy (drops the gone ones), so the host calls it only when <see cref="Tracked"/> says
+	/// a limit may be reached.
+	/// </summary>
+	public int AliveTotal()
+	{
+		var total = 0;
+		foreach ( var player in Players.Values )
+			total += player.Alive();
+
+		departed.RemoveAll( go => !go.IsValid() );
+		total += departed.Count;
+		Tracked = total;
+		return total;
+	}
+
+	/// <summary>
+	/// Copies of players who left, still counted toward the server's total while they exist.
+	/// </summary>
+	public IReadOnlyList<GameObject> Departed() => departed;
+
+	/// <summary>
+	/// The queue copied into a list reused every tick, so stepping can change the queue.
+	/// </summary>
+	public List<StackJob> QueueSnapshot()
+	{
+		tickBuffer.Clear();
+		tickBuffer.AddRange( Queue );
+		return tickBuffer;
+	}
+
+	/// <summary>
+	/// The ids in <paramref name="connections"/>, in a set reused on every call.
+	/// </summary>
+	public HashSet<Guid> Connected( IEnumerable<Connection> connections )
+	{
+		connectedBuffer.Clear();
+		foreach ( var connection in connections )
+			if ( connection is not null ) connectedBuffer.Add( connection.Id );
+
+		return connectedBuffer;
+	}
+
+	/// <summary>
 	/// Forgets every player whose connection id isn't in <paramref name="connected"/>, stopping their
-	/// running stack (what it placed stays). Returns how many were forgotten.
+	/// running stack (what it placed stays, and still counts toward the server's total). Returns how
+	/// many were forgotten.
 	/// </summary>
 	public int Prune( HashSet<Guid> connected )
 	{
-		var gone = Players.Keys.Where( id => !connected.Contains( id ) ).ToList();
-		foreach ( var id in gone )
+		departed.RemoveAll( go => !go.IsValid() );
+
+		pruneBuffer.Clear();
+		foreach ( var id in Players.Keys )
+			if ( !connected.Contains( id ) ) pruneBuffer.Add( id );
+
+		foreach ( var id in pruneBuffer )
 		{
-			Players[id].Active?.Stop();
+			var player = Players[id];
+			player.Active?.Stop();
+			departed.AddRange( player.Copies );
 			Players.Remove( id );
 		}
 
-		return gone.Count;
+		return pruneBuffer.Count;
+	}
+
+	/// <summary>
+	/// Forgets every player, the copies of players who left, the server count, the tick cursor and
+	/// when the last prune ran. The queue and the policy are left alone.
+	/// </summary>
+	public void ForgetPlayers()
+	{
+		Players.Clear();
+		departed.Clear();
+		Tracked = 0;
+		Cursor = 0;
+		LastPrune = float.NegativeInfinity;
 	}
 }

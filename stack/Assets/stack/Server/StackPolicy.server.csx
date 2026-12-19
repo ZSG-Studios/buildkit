@@ -15,14 +15,27 @@ public sealed class StackPolicy
 	public int MaxTotalProps { get; set; } = 500;
 
 	/// <summary>
+	/// The most stacked copies all players together may have in the world at once (0: no limit).
+	/// Copies of players who left still count.
+	/// </summary>
+	public int MaxTotalPropsServer { get; set; } = 0;
+
+	/// <summary>
 	/// How many stacks one player may start in any 60 seconds.
 	/// </summary>
 	public int MaxStacksPerMinute { get; set; } = 30;
 
 	/// <summary>
-	/// How many copies each queued stack places per fixed update. At least 1 is always placed.
+	/// How many copies each queued stack places per fixed update, at most (at least 1).
 	/// </summary>
 	public int SpawnsPerTick { get; set; } = 4;
+
+	/// <summary>
+	/// How many copies all queued stacks together place per fixed update (0: no limit). Shared
+	/// round-robin: each tick starts with the stack after the last one served, so every stack gets
+	/// its turn; a stack that gets nothing this tick waits for the next.
+	/// </summary>
+	public int SpawnsPerTickTotal { get; set; } = 32;
 
 	/// <summary>
 	/// Puts every limit back to its default.
@@ -31,7 +44,9 @@ public sealed class StackPolicy
 	{
 		MaxPerStack = 50;
 		MaxTotalProps = 500;
+		MaxTotalPropsServer = 0;
 		MaxStacksPerMinute = 30;
 		SpawnsPerTick = 4;
+		SpawnsPerTickTotal = 32;
 	}
 }

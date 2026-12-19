@@ -44,6 +44,7 @@
   "refuse.unavailable": { "en": "Stack isn't running on this server" },
   "refuse.limit": { "en": "Stack limit is {max}" },
   "refuse.total": { "en": "You can have {max} stacked props" },
+  "refuse.server_total": { "en": "The server allows {max} stacked props in all" },
   "refuse.rate": { "en": "Slow down: {max} stacks a minute" },
   "refuse.busy": { "en": "Wait for your stack to finish" },
   "refuse.out_of_world": { "en": "That stack would leave the world" },

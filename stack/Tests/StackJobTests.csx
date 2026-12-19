@@ -52,8 +52,10 @@ public static class StackJobTests
 			}
 
 			var zero = StackFixture.Job( prop, StackFixture.Request( 3 ) );
-			zero.Step( 0 );
-			check.Equal( 1, zero.Copies().Count, "a step of 0 still places one" );
+			check.True( !zero.Step( 0 ), "a step of 0 doesn't finish the job" );
+			check.Equal( 0, zero.Copies().Count, "a step of 0 places nothing: the job waits" );
+			zero.Step( 1 );
+			check.Equal( 1, zero.Copies().Count, "a step of 1 places one" );
 			StackFixture.Run( zero );
 			StackFixture.Destroy( zero.Copies() );
 		}

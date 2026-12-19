@@ -53,14 +53,15 @@ public sealed class StackJob
 	}
 
 	/// <summary>
-	/// Places up to <paramref name="count"/> more copies (at least one). Stops early, and finishes the job,
-	/// when the original is gone or no longer a usable prop, the owner lost access to it, a placed copy
-	/// was removed (undone), or the tool says to stop.
+	/// Places up to <paramref name="count"/> more copies. Stops early, and finishes the job, when the
+	/// original is gone or no longer a usable prop, the owner lost access to it, a placed copy was
+	/// removed (undone), or the tool says to stop. A count of 0 or less does nothing: the job waits.
 	/// Returns true once the job is done.
 	/// </summary>
 	public bool Step( int count )
 	{
 		if ( Done ) return true;
+		if ( count <= 0 ) return false;
 
 		ticks++;
 		if ( !CanContinue() )
@@ -69,7 +70,7 @@ public sealed class StackJob
 			return true;
 		}
 
-		for ( int n = 0; n < Math.Max( 1, count ) && copies.Count < placements.Count; n++ )
+		for ( int n = 0; n < count && copies.Count < placements.Count; n++ )
 			PlaceNext();
 
 		if ( copies.Count >= placements.Count ) Finish();
