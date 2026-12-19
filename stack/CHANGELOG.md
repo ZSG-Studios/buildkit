@@ -1,6 +1,14 @@
 # Stack changelog
 
 ## Unreleased
+- Wave 3:
+  - The tool's status shows a running stack's progress as numbers ("12/40", new synced `PendingTotal`), like Blueprint's paste.
+  - The crosshair turns red over a prop that isn't yours (the host already refused it).
+  - Wording matches the other Buildkit tools: "Stacking", "Wait for your stack to finish", and the direction "Forward" (was "Front"; the enum value `StackDirection.Front` is unchanged).
+  - Copies of a stack whose tool or player went away mid-stack are now counted toward the owner's Sandbox limits by the host (`StackSandboxLimits.Count`), so they no longer escape Sandbox's prop and constraint limits.
+  - Stopping a stack never throws, even when its end callbacks fail, so one broken stack can't stop the queue, pruning or `Clear` from handling the others.
+  - Tested: the host's check refuses a stack past Sandbox's limits (through a test override of who Sandbox limits), and the host counts orphaned copies but not finished ones a second time.
+  - README: `## Rules` is now `## Limits`, with a new `## Known limits` section for the accepted trade-offs.
 - Review fixes:
   - The end of a stack no longer touches a tool or player that went away while it was placed (it used to call `Track` and `FirePostToolAction` on a removed tool).
   - The host action path is split into `StackTool.Act` and tested end to end: tool action and listener cancel, missing host hook, clamped RPC values, one undo entry, caller-owned copies and constraints, post tool action with the copies.
