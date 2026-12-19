@@ -43,8 +43,12 @@ public static class CircuitChipSoundLib
 
 	static object Play( CircuitChipRuntime runtime, string path, double volume )
 	{
-		if ( !IsPath( path ) || !double.IsFinite( volume ) || !runtime.Sounds.Take() ) return 0.0;
+		if ( !IsPath( path ) || !double.IsFinite( volume ) || !runtime.Sounds.CanTake ) return 0.0;
 
+		// The owner's sound rate is shared with their sound emitters, and the server has a total.
+		if ( !CircuitLimits.CheckSound( runtime.Chip, Time.NowDouble ) ) return 0.0;
+
+		runtime.Sounds.Take();
 		runtime.Chip.PlaySound( path, runtime.Chip.WorldPosition, (float)Math.Clamp( volume, 0, 1 ) );
 		return 1.0;
 	}

@@ -13,6 +13,9 @@ public sealed class CircuitChipMachine
 {
 	CircuitValue[] lastInputs;
 	bool executing;
+	readonly bool handlesTick;
+	readonly bool handlesChat;
+	readonly List<string> timerNames = new();
 
 	/// <summary>
 	/// A machine running <paramref name="code"/> (which compiled cleanly) on <paramref name="chip"/>.
@@ -21,6 +24,8 @@ public sealed class CircuitChipMachine
 	{
 		Code = code;
 		Runtime = new CircuitChipRuntime( chip, code.Globals.Count, code.DeltaCount, code.SiteCount );
+		handlesTick = code.Handles( "tick" );
+		handlesChat = code.Handles( "chat" );
 
 		foreach ( var global in code.Globals )
 		{
@@ -103,12 +108,57 @@ public sealed class CircuitChipMachine
 	}
 
 	/// <summary>
-	/// One tick passed: closes the quota tick, then runs a due interval, due timers, runOnTick and
-	/// the tick event.
+	/// The owner id this machine's time is charged to (set by the chip host when it starts).
 	/// </summary>
-	public void Think( float delta )
+	public Guid Owner { get; set; }
+
+	/// <summary>
+	/// Seconds of ticks that passed while the machine waited for a turn (a time budget was spent);
+	/// the next turn's interval and timers count them, so they run late rather than slow.
+	/// </summary>
+	public float PendingDelta { get; set; }
+
+	/// <summary>
+	/// Whether an input change arrived while the owner's or server's time was spent; the next turn
+	/// handles it (the change is still seen, since inputs are compared with the last ones handled).
+	/// </summary>
+	public bool InputsPending { get; set; }
+
+	/// <summary>
+	/// Whether the program has tick work this tick: a pending input change, a running interval or
+	/// timer, runOnTick, or a tick event. A chip without any costs only its quota bookkeeping per tick.
+	/// </summary>
+	public bool WantsTurn => !Halted && (InputsPending || Runtime.IntervalLeft >= 0 || Runtime.Timers.Count > 0 || Runtime.RunOnTick || handlesTick);
+
+	/// <summary>
+	/// Whether the program reacts to chat (runOnChat or a chat event).
+	/// </summary>
+	public bool HearsChat => !Halted && (Runtime.RunOnChat || handlesChat);
+
+	/// <summary>
+	/// Whether the chip can sleep: no tick work, nothing spent in this tick or the last, no quota debt
+	/// and its allowances full. A sleeping chip skips the think pass until an input, chat line, reset
+	/// or new program wakes it.
+	/// </summary>
+	public bool Restful
 	{
-		if ( Halted || executing ) return;
+		get
+		{
+			var r = Runtime;
+			var quota = r.Quota;
+			return !WantsTurn && !executing && quota.TickOps == 0 && quota.LastTickOps == 0 && quota.OpsDebt <= 0 && quota.TimeDebt <= 0
+				&& r.Finds.Full && r.Sounds.Full && r.Prints.Full;
+		}
+	}
+
+	/// <summary>
+	/// Closes the quota tick for one tick of <paramref name="delta"/> seconds, publishes the stats
+	/// and refills the allowances. Runs every tick for every running chip; allocates nothing.
+	/// Returns false when the chip halted (its soft quota ran out).
+	/// </summary>
+	public bool EndTick( float delta )
+	{
+		if ( Halted || executing ) return !Halted;
 
 		var r = Runtime;
 		var reason = r.Quota.EndTick( r.Policy );
@@ -116,16 +166,36 @@ public sealed class CircuitChipMachine
 		if ( reason is not null )
 		{
 			r.Halt( reason );
-			return;
+			return false;
 		}
 
-		r.TickDelta = delta;
 		r.Finds.Refill( delta );
 		r.Sounds.Refill( delta );
 		r.Prints.Refill( delta );
 		r.Holograms.BeginTick();
+		return true;
+	}
 
-		if ( r.IntervalLeft >= 0 )
+	/// <summary>
+	/// The machine's turn this tick (<paramref name="delta"/> seconds, plus any it waited): handles a
+	/// pending input change, then runs a due interval, due timers, runOnTick and the tick event.
+	/// </summary>
+	public void Turn( float delta )
+	{
+		if ( Halted || executing ) return;
+
+		var r = Runtime;
+		delta += PendingDelta;
+		PendingDelta = 0;
+		r.TickDelta = delta;
+
+		if ( InputsPending )
+		{
+			InputsPending = false;
+			InputsChanged();
+		}
+
+		if ( r.IntervalLeft >= 0 && !Halted )
 		{
 			r.IntervalLeft -= delta;
 			if ( r.IntervalLeft <= 1e-6 )
@@ -137,17 +207,29 @@ public sealed class CircuitChipMachine
 			}
 		}
 
-		foreach ( var name in r.Timers.Keys.ToList() )
+		if ( r.Timers.Count > 0 && !Halted )
 		{
-			if ( Halted || !r.Timers.ContainsKey( name ) ) continue;
+			timerNames.Clear();
+			foreach ( var name in r.Timers.Keys ) timerNames.Add( name );
 
-			r.Timers[name] -= delta;
-			if ( r.Timers[name] > 1e-6 ) continue;
+			foreach ( var name in timerNames )
+			{
+				if ( Halted || !r.Timers.TryGetValue( name, out var left ) ) continue;
 
-			r.Timers.Remove( name );
-			r.ClkName = name;
-			RunMain();
-			r.ClkName = null;
+				left -= delta;
+				if ( left > 1e-6 )
+				{
+					r.Timers[name] = left;
+					continue;
+				}
+
+				r.Timers.Remove( name );
+				r.ClkName = name;
+				RunMain();
+				r.ClkName = null;
+			}
+
+			timerNames.Clear();
 		}
 
 		if ( r.RunOnTick && !Halted )
@@ -157,7 +239,30 @@ public sealed class CircuitChipMachine
 			r.TickClk = false;
 		}
 
-		Fire( "tick", null );
+		if ( handlesTick ) Fire( "tick", null );
+	}
+
+	/// <summary>
+	/// The machine had no turn this tick (a time budget was spent): its tick work waits, and the
+	/// <paramref name="delta"/> seconds count towards its next turn.
+	/// </summary>
+	public void Wait( float delta )
+	{
+		PendingDelta = Math.Min( PendingDelta + delta, MaxPendingSeconds );
+	}
+
+	/// <summary>
+	/// The most waited time a turn makes up for, in seconds (an interval or timer is at most this late).
+	/// </summary>
+	public const float MaxPendingSeconds = 5;
+
+	/// <summary>
+	/// One tick passed: closes the quota tick and takes the machine's turn straight away (outside the
+	/// host's turn order). For tests and host code that drive a single machine.
+	/// </summary>
+	public void Think( float delta )
+	{
+		if ( EndTick( delta ) ) Turn( delta );
 	}
 
 	/// <summary>

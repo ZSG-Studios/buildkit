@@ -10,7 +10,10 @@
 /// </summary>
 public sealed class CircuitChipQuota
 {
-	System.Diagnostics.Stopwatch watch;
+	// One clock per quota that never stops: a run's time is the difference between two readings,
+	// so timing a run allocates nothing (Stopwatch.Reset isn't available to scripts).
+	readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+	double runStart = -1;
 	double spentMs;
 	int countdown = CheckEvery;
 
@@ -47,7 +50,7 @@ public sealed class CircuitChipQuota
 	/// <summary>
 	/// Time taken by the current run so far, in milliseconds (0 between runs).
 	/// </summary>
-	public double RunMs => watch is null ? 0 : watch.Elapsed.TotalMilliseconds;
+	public double RunMs => runStart < 0 ? 0 : clock.Elapsed.TotalMilliseconds - runStart;
 
 	/// <summary>
 	/// CPU time used so far this tick (every run together), in milliseconds.
@@ -55,11 +58,11 @@ public sealed class CircuitChipQuota
 	public double TickMs => spentMs + RunMs;
 
 	/// <summary>
-	/// Starts timing a run (a fresh stopwatch each time: Stopwatch.Reset isn't available to scripts).
+	/// Starts timing a run.
 	/// </summary>
 	public void Start()
 	{
-		watch = System.Diagnostics.Stopwatch.StartNew();
+		runStart = clock.Elapsed.TotalMilliseconds;
 		countdown = CheckEvery;
 	}
 
@@ -68,10 +71,22 @@ public sealed class CircuitChipQuota
 	/// </summary>
 	public void Stop()
 	{
-		if ( watch is null ) return;
+		if ( runStart < 0 ) return;
 
-		spentMs += watch.Elapsed.TotalMilliseconds;
-		watch = null;
+		spentMs += clock.Elapsed.TotalMilliseconds - runStart;
+		runStart = -1;
+	}
+
+	/// <summary>
+	/// Takes over <paramref name="old"/>'s debts (a scripted reset() keeps them, so resetting every
+	/// tick can't wipe the soft quota; only the tool's reset or a new program starts clean).
+	/// </summary>
+	public void Carry( CircuitChipQuota old )
+	{
+		if ( old is null ) return;
+
+		OpsDebt = old.OpsDebt;
+		TimeDebt = old.TimeDebt;
 	}
 
 	/// <summary>
@@ -104,7 +119,7 @@ public sealed class CircuitChipQuota
 		TickOps = 0;
 		countdown = CheckEvery;
 		spentMs = 0;
-		if ( watch is not null ) watch = System.Diagnostics.Stopwatch.StartNew();
+		if ( runStart >= 0 ) runStart = clock.Elapsed.TotalMilliseconds;
 
 		if ( OpsDebt > policy.OpsBurst ) return $"Soft quota exceeded (more than {policy.SoftOpsPerTick} ops per tick for too long)";
 		if ( TimeDebt > policy.TimeBurstMs ) return $"Soft CPU quota exceeded (more than {policy.SoftTimePerTickMs:0.##} ms per tick for too long)";

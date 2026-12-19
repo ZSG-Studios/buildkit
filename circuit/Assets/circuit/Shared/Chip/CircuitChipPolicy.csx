@@ -70,6 +70,45 @@ public sealed class CircuitChipPolicy
 	public float TimeBurstMs { get; set; } = 1000;
 
 	/// <summary>
+	/// The CPU time, in milliseconds, all of one owner's chips together may use for their tick work
+	/// (intervals, timers, runOnTick, tick events) and input runs in one tick. Chips get turns one
+	/// per owner in rotation; once an owner's time is spent, their other chips wait for the next
+	/// tick (their timers run late, not lost). Never less than SoftTimePerTickMs, so one chip can
+	/// always use its own soft allowance. 0 or less: no limit.
+	/// </summary>
+	public float OwnerTimePerTickMs { get; set; } = 8;
+
+	/// <summary>
+	/// The CPU time, in milliseconds, all chips on the server together may use in one tick, shared
+	/// out in turns across owners. Never less than SoftTimePerTickMs. 0 or less: no limit.
+	/// </summary>
+	public float ServerTimePerTickMs { get; set; } = 12;
+
+	/// <summary>
+	/// How many chat lines from one speaker per second reach chips (runOnChat and chat events).
+	/// Lines past it reach no chip, so chatting can't spend other players' chip quotas. 0 or less: no limit.
+	/// </summary>
+	public int ChatRunsPerSpeakerPerSecond { get; set; } = 2;
+
+	/// <summary>
+	/// How many compiled programs the host keeps to reuse, by their exact source (pasting many
+	/// copies of one chip compiles it once). 0 or less: no cache.
+	/// </summary>
+	public int CompileCacheEntries { get; set; } = 64;
+
+	/// <summary>
+	/// The most holograms all chips on the server may have together (each is a networked object
+	/// on every client). 0 or less: no limit.
+	/// </summary>
+	public int MaxHologramsTotal { get; set; } = 4096;
+
+	/// <summary>
+	/// How many hologram models all chips on the server together may load per tick.
+	/// 0 or less: no limit.
+	/// </summary>
+	public int HologramModelLoadsServerPerTick { get; set; } = 32;
+
+	/// <summary>
 	/// How deep user function calls may nest (recursion included). The host's script call depth
 	/// limit can stop deeper code first (see CircuitChipRuntime.FrameBudget).
 	/// </summary>
@@ -226,6 +265,12 @@ public sealed class CircuitChipPolicy
 		TimePerRunMs = fresh.TimePerRunMs;
 		SoftTimePerTickMs = fresh.SoftTimePerTickMs;
 		TimeBurstMs = fresh.TimeBurstMs;
+		OwnerTimePerTickMs = fresh.OwnerTimePerTickMs;
+		ServerTimePerTickMs = fresh.ServerTimePerTickMs;
+		ChatRunsPerSpeakerPerSecond = fresh.ChatRunsPerSpeakerPerSecond;
+		CompileCacheEntries = fresh.CompileCacheEntries;
+		MaxHologramsTotal = fresh.MaxHologramsTotal;
+		HologramModelLoadsServerPerTick = fresh.HologramModelLoadsServerPerTick;
 		MaxCallDepth = fresh.MaxCallDepth;
 		MaxStringLength = fresh.MaxStringLength;
 		MaxCollectionItems = fresh.MaxCollectionItems;

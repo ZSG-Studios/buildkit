@@ -6,10 +6,18 @@
 /// The Chip host: compiles a chip's program when it comes alive (placed, loaded or pasted) or
 /// gets a new one, declares its ports, and hands it inputs, ticks, chat and removal. Also the
 /// small lookups the libraries share (owners, players, access, hologram counts).
+///
+/// Chips share the host's time fairly: every tick each running chip closes its quota tick (cheap,
+/// no allocation), and chips with tick work (intervals, timers, runOnTick, a tick event, a held
+/// input change) take turns one per owner in rotation, each owner within OwnerTimePerTickMs and
+/// all of them within ServerTimePerTickMs. A chip that misses its turn waits for the next tick
+/// with its time carried over, so its timers run late rather than slow. Input runs are charged to
+/// the same budgets; once they are spent, the change is held for the chip's next turn.
 /// </summary>
 public static class CircuitChipSystem
 {
 	static readonly CircuitChipSystemState state = new();
+	static readonly List<CircuitChipMachine> listeners = new();
 
 	/// <summary>
 	/// The bookkeeping, for tests and diagnostics.
@@ -28,15 +36,27 @@ public static class CircuitChipSystem
 
 	/// <summary>
 	/// The chip's inputs changed, or it just came alive: runs it, compiling it first if needed.
+	/// The run is charged to its owner's time; when that (or the server's) is spent this tick, the
+	/// change is held for the chip's next turn.
 	/// </summary>
 	public static void Evaluate( CircuitChipComponent chip )
 	{
 		if ( !chip.IsValid() ) return;
 
+		Wake( chip );
+
 		var machine = Machine( chip );
 		if ( machine is not null )
 		{
+			if ( machine.InputsPending || !HasTime( machine.Owner ) )
+			{
+				machine.InputsPending = true;
+				return;
+			}
+
+			var before = machine.Runtime.Quota.TickMs;
 			machine.InputsChanged();
+			Spend( machine.Owner, machine.Runtime.Quota.TickMs - before );
 			return;
 		}
 
@@ -44,19 +64,116 @@ public static class CircuitChipSystem
 	}
 
 	/// <summary>
-	/// One tick passed for <paramref name="chip"/>.
+	/// One tick passed for <paramref name="chip"/>: a reset it asked for (when its owner's compile
+	/// rate allows), then its quota tick. A chip with tick work queues for a turn in <see cref="Step"/>.
 	/// </summary>
 	public static void Think( CircuitChipComponent chip, float delta )
 	{
 		if ( !chip.IsValid() ) return;
-
-		if ( state.Resets.Remove( chip ) )
+		if ( state.Resets.Contains( chip ) )
 		{
-			Restart( chip );
+			ScriptedReset( chip );
 			return;
 		}
 
-		Machine( chip )?.Think( delta );
+		var machine = Machine( chip );
+		if ( machine is null || !machine.EndTick( delta ) )
+		{
+			// Nothing to run (not compiled, failed or halted): sleep until something changes.
+			CircuitSystem.SetThinking( chip, false );
+			return;
+		}
+
+		machine.Owner = CircuitSystem.OwnerOf( chip );
+		if ( !machine.WantsTurn )
+		{
+			if ( machine.Restful ) CircuitSystem.SetThinking( chip, false );
+			return;
+		}
+
+		if ( !state.Turns.TryGetValue( machine.Owner, out var turns ) )
+		{
+			turns = new List<CircuitChipMachine>();
+			state.Turns[machine.Owner] = turns;
+		}
+
+		if ( turns.Count == 0 ) state.TurnOwners.Add( machine.Owner );
+		turns.Add( machine );
+	}
+
+	/// <summary>
+	/// Wakes a sleeping chip so it thinks again (something changed for it).
+	/// </summary>
+	public static void Wake( CircuitChipComponent chip ) => CircuitSystem.SetThinking( chip, true );
+
+	/// <summary>
+	/// The chip pass of one tick (run by CircuitSystem.Step after the thinkers): gives the queued
+	/// chips their turns, one per owner in rotation starting from a different owner each tick, while
+	/// the owner's and the server's time lasts. The rest wait for the next tick.
+	/// </summary>
+	public static void Step( float delta )
+	{
+		Roll();
+		var owners = state.TurnOwners;
+		var count = owners.Count;
+		if ( count == 0 ) return;
+
+		var start = state.OwnerCursor % count;
+		state.OwnerCursor = (state.OwnerCursor + 1) % 1000000;
+
+		for ( var round = 0; ; round++ )
+		{
+			var any = false;
+			for ( var i = 0; i < count; i++ )
+			{
+				var owner = owners[(start + i) % count];
+				var turns = state.Turns[owner];
+				if ( round >= turns.Count ) continue;
+
+				any = true;
+				var machine = turns[round];
+				if ( !HasTime( owner ) )
+				{
+					machine.Wait( delta );
+					state.TurnsWaited++;
+					continue;
+				}
+
+				var before = machine.Runtime.Quota.TickMs;
+				machine.Turn( delta );
+				Spend( owner, machine.Runtime.Quota.TickMs - before );
+				state.TurnsRun++;
+			}
+
+			if ( !any ) break;
+		}
+
+		foreach ( var owner in owners ) state.Turns[owner].Clear();
+		owners.Clear();
+	}
+
+	/// <summary>
+	/// Whether <paramref name="owner"/>'s chips may still run this tick: the server's chip time
+	/// (ServerTimePerTickMs) and the owner's (OwnerTimePerTickMs) aren't spent. Neither budget is
+	/// below SoftTimePerTickMs, which one chip may use on its own.
+	/// </summary>
+	public static bool HasTime( Guid owner )
+	{
+		Roll();
+		var policy = CircuitChipPolicy.Current();
+		var floor = Math.Max( 0, policy.SoftTimePerTickMs );
+		if ( policy.ServerTimePerTickMs > 0 && state.ServerSpent >= Math.Max( policy.ServerTimePerTickMs, floor ) ) return false;
+		if ( policy.OwnerTimePerTickMs > 0 && Spent( owner ) >= Math.Max( policy.OwnerTimePerTickMs, floor ) ) return false;
+		return true;
+	}
+
+	/// <summary>
+	/// The chip time <paramref name="owner"/>'s chips used this tick, in milliseconds.
+	/// </summary>
+	public static double Spent( Guid owner )
+	{
+		Roll();
+		return state.OwnerSpent.TryGetValue( owner, out var spent ) ? spent : 0;
 	}
 
 	/// <summary>
@@ -74,15 +191,60 @@ public static class CircuitChipSystem
 	/// Someone said something: lets <paramref name="chip"/> react. Returns whether it hid the
 	/// message. Chips only hear players who have a pawn (so a speaker is never null and can't
 	/// match a pawnless owner), and hideChat only hides the chip owner's own lines unless the
-	/// policy's HideOthersChat allows more.
+	/// policy's HideOthersChat allows more. A chip that doesn't listen to chat costs nothing.
 	/// </summary>
 	public static bool Chat( CircuitChipComponent chip, Connection sender, string message )
 	{
 		var machine = Machine( chip );
-		var speaker = PlayerObject( sender );
-		if ( machine is null || speaker is null ) return false;
+		if ( machine is null || !machine.HearsChat ) return false;
 
+		var speaker = PlayerObject( sender );
+		return speaker is not null && Hear( chip, machine, sender, speaker, message );
+	}
+
+	/// <summary>
+	/// One chat line for every chip (the runner calls this once per line): the speaker must be
+	/// under ChatRunsPerSpeakerPerSecond and have a pawn (looked up once), and only chips that
+	/// listen to chat run. Returns whether any chip hid it.
+	/// </summary>
+	public static bool ChatAll( Connection sender, string message )
+	{
+		if ( sender is null || state.Machines.Count == 0 ) return false;
+
+		listeners.Clear();
+		foreach ( var machine in state.Machines.Values )
+		{
+			if ( machine.HearsChat ) listeners.Add( machine );
+		}
+
+		if ( listeners.Count == 0 ) return false;
+		if ( !state.ChatSpeakers.TryUse( sender.Id, Time.NowDouble, CircuitChipPolicy.Current().ChatRunsPerSpeakerPerSecond ) )
+		{
+			listeners.Clear();
+			return false;
+		}
+
+		var speaker = PlayerObject( sender );
+		var hide = false;
+		if ( speaker is not null )
+		{
+			foreach ( var machine in listeners )
+			{
+				var chip = machine.Runtime.Chip;
+				if ( chip.IsValid() && Machine( chip ) == machine && Hear( chip, machine, sender, speaker, message ) ) hide = true;
+			}
+		}
+
+		listeners.Clear();
+		return hide;
+	}
+
+	static bool Hear( CircuitChipComponent chip, CircuitChipMachine machine, Connection sender, GameObject speaker, string message )
+	{
+		Wake( chip );
+		var before = machine.Runtime.Quota.TickMs;
 		var hide = machine.Chat( speaker, message );
+		Spend( machine.Owner, machine.Runtime.Quota.TickMs - before );
 		if ( !hide || CircuitChipPolicy.Current().HideOthersChat ) return hide;
 
 		var owner = chip.IsValid() ? OwnerOf( chip.GameObject ) : null;
@@ -94,19 +256,23 @@ public static class CircuitChipSystem
 	/// A chip whose owner already runs MaxChipsPerPlayer chips (placed some other way, or pasted)
 	/// doesn't start.
 	/// </summary>
-	public static List<CircuitChipDiagnostic> Load( CircuitChipComponent chip )
+	public static List<CircuitChipDiagnostic> Load( CircuitChipComponent chip ) => Load( chip, null );
+
+	static List<CircuitChipDiagnostic> Load( CircuitChipComponent chip, CircuitChipQuota carry )
 	{
 		if ( OverLimit( chip ) ) return new List<CircuitChipDiagnostic> { CircuitChipDiagnostic.At( "", 0, 0, chip.Error ) };
 
 		var bundle = new CircuitChipBundle { Source = chip.Source ?? "", Includes = chip.IncludeMap() };
 		var code = Compile( bundle );
 		var fresh = state.Fresh.Remove( chip );
-		Start( chip, code, !fresh );
+		Start( chip, code, !fresh, carry );
 		return code.Diagnostics;
 	}
 
 	/// <summary>
-	/// Compiles <paramref name="bundle"/> under the policy's limits.
+	/// Compiles <paramref name="bundle"/> under the policy's limits. A program compiled before
+	/// (the same source and includes, compiled cleanly) is taken from the cache: compiled code holds
+	/// no per-chip state, so many chips can share it.
 	/// </summary>
 	public static CircuitChipCompiled Compile( CircuitChipBundle bundle )
 	{
@@ -118,7 +284,36 @@ public static class CircuitChipSystem
 			return tooBig;
 		}
 
-		return CircuitChipCompiler.Compile( bundle, policy.MaxIncludes );
+		var size = policy.CompileCacheEntries;
+		var key = size > 0 ? CacheKey( bundle, policy.MaxIncludes ) : null;
+		if ( key is not null && state.Cache.TryGetValue( key, out var cached ) ) return cached;
+
+		state.Compiles++;
+		var code = CircuitChipCompiler.Compile( bundle, policy.MaxIncludes );
+		if ( key is null || !code.Ok ) return code;
+
+		state.Cache[key] = code;
+		state.CacheOrder.Enqueue( key );
+		while ( state.CacheOrder.Count > size ) state.Cache.Remove( state.CacheOrder.Dequeue() );
+		return code;
+	}
+
+	/// <summary>
+	/// Forgets every cached program.
+	/// </summary>
+	public static void ClearCache()
+	{
+		state.Cache.Clear();
+		state.CacheOrder.Clear();
+	}
+
+	static string CacheKey( CircuitChipBundle bundle, int maxIncludes )
+	{
+		var key = new System.Text.StringBuilder( bundle.Length + 64 );
+		key.Append( maxIncludes ).Append( '\u0001' ).Append( bundle.Source ?? "" );
+		foreach ( var include in bundle.Includes.OrderBy( x => x.Key, StringComparer.Ordinal ) )
+			key.Append( '\u0001' ).Append( include.Key ).Append( '\u0002' ).Append( include.Value ?? "" );
+		return key.ToString();
 	}
 
 	/// <summary>
@@ -134,7 +329,7 @@ public static class CircuitChipSystem
 		chip.Includes = bundle.Includes.Select( x => new CircuitChipInclude { Path = x.Key, Source = x.Value } ).ToList();
 		if ( OverLimit( chip ) ) return;
 
-		Start( chip, code, false );
+		Start( chip, code, false, null );
 	}
 
 	/// <summary>
@@ -154,14 +349,18 @@ public static class CircuitChipSystem
 	}
 
 	/// <summary>
-	/// Starts <paramref name="chip"/> again from scratch, as if just placed.
+	/// Starts <paramref name="chip"/> again from scratch, as if just placed, with a clean quota
+	/// (the tool's reset).
 	/// </summary>
-	public static void Restart( CircuitChipComponent chip )
+	public static void Restart( CircuitChipComponent chip ) => Restart( chip, false );
+
+	static void Restart( CircuitChipComponent chip, bool keepDebt )
 	{
+		var old = keepDebt ? Machine( chip )?.Runtime.Quota : null;
 		Machine( chip )?.Remove( true );
 		Forget( chip );
 		state.Fresh.Add( chip );
-		Load( chip );
+		Load( chip, old );
 	}
 
 	/// <summary>
@@ -169,10 +368,28 @@ public static class CircuitChipSystem
 	/// </summary>
 	public static void RequestReset( CircuitChipComponent chip )
 	{
-		if ( chip.IsValid() ) state.Resets.Add( chip );
+		if ( !chip.IsValid() ) return;
+
+		state.Resets.Add( chip );
+		Wake( chip );
 	}
 
-	static void Start( CircuitChipComponent chip, CircuitChipCompiled code, bool duped )
+	/// <summary>
+	/// Restarts a chip that called reset(), if its owner's compile rate (CompilesPerSecond, the
+	/// window the chip tool uses too) allows one now; otherwise the reset waits for a later tick.
+	/// The chip keeps its quota debts, so resetting can't wipe the soft quota. Returns whether it restarted.
+	/// </summary>
+	static bool ScriptedReset( CircuitChipComponent chip )
+	{
+		var owner = CircuitSystem.OwnerOf( chip );
+		if ( !CircuitLimits.Compiles().TryUse( owner, Time.NowDouble, CircuitChipPolicy.Current().CompilesPerSecond ) ) return false;
+
+		state.Resets.Remove( chip );
+		Restart( chip, true );
+		return true;
+	}
+
+	static void Start( CircuitChipComponent chip, CircuitChipCompiled code, bool duped, CircuitChipQuota carry )
 	{
 		if ( !code.Ok )
 		{
@@ -187,7 +404,11 @@ public static class CircuitChipSystem
 		ApplyPorts( chip, code.PortSpec );
 
 		var machine = new CircuitChipMachine( chip, code );
+		machine.Owner = CircuitSystem.OwnerOf( chip );
+		machine.Runtime.Quota.Carry( carry );
 		state.Machines[chip] = machine;
+		CircuitSystem.SetRunning( chip, true );
+		Wake( chip );
 		machine.Start( duped );
 	}
 
@@ -197,14 +418,20 @@ public static class CircuitChipSystem
 		state.Failed.Remove( chip );
 		state.Fresh.Remove( chip );
 		state.Resets.Remove( chip );
+		CircuitSystem.SetRunning( chip, false );
 	}
 
 	/// <summary>
 	/// Declares <paramref name="spec"/> on the chip. Wires into or out of it whose port is gone
-	/// or now carries an incompatible kind are removed; the rest stay.
+	/// or now carries an incompatible kind are removed; the rest stay. Nothing to do when the ports
+	/// didn't change; wires out of the chip are found through the host's listener index, not by
+	/// walking the scene.
 	/// </summary>
 	public static void ApplyPorts( CircuitChipComponent chip, string spec )
 	{
+		spec ??= "";
+		if ( spec == (chip.PortSpec ?? "") && !chip.Redeclare() ) return;
+
 		var ports = CircuitChipPortSpec.Parse( spec );
 
 		foreach ( var wire in chip.Wires.ToList() )
@@ -216,10 +443,12 @@ public static class CircuitChipSystem
 			if ( port is null || output is null || !CircuitTypes.Compatible( output.Type, port.Type ) ) RemoveWire( chip, wire );
 		}
 
-		if ( chip.Scene is not null )
+		if ( CircuitSystem.State().Listeners.TryGetValue( chip, out var targets ) )
 		{
-			foreach ( var target in chip.Scene.GetAllComponents<CircuitComponent>().ToList() )
+			foreach ( var target in targets.ToList() )
 			{
+				if ( !target.IsValid() ) continue;
+
 				foreach ( var wire in target.Wires.ToList() )
 				{
 					if ( wire is null || wire.Source != chip ) continue;
@@ -231,13 +460,14 @@ public static class CircuitChipSystem
 			}
 		}
 
-		chip.PortSpec = spec ?? "";
+		chip.PortSpec = spec;
 		chip.Redeclare();
 	}
 
 	static void RemoveWire( CircuitComponent target, CircuitWire wire )
 	{
 		target.Wires.Remove( wire );
+		CircuitSystem.Recount( target );
 		if ( wire.Link.IsValid() ) wire.Link.Destroy();
 		if ( CircuitSystem.ResetInput( target, wire.Input ) ) CircuitSystem.MarkDirty( target );
 	}
@@ -281,39 +511,39 @@ public static class CircuitChipSystem
 	}
 
 	/// <summary>
-	/// How many holograms the chips of <paramref name="owner"/> have together.
+	/// How many holograms the chips of <paramref name="owner"/> have together. O(1): kept as
+	/// holograms come and go.
 	/// </summary>
-	public static int HologramsOf( Connection owner )
-	{
-		var count = 0;
-		foreach ( var machine in state.Machines.Values )
-		{
-			if ( machine.Runtime.Chip.IsValid() && machine.Runtime.Owner == owner ) count += machine.Runtime.Holograms.Count;
-		}
-
-		return count;
-	}
+	public static int HologramsOf( Connection owner ) => state.HologramsByOwner.TryGetValue( owner?.Id ?? Guid.Empty, out var count ) ? count : 0;
 
 	/// <summary>
 	/// How many chips <paramref name="owner"/> has running, not counting <paramref name="except"/>.
+	/// O(the owner's chips), never a walk of the server's.
 	/// </summary>
-	public static int RunningOf( Connection owner, CircuitChipComponent except = null )
-	{
-		var count = 0;
-		foreach ( var machine in state.Machines )
-		{
-			if ( machine.Key != except && machine.Key.IsValid() && OwnerOf( machine.Key.GameObject ) == owner ) count++;
-		}
-
-		return count;
-	}
+	public static int RunningOf( Connection owner, CircuitChipComponent except = null ) => owner is null ? 0 : CircuitSystem.RunningBy( owner.Id, except );
 
 	/// <summary>
-	/// How many chips <paramref name="owner"/> has placed (running or not).
+	/// How many chips <paramref name="owner"/> has placed (running or not). O(the owner's chips).
 	/// </summary>
-	public static int ChipsOf( Connection owner )
+	public static int ChipsOf( Connection owner ) => owner is null ? 0 : CircuitSystem.ChipsBy( owner.Id );
+
+	static void Spend( Guid owner, double ms )
 	{
-		if ( owner is null || Game.ActiveScene is null ) return 0;
-		return Game.ActiveScene.GetAllComponents<CircuitChipComponent>().Count( x => x.IsValid() && OwnerOf( x.GameObject ) == owner );
+		if ( !(ms > 0) ) return;
+
+		Roll();
+		state.OwnerSpent.TryGetValue( owner, out var spent );
+		state.OwnerSpent[owner] = spent + ms;
+		state.ServerSpent += ms;
+	}
+
+	static void Roll()
+	{
+		var tick = CircuitSystem.State().Tick;
+		if ( tick == state.SpentAt ) return;
+
+		state.SpentAt = tick;
+		if ( state.OwnerSpent.Count > 0 ) state.OwnerSpent.Clear();
+		state.ServerSpent = 0;
 	}
 }

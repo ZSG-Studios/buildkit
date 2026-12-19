@@ -8,7 +8,7 @@
 /// Compiling and running happen on the host only, through <see cref="CircuitChipHost"/>.
 /// </summary>
 [Title( "#circuit.chip.title" ), Icon( "developer_board" )]
-public sealed class CircuitChipComponent : CircuitComponent, IChatEvent
+public sealed class CircuitChipComponent : CircuitComponent
 {
 	string declaredSpec = "";
 	string[] nativeInputs = new string[CircuitChipPortSpec.NativeSlots];
@@ -47,15 +47,14 @@ public sealed class CircuitChipComponent : CircuitComponent, IChatEvent
 	public string Error { get; set; } = "";
 
 	/// <summary>
-	/// Ops the chip spent in its last tick, for the tool's status line.
+	/// Ops the chip spent in its last tick. Set on the host only and not synced (it changes nearly
+	/// every tick): a player watching the chip sees it in its readout (<see cref="Describe"/>).
 	/// </summary>
-	[Sync( SyncFlags.FromHost )]
 	public int Ops { get; set; }
 
 	/// <summary>
-	/// CPU time the chip used in its last tick, in microseconds.
+	/// CPU time the chip used in its last tick, in microseconds. Host only, like <see cref="Ops"/>.
 	/// </summary>
-	[Sync( SyncFlags.FromHost )]
 	public int CpuMicroseconds { get; set; }
 
 	/// <summary>
@@ -259,15 +258,11 @@ public sealed class CircuitChipComponent : CircuitComponent, IChatEvent
 	}
 
 	/// <summary>
-	/// Hands a chat message to the host's chips. Hides it when a chip asked to.
+	/// The chip's stats, then its ports: "ops 12, 34 µs | A = 1 → Out = 2" (the host's readout).
 	/// </summary>
-	public void OnChatMessage( ChatMessageEvent e )
-	{
-		if ( !Networking.IsHost || e is null ) return;
+	public override string Describe() => $"ops {Ops}, {CpuMicroseconds} µs | " + base.Describe();
 
-		var chat = CircuitChipHost.Hooks().Chat;
-		if ( chat is not null && chat( this, e.Sender, e.Message ) ) e.Suppress = true;
-	}
+	public override bool EmitsNative => true;
 
 	protected override void DefinePorts( CircuitPorts ports )
 	{

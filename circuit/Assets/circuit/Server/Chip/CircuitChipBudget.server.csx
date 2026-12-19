@@ -30,6 +30,11 @@ public sealed class CircuitChipBudget
 	public bool CanTake => tokens >= 1;
 
 	/// <summary>
+	/// Whether the allowance is full (nothing taken that hasn't refilled).
+	/// </summary>
+	public bool Full => tokens >= Rate;
+
+	/// <summary>
 	/// Adds <paramref name="seconds"/> worth of allowance.
 	/// </summary>
 	public void Refill( double seconds )

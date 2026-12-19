@@ -16,8 +16,10 @@ public sealed class CircuitChipHolograms
 	readonly CircuitChipPolicy policy;
 	readonly Dictionary<int, GameObject> holograms = new();
 	readonly Dictionary<string, Model> models = new( StringComparer.OrdinalIgnoreCase );
+	readonly List<int> gone = new();
 	int createdThisTick;
 	int loadsThisTick;
+	Guid countedOwner;
 
 	/// <summary>
 	/// The holograms of <paramref name="chip"/>, under <paramref name="policy"/>.
@@ -34,9 +36,9 @@ public sealed class CircuitChipHolograms
 	public Connection Owner => chip.IsValid() ? CircuitChipSystem.OwnerOf( chip.GameObject ) : null;
 
 	/// <summary>
-	/// How many holograms the chip has.
+	/// How many holograms the chip has (one removed by something else counts until the next tick).
 	/// </summary>
-	public int Count => holograms.Values.Count( x => x.IsValid() );
+	public int Count => holograms.Count;
 
 	/// <summary>
 	/// The hologram objects, for tests and diagnostics.
@@ -44,23 +46,36 @@ public sealed class CircuitChipHolograms
 	public IEnumerable<GameObject> Objects => holograms.Values.Where( x => x.IsValid() );
 
 	/// <summary>
-	/// Starts a new tick's creation allowance and forgets removed holograms.
+	/// Starts a new tick's creation allowance and forgets removed holograms (without allocating).
 	/// </summary>
 	public void BeginTick()
 	{
 		createdThisTick = 0;
 		loadsThisTick = 0;
-		foreach ( var index in holograms.Where( x => !x.Value.IsValid() ).Select( x => x.Key ).ToList() ) holograms.Remove( index );
+		if ( holograms.Count == 0 ) return;
+
+		gone.Clear();
+		foreach ( var entry in holograms )
+		{
+			if ( !entry.Value.IsValid() ) gone.Add( entry.Key );
+		}
+
+		foreach ( var index in gone ) holograms.Remove( index );
+		Changed( -gone.Count );
+		gone.Clear();
 	}
 
 	/// <summary>
-	/// Why another hologram can't be created now, or null when it can.
+	/// Why another hologram can't be created now, or null when it can. The cheap per-tick cap is
+	/// checked first; the per-owner and server counts are kept as holograms come and go, so no
+	/// check walks other chips.
 	/// </summary>
 	public string CantCreate()
 	{
+		if ( createdThisTick >= policy.HologramCreatesPerTick ) return "tick";
 		if ( Count >= policy.MaxHologramsPerChip ) return "chip";
 		if ( CircuitChipSystem.HologramsOf( Owner ) >= policy.MaxHologramsPerPlayer ) return "player";
-		if ( createdThisTick >= policy.HologramCreatesPerTick ) return "tick";
+		if ( policy.MaxHologramsTotal > 0 && CircuitChipSystem.State().HologramsTotal >= policy.MaxHologramsTotal ) return "server";
 		return null;
 	}
 
@@ -71,16 +86,23 @@ public sealed class CircuitChipHolograms
 	{
 		var byChip = policy.MaxHologramsPerChip - Count;
 		var byPlayer = policy.MaxHologramsPerPlayer - CircuitChipSystem.HologramsOf( Owner );
-		return Math.Max( 0, Math.Min( byChip, byPlayer ) );
+		var left = Math.Min( byChip, byPlayer );
+		if ( policy.MaxHologramsTotal > 0 ) left = Math.Min( left, policy.MaxHologramsTotal - CircuitChipSystem.State().HologramsTotal );
+		return Math.Max( 0, left );
 	}
 
 	/// <summary>
-	/// The hologram at <paramref name="index"/>, or null.
+	/// The hologram at <paramref name="index"/>, or null. One removed by something else is forgotten.
 	/// </summary>
 	public GameObject Get( double index )
 	{
 		var key = Key( index );
-		return key is not null && holograms.TryGetValue( key.Value, out var go ) && go.IsValid() ? go : null;
+		if ( key is null || !holograms.TryGetValue( key.Value, out var go ) ) return null;
+		if ( go.IsValid() ) return go;
+
+		holograms.Remove( key.Value );
+		Changed( -1 );
+		return null;
 	}
 
 	/// <summary>
@@ -107,7 +129,9 @@ public sealed class CircuitChipHolograms
 			if ( owner is not null ) Ownable.Set( existing, owner );
 			existing.WorldTransform = new Transform( chip.WorldPosition );
 			existing.NetworkSpawn();
+			var had = holograms.ContainsKey( key.Value );
 			holograms[key.Value] = existing;
+			if ( !had ) Changed( 1 );
 			createdThisTick++;
 		}
 
@@ -175,6 +199,7 @@ public sealed class CircuitChipHolograms
 		if ( key is null || !holograms.TryGetValue( key.Value, out var go ) ) return;
 
 		holograms.Remove( key.Value );
+		Changed( -1 );
 		if ( go.IsValid() ) go.Destroy();
 	}
 
@@ -188,7 +213,28 @@ public sealed class CircuitChipHolograms
 			if ( go.IsValid() ) go.Destroy();
 		}
 
+		Changed( -holograms.Count );
 		holograms.Clear();
+	}
+
+
+	/// <summary>
+	/// Keeps the owner's and the server's hologram counts in step with this chip's
+	/// (<see cref="CircuitChipSystemState.HologramsByOwner"/>, <see cref="CircuitChipSystemState.HologramsTotal"/>).
+	/// The chip's holograms are counted under the owner it had when its first one was made.
+	/// </summary>
+	void Changed( int by )
+	{
+		if ( by == 0 ) return;
+
+		var state = CircuitChipSystem.State();
+		if ( by > 0 && holograms.Count == by ) countedOwner = Owner?.Id ?? Guid.Empty;
+
+		state.HologramsTotal = Math.Max( 0, state.HologramsTotal + by );
+		state.HologramsByOwner.TryGetValue( countedOwner, out var count );
+		count += by;
+		if ( count <= 0 ) state.HologramsByOwner.Remove( countedOwner );
+		else state.HologramsByOwner[countedOwner] = count;
 	}
 
 	/// <summary>
@@ -228,15 +274,20 @@ public sealed class CircuitChipHolograms
 		if ( now != state.ModelLoadsAt )
 		{
 			state.ModelLoads.Clear();
+			state.ModelLoadsTotal = 0;
 			state.ModelLoadsAt = now;
 		}
 
 		var owner = Owner;
 		var key = owner is null ? Guid.Empty : owner.Id;
+		var server = policy.HologramModelLoadsServerPerTick;
+		if ( server > 0 && state.ModelLoadsTotal >= server ) return false;
+
 		state.ModelLoads.TryGetValue( key, out var used );
 		if ( used >= policy.HologramModelLoadsPerPlayerPerTick ) return false;
 
 		state.ModelLoads[key] = used + 1;
+		state.ModelLoadsTotal++;
 		return true;
 	}
 

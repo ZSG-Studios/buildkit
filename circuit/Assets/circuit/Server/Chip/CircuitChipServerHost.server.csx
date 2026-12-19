@@ -10,3 +10,5 @@ CircuitChipHost.Hooks().Chat = ( CircuitChipComponent chip, Connection sender, s
 CircuitChipHost.Hooks().Upload = ( CircuitChipRequest request ) => CircuitChipUploads.Upload( request );
 CircuitChipHost.Hooks().Check = ( CircuitChipRequest request ) => CircuitChipUploads.Check( request );
 CircuitChipHost.Hooks().Reset = ( CircuitChipRequest request ) => CircuitChipUploads.Reset( request );
+CircuitSystem.State().AfterThink = ( float delta ) => CircuitChipSystem.Step( delta );
+CircuitSystem.State().Chat = ( Connection sender, string message ) => CircuitChipSystem.ChatAll( sender, message );
