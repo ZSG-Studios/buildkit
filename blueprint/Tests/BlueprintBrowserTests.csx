@@ -2,7 +2,8 @@ using Sandbox.UI;
 
 /// <summary>
 /// The browser sheet builds (every label a phrase the engine resolves, since scripts can't translate
-/// text), its holding line follows the tool, and its notices show a Blueprint phrase.
+/// text), its buttons are Sandbox's UIButton, the tool's settings rows sit under it, its holding line
+/// follows the tool, and its notices show a Blueprint phrase.
 /// Clicking its buttons needs a mouse and is in the README's "not automated" list.
 /// </summary>
 public static class BlueprintBrowserTests
@@ -31,6 +32,16 @@ public static class BlueprintBrowserTests
 			check.True( labels.Any( x => x.Text == "Import" || x.Text == "blueprint.browser.import_heading" ), "the import heading shows its phrase" );
 			check.True( !labels.Any( x => x.Text is not null && x.Text.StartsWith( "#" ) ), "every label's phrase is taken as a token, none shows a raw #key" );
 
+			// Sandbox draws only the custom sheet for a tool with one, so the browser adds the settings rows.
+			var sheet = browser.Descendants.OfType<UISheet>().FirstOrDefault();
+			check.True( sheet is not null && sheet == browser.SettingsSheet, "the browser holds a settings sheet" );
+			// Scripts can't name SerializedProperty or read its Name, so the rows are counted: one per
+			// [Property] setting (Copy an area, Area size, Area takes connected, Paste frozen, Paste at
+			// original position, Keep constraints), none for the host's synced state.
+			var rows = (sheet?.Target as IEnumerable<object>)?.ToList();
+			check.True( rows is not null && rows.Count == 6, $"the sheet shows the six settings: {rows?.Count}" );
+			check.True( browser.Descendants.OfType<UIButton>().Count() == 8, $"the browser's eight buttons are Sandbox's themed buttons: {browser.Descendants.OfType<UIButton>().Count()}" );
+
 			browser.ShowHolding();
 			var empty = browser.HoldingText;
 			check.True( !empty.TrimEnd().EndsWith( "2" ), $"nothing held shows no count: {empty}" );
@@ -54,7 +65,7 @@ public static class BlueprintBrowserTests
 			{
 				var text = notice.Descendants.OfType<Label>().FirstOrDefault( x => x.HasClass( "text" ) );
 				check.True( text is not null && text.Tokenize, "the notice's text is a language token" );
-				check.True( text is not null && !text.Text.StartsWith( "#" ) && text.Text.Contains( "missing" ) || text?.Text == "That file is gone", $"and shows the phrase, not a raw #key: {text?.Text}" );
+				check.True( (text is not null && !text.Text.StartsWith( "#" ) && text.Text.Contains( "missing" )) || text?.Text == "That file is gone", $"and shows the phrase, not a raw #key: {text?.Text}" );
 				notice.Delete( true );
 			}
 		}

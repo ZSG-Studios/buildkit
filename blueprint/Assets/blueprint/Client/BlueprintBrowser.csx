@@ -68,14 +68,23 @@ public sealed class BlueprintBrowser : Panel
 		importEntry.Placeholder = "#blueprint.browser.import_hint";
 		AddButton( importRow, "content_paste", "blueprint.browser.import", Import );
 
+		// Sandbox draws only the custom sheet for a tool that has one, so the [Property] rows go here.
+		SettingsSheet = AddChild<UISheet>( "blueprint-settings" );
+		SettingsSheet.Target = Game.TypeLibrary.GetSerializedObject( tool ).Where( p => UISheet.PropertiesAndButtons( p ) ).ToList();
+
 		Refresh();
 	}
 
+	/// <summary>
+	/// The tool's ordinary settings rows (area, paste options), drawn under the browser.
+	/// </summary>
+	public UISheet SettingsSheet { get; set; }
+
 	static void AddButton( Panel row, string icon, string phrase, System.Action action )
 	{
-		var button = row.AddChild<Panel>( "button" );
-		button.AddChild<Label>( "icon" ).Text = icon;
-		button.AddChild<Label>( "text" ).Text = "#" + phrase;
+		var button = row.AddChild<UIButton>();
+		button.Text = "#" + phrase;
+		button.Icon = icon;
 		button.AddEventListener( "onclick", ( PanelEvent e ) =>
 		{
 			action();
@@ -125,9 +134,9 @@ public sealed class BlueprintBrowser : Panel
 	{
 		var entry = parent.AddChild<Panel>( "entry" );
 		entry.SetClass( "selected", isSelected );
-		entry.AddChild<Label>( "icon" ).Text = icon;
+		entry.AddChild<IconPanel>( "icon" ).Text = icon;
 		entry.AddChild<Label>( "text" ).Text = text;
-		entry.AddChild<Label>( "icon check" ).Text = "check";
+		entry.AddChild<IconPanel>( "check" ).Text = "check";
 		entry.AddEventListener( "onclick", ( PanelEvent e ) =>
 		{
 			action();

@@ -20,37 +20,37 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	/// <summary>
 	/// Copy everything in a box around the aim point instead of the aimed object and what's connected to it.
 	/// </summary>
-	[Property, Group( "#blueprint.group.copy" ), Title( "#blueprint.setting.area_select" )]
+	[Property, Group( "#blueprint.group.copy" ), Title( "#blueprint.setting.area_select" ), Order( 0 )]
 	public bool AreaSelect { get; set; }
 
 	/// <summary>
 	/// The edge length of the area selection box.
 	/// </summary>
-	[Property, Group( "#blueprint.group.copy" ), Title( "#blueprint.setting.area_size" ), Range( 16, 4096 ), Step( 16 )]
+	[Property, Group( "#blueprint.group.copy" ), Title( "#blueprint.setting.area_size" ), Range( 16, 4096 ), Step( 16 ), Order( 1 )]
 	public float AreaSize { get; set; } = 512f;
 
 	/// <summary>
 	/// An area copy also takes everything connected to what's in the box.
 	/// </summary>
-	[Property, Group( "#blueprint.group.copy" ), Title( "#blueprint.setting.area_connected" )]
+	[Property, Group( "#blueprint.group.copy" ), Title( "#blueprint.setting.area_connected" ), Order( 2 )]
 	public bool AreaConnected { get; set; } = true;
 
 	/// <summary>
 	/// Pasted bodies start frozen.
 	/// </summary>
-	[Property, Group( "#blueprint.group.paste" ), Title( "#blueprint.setting.frozen" )]
+	[Property, Group( "#blueprint.group.paste" ), Title( "#blueprint.setting.frozen" ), Order( 10 )]
 	public bool PasteFrozen { get; set; } = true;
 
 	/// <summary>
 	/// Paste exactly where the blueprint was copied.
 	/// </summary>
-	[Property, Group( "#blueprint.group.paste" ), Title( "#blueprint.setting.original" )]
+	[Property, Group( "#blueprint.group.paste" ), Title( "#blueprint.setting.original" ), Order( 11 )]
 	public bool PasteAtOriginal { get; set; }
 
 	/// <summary>
 	/// Keep welds, ropes and other constraints when pasting. Wires are always kept.
 	/// </summary>
-	[Property, Group( "#blueprint.group.paste" ), Title( "#blueprint.setting.constraints" )]
+	[Property, Group( "#blueprint.group.paste" ), Title( "#blueprint.setting.constraints" ), Order( 12 )]
 	public bool KeepConstraints { get; set; } = true;
 
 	/// <summary>
@@ -106,7 +106,7 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	}
 
 	/// <summary>
-	/// Builds the blueprint browser.
+	/// Builds the blueprint browser, with the tool's settings rows under it.
 	/// </summary>
 	public void BuildSettingsSheet( Panel body ) => BlueprintBrowser.Build( body, this );
 
@@ -152,7 +152,9 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	bool CanCopy( SelectionPoint select )
 	{
 		if ( !select.IsValid() ) return false;
-		return AreaSelect || (!select.IsWorld && !select.IsPlayer);
+
+		// The host refuses someone else's object (not_yours), so the crosshair turns red on it too.
+		return AreaSelect || (!select.IsWorld && !select.IsPlayer && OwnableExtensions.HasAccess( select.GameObject, Connection.Local ));
 	}
 
 	bool CanPlace( SelectionPoint select )
@@ -337,7 +339,7 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 
 		if ( result.Done )
 		{
-			Notices.SendLocalizedNotice( Rpc.Caller, "upload", BlueprintLook.Accent, "#blueprint.loaded",
+			Notices.SendLocalizedNotice( Rpc.Caller, "check_circle", BlueprintLook.Accent, "#blueprint.loaded",
 				new Dictionary<string, string> { { "count", result.Count.ToString() } }, 3 );
 			UploadSettled( uploadId, true );
 		}
