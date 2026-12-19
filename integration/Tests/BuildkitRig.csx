@@ -122,17 +122,12 @@ public sealed class BuildkitRig
 
 	/// <summary>
 	/// A Circuit wire from <c>source.output</c> into <c>target.input</c>, made by the host as the wire
-	/// tool does, with its link pair turned on. Returns the refusal reason, or null.
+	/// tool does. A wire is data: there is no link pair to turn on. Returns the refusal reason, or null.
 	/// </summary>
 	public string Wire( CircuitComponent source, string output, CircuitComponent target, string input )
 	{
 		var result = CircuitWiring.Link( new CircuitLinkRequest { Caller = Caller, Source = source, Output = output, Target = target, Input = input } );
-		if ( !result.Ok ) return result.Reason;
-
-		var other = result.Object.Components.Get<ManualLink>( FindMode.EverythingInSelf )?.Body;
-		if ( other.IsValid() ) other.Enabled = true;
-		result.Object.Enabled = true;
-		return null;
+		return result.Reason;
 	}
 
 	/// <summary>
@@ -296,6 +291,7 @@ public sealed class BuildkitRig
 		}
 
 		made.Clear();
+		CircuitSystem.State().UndoTokens.Clear();
 		CircuitSystem.Prune();
 
 		// Every listed Align undo marker, the hidden root they hang under and the index, together.

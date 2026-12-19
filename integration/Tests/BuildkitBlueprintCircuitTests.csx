@@ -66,12 +66,16 @@ public static class BuildkitBlueprintCircuitTests
 			}
 			check.True( copyAnd.Owner == rig.Caller && copyConstant.Owner == rig.Caller && copyLamp.Owner == rig.Caller, "the pasted Circuit components report the paster as owner" );
 
-			// Circuit wires: remapped to the copies, each with its own link pair inside the copy.
+			// Circuit wires: remapped to the copies, data on the pasted components, with the group
+			// pair copied along and remapped to the pasted roots.
 			var lampWire = copyLamp.WireInto( "On" );
 			check.True( lampWire is not null && lampWire.Source == copyAnd, "the lamp's wire reads the pasted AND, not the original" );
-			check.True( lampWire?.Link.IsValid() == true && lampWire.Link.Root == copyLamp.GameObject, "the lamp's wire link is the pasted lamp's own" );
-			var lampPair = lampWire?.Link?.Components.Get<ManualLink>( FindMode.EverythingInSelf )?.Body;
-			check.True( lampPair.IsValid() && lampPair.Root == copyAnd.GameObject, "its link pair's other end is on the pasted AND" );
+			check.True( lampWire?.Format == 1 && lampWire.Link is null, "the pasted wire is data (no per-wire object)" );
+			var lampPair = PairBetween( copyLamp.GameObject, copyAnd.GameObject );
+			check.True( lampPair.IsValid(), "a group pair came with the paste" );
+			check.True( lampPair?.Root == copyLamp.GameObject, "it sits under the pasted lamp's root" );
+			var lampPartner = lampPair?.Components.Get<ManualLink>( FindMode.EverythingInSelf )?.Body;
+			check.True( lampPartner.IsValid() && lampPartner.Root == copyAnd.GameObject, "and points at the pasted AND" );
 			var constWire = copyAnd.WireInto( "B" );
 			check.True( constWire is not null && constWire.Source == copyConstant, "AND.B reads the pasted constant" );
 			check.Equal( 1.0, (double)copyConstant.Value, "the constant keeps its setting" );
@@ -109,5 +113,18 @@ public static class BuildkitBlueprintCircuitTests
 		}
 
 		return check.Result();
+	}
+
+	// The tagged group pair under one root whose partner is under the other.
+	static GameObject PairBetween( GameObject target, GameObject source )
+	{
+		foreach ( var child in target.Children )
+		{
+			if ( !child.IsValid() || !child.Tags.Has( CircuitGrouping.Tag ) ) continue;
+			var body = child.Components.Get<ManualLink>( FindMode.EverythingInSelf )?.Body;
+			if ( body.IsValid() && body.Root == source ) return child;
+		}
+
+		return null;
 	}
 }

@@ -53,7 +53,7 @@ public static class BuildkitBlueprintChipTests
 
 			var wire = copyReader.WireInto( "A" );
 			check.True( wire is not null && wire.Source == copyChip, "the wire reads the pasted chip, not the original" );
-			check.True( wire?.IsLive == true && wire.Link.Root == copyReader.GameObject, "the wire's link is the pasted gate's own" );
+			check.True( wire?.IsLive == true && wire.Format == 1 && wire.Link is null, "the pasted wire is live data on the pasted gate" );
 
 			BuildkitRig.Feed( copyChip, "A", CircuitValue.Of( 5.0 ) );
 			CircuitSystem.Step( 0.02f );

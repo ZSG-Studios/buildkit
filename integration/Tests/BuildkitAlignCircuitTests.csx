@@ -1,6 +1,6 @@
 /// <summary>
 /// Align moves and turns one prop of a wired Circuit contraption through the tool's host half: the
-/// Circuit wire, its link pair and a stock Sandbox wire stay attached and keep carrying values, and the
+/// Circuit wire (data) and a stock Sandbox wire stay attached and keep carrying values, and the
 /// player's undo puts the prop back, one action per undo, with the wires still working.
 /// </summary>
 public static class BuildkitAlignCircuitTests
@@ -29,8 +29,6 @@ public static class BuildkitAlignCircuitTests
 			light.On = false;
 
 			var wire = negate.WireInto( "A" );
-			var targetLink = wire.Link;
-			var sourceLink = targetLink.Components.Get<ManualLink>( FindMode.EverythingInSelf ).Body;
 			var start = negate.GameObject.WorldTransform;
 
 			// Move negate's prop 200 units along y: point on it to a point in the world.
@@ -50,11 +48,8 @@ public static class BuildkitAlignCircuitTests
 			check.Equal( null, tool.RunAction( rig.Caller, turn ), "the turn is allowed" );
 			check.Near( 90f, Rotation.Difference( moved.Rotation, negate.GameObject.WorldRotation ).Angle(), 0.1f, "negate's prop turned 90 degrees" );
 
-			// The wires came along: same wire, same link pair, still under each root, still carrying values.
+			// The wires came along: same wire, still live on the moved prop, still carrying values.
 			check.True( negate.WireInto( "A" ) == wire && wire.IsLive && wire.Source == add, "the Circuit wire survives the move" );
-			check.True( targetLink.IsValid() && targetLink.Root == negate.GameObject, "its link stays on the moved prop" );
-			check.True( sourceLink.IsValid() && sourceLink.Root == add.GameObject, "its other end stays on the source" );
-			check.True( targetLink.Components.Get<ManualLink>( FindMode.EverythingInSelf )?.Body == sourceLink, "the pair still points at each other" );
 			BuildkitRig.Feed( add, "A", CircuitValue.Of( 4.0 ) );
 			check.Equal( -4.0, BuildkitRig.Number( negate ), "values flow to the moved prop" );
 			check.True( light.On, "the stock wire still drives the light" );
@@ -80,7 +75,7 @@ public static class BuildkitAlignCircuitTests
 			check.Equal( undos + 3, listener.Undos, "three undos for three actions" );
 
 			check.True( add.IsValid() && negate.IsValid() && light.IsValid(), "undoing a move removes no prop" );
-			check.True( negate.WireInto( "A" ) == wire && wire.IsLive && targetLink.IsValid() && sourceLink.IsValid(), "the wire and its link pair survive the undos" );
+			check.True( negate.WireInto( "A" ) == wire && wire.IsLive && wire.Source == add, "the Circuit wire survives the undos" );
 			BuildkitRig.Feed( add, "A", CircuitValue.Of( -1.0 ) );
 			check.Equal( 1.0, BuildkitRig.Number( negate ), "values still flow after the undos" );
 			check.True( !light.On, "and the stock wire still follows" );

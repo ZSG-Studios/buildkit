@@ -1,8 +1,9 @@
 /// <summary>
-/// Tools from all four addons share one player's undo history. A Circuit placement, a Circuit wire, a
-/// stack, a Blueprint paste and an Align move are made through each tool's host half, then undone one
-/// at a time: each undo takes back exactly its own action (newest first) under its own addon's undo
-/// name and leaves every other action's objects alone.
+/// Tools from all four addons share one player's undo history. A Circuit placement, a Circuit wire
+/// (data, undone through its hidden token), a stack, a Blueprint paste and an Align move are made
+/// through each tool's host half, then undone one at a time: each undo takes back exactly its own
+/// action (newest first) under its own addon's undo name and leaves every other action's objects
+/// alone.
 /// </summary>
 public static class BuildkitUndoTests
 {
@@ -34,14 +35,15 @@ public static class BuildkitUndoTests
 			rig.Track( placed );
 			check.Equal( 1, placed.Count, "the gate tool placed one object" );
 
-			// 2. Circuit: wire two gates.
+			// 2. Circuit: wire two gates. The wire is data; the click makes one hidden undo token.
 			var a = rig.Circuit( "gate.add", new Vector3( 0f, 0f, 0f ), "bk_undo_a" );
 			var b = rig.Circuit( "gate.negate", new Vector3( 60f, 0f, 0f ), "bk_undo_b" );
 			wireTool.Link( a, "Out", b, "A", 1 );
-			var wireLink = b.WireInto( "A" )?.Link;
-			check.True( wireLink.IsValid(), "the wire tool wired the gates" );
-			var wireObjects = listener.Created.ToList();
-			check.Equal( 2, wireObjects.Count, "the wire made its link pair" );
+			var wireToken = CircuitSystem.State().UndoTokens.TokenFor( me.Id, 1 );
+			check.True( wireToken.IsValid(), "the wire tool wired the gates (data, on the group's token)" );
+			check.True( (wireToken.GameObject.Flags & GameObjectFlags.NotNetworked) != 0, "the token isn't networked" );
+			var wireObjects = listener.Created?.ToList() ?? new List<GameObject>();
+			check.Equal( 0, wireObjects.Count, "the wire made no world objects" );
 
 			// 3. Stack: two copies of a prop.
 			var stackSource = rig.Prop( new Vector3( 0f, 200f, 0f ), "bk_undo_stack" );
@@ -102,21 +104,12 @@ public static class BuildkitUndoTests
 			check.True( stackSource.IsValid() && !stackSource.IsDestroyed, "the stacked prop stays" );
 			check.True( BuildkitRig.AllThere( placed.Concat( wireObjects ) ), "the Circuit actions stay" );
 
-			// Undo the wire: its link pair goes, the gates stay, the wire is dead. The entry holds only the
-			// target end; the source end goes because the pair is tied both ways (the target end's
-			// ManualLink.OnDestroy takes it). Check the tie before the undo, while both ends are whole.
-			var sourceEnd = wireObjects.FirstOrDefault( x => x != wireLink );
-			var targetPair = wireLink.Components.Get<ManualLink>( FindMode.EverythingInSelf );
-			var sourcePair = sourceEnd?.Components.Get<ManualLink>( FindMode.EverythingInSelf );
-			check.True( sourceEnd is not null && sourceEnd.Root == a.GameObject, "the wire's other end is the source gate's own link" );
-			check.True( targetPair?.Body == sourceEnd && sourcePair?.Body == wireLink, "the two ends are tied to each other" );
+			// Undo the wire: the token goes, its wires come off, the gates stay.
 			Player.RunUndo( me );
 			check.Equal( "#circuit.undo.wire", listener.UndoName, "the next is Circuit's wire" );
-			// The undo destroys the target end; the source end goes with it when the frame ends
-			// (ManualLink.OnDestroy), which a test running in one frame can't wait for.
-			check.True( listener.Undone.Count == 1 && listener.Undone[0] == wireLink, "the entry held exactly the wire's link" );
-			check.True( wireLink.IsDestroyed, "the wire's link is removed" );
-			check.True( !listener.Undone.Contains( sourceEnd ), "the source end isn't in the entry; it goes through the tie" );
+			check.True( listener.Undone.Count == 1 && listener.Undone[0] == wireToken.GameObject, "the entry held exactly the undo token" );
+			check.True( wireToken.GameObject.IsDestroyed, "the token is removed" );
+			check.True( b.WireInto( "A" ) is null, "the undo took the wire off" );
 			check.True( a.IsValid() && b.IsValid(), "the wired gates stay" );
 			check.True( BuildkitRig.AllThere( placed ), "the placed gate stays" );
 
