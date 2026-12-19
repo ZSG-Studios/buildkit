@@ -16,6 +16,7 @@ Public names other code may use. Keep this current when adding or changing one. 
 | `AlignTool.RunPick` | Host | `string RunPick( Connection caller, AlignPickMode mode, GameObject target, Transform localHit )` | Pick through the hook, then send the owner the list. Null or a reason code. |
 | `AlignTool.RunAction` | Host | `string RunAction( Connection caller, AlignActionRequest request )` | Act through the hook and add the undo entry. Caller has passed `FireToolAction`/`CanTarget`. |
 | `AlignTool.RunAverage` | Host | `string RunAverage( Connection caller )` | Add a point at the average of the points. |
+| `AlignTool.Pick( SelectionPoint, AlignPickMode )`, `Apply( SelectionPoint, AlignActionMode, sourceSlot, targetSlot, moveOntoLine, reverseLine, rotateAngle, gridSize, gridAngle, offsetPosition, offsetAngles, space, nudgeDirection, nudgeStep, nudgeAngle )` | Owner → host RPC | | Secondary and primary fire. |
 | `AlignTool.AverageConstructs`, `RemoveConstruct( int index )`, `ClearConstructs()` | Owner → host RPC | | Used by the sheet and reload. |
 | `AlignTool.SourceIndex()`, `TargetIndex( int source )` | Shared | `int` | List indexes the current action would use, or -1. |
 | `AlignHostHooks.Pick` | Shared (set on host) | `Func<Connection, AlignPickRequest, string>` | Null or a refusal reason code. |
@@ -26,7 +27,7 @@ Public names other code may use. Keep this current when adding or changing one. 
 | `AlignConstructSet` | Shared | `Items, Pending, PendingMode, Version, Add, RemoveAt, Clear, Prune, AddPending, ClearPending, Replace, Resolve( kind, slot, exclude ), ResolveIndex, PointPositions()` | Slot 0 = first fitting; slot n = exactly item n. |
 | `AlignConstructCodec` | Shared | `string Encode( AlignConstructSet )`, `void Decode( string, Func<Guid, GameObject>, AlignConstructSet )` | Owner copy. Falls back to a world snapshot when the anchor isn't found. |
 | `AlignMath` | Shared | `Midpoint, Average, Direction, Normalize, PlaneNormal, ShortestArc, AnyPerpendicular, Translate, MovePointToPoint, RotateAround, RotateAroundLine, AlignLineToLine, ReflectPoint, ReflectVector, Mirror, Snap (float/Vector3/Angles), SnapToGrid, Offset, Axis, NudgeMove, NudgeRotate, IsFinite` | Pure functions; the exact math of every action. Example: `AlignMath.RotateAroundLine( tx, Vector3.Zero, Vector3.Up, 90 )` (right-hand rule). |
-| `AlignPickRules` | Shared | `ClicksNeeded( mode ), Makes( mode ), SourceKind( action ), TargetKind( action ), ActionHint, PickHint` | |
+| `AlignPickRules` | Shared | `ClicksNeeded( mode ), Makes( mode ), SourceKind( action ), TargetKind( action ), ActionHint( action ), PickHint( mode, pendingClicks )` | |
 | `AlignPickRequest`, `AlignActionRequest`, `AlignActionResult` | Shared | data classes | Every client value in a request is checked or clamped on the host. |
 | `AlignConstructKind`, `AlignPickMode`, `AlignActionMode`, `AlignSpace`, `AlignNudgeDirection` | Shared | enums | Stable values (saved in tool presets). |
 | `AlignLook` | Shared | `Valid`, `Invalid`, `Accent`, `GhostValid`, `GhostInvalid`, `Ghost( bool )` | Shared look (generated). |

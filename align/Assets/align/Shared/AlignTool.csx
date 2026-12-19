@@ -127,28 +127,12 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 		body.AddChild<AlignConstructSheet>().Bind( this );
 	}
 
-	/// <summary>
-	/// The number of constructs, and the progress of a multi-click pick.
-	/// </summary>
-	public override ToolStatus? Status
-	{
-		get
-		{
-			var count = Game.Language.GetPhrase( "align.status.count", new() { { "count", constructs.Count.ToString() } } );
-			var needed = AlignPickRules.ClicksNeeded( constructs.PendingMode );
-			var pending = constructs.Pending.Count == 0 ? null
-				: Game.Language.GetPhrase( "align.status.pending", new() { { "count", constructs.Pending.Count.ToString() }, { "needed", needed.ToString() } } );
-
-			return new ToolStatus( count, pending );
-		}
-	}
-
 	protected override void OnStart()
 	{
 		base.OnStart();
 
 		RegisterAction( ToolInput.Primary, () => AlignPickRules.ActionHint( Action ), OnApply );
-		RegisterAction( ToolInput.Secondary, () => AlignPickRules.PickHint( PickMode ), OnPick );
+		RegisterAction( ToolInput.Secondary, () => AlignPickRules.PickHint( PickMode, constructs.PendingMode == PickMode ? constructs.Pending.Count : 0 ), OnPick );
 		RegisterAction( ToolInput.Reload, () => "#align.hint.clear", OnClear );
 	}
 
@@ -208,8 +192,11 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 		ClearConstructs();
 	}
 
+	/// <summary>
+	/// Owner → host: perform an action on the clicked object with these settings.
+	/// </summary>
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	void Apply( SelectionPoint point, AlignActionMode mode, int sourceSlot, int targetSlot, bool moveOntoLine, bool reverseLine,
+	public void Apply( SelectionPoint point, AlignActionMode mode, int sourceSlot, int targetSlot, bool moveOntoLine, bool reverseLine,
 		float rotateAngle, float gridSize, float gridAngle, Vector3 offsetPosition, Angles offsetAngles, AlignSpace space,
 		AlignNudgeDirection nudgeDirection, float nudgeStep, float nudgeAngle )
 	{
@@ -270,8 +257,11 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 		return null;
 	}
 
+	/// <summary>
+	/// Owner → host: turn a click into a construct.
+	/// </summary>
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	void Pick( SelectionPoint point, AlignPickMode mode )
+	public void Pick( SelectionPoint point, AlignPickMode mode )
 	{
 		if ( !FireToolAction( ToolInput.Secondary ) ) return;
 

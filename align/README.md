@@ -11,7 +11,7 @@ Pick **Align** from the toolgun's tool list.
    - **Points**: hit position, bounding-box centre, nearest bone, nearest attachment, or a midpoint (two clicks).
    - **Lines**: through two points (two clicks, pointing from the first to the second), or along the hit surface's normal.
    - **Planes**: at the hit surface, or through three points (three clicks).
-   You can pick on anyone's prop or on the map. Constructs picked on a prop move with it. The status line counts them and shows "Click 1 of 2" during multi-click picks.
+   You can pick on anyone's prop or on the map. Constructs picked on a prop move with it. During a multi-click pick the secondary-fire hint asks for the next point ("Pick 2nd point").
 2. **Choose an action** in *Primary does*, then primary fire on the prop to move:
    - **Move point to point**: moves the prop so the *from* point lands on the *to* point.
    - **Align line to line**: turns the prop so the *from* line points along the *to* line, and (with *Move onto the line*) slides it onto that line. *Reverse direction* points it the other way.

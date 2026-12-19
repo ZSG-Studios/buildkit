@@ -69,10 +69,9 @@
   "hint.pick_point": { "en": "Pick point" },
   "hint.pick_line": { "en": "Pick line" },
   "hint.pick_plane": { "en": "Pick plane" },
+  "hint.pick_second": { "en": "Pick 2nd point" },
+  "hint.pick_third": { "en": "Pick 3rd point" },
   "hint.clear": { "en": "Clear" },
-
-  "status.count": { "en": "{count} constructs" },
-  "status.pending": { "en": "Click {count} of {needed}" },
 
   "sheet.constructs": { "en": "Constructs" },
   "sheet.empty": { "en": "Nothing picked yet. Secondary fire picks." },

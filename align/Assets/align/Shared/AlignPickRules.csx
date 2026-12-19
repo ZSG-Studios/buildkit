@@ -64,9 +64,19 @@ public static class AlignPickRules
 	};
 
 	/// <summary>
-	/// The secondary-fire hint for a pick mode.
+	/// The secondary-fire hint for a pick mode, given how many clicks of it are already in. Mid-way
+	/// through a multi-click pick it asks for the next point (scripts can't fill in phrase tokens, and
+	/// Sandbox shows tool status text as is, so the progress lives in the hint).
 	/// </summary>
-	public static string PickHint( AlignPickMode mode ) => Makes( mode ) switch
+	public static string PickHint( AlignPickMode mode, int pendingClicks )
+	{
+		if ( pendingClicks > 0 && pendingClicks < ClicksNeeded( mode ) )
+			return pendingClicks == 1 ? "#align.hint.pick_second" : "#align.hint.pick_third";
+
+		return KindHint( Makes( mode ) );
+	}
+
+	static string KindHint( AlignConstructKind kind ) => kind switch
 	{
 		AlignConstructKind.Line => "#align.hint.pick_line",
 		AlignConstructKind.Plane => "#align.hint.pick_plane",
