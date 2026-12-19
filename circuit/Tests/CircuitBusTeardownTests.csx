@@ -3,7 +3,10 @@
 /// leaves at once, each slot a leaver sent is reset once, at the next step, to whoever remains (here
 /// nobody), instead of every leave broadcasting to every remaining member. Leaving finds its slots
 /// through the reverse index, and the wait queue drops stale entries lazily, so a component that
-/// retuned while waiting is admitted once, and the next waiting one gets the other free place.
+/// retuned while waiting is admitted once, and the next waiting one gets the other free place. The
+/// per-channel due-reset sets are pooled: a leave rents one, the step's ResetDue.Clear hands every
+/// set back, and a rented set is never in the pool while it is live (so no set is handed out or
+/// returned twice).
 /// </summary>
 public static class CircuitBusTeardownTests
 {
@@ -16,6 +19,7 @@ public static class CircuitBusTeardownTests
 			CircuitPolicy.Current().Reset();
 			Stage( check, "Teardown", () => Teardown( check, rig ) );
 			Stage( check, "Waiting", () => Waiting( check, rig ) );
+			Stage( check, "DuePool", () => DuePool( check, rig ) );
 		}
 		finally
 		{
@@ -120,5 +124,90 @@ public static class CircuitBusTeardownTests
 		CircuitSystem.Prune();
 		CircuitBus.Step();
 		check.True( !bus.Members.ContainsKey( name ) && bus.Waiting.Count == 0 && bus.ResetDue.Count == 0, "an empty channel is forgotten" );
+	}
+
+	// Two channels, each losing one member (its set stays due) and later the rest: the step's
+	// ResetDue.Clear returns every set to the SpareDue pool, a live set is never in the pool, and a
+	// later leave rents a pooled set again rather than allocating.
+	static void DuePool( CircuitCheck check, CircuitTestRig rig )
+	{
+		var bus = CircuitBus.State();
+		// Empty the pool, so the counts below are exact whatever earlier tests left in it.
+		while ( bus.SpareDue.Count > 0 ) bus.SpareDue.Pop();
+
+		var radios = new List<CircuitWirelessRadio>();
+		for ( var i = 0; i < 5; i++ )
+		{
+			var radio = (CircuitWirelessRadio)rig.Spawn( "comms.radio", new Vector3( (i % 2) * 30, 160 + (i / 2) * 30, 4600 ) );
+			radio.Channel = i == 4 ? 4444 : 4444 + (i / 2);
+			radio.Tune();
+			radios.Add( radio );
+		}
+
+		var nameA = radios[1].Joined;
+		var nameB = radios[3].Joined;
+		for ( var i = 0; i < radios.Count; i++ ) CircuitBus.Send( radios[i], radios[i].Joined, "S" + i, CircuitValue.Of( 1.0 ) );
+
+		// One leaver per channel: each channel keeps a member, so its due set stays live.
+		radios[0].GameObject.Enabled = false;
+		radios[2].GameObject.Enabled = false;
+		check.True( bus.ResetDue.TryGetValue( nameA, out var dueA ) && dueA.Count == 1, "channel A holds its leaver's slot" );
+		check.True( bus.ResetDue.TryGetValue( nameB, out var dueB ) && dueB.Count == 1, "and channel B its own" );
+		check.True( dueA != dueB, "the two channels rent separate sets" );
+		check.Equal( 0, bus.SpareDue.Count, "renting took nothing and returned nothing" );
+
+		CircuitBus.Step();
+		check.Equal( 0, bus.ResetDue.Count, "the step cleared ResetDue" );
+		check.True( Pooled( bus, dueA ) && Pooled( bus, dueB ), "and Clear returned every set to the pool" );
+		check.Equal( 2, bus.SpareDue.Count, "the pool holds exactly the two sets" );
+		check.True( NoDuplicates( bus ), "no set is pooled twice" );
+
+		// Channel A loses another member while two remain: the rented set is live again, it is one of
+		// the two just returned (not a fresh allocation) and it isn't in the pool while it is live.
+		radios[4].GameObject.Enabled = false;
+		check.True( bus.ResetDue.TryGetValue( nameA, out var rented ) && (rented == dueA || rented == dueB), "a later leave rents one of the pooled sets" );
+		check.True( !Pooled( bus, rented ), "and it isn't in the pool while it is live" );
+		check.Equal( 1, bus.SpareDue.Count, "so the pool holds only the other set" );
+
+		// The last leavers: the forget path rents and returns at once, so the pool ends as it was.
+		radios[3].GameObject.Enabled = false;
+		radios[1].GameObject.Enabled = false;
+		check.True( !bus.Members.ContainsKey( nameA ) && !bus.Members.ContainsKey( nameB ), "both emptied channels are forgotten" );
+		check.Equal( 0, bus.ResetDue.Count, "with nothing left due" );
+		check.Equal( 2, bus.SpareDue.Count, "and the pool holds exactly the two sets again" );
+		check.True( NoDuplicates( bus ), "still without a set pooled twice" );
+
+		foreach ( var radio in radios ) radio.GameObject.Destroy();
+		CircuitSystem.Prune();
+		CircuitBus.Step();
+		check.True( bus.ResetDue.Count == 0 && bus.SpareDue.Count == 2, "and it stays that way" );
+	}
+
+	// Whether the pool holds this exact set (pops the pool and puts it back in order).
+	static bool Pooled( CircuitBusState bus, HashSet<string> set )
+	{
+		var all = new List<HashSet<string>>();
+		while ( bus.SpareDue.Count > 0 ) all.Add( bus.SpareDue.Pop() );
+		var found = all.Contains( set );
+		for ( var i = all.Count - 1; i >= 0; i-- ) bus.SpareDue.Push( all[i] );
+		return found;
+	}
+
+	// Whether no set sits in the pool twice (pops the pool and puts it back in order).
+	static bool NoDuplicates( CircuitBusState bus )
+	{
+		var all = new List<HashSet<string>>();
+		while ( bus.SpareDue.Count > 0 ) all.Add( bus.SpareDue.Pop() );
+		var clean = true;
+		for ( var i = 0; i < all.Count && clean; i++ )
+		{
+			for ( var j = i + 1; j < all.Count; j++ )
+			{
+				if ( all[i] == all[j] ) clean = false;
+			}
+		}
+
+		for ( var i = all.Count - 1; i >= 0; i-- ) bus.SpareDue.Push( all[i] );
+		return clean;
 	}
 }

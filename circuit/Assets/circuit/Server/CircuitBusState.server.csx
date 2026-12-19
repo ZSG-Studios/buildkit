@@ -81,4 +81,9 @@ public sealed class CircuitBusState
 	/// Reused slot lists for joins and leaves.
 	/// </summary>
 	public readonly Stack<List<string>> SpareSlots = new();
+
+	/// <summary>
+	/// Reused due-reset sets (<see cref="ResetDue"/>), so steps with leaves allocate nothing.
+	/// </summary>
+	public readonly Stack<HashSet<string>> SpareDue = new();
 }

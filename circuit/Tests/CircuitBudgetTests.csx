@@ -296,7 +296,11 @@ public static class CircuitBudgetTests
 	}
 
 	// A step's own gate time (not the time carried in from between steps) is at most the lane plus
-	// the one batch the sweeps may start and the one evaluation a step always runs.
+	// TWO items, one more than the shared acceptance rule of lane plus one: the sweeps check the lane
+	// once per batch of SweepBatch components, so a batch that starts just inside the lane can finish
+	// past it (one item), and the step's first evaluation always runs so carried time can't stall a
+	// step (the second). Each is charged, so each is at most LargestItemMs, and the README's Known
+	// limits documents this widening of the bound.
 	static bool Within( CircuitSystemState state )
 	{
 		var gates = state.Gates;

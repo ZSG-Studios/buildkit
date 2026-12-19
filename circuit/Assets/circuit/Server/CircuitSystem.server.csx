@@ -760,6 +760,14 @@ public static class CircuitSystem
 	/// does this by itself when an owner changes; tests that key a root to a simulated owner
 	/// (CircuitOwners) call it to move a component that attached before it was keyed. The sweep reads
 	/// the owner again later, so the root must stay keyed (or owned) for the move to stick.
+	/// <para>
+	/// A gate queued in its old owner's queue moves at once. A chip's turn already queued for this
+	/// tick's chip pass does not: it stays in the old owner's turn list, so that run is charged to
+	/// the old owner's <c>OwnerTimePerTickMs</c> for this tick. That is accepted on purpose: the
+	/// pass walks the turn lists round by round, so moving a machine between them mid-pass could
+	/// skip or double-serve a turn; the mischarge lasts exactly one tick (<c>OwnerSpent</c> clears
+	/// and <c>Think</c> re-reads the owner every tick) and is bounded by the owner's lane (1 ms).
+	/// </para>
 	/// </summary>
 	public static void Rekey( CircuitComponent component, Guid owner )
 	{

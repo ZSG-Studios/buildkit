@@ -699,15 +699,13 @@ public static class CircuitChipSystem
 		Lane( state.Chips, ms );
 	}
 
-	// Charges an item of ms already measured to a lane (what CircuitTickBudget.Charge does from a mark).
+	// Charges an item of ms already measured to a lane (the quota-measured time of a run, so nested
+	// runs aren't counted twice), through the stamped budget's ChargeMs.
 	static void Lane( CircuitTickBudget lane, double ms )
 	{
 		if ( !(ms >= 0) ) return;
 
-		lane.Spent += ms;
-		lane.Items++;
-		if ( ms > lane.LargestItemMs ) lane.LargestItemMs = ms;
-		if ( lane.LimitMs > 0 && lane.Spent - lane.LimitMs > lane.OverMsTotal ) lane.OverMsTotal = lane.Spent - lane.LimitMs;
+		lane.ChargeMs( ms );
 	}
 
 	// A new Circuit tick: the owners' time and the chip lanes start over. A window runs from one

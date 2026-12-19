@@ -289,12 +289,14 @@ public sealed class CircuitChipHolograms
 
 	readonly List<GameObject> single = new();
 
-	// Hands holograms to Circuit's removal queue under the chip's owner, in the current window of
-	// the removal lane (the queue takes them at once and destroys what fits this step).
+	// Hands holograms to Circuit's removal queue under the chip's owner. Queue only (no budget, so
+	// no burst between steps): destroying happens in CircuitSystem.Step's one removal-lane drain per
+	// step, within the removal lane and RemoveObjectsPerTick, however many chips cleared in the same
+	// frame (a burst here would give every call its own object cap, and the destroys would land
+	// outside the lane).
 	void HandOver( List<GameObject> batch )
 	{
-		var policy = CircuitPolicy.Current();
-		CircuitRemoval.Take( batch, OwnerId, CircuitSystem.State().Removal, policy.RemoveObjectsPerTick );
+		CircuitRemoval.Take( batch, OwnerId, null, 0 );
 	}
 
 	/// <summary>

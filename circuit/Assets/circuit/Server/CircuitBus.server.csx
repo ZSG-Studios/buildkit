@@ -93,7 +93,7 @@ public static class CircuitBus
 
 					senders.Remove( slot );
 					if ( latest.TryGetValue( slot, out var value ) ) latest[slot] = CircuitValue.Default( value.Type );
-					if ( !state.ResetDue.TryGetValue( channel, out var due ) ) state.ResetDue[channel] = due = new HashSet<string>();
+					if ( !state.ResetDue.TryGetValue( channel, out var due ) ) state.ResetDue[channel] = due = RentDue();
 					due.Add( slot );
 				}
 			}
@@ -154,6 +154,7 @@ public static class CircuitBus
 			}
 		}
 
+		foreach ( var due in state.ResetDue.Values ) ReturnDue( due );
 		state.ResetDue.Clear();
 		for ( var i = 0; i < channels.Count; i++ )
 		{
@@ -267,7 +268,15 @@ public static class CircuitBus
 		state.Members.Remove( channel );
 		state.Latest.Remove( channel );
 		state.Senders.Remove( channel );
-		state.ResetDue.Remove( channel );
+		if ( state.ResetDue.Remove( channel, out var due ) ) ReturnDue( due );
+	}
+
+	static HashSet<string> RentDue() => state.SpareDue.Count > 0 ? state.SpareDue.Pop() : new HashSet<string>();
+
+	static void ReturnDue( HashSet<string> due )
+	{
+		due.Clear();
+		if ( state.SpareDue.Count < 16 ) state.SpareDue.Push( due );
 	}
 
 	static List<CircuitComponent> RentMembers() => state.SpareMembers.Count > 0 ? state.SpareMembers.Pop() : new List<CircuitComponent>();
