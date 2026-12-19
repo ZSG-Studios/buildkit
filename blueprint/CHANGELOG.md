@@ -1,6 +1,15 @@
 # Blueprint changelog
 
 ## Unreleased
+- Finishing pass:
+  - The settings rows (Copy an area, Area size, Area takes connected, Paste frozen, Paste at original position, Keep constraints) show under the browser: Sandbox draws only the custom sheet for a tool that has one. They have an explicit order (copy 0-2, paste 10-12).
+  - The browser uses Sandbox's `UIButton` and `IconPanel`, theme spacing and section headings, the shared row radius and height, and an accent-coloured check.
+  - Wording matches the other Buildkit tools: "Slow down a little" for every rate refusal, "couldn't", "numbers", and a **New folder** button. The load notice uses the same check icon as the other success notices.
+  - The crosshair turns red on someone else's object for a connected copy, as the host refuses it.
+  - `BlueprintPolicy.UploadCooldown` (1 s, `upload_cooldown`): each accepted upload makes the host read a blueprint and start installing its packages, so uploads are rate limited like copies.
+  - `BlueprintPolicy.MaxRunningPastes` (0, no cap; `server_busy`): a host game can cap the pastes of all players running at once. `BlueprintPasteDriver.Running( scene )` counts them.
+  - README: Settings, Browser and Limits are top-level sections, and a new Known limits section lists the accepted trade-offs.
+  - Tests: the browser's settings sheet and buttons, the upload cooldown, the server-wide paste cap, and the new policy defaults.
 - Review fixes (Phase 3):
   - Uploads carry an id. The host answers with the id of the upload it settled, so a late answer to an older upload holds that one (as the host does), never the newest, and an upload let go of with Reload can't come back.
   - The owner's clipboard (held blueprint, waiting uploads, download, ghost) moved from `Client/` to `Shared/` and is a field of the tool (`BlueprintTool.Clipboard`), now that the harness unloads scripts in repeated passes.

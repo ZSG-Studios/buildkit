@@ -17,11 +17,11 @@ Copy:     owner secondary -> RequestCopy [Rpc.Host OwnerOnly] -> FireToolAction 
           -> DuplicationData.CreateFromObjects -> content check -> host keeps a BlueprintClip
           -> ReceiveDownload [Rpc.Owner HostOnly] x chunks -> owner's clipboard holds the JSON (ghost, save)
 Load:     browser -> BlueprintLibrary.Load -> BlueprintTool.Use -> clipboard.BeginUpload (id n, waiting)
-          -> StartUpload(n) + SendUploadChunk(n) x chunks [Rpc.Host OwnerOnly] -> Hooks().UploadBegin / UploadChunk
+          -> StartUpload(n) + SendUploadChunk(n) x chunks [Rpc.Host OwnerOnly] -> Hooks().UploadBegin (UploadCooldown) / UploadChunk
           -> BlueprintAssembler -> content check -> BlueprintClip
           -> UploadSettled(n, accepted) [Rpc.Owner HostOnly] -> clipboard.Settle(n): holds upload n only if accepted
 Paste:    owner primary -> RequestPaste [Rpc.Host OwnerOnly] -> FireToolAction -> Hooks().Paste
-          -> policy and content checks -> ISpawnEvents.OnSpawn (Sandbox limits, BuilderPolicy) -> BlueprintPasteJob.Prepare
+          -> policy, cooldown, MaxRunningPastes and content checks -> ISpawnEvents.OnSpawn (Sandbox limits, BuilderPolicy) -> BlueprintPasteJob.Prepare
           (sanitize, read switched off with scripts disabled, a NaN/infinite transform refuses, blocklist,
           strip/freeze, owner) -> IsFinite -> reach check on every object read (FarthestFrom) -> scale check
           (LargestScale <= MaxScale) -> building block warm-up -> Track + one undo entry
@@ -72,7 +72,7 @@ copies through `Allow`.
 | Name | Signature | Notes |
 |---|---|---|
 | `BlueprintTool` | `ToolMode, ICustomSettingsSheet`, ClassName `blueprint` | The toolgun tool. Primary pastes, secondary copies, reload clears. Stable class name. |
-| `BlueprintTool.AreaSelect` | `[Property] bool` | Copy an area box instead of the aimed object and what's connected. |
+| `BlueprintTool.AreaSelect` | `[Property] bool` | Copy an area box instead of the aimed object and what's connected. Settings are ordered: copy group 0-2, paste group 10-12. |
 | `BlueprintTool.AreaSize` | `[Property] float` (16..4096) | Edge of the area box; the host clamps to `BlueprintPolicy.MaxAreaSize`. |
 | `BlueprintTool.AreaConnected` | `[Property] bool` | Area copies also take what's connected. |
 | `BlueprintTool.PasteFrozen` / `PasteAtOriginal` / `KeepConstraints` | `[Property] bool` | Paste options. |
@@ -93,7 +93,7 @@ copies through `Allow`.
 | `BlueprintSelection` | `Caller, Player, Target, Point, Yaw, Area, AreaSize, AreaConnected, CanAccess` | `CanAccess` null uses `OwnableExtensions.HasAccess( go, caller )`. An area copy needs `Player` and a `Point` within `MaxCopyDistance` of them. |
 | `BlueprintPasteRequest` | `Caller, Player, Point?, Yaw, Frozen, AtOriginal, KeepConstraints, OnCreated` | `OnCreated( roots )` runs once before the first root appears; the tool tracks and undoes them there. Every paste, also at the original position, needs `Player`. |
 | `BlueprintResult` | `Reason, Count, Total, Text, Done, Refused`, `static Refuse( reason )` | Every hook's answer. |
-| `BlueprintPolicy.Current()` | `BlueprintPolicy` | Limits: `MaxObjects` 500 (roots), `MaxTotalObjects` 5000 (roots and every child), `MaxCopyDistance` 8192 (area copy centre), `MaxChars` 8M, `ChunkChars` 16k, `PastePerTick` 4, `MaxAreaSize` 4096, `MaxPasteDistance` 8192 (aim point and every pasted object), `MaxScale` 100 (largest world scale axis of any pasted object), `PasteCooldown` 1 s, `CopyCooldown` 0.5 s (between two copies; a copy refused before any work doesn't start it), `MaxPackages` 100 (cloud packages one blueprint may name), `AllowOriginalPosition`, `Allow( Connection ) -> reason`, `MaxChunks`, `Reset()`. Example: `BlueprintPolicy.Current().MaxObjects = 200;` |
+| `BlueprintPolicy.Current()` | `BlueprintPolicy` | Limits: `MaxObjects` 500 (roots), `MaxTotalObjects` 5000 (roots and every child), `MaxCopyDistance` 8192 (area copy centre), `MaxChars` 8M, `ChunkChars` 16k, `PastePerTick` 4, `MaxAreaSize` 4096, `MaxPasteDistance` 8192 (aim point and every pasted object), `MaxScale` 100 (largest world scale axis of any pasted object), `PasteCooldown` 1 s, `CopyCooldown` 0.5 s (between two copies; a copy refused before any work doesn't start it), `UploadCooldown` 1 s (between two upload starts; a start refused for the cooldown drops the upload coming in), `MaxRunningPastes` 0 (pastes of all players running at once, 0 for no cap), `MaxPackages` 100 (cloud packages one blueprint may name), `AllowOriginalPosition`, `Allow( Connection ) -> reason`, `MaxChunks`, `Reset()`. Example: `BlueprintPolicy.Current().MaxObjects = 200;` |
 | `BlueprintData` | `static Write( DuplicationData, Transform origin )`, `static Read( string )`, `Objects, Bounds, Origin?, Packages, Text, Count, TotalObjects, ToDuplication()` | Blueprint JSON. `Read` returns null for anything that isn't one, or whose bounds or origin aren't finite. |
 | `BlueprintData.OriginKey` | `const "BlueprintOrigin"` | Stable JSON field name. |
 | `BlueprintPlacement` | `OnSurface( point, yaw, bounds )`, `Origin( point, yaw )`, `NormalizeYaw( yaw )`, `IsFinite( Vector3 / Transform / BBox )` | Shared by the ghost and the host. |
@@ -110,21 +110,21 @@ copies through `Allow`.
 | `BlueprintBlocklist` | `IsBlocked( Component )`, `FindBlocked( GameObject )`, `FindBlocked( IEnumerable<GameObject> )` | The Duplicator's blocked component list, checked again on the host, including the legacy fogs and action graph components. `IActionComponent` is unavailable to scripts, so action graphs are matched by Sandbox's `SimpleActionComponent` base (every engine action component); a game's own compiled class implementing only the interface is not caught. |
 | `BlueprintSanitizer` | `Prepare( JsonArray, Scene )` | New ids, internal references follow, outside references cleared. |
 | `BlueprintPasteJob` | `new( scene, owner, data, placement, frozen, keepConstraints )`, `Prepare()`, `IsFinite()`, `FarthestFrom( point )` (infinity for a non-finite position), `LargestScale()`, `Discard()`, `Step( n )`, `RunToEnd()`, `Cancel()`, `Roots, Spawned, Total, IsDone, IsCancelled, Warmup` | One queued paste. `Step` waits for `Warmup` (building block models from `BuilderBuildQueue.Prewarm`) and cancels if it fails. |
-| `BlueprintPasteDriver` | `static Start( scene, job, owner )`, `static StopAll( scene )`, `Tick()`, `OwnerId` | Host-only component that steps a job each tick (`Tick`, from `OnUpdate`), and cancels it once no connection has `OwnerId`. |
+| `BlueprintPasteDriver` | `static Start( scene, job, owner )`, `static StopAll( scene )`, `static Running( scene )`, `Tick()`, `IsRunning`, `OwnerId` | Host-only component that steps a job each tick (`Tick`, from `OnUpdate`), and cancels it once no connection has `OwnerId`. |
 | `BlueprintConstraints` | `IsConstraintObject, Strip, Freeze, Defer, Release` | Paste options on read objects. |
 | `BlueprintSpawnEvents` | `Allow( scene, spawner, at, player )`, `Spawned( ... )` | Sandbox's `ISpawnEvents` for pastes. |
 | `BlueprintClip` | `Data, Spawner, IsReady, IsFailed` | A player's held blueprint on the host. |
-| `BlueprintCallers` | `For( Connection )`, `Forget( Connection )`, `Prune()`, `Count()`, `Adopt( Guid, BlueprintCaller )` | Per-player host state (`BlueprintCaller`: `Clip, Upload, Job, LastPaste, LastCopy, IsPasting`). `Prune` runs on every copy, upload and paste: players who left lose their state and their running paste is cancelled. `Adopt` is for tests. |
+| `BlueprintCallers` | `For( Connection )`, `Forget( Connection )`, `Prune()`, `Count()`, `Adopt( Guid, BlueprintCaller )` | Per-player host state (`BlueprintCaller`: `Clip, Upload, Job, LastPaste, LastCopy, LastUpload, IsPasting`). `Prune` runs on every copy, upload and paste: players who left lose their state and their running paste is cancelled. `Adopt` is for tests. |
 | `BlueprintRefuse.Send` | `Send( Connection player, string reason, Dictionary<string,string> tokens = null )` | One-line refusal (generated). |
 
 ## Client
 | Name | Signature | Notes |
 |---|---|---|
-| `BlueprintBrowser` | `static BlueprintBrowser Build( Panel body, BlueprintTool tool )`, `ShowHolding()`, `HoldingText` | The browser sheet. Loads `blueprint/Client/BlueprintBrowser.scss`. Every label is a `"#blueprint.key"` token the engine resolves. Export copies a file's text to the clipboard; import saves pasted text. |
+| `BlueprintBrowser` | `static BlueprintBrowser Build( Panel body, BlueprintTool tool )`, `ShowHolding()`, `HoldingText`, `SettingsSheet` | The browser sheet. Loads `blueprint/Client/BlueprintBrowser.scss`. Buttons are Sandbox's `UIButton`, icons `IconPanel`. Sandbox draws only the custom sheet for a tool that has one, so the browser ends with a `UISheet` (`SettingsSheet`) of the tool's `[Property]` rows, as Align's sheet does. Every label is a `"#blueprint.key"` token the engine resolves. Export copies a file's text to the clipboard; import saves pasted text. |
 | `BlueprintNotice` | `static NoticePanel Show( string phrase )` | A notice on this machine only, from a phrase key (`".refuse."` keys show as refusals). Sandbox's local notices show text as given, so its label is switched back to resolving the phrase. Example: `BlueprintNotice.Show( "blueprint.refuse.missing" );` |
 | `BlueprintGhost` | `Load( BlueprintData )`, `Draw( DebugOverlaySystem, Transform, Color )` | The tinted paste preview. |
 
 ## Refusal reason codes
 `blueprint.refuse.` + `not_yours, no_target, unavailable, nothing_selected, too_many, too_big, too_large, bad_file,
-bad_transfer, no_copy, loading, packages, too_many_packages, busy, cooldown, copy_cooldown, too_far, original_off, no_origin, not_allowed, blocked,
+bad_transfer, no_copy, loading, packages, too_many_packages, busy, server_busy, cooldown, copy_cooldown, upload_cooldown, too_far, original_off, no_origin, not_allowed, blocked,
 empty, bad_name, exists, missing, not_empty`. Phrases are in `Assets/blueprint/blueprint.lang`.
