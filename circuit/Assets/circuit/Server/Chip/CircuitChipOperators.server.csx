@@ -7,7 +7,8 @@
 /// comparisons, &amp;&amp;&amp; ||| ^^ (bitwise) and &lt;&lt; &gt;&gt;; strings join with + (also with
 /// numbers) and compare with == !=; vectors and angles add, subtract and scale; anything
 /// compares with == != and combines with &amp; | (and their doubled forms) and !, by its truth.
-/// Each operator costs one op. x / 0 follows IEEE (±inf), x % 0 is 0.
+/// Each operator costs one op (a string join one more per 64 characters, checked against the
+/// length limit before it is built). x / 0 follows IEEE (±inf), x % 0 is 0.
 /// </summary>
 public static class CircuitChipOperators
 {
@@ -43,9 +44,10 @@ public static class CircuitChipOperators
 			return CircuitChipExpr.Of( CircuitChipType.String, ( CircuitChipFrame f ) =>
 			{
 				f.Runtime.Spend( 1 );
-				var text = CircuitChipValues.Text( l( f ) ) + CircuitChipValues.Text( r( f ) );
-				if ( text.Length > f.Runtime.Policy.MaxStringLength ) f.Runtime.Fail( $"String longer than {f.Runtime.Policy.MaxStringLength} characters" );
-				return text;
+				var left = CircuitChipValues.Text( l( f ) );
+				var right = CircuitChipValues.Text( r( f ) );
+				f.Runtime.SpendText( (long)left.Length + right.Length );
+				return left + right;
 			}, node );
 		}
 

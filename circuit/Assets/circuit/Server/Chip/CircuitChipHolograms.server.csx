@@ -7,7 +7,7 @@
 /// index, moves, scales, colours and parents. Capped per chip, per player and per tick by the
 /// policy; positions are kept within MaxHologramDistance of the chip and scales within
 /// MaxHologramScale. Model paths are checked like sound paths, and loading models the chip hasn't
-/// used before is limited per tick (HologramModelLoadsPerTick). They are removed with the chip,
+/// used before is limited per tick, per chip (HologramModelLoadsPerTick) and for all of a player's chips together (HologramModelLoadsPerPlayerPerTick). They are removed with the chip,
 /// when it halts, or when it gets a new program.
 /// </summary>
 public sealed class CircuitChipHolograms
@@ -208,13 +208,36 @@ public sealed class CircuitChipHolograms
 
 		if ( !policy.AllowAnyHologramModel || !IsModelPath( name ) ) return null;
 		if ( models.TryGetValue( name, out var known ) ) return known;
-		if ( loadsThisTick >= policy.HologramModelLoadsPerTick ) return null;
+		if ( loadsThisTick >= policy.HologramModelLoadsPerTick || !TakePlayerLoad() ) return null;
 
 		loadsThisTick++;
 		var model = Model.Load( name );
 		model = model is null || model.IsError ? null : model;
 		if ( models.Count < MaxKnownModels ) models[name] = model;
 		return model;
+	}
+
+	/// <summary>
+	/// Counts one model load against the owner's allowance for this tick (all their chips
+	/// together, HologramModelLoadsPerPlayerPerTick). Returns false when it is used up.
+	/// </summary>
+	bool TakePlayerLoad()
+	{
+		var state = CircuitChipSystem.State();
+		var now = CircuitSystem.State().Tick;
+		if ( now != state.ModelLoadsAt )
+		{
+			state.ModelLoads.Clear();
+			state.ModelLoadsAt = now;
+		}
+
+		var owner = Owner;
+		var key = owner is null ? Guid.Empty : owner.Id;
+		state.ModelLoads.TryGetValue( key, out var used );
+		if ( used >= policy.HologramModelLoadsPerPlayerPerTick ) return false;
+
+		state.ModelLoads[key] = used + 1;
+		return true;
 	}
 
 	/// <summary>

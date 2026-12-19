@@ -67,6 +67,18 @@ public static class CircuitChipHologramTests
 			check.Equal( 10.0, CircuitChipTestRig.Number( none, "Made" ), "with no loads allowed only the built-in shapes work" );
 			policy.Reset();
 
+			// All of one player's chips together load at most HologramModelLoadsPerPlayerPerTick a tick.
+			policy.HologramModelLoadsPerPlayerPerTick = 1;
+			rig.Run( 1, 0.02f );
+			var retry = "@persist Made\nif (first()) { runOnTick(1) }\nif (!Made) { Made = holoCreate(1, entity():pos(), vec(1), ang(), vec(255), \"models/dev/box.vmdl\"):isValid() }";
+			var firstLoader = rig.Chip( retry, origin );
+			var secondLoader = rig.Chip( retry, origin );
+			check.Equal( 1.0, CircuitChipTestRig.Number( firstLoader, "Made" ), "the player's first load this tick is allowed" );
+			check.Equal( 0.0, CircuitChipTestRig.Number( secondLoader, "Made" ), "another chip of the same player can't load a model in the same tick" );
+			rig.Run( 1, 0.02f );
+			check.Equal( 1.0, CircuitChipTestRig.Number( secondLoader, "Made" ), "the next tick it can" );
+			policy.Reset();
+
 			var deleter = rig.Chip( "@persist Left\nholoCreate(1)\nholoCreate(2)\nholoCreate(3)\nholoDelete(1)\nLeft = holoCount()\nholoDeleteAll()\nLeft = Left * 10 + holoCount()", origin );
 			check.Equal( 20.0, CircuitChipTestRig.Number( deleter, "Left" ), "holoDelete and holoDeleteAll" );
 

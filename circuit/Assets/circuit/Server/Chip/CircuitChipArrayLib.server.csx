@@ -29,7 +29,7 @@ public static class CircuitChipArrayLib
 			t.Method( "r", "push" + suffix, code, "", ( r, a ) => Push( r, R( a ), a[1] ) );
 			t.Method( "r", "pop" + suffix, "", code, ( r, a ) => Pop( R( a ), type ) );
 			t.Method( "r", name, "n", code, ( r, a ) => R( a ).Get( (double)a[1], type ) );
-			t.Method( "r", "set" + suffix, "n" + code, "", ( r, a ) => { R( a ).Set( (double)a[1], a[2], r.Policy.MaxCollectionItems ); return null; } );
+			t.Method( "r", "set" + suffix, "n" + code, "", ( r, a ) => { Store( r, R( a ), (double)a[1], a[2] ); return null; } );
 			t.Method( "r", "insert" + suffix, "n" + code, "", ( r, a ) => Insert( r, R( a ), (double)a[1], a[2] ), 2 );
 			t.Method( "r", "remove" + suffix, "n", code, ( r, a ) => Remove( R( a ), (double)a[1], type ), 2 );
 		}
@@ -38,9 +38,9 @@ public static class CircuitChipArrayLib
 		t.Method( "r", "clear", "", "", ( r, a ) => { R( a ).Items.Clear(); return null; } );
 		t.Method( "r", "exists", "n", "n", ( r, a ) => CircuitChipValues.Bool( Index( R( a ), (double)a[1] ) >= 0 ) );
 		t.Method( "r", "remove", "n", "", ( r, a ) => { Remove( R( a ), (double)a[1], CircuitChipType.Number ); return null; }, 2 );
-		t.Method( "r", "clone", "", "r", ( r, a ) => R( a ).Clone(), 2 );
+		t.Method( "r", "clone", "", "r", ( r, a ) => Clone( r, R( a ) ), 2 );
 		t.Method( "r", "add", "r", "r", ( r, a ) => Add( r, R( a ), (CircuitChipArray)a[1] ), 2 );
-		t.Method( "r", "reverse", "", "r", ( r, a ) => { var copy = R( a ).Clone(); copy.Items.Reverse(); return copy; }, 2 );
+		t.Method( "r", "reverse", "", "r", ( r, a ) => { var copy = Clone( r, R( a ) ); copy.Items.Reverse(); return copy; }, 2 );
 		t.Method( "r", "concat", "", "s", ( r, a ) => Concat( r, R( a ), "" ), 2 );
 		t.Method( "r", "concat", "s", "s", ( r, a ) => Concat( r, R( a ), (string)a[1] ), 2 );
 		t.Method( "r", "sum", "", "n", ( r, a ) => Numbers( R( a ) ).Sum(), 2 );
@@ -108,8 +108,32 @@ public static class CircuitChipArrayLib
 		return value;
 	}
 
+	/// <summary>
+	/// Sets entry <paramref name="index"/> of <paramref name="array"/> (R[I] = V and R:setT),
+	/// paying for the zeros a write past the end adds (one op per 16) before they are added.
+	/// </summary>
+	public static void Store( CircuitChipRuntime runtime, CircuitChipArray array, double index, object value )
+	{
+		if ( !double.IsFinite( index ) ) return;
+
+		var max = runtime.Policy.MaxCollectionItems;
+		var growth = Math.Min( Math.Floor( index ), max ) - array.Count;
+		if ( growth > 0 ) runtime.SpendCells( (long)growth );
+		array.Set( index, value, max );
+	}
+
+	/// <summary>
+	/// A copy of <paramref name="array"/>, paid for (one op per 16 entries) before it is made.
+	/// </summary>
+	static CircuitChipArray Clone( CircuitChipRuntime runtime, CircuitChipArray array )
+	{
+		runtime.SpendCells( array.Count );
+		return array.Clone();
+	}
+
 	static object Add( CircuitChipRuntime runtime, CircuitChipArray first, CircuitChipArray second )
 	{
+		runtime.SpendCells( Math.Min( (long)first.Count + second.Count, runtime.Policy.MaxCollectionItems ) );
 		var result = first.Clone();
 		foreach ( var item in second.Items )
 		{
@@ -117,15 +141,17 @@ public static class CircuitChipArrayLib
 			result.Items.Add( item );
 		}
 
-		runtime.Spend( result.Count / 16 );
 		return result;
 	}
 
 	static object Concat( CircuitChipRuntime runtime, CircuitChipArray array, string separator )
 	{
 		runtime.Spend( array.Count / 8 );
-		var text = string.Join( separator, array.Items.Select( x => CircuitChipValues.Text( x ) ) );
-		CircuitChipStringLib.Check( runtime, text.Length );
-		return text;
+		var parts = array.Items.Select( x => CircuitChipValues.Text( x ) ).ToList();
+		var length = (long)separator.Length * Math.Max( 0, parts.Count - 1 );
+		foreach ( var part in parts ) length += part.Length;
+
+		runtime.SpendText( length );
+		return string.Join( separator, parts );
 	}
 }

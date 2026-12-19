@@ -177,11 +177,13 @@ Every limit is a field of `CircuitChipPolicy` on the host (defaults shown).
 | `MaxIncludes` | 16 | Compile error |
 | `MaxStringLength` | 16384 | The chip halts |
 | `MaxCollectionItems` | 4096 | Arrays and tables stop growing (the chip halts) |
+| `MaxChipMemoryCells` | 131072 | Data the chip keeps between runs (globals, `$X` and `changed()` values): one cell per array or table entry, one per string plus one per 16 characters (an array stored twice counts once, a string stored twice counts twice). Over it the chip halts with "Memory quota exceeded" |
 | `MaxTimers` | 32 | The chip halts |
 | `MaxChipsPerPlayer` | 32 | Upload refused; pasted chips over it don't start |
 | `MaxHologramsPerChip` / `MaxHologramsPerPlayer` | 64 / 128 | `holoCreate` makes nothing |
 | `HologramCreatesPerTick` | 10 | `holoCreate` makes nothing until next tick |
 | `HologramModelLoadsPerTick` | 4 | Models a chip hasn't used before load at most this many a tick; others are refused until next tick (built-in shapes are free) |
+| `HologramModelLoadsPerPlayerPerTick` | 8 | The same, for all of one player's chips together |
 | `AllowAnyHologramModel` | true | When false only cube, sphere and plane work |
 | `HideOthersChat` | false | When false `hideChat` only hides the chip owner's own lines |
 | `MaxHologramScale` / `MaxHologramDistance` | 50 / 8192 | Clamped |
@@ -189,6 +191,13 @@ Every limit is a field of `CircuitChipPolicy` on the host (defaults shown).
 | `MaxFindRange` / `MaxFindResults` / `FindsPerSecond` | 4096 / 64 / 10 | Clamped / cut / empty result |
 | `SoundsPerSecond`, `PrintsPerSecond` | 4, 4 | Extra calls do nothing |
 | `MaxPrintLength` | 256 | Text is cut |
+
+Building data costs ops in proportion to its size, on top of the call's own cost: array and
+table `clone`, array `reverse` and `add`, table `keys` and writing past an array's end cost one
+op per 16 entries; joining strings with `+`, `concat`, `repeat`, `replace`, `format`, `explode`
+and the string functions that return a new string (`upper`, `lower`, `sub`, `left`, `right`,
+`trim*`, `reverse`) cost one op per 64 characters. A string that would be longer than
+`MaxStringLength` is refused before it is built.
 
 A chip that halts shows its error in red above it and stops running until it is reset or
 reprogrammed; other chips and the server keep running. Programs are also limited in how deeply

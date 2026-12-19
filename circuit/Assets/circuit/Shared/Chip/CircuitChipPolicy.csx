@@ -86,6 +86,13 @@ public sealed class CircuitChipPolicy
 	public int MaxCollectionItems { get; set; } = 4096;
 
 	/// <summary>
+	/// The most data one chip may keep between runs, in cells: one per array or table entry, and
+	/// one per string plus one per 16 of its characters. Going over halts the chip. 0 or less
+	/// means no limit.
+	/// </summary>
+	public int MaxChipMemoryCells { get; set; } = 131072;
+
+	/// <summary>
 	/// The most named timers one chip may run.
 	/// </summary>
 	public int MaxTimers { get; set; } = 32;
@@ -163,6 +170,11 @@ public sealed class CircuitChipPolicy
 	public int HologramModelLoadsPerTick { get; set; } = 4;
 
 	/// <summary>
+	/// How many models all of one player's chips together may load per tick for holograms.
+	/// </summary>
+	public int HologramModelLoadsPerPlayerPerTick { get; set; } = 8;
+
+	/// <summary>
 	/// How many compiles (checks, uploads, resets) one player may ask the host for per second.
 	/// 0 or less means no limit.
 	/// </summary>
@@ -217,6 +229,7 @@ public sealed class CircuitChipPolicy
 		MaxCallDepth = fresh.MaxCallDepth;
 		MaxStringLength = fresh.MaxStringLength;
 		MaxCollectionItems = fresh.MaxCollectionItems;
+		MaxChipMemoryCells = fresh.MaxChipMemoryCells;
 		MaxTimers = fresh.MaxTimers;
 		MaxHologramsPerChip = fresh.MaxHologramsPerChip;
 		MaxHologramsPerPlayer = fresh.MaxHologramsPerPlayer;
@@ -232,6 +245,7 @@ public sealed class CircuitChipPolicy
 		MaxPrintLength = fresh.MaxPrintLength;
 		AllowAnyHologramModel = fresh.AllowAnyHologramModel;
 		HologramModelLoadsPerTick = fresh.HologramModelLoadsPerTick;
+		HologramModelLoadsPerPlayerPerTick = fresh.HologramModelLoadsPerPlayerPerTick;
 		CompilesPerSecond = fresh.CompilesPerSecond;
 		ChunksPerSecond = fresh.ChunksPerSecond;
 		HideOthersChat = fresh.HideOthersChat;

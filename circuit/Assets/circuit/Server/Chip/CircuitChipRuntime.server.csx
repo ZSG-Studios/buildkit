@@ -198,9 +198,39 @@ public sealed class CircuitChipRuntime
 	/// </summary>
 	public void Spend( int ops )
 	{
+		OpsSinceMeasure += ops;
 		var reason = quota.Spend( ops, Policy );
 		if ( reason is not null ) Fail( reason );
 	}
+
+	/// <summary>
+	/// Spends the ops for building <paramref name="cells"/> cells of data (one op per
+	/// <see cref="CircuitChipMemory.CellsPerOp"/>), before the data is built.
+	/// </summary>
+	public void SpendCells( long cells )
+	{
+		if ( cells >= CircuitChipMemory.CellsPerOp ) Spend( (int)Math.Min( int.MaxValue, cells / CircuitChipMemory.CellsPerOp ) );
+	}
+
+	/// <summary>
+	/// Spends the ops for building a string of <paramref name="length"/> characters (one op per
+	/// 64), after checking it isn't longer than the policy allows, so nothing too long is built.
+	/// </summary>
+	public void SpendText( long length )
+	{
+		if ( length > Policy.MaxStringLength ) Fail( $"String longer than {Policy.MaxStringLength} characters" );
+		if ( length >= 64 ) Spend( (int)(length / 64) );
+	}
+
+	/// <summary>
+	/// Ops spent since the kept memory was last measured (see <see cref="CircuitChipMemory"/>).
+	/// </summary>
+	public long OpsSinceMeasure { get; set; }
+
+	/// <summary>
+	/// The cells the chip kept at the last measure.
+	/// </summary>
+	public int Memory { get; set; }
 
 	/// <summary>
 	/// Stops the current run and halts the chip with <paramref name="reason"/> (and where it happened).

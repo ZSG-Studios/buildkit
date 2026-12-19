@@ -15,20 +15,20 @@ public static class CircuitChipStringLib
 	public static void Register( CircuitChipFunctions t )
 	{
 		t.Method( "s", "length", "", "n", ( r, a ) => (double)S( a, 0 ).Length );
-		t.Method( "s", "upper", "", "s", ( r, a ) => S( a, 0 ).ToUpperInvariant() );
-		t.Method( "s", "lower", "", "s", ( r, a ) => S( a, 0 ).ToLowerInvariant() );
-		t.Method( "s", "sub", "n", "s", ( r, a ) => Sub( S( a, 0 ), N( a, 1 ), S( a, 0 ).Length ) );
-		t.Method( "s", "sub", "nn", "s", ( r, a ) => Sub( S( a, 0 ), N( a, 1 ), N( a, 2 ) ) );
-		t.Method( "s", "left", "n", "s", ( r, a ) => Sub( S( a, 0 ), 1, N( a, 1 ) ) );
-		t.Method( "s", "right", "n", "s", ( r, a ) => Sub( S( a, 0 ), S( a, 0 ).Length - Math.Floor( N( a, 1 ) ) + 1, S( a, 0 ).Length ) );
+		t.Method( "s", "upper", "", "s", ( r, a ) => Built( r, S( a, 0 ).ToUpperInvariant() ) );
+		t.Method( "s", "lower", "", "s", ( r, a ) => Built( r, S( a, 0 ).ToLowerInvariant() ) );
+		t.Method( "s", "sub", "n", "s", ( r, a ) => Built( r, Sub( S( a, 0 ), N( a, 1 ), S( a, 0 ).Length ) ) );
+		t.Method( "s", "sub", "nn", "s", ( r, a ) => Built( r, Sub( S( a, 0 ), N( a, 1 ), N( a, 2 ) ) ) );
+		t.Method( "s", "left", "n", "s", ( r, a ) => Built( r, Sub( S( a, 0 ), 1, N( a, 1 ) ) ) );
+		t.Method( "s", "right", "n", "s", ( r, a ) => Built( r, Sub( S( a, 0 ), S( a, 0 ).Length - Math.Floor( N( a, 1 ) ) + 1, S( a, 0 ).Length ) ) );
 		t.Method( "s", "index", "n", "s", ( r, a ) => Sub( S( a, 0 ), N( a, 1 ), N( a, 1 ) ) );
 		t.Method( "s", "find", "s", "n", ( r, a ) => Find( S( a, 0 ), S( a, 1 ), 1 ) );
 		t.Method( "s", "find", "sn", "n", ( r, a ) => Find( S( a, 0 ), S( a, 1 ), N( a, 2 ) ) );
 		t.Method( "s", "replace", "ss", "s", ( r, a ) => Replace( r, S( a, 0 ), S( a, 1 ), S( a, 2 ) ), 2 );
-		t.Method( "s", "trim", "", "s", ( r, a ) => S( a, 0 ).Trim() );
-		t.Method( "s", "trimLeft", "", "s", ( r, a ) => S( a, 0 ).TrimStart() );
-		t.Method( "s", "trimRight", "", "s", ( r, a ) => S( a, 0 ).TrimEnd() );
-		t.Method( "s", "reverse", "", "s", ( r, a ) => new string( S( a, 0 ).Reverse().ToArray() ) );
+		t.Method( "s", "trim", "", "s", ( r, a ) => Built( r, S( a, 0 ).Trim() ) );
+		t.Method( "s", "trimLeft", "", "s", ( r, a ) => Built( r, S( a, 0 ).TrimStart() ) );
+		t.Method( "s", "trimRight", "", "s", ( r, a ) => Built( r, S( a, 0 ).TrimEnd() ) );
+		t.Method( "s", "reverse", "", "s", ( r, a ) => Built( r, new string( S( a, 0 ).Reverse().ToArray() ) ) );
 		t.Method( "s", "repeat", "n", "s", ( r, a ) => Repeat( r, S( a, 0 ), N( a, 1 ) ), 2 );
 		t.Method( "s", "explode", "s", "r", ( r, a ) => Explode( r, S( a, 0 ), S( a, 1 ) ), 3 );
 		t.Method( "s", "startsWith", "s", "n", ( r, a ) => CircuitChipValues.Bool( S( a, 0 ).StartsWith( S( a, 1 ), StringComparison.Ordinal ) ) );
@@ -47,6 +47,15 @@ public static class CircuitChipStringLib
 	static string S( object[] a, int i ) => (string)a[i];
 
 	static double N( object[] a, int i ) => (double)a[i];
+
+	/// <summary>
+	/// <paramref name="text"/>, a string a function just built from another, paid for by its length.
+	/// </summary>
+	static string Built( CircuitChipRuntime runtime, string text )
+	{
+		runtime.SpendText( text.Length );
+		return text;
+	}
 
 	/// <summary>
 	/// Characters <paramref name="start"/> to <paramref name="end"/> (1-based, inclusive). A
@@ -83,7 +92,7 @@ public static class CircuitChipStringLib
 
 		var count = 0;
 		for ( var at = text.IndexOf( find, StringComparison.Ordinal ); at >= 0; at = text.IndexOf( find, at + find.Length, StringComparison.Ordinal ) ) count++;
-		Check( runtime, text.Length + (long)count * (with.Length - find.Length) );
+		runtime.SpendText( text.Length + (long)count * (with.Length - find.Length) );
 		runtime.Spend( count / 16 );
 
 		return text.Replace( find, with, StringComparison.Ordinal );
@@ -94,8 +103,7 @@ public static class CircuitChipStringLib
 		if ( !double.IsFinite( times ) || times < 1 || text.Length == 0 ) return "";
 
 		var count = (long)Math.Floor( times );
-		Check( runtime, text.Length * count );
-		runtime.Spend( (int)(text.Length * count / 64) );
+		runtime.SpendText( text.Length * count );
 		return string.Concat( Enumerable.Repeat( text, (int)count ) );
 	}
 
@@ -104,6 +112,7 @@ public static class CircuitChipStringLib
 		var array = new CircuitChipArray();
 		var parts = separator.Length == 0 ? text.Select( x => x.ToString() ).ToArray() : text.Split( separator );
 		runtime.Spend( parts.Length / 4 );
+		runtime.SpendText( text.Length );
 
 		foreach ( var part in parts )
 		{
@@ -220,6 +229,7 @@ public static class CircuitChipStringLib
 			if ( text.Length > runtime.Policy.MaxStringLength ) Check( runtime, text.Length );
 		}
 
+		runtime.SpendText( text.Length );
 		return text.ToString();
 	}
 

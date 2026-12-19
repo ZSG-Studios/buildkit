@@ -58,7 +58,7 @@ public static class CircuitChipQuotaTests
 			timed.Start();
 			var spent = timed.Spend( CircuitChipQuota.CheckEvery, policy );
 			timed.Stop();
-			check.Equal( null, spent, "9 ms of earlier runs don't halt a new run under a 5 ms run quota" );
+			check.Equal( null, spent, "9 ms of earlier runs don't halt a new run under the 5 ms run quota this test sets" );
 			check.True( timed.TickMs >= 9, "but they count for the tick: " + timed.TickMs );
 			timed.EndTick( policy );
 			check.True( timed.LastTickMs >= 9 && timed.TickMs == 0, "EndTick closes the tick" );

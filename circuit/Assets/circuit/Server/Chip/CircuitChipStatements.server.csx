@@ -519,7 +519,7 @@ public sealed class CircuitChipStatements
 			return ( CircuitChipFrame f ) =>
 			{
 				var array = (CircuitChipArray)target( f );
-				array.Set( (double)at( f ), run( f ), f.Runtime.Policy.MaxCollectionItems );
+				CircuitChipArrayLib.Store( f.Runtime, array, (double)at( f ), run( f ) );
 				return CircuitChipFlow.Next;
 			};
 		}

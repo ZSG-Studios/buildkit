@@ -39,7 +39,7 @@ public static class CircuitChipTableLib
 		t.Method( "t", "remove", "s", "", ( r, a ) => { T( a ).Remove( (string)a[1] ); return null; } );
 		t.Method( "t", "remove", "n", "", ( r, a ) => { T( a ).Remove( CircuitChipValues.Text( a[1] ) ); return null; } );
 		t.Method( "t", "keys", "", "r", ( r, a ) => Keys( r, T( a ) ), 2 );
-		t.Method( "t", "clone", "", "t", ( r, a ) => T( a ).Clone(), 2 );
+		t.Method( "t", "clone", "", "t", ( r, a ) => { r.SpendCells( T( a ).Count ); return T( a ).Clone(); }, 2 );
 	}
 
 	static CircuitChipTable T( object[] a ) => (CircuitChipTable)a[0];

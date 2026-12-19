@@ -28,4 +28,14 @@ public sealed class CircuitChipSystemState
 	/// Chips that called reset(), restarted on their next tick.
 	/// </summary>
 	public HashSet<CircuitChipComponent> Resets { get; set; } = new();
+
+	/// <summary>
+	/// How many hologram models each player's chips loaded in the Circuit tick <see cref="ModelLoadsAt"/>.
+	/// </summary>
+	public Dictionary<Guid, int> ModelLoads { get; set; } = new();
+
+	/// <summary>
+	/// The Circuit tick (CircuitSystemState.Tick) <see cref="ModelLoads"/> counts.
+	/// </summary>
+	public long ModelLoadsAt { get; set; } = -1;
 }

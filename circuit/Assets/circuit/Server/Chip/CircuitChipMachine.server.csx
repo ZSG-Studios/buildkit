@@ -244,6 +244,13 @@ public sealed class CircuitChipMachine
 			if ( global.Kind == CircuitChipGlobalKind.Plain && !Code.Program.Strict ) r.Globals[global.Slot] = CircuitChipValues.Default( global.Type );
 		}
 
+		var memory = CircuitChipMemory.Check( r );
+		if ( memory is not null )
+		{
+			r.Halt( memory );
+			return false;
+		}
+
 		return true;
 	}
 
