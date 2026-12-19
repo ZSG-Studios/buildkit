@@ -1,7 +1,7 @@
 /// <summary>
-/// The tool's paste RPC runs the whole action chain on the host: the paste's roots are tracked, so
-/// tool action listeners (Sandbox's, a host game's cost or access rules) see exactly what the paste
-/// created in IToolActionEvents.PostActionData.CreatedObjects. A refused paste posts nothing.
+/// The tool's paste RPC runs the whole action chain on the host. The request only puts the paste in
+/// line (it is read on later steps, never in the RPC), so the post-action reports no created objects;
+/// the roots reach host games through ISpawnEvents once read. A refused paste posts nothing.
 /// </summary>
 public static class BlueprintToolActionTests
 {
@@ -35,10 +35,10 @@ public static class BlueprintToolActionTests
 			world.Track( job.Roots );
 
 			check.Equal( 1, listener.Posted, "the paste posts one tool action" );
-			check.Equal( 2, listener.Created?.Count ?? 0, "it reports both pasted roots as created" );
-			check.True( listener.Created is not null && listener.Created.All( x => job.Roots.Contains( x ) ), "the created objects are the paste's roots" );
+			check.Equal( 0, listener.Created?.Count ?? 0, "it reports nothing created: the paste is read on later steps" );
 
 			job.RunToEnd();
+			world.Track( job.Roots );
 			check.True( job.Roots.All( x => x.IsValid() && x.Enabled ), "the tool's paste finishes" );
 
 			// Loading a file: the owner holds it only once the host accepts the upload.

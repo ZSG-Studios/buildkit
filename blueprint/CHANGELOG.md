@@ -1,6 +1,16 @@
 # Blueprint changelog
 
 ## Unreleased
+- Frame-budget pass, part one (64 players; every new limit is a `BlueprintPolicy` field, reset by `Reset()`):
+  - Two time lanes per fixed step on the shared tick budget: Paste (`PasteMsPerTick` 1.5 ms) and Removal (`RemovalMsPerTick` 0.5 ms), each spending at most its limit plus one item, both skipped on catch-up steps (`BlueprintTickMeter`). Blueprint's share of Buildkit's 8 ms per step is 2 ms.
+  - Pastes take turns by owner (`BlueprintOwnerRing`), one item per turn: a walk, a group read, a batch of roots, the constraint switch-on or a re-send batch. A player with many queued pastes gets one turn a round. An owner whose read didn't fit goes first next step.
+  - The paste request never reads: it checks and queues (Count 0 of Total). The post-action no longer lists created objects; host games see them through `ISpawnEvents`. The checks after reading (finite, reach, scale) use what was measured while reading, with no walk.
+  - `ServerPasteObjectsPerTick` 256 to 32 and `PrepareObjectsPerTick` 16 to 8.
+  - Undo, cancel and discard of more than `ImmediateRoots` (8) roots go through the removal queue: hidden and frozen at once, removed over the next steps within `RemoveObjectsPerTick` (64) objects, with "Removing n objects" from 32 roots. The undo-bundle sweep runs in what is left of the Removal lane, 16 at a time. A paste still coming in when undone never switches on a pending root and ends cancelled.
+  - Copies never select, index or follow roots on their way out (`BlueprintSelector.IsLeaving`: `NotSaved` or pending removal); a copy aimed at one is refused.
+  - Deferred-joint lookups no longer scan the read list per object.
+  - `BlueprintCopyMerge` joins copy slices; `BlueprintSplitReadTests` (references resolve across read batches) and `BlueprintCopyMergeTests` (merged slices equal one copy, and paste the same) hold, so split group reads and the sliced copy lane come next.
+  - Tests: lanes and fairness with a driven clock (`BlueprintBudgetTests`), the request reading nothing (`BlueprintPasteRequestTests`), sliced undo and undo mid-paste (`BlueprintUndoSliceTests`), selection skipping pending roots (`BlueprintSelectPendingTests`); the cost test splits the first (cold) step from warm steps.
 - Hostile-server pass (every new limit is a `BlueprintPolicy` field, reset by `Reset()`):
   - Pastes are read a few objects per tick: roots that refer to each other are found once per held blueprint (`BlueprintClusters`, kept on the clip, walked within the read budget) and read as whole groups, each in its own batch, so references between them still resolve. Only a single group bigger than the budget is read at once. `PrepareObjectsPerTick` is now 16, and the paste request reads only the first budget: the 500-prop integration benchmark went from a 334-357 ms request to 40 ms, with paste ticks of 11 ms at most.
   - `ReadObjectsPerMinute` (4000, per player; `cooldown`) and `ServerReadObjectsPerSecond` (400, saving up to `MaxTotalObjects`) bound how often anyone can make the host read, and `MaxTotalObjects` is now 2000. A player can no longer stall the host by pasting and undoing a huge blueprint every second.

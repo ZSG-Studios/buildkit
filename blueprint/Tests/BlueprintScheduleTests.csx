@@ -1,5 +1,5 @@
 /// <summary>
-/// The paste runner's budgets: running pastes share ServerPasteObjectsPerTick round-robin from a start
+/// The paste runner's budgets: running pastes of different owners share ServerPasteObjectsPerTick in turns by owner from a start
 /// that moves every tick, each within PasteObjectsPerTick, and the first paste visited always brings in
 /// one root even when it is bigger than the budget, so nothing starves and no tick passes the budget by
 /// more than one root. Reading is budgeted too: one paste over PrepareObjectsPerTick is read alone in its
@@ -32,7 +32,7 @@ public static class BlueprintScheduleTests
 			var jobs = new List<BlueprintPasteJob>();
 			for ( var i = 0; i < 3; i++ )
 			{
-				var job = new BlueprintPasteJob( scene, world.Caller, single, new Transform( world.Base + new Vector3( 0f, 100f * (i + 1), 300f ) ), true, true );
+				var job = new BlueprintPasteJob( scene, world.Caller, single, new Transform( world.Base + new Vector3( 0f, 100f * (i + 1), 300f ) ), true, true ) { OwnerId = Owner() };
 				check.Equal( null, job.Prepare(), "paste " + i + " reads" );
 				world.Track( job.Roots );
 				driver.Run( job );
@@ -81,7 +81,7 @@ public static class BlueprintScheduleTests
 			var big = new List<BlueprintPasteJob>();
 			for ( var i = 0; i < 2; i++ )
 			{
-				var job = new BlueprintPasteJob( scene, world.Caller, pair, new Transform( world.Base + new Vector3( 0f, 800f + 100f * i, 300f ) ), true, true );
+				var job = new BlueprintPasteJob( scene, world.Caller, pair, new Transform( world.Base + new Vector3( 0f, 800f + 100f * i, 300f ) ), true, true ) { OwnerId = Owner() };
 				check.Equal( null, job.Prepare(), "big paste " + i + " reads" );
 				world.Track( job.Roots );
 				driver.Run( job );
@@ -112,7 +112,9 @@ public static class BlueprintScheduleTests
 			check.Equal( null, world.Paste( new Vector3( 0f, 0f, 1200f ) ), "a paste bigger than the read budget" );
 			var session = BlueprintCallers.For( world.Caller );
 			var readNow = session.Job;
-			check.True( readNow is { IsPrepared: true }, "is read at once as the tick's first read" );
+			check.True( readNow is { IsPrepared: false }, "the request reads nothing" );
+			driver.StepPastes();
+			check.True( readNow is { IsPrepared: true }, "the next step reads it whole as the tick's first read" );
 			check.Equal( 4, driver.PreparedThisTick, "taking its four objects from the tick's budget" );
 
 			session.Job = null;
@@ -148,8 +150,17 @@ public static class BlueprintScheduleTests
 		finally
 		{
 			world.Clean();
+			BlueprintOwners.Clear();
 		}
 
 		return check.Result();
+	}
+
+	// A simulated connected owner, so each paste takes its own turns (BlueprintOwners is emptied afterwards).
+	static Guid Owner()
+	{
+		var id = Guid.NewGuid();
+		BlueprintOwners.State().Simulated.Add( id );
+		return id;
 	}
 }

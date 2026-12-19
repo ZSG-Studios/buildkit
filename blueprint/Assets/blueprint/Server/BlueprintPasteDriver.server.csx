@@ -1,16 +1,18 @@
 //
 // Host only. The one Blueprint runner of a scene, on its own host-only object that is never networked
-// or saved. Every fixed tick it:
+// or saved. Every fixed step it:
 // - drops the state of players who left (once a second),
 // - sends queued copy downloads, round-robin, within each player's and the server's transfer rate,
-// - goes on reading the pastes being read, oldest first, then starts queued pastes, oldest first,
-//   while a run slot is free and the tick's read budget and the server's read rate allow,
-// - steps the running pastes round-robin from a rotating start, within each paste's and the server's
-//   object budget (the first paste visited always brings in one root, so a huge root still comes in),
-// - sweeps a few undo bundles.
-// A paste whose player left is cancelled between steps, as Sandbox's Duplicator stops a paste whose
-// spawn context went away. The read budget starts over only at a fixed tick (NewTick), never with the
-// frame, so paste requests arriving in several frames of one tick share one budget.
+// - removes queued roots of big undone or cancelled pastes (BlueprintRemoval) in the Removal lane, then
+//   sweeps undo bundles in what is left of that lane,
+// - runs pastes in the Paste lane: turns go round by owner (BlueprintOwnerRing), and each turn is one
+//   item of that owner's paste: one read (the next roots walked for groups, or one group), one batch of
+//   roots brought onto the network, the constraint switch-on, or one re-send batch. Items run while the
+//   lane has time, the tick's read budget and the server's read rate allow reads, and fewer than
+//   ServerPasteObjectsPerTick objects came onto the network this step.
+// Both lanes do nothing on a catch-up step (the engine running a second step in one frame). A paste whose
+// player left is cancelled between steps, as Sandbox's Duplicator stops a paste whose spawn context went
+// away. The read budget starts over only at a fixed tick (NewTick), never with the frame.
 //
 
 using Sandbox.UI;
@@ -25,6 +27,22 @@ public sealed class BlueprintPasteDriver : Component
 	/// </summary>
 	public const double JointLinksMaxAge = 1.0;
 
+	/// <summary>
+	/// The most undo-bundle roots swept per step, in batches of <see cref="SweepBatch"/> within the
+	/// Removal lane's leftover time.
+	/// </summary>
+	public const int SweepPerTick = BlueprintUndoBundle.SweepPerTick;
+
+	/// <summary>
+	/// Undo-bundle roots checked between two looks at the Removal lane's time.
+	/// </summary>
+	public const int SweepBatch = 16;
+
+	/// <summary>
+	/// Removing at least this many roots in one hand-over tells their owner with the 'removing' notice.
+	/// </summary>
+	public const int RemovingNotice = 32;
+
 	readonly List<BlueprintPasteJob> waiting = new();
 	readonly List<BlueprintPasteJob> running = new();
 	readonly List<BlueprintCaller> downloads = new();
@@ -32,7 +50,13 @@ public sealed class BlueprintPasteDriver : Component
 	readonly BlueprintRate serverRead = new();
 	readonly BlueprintRate copyObjects = new();
 	readonly Queue<double> copies = new();
-	int cursor;
+	readonly BlueprintTickBudget paste = new() { Name = "blueprint paste" };
+	readonly BlueprintTickBudget removal = new() { Name = "blueprint removal" };
+	readonly BlueprintOwnerRing ring = new();
+	readonly Dictionary<Guid, List<BlueprintPasteJob>> byOwner = new();
+	readonly Dictionary<BlueprintPasteJob, BlueprintPasteBudget> stepBudgets = new();
+	readonly List<List<BlueprintPasteJob>> spareLists = new();
+	Guid blockedOwner;
 	int downloadCursor;
 	double lastPrune = -1e9;
 	int prepared;
@@ -40,6 +64,33 @@ public sealed class BlueprintPasteDriver : Component
 	Dictionary<GameObject, List<GameObject>> jointLinks;
 	double jointLinksAt = -1e9;
 	int jointCount = -1;
+
+	/// <summary>
+	/// The Paste lane: reads, roots brought in, constraint switch-ons and re-sends, within
+	/// <see cref="BlueprintPolicy.PasteMsPerTick"/> per step.
+	/// </summary>
+	public BlueprintTickBudget Paste => paste;
+
+	/// <summary>
+	/// The Removal lane: queued roots removed and undo bundles swept, within
+	/// <see cref="BlueprintPolicy.RemovalMsPerTick"/> per step. An undo's burst draws from it too.
+	/// </summary>
+	public BlueprintTickBudget Removal => removal;
+
+	/// <summary>
+	/// The owners with pastes held here, in turn order.
+	/// </summary>
+	public BlueprintOwnerRing Owners => ring;
+
+	/// <summary>
+	/// Objects brought onto the network in the last <see cref="StepPastes()"/>.
+	/// </summary>
+	public int SpawnedThisStep { get; private set; }
+
+	/// <summary>
+	/// Turns that did an item in the last <see cref="StepPastes()"/>.
+	/// </summary>
+	public int TurnsThisStep { get; private set; }
 
 	/// <summary>
 	/// The runner of <paramref name="scene"/>, or null when it has none.
@@ -65,12 +116,19 @@ public sealed class BlueprintPasteDriver : Component
 		go.Name = "blueprint runner";
 		go.Flags |= GameObjectFlags.NotNetworked | GameObjectFlags.NotSaved;
 		go.NetworkMode = NetworkMode.Never;
-		return go.AddComponent<BlueprintPasteDriver>();
+		var driver = go.AddComponent<BlueprintPasteDriver>();
+
+		// Until its first step, a new runner's lanes already hold the policy's limits.
+		var policy = BlueprintPolicy.Current();
+		driver.removal.Begin( policy.RemovalMsPerTick, false );
+		driver.paste.Begin( policy.PasteMsPerTick, false );
+		return driver;
 	}
 
 	/// <summary>
 	/// Removes the runner of <paramref name="scene"/>, cancelling every paste it holds, queued or running
-	/// (what they made is removed), without notifying anyone. Their players are free to paste again.
+	/// (what they made is removed), and removing everything the removal queue still holds, without
+	/// notifying anyone. Their players are free to paste again. Scene end and tests.
 	/// </summary>
 	public static void StopAll( Scene scene )
 	{
@@ -84,8 +142,56 @@ public sealed class BlueprintPasteDriver : Component
 			// Destroy waits for the end of the frame; emptied now, the runner runs nothing more.
 			runner.waiting.Clear();
 			runner.running.Clear();
+			runner.ring.Clear();
+			runner.stepBudgets.Clear();
+			runner.blockedOwner = Guid.Empty;
 			runner.GameObject.Destroy();
 		}
+
+		BlueprintRemoval.Flush();
+	}
+
+	/// <summary>
+	/// Removes <paramref name="roots"/> of <paramref name="owner"/> in <paramref name="scene"/>: at once
+	/// when <see cref="BlueprintPolicy.ImmediateRoots"/> or fewer are left (DestroyImmediate when
+	/// <paramref name="neverNetworked"/>, for roots read but never brought in), otherwise handed to
+	/// <see cref="BlueprintRemoval"/>, which hides them at once and removes them in the runner's Removal
+	/// lane, with one step of it at once. At <see cref="RemovingNotice"/> roots or more the owner is told.
+	/// Returns how many roots were handed over (0 when removed at once).
+	/// </summary>
+	public static int RemoveRoots( Scene scene, IReadOnlyList<GameObject> roots, Guid owner, bool neverNetworked )
+	{
+		if ( roots is null || roots.Count == 0 ) return 0;
+
+		var policy = BlueprintPolicy.Current();
+		var left = 0;
+		foreach ( var go in roots )
+		{
+			if ( go.IsValid() && !go.IsDestroyed && !BlueprintRemoval.IsPending( go ) ) left++;
+		}
+
+		if ( left == 0 ) return 0;
+		if ( left <= policy.ImmediateRoots )
+		{
+			foreach ( var go in roots )
+			{
+				if ( !go.IsValid() || go.IsDestroyed || BlueprintRemoval.IsPending( go ) ) continue;
+				if ( neverNetworked ) go.DestroyImmediate();
+				else go.Destroy();
+			}
+
+			return 0;
+		}
+
+		var driver = For( scene );
+		var taken = BlueprintRemoval.Take( roots, owner, driver?.removal, policy.RemoveObjectsPerTick );
+		if ( taken >= RemovingNotice && Connection.Find( owner ) is { } player )
+		{
+			Notices.SendLocalizedNotice( player, "delete_sweep", BlueprintLook.Accent, "#blueprint.notice.removing",
+				new Dictionary<string, string> { { "count", taken.ToString() } }, 3 );
+		}
+
+		return taken;
 	}
 
 	/// <summary>
@@ -102,7 +208,7 @@ public sealed class BlueprintPasteDriver : Component
 	/// <summary>
 	/// The running pastes whose player is still here.
 	/// </summary>
-	public int RunningCount => running.Count( x => !x.IsDone && Connection.Find( x.OwnerId ) is not null );
+	public int RunningCount => running.Count( x => !x.IsDone && BlueprintOwners.Connected( x.OwnerId ) );
 
 	/// <summary>
 	/// The pastes waiting in line.
@@ -176,12 +282,15 @@ public sealed class BlueprintPasteDriver : Component
 	}
 
 	/// <summary>
-	/// Takes <paramref name="objects"/> from this tick's read budget if it allows them (always for the
-	/// first read of a tick, otherwise only within <see cref="BlueprintPolicy.PrepareObjectsPerTick"/>)
-	/// and the server's read rate has them (<see cref="BlueprintPolicy.ServerReadObjectsPerSecond"/>).
+	/// Takes <paramref name="objects"/> from this tick's read budget if it allows them: the Paste lane has
+	/// time left, the tick's count allows them (always for the first read of a tick, otherwise only within
+	/// <see cref="BlueprintPolicy.PrepareObjectsPerTick"/>) and the server's read rate has them
+	/// (<see cref="BlueprintPolicy.ServerReadObjectsPerSecond"/>).
 	/// </summary>
 	public bool TryReserve( int objects )
 	{
+		if ( !paste.Has() ) return false;
+
 		var policy = BlueprintPolicy.Current();
 		var budget = policy.PrepareObjectsPerTick;
 		if ( budget > 0 && prepared > 0 && prepared + objects > budget ) return false;
@@ -240,7 +349,10 @@ public sealed class BlueprintPasteDriver : Component
 		return copyObjects.TrySpend( Math.Min( Math.Max( 1, objects ), capacity ) );
 	}
 
-	bool HasSlot()
+	/// <summary>
+	/// Whether a queued paste may start now: a run slot (<see cref="BlueprintPolicy.MaxRunningPastes"/>) is free.
+	/// </summary>
+	public bool HasSlot()
 	{
 		var max = BlueprintPolicy.Current().MaxRunningPastes;
 		return max <= 0 || RunningCount < max;
@@ -249,23 +361,11 @@ public sealed class BlueprintPasteDriver : Component
 	// Whether this tick may still read anything: the tick's budget isn't spent and the server's rate has some left.
 	bool CanRead()
 	{
+		if ( !paste.Has() ) return false;
+
 		var budget = BlueprintPolicy.Current().PrepareObjectsPerTick;
 		if ( budget > 0 && prepared >= budget ) return false;
 		return ReadAllowance() >= 1;
-	}
-
-	// A paste that started reading and hasn't finished: it reads before anything new starts.
-	bool AnyReading() => running.Any( x => x.IsReading );
-
-	/// <summary>
-	/// Whether <paramref name="job"/> may start right now, in the request: nothing waits ahead of it or is
-	/// still being read, a run slot is free and this tick may still read. The caller then hands it to
-	/// <see cref="Run"/> and reads what the budget allows with <see cref="BlueprintPasteJob.PrepareStep"/>.
-	/// </summary>
-	public bool TryStartNow( BlueprintPasteJob job )
-	{
-		if ( job is null || QueuedCount > 0 || AnyReading() || !HasSlot() ) return false;
-		return CanRead();
 	}
 
 	/// <summary>
@@ -273,24 +373,45 @@ public sealed class BlueprintPasteDriver : Component
 	/// </summary>
 	public void Run( BlueprintPasteJob job )
 	{
-		if ( job is not null && !running.Contains( job ) ) running.Add( job );
+		if ( job is null || running.Contains( job ) ) return;
+
+		waiting.Remove( job );
+		running.Add( job );
 	}
 
 	/// <summary>
-	/// Puts an unread paste in line. It is read on later ticks, when a run slot is free and the read
-	/// budget allows; a refusal then is sent to its player.
+	/// Puts an unread paste in line. Nothing is read in the request: it starts on a later step, on its
+	/// owner's turn, when a run slot is free and the read budget allows; a refusal then is sent to its player.
 	/// </summary>
 	public void Enqueue( BlueprintPasteJob job )
 	{
-		if ( job is not null && !waiting.Contains( job ) ) waiting.Add( job );
+		if ( job is not null && !waiting.Contains( job ) && !running.Contains( job ) ) waiting.Add( job );
 	}
 
-	protected override void OnFixedUpdate() => Tick();
+	protected override void OnFixedUpdate()
+	{
+		var catchUp = BlueprintTickMeter.BeginTick( Time.Delta * 1000.0 );
+		try
+		{
+			Tick( catchUp );
+		}
+		finally
+		{
+			BlueprintTickMeter.EndTick();
+		}
+	}
 
 	/// <summary>
-	/// One tick: prunes departed players once a second, sends downloads, runs pastes and sweeps undo bundles.
+	/// One ordinary step (not a catch-up one). See <see cref="Tick( bool )"/>.
 	/// </summary>
-	public void Tick()
+	public void Tick() => Tick( false );
+
+	/// <summary>
+	/// One step: prunes departed players once a second, sends downloads, removes queued roots and sweeps
+	/// undo bundles in the Removal lane, then runs pastes in the Paste lane. On a
+	/// <paramref name="catchUp"/> step the two lanes do nothing.
+	/// </summary>
+	public void Tick( bool catchUp )
 	{
 		var now = RealTime.Now;
 		NewTick();
@@ -302,66 +423,94 @@ public sealed class BlueprintPasteDriver : Component
 		}
 
 		SendDownloads( now );
-		StepPastes();
-		BlueprintUndoBundle.Sweep( BlueprintUndoBundle.SweepPerTick );
+		StepRemoval( catchUp );
+		StepPastes( catchUp );
 	}
 
 	/// <summary>
-	/// Reads, starts and steps pastes for one tick. Returns how many objects came onto the network.
+	/// Opens this step's Removal lane, removes queued roots (at most
+	/// <see cref="BlueprintPolicy.RemoveObjectsPerTick"/> objects), then sweeps undo bundles in what is
+	/// left of the lane, <see cref="SweepBatch"/> roots at a time, at most <see cref="SweepPerTick"/>.
+	/// Returns the objects removed.
 	/// </summary>
-	public int StepPastes()
+	public int StepRemoval( bool catchUp )
 	{
 		var policy = BlueprintPolicy.Current();
+		removal.Begin( policy.RemovalMsPerTick, catchUp );
+		var removed = BlueprintRemoval.Step( removal, policy.RemoveObjectsPerTick );
+
+		var swept = 0;
+		while ( swept < SweepPerTick && BlueprintUndoBundle.Watched() > 0 && removal.Has() )
+		{
+			var mark = removal.Mark();
+			var checkedRoots = BlueprintUndoBundle.Sweep( Math.Min( SweepBatch, SweepPerTick - swept ) );
+			removal.Charge( mark );
+			if ( checkedRoots <= 0 ) break;
+			swept += checkedRoots;
+		}
+
+		return removed;
+	}
+
+	/// <summary>
+	/// Runs pastes for one ordinary step. Returns how many objects came onto the network.
+	/// </summary>
+	public int StepPastes() => StepPastes( false );
+
+	/// <summary>
+	/// Opens this step's Paste lane and runs pastes in it: turns go round by owner from where the last
+	/// step stopped, each turn one item of that owner's first paste that can do one, while the lane has
+	/// time and fewer than <see cref="BlueprintPolicy.ServerPasteObjectsPerTick"/> objects came in. An
+	/// owner whose read didn't fit the tick's read budget goes first next step, and no other paste
+	/// starts reading this step, so a big group isn't overtaken by small ones forever. Nothing runs on a
+	/// <paramref name="catchUp"/> step. Returns how many objects came onto the network.
+	/// </summary>
+	public int StepPastes( bool catchUp )
+	{
+		var policy = BlueprintPolicy.Current();
+		paste.Begin( policy.PasteMsPerTick, catchUp );
+		SpawnedThisStep = 0;
+		TurnsThisStep = 0;
+
 		Drop( waiting );
 		Drop( running );
-
-		// Oldest first: pastes being read go on before queued ones start, and a read that doesn't fit stops
-		// reading for the tick, so a big group isn't overtaken by small ones forever.
-		var blocked = false;
-		foreach ( var job in running.ToList() )
-		{
-			if ( !job.IsReading ) continue;
-			if ( !ReadMore( job ) )
-			{
-				blocked = true;
-				break;
-			}
-		}
-
-		while ( !blocked && waiting.Count > 0 && HasSlot() && CanRead() )
-		{
-			var job = waiting[0];
-			waiting.RemoveAt( 0 );
-			running.Add( job );
-			if ( !ReadMore( job ) ) blocked = true;
-		}
-
 		running.RemoveAll( x => x.IsDone && x.IsCancelled );
-		if ( running.Count == 0 ) return 0;
+		GroupByOwner();
+		if ( ring.Count == 0 || paste.Skipped ) return 0;
 
 		var server = policy.ServerPasteObjectsPerTick <= 0 ? int.MaxValue : policy.ServerPasteObjectsPerTick;
-		var perPaste = policy.PasteObjectsPerTick <= 0 ? int.MaxValue : policy.PasteObjectsPerTick;
-		var start = cursor % running.Count;
-		cursor = start + 1;
-
-		var spent = 0;
+		var readBlocked = false;
 		var finished = false;
-		for ( var k = 0; k < running.Count; k++ )
+
+		// The owner whose read waited for the budget last step goes first.
+		var first = blockedOwner;
+		blockedOwner = Guid.Empty;
+
+		// Only an owner that did an item is served (the round then starts after it); one that couldn't is
+		// passed over without losing its place, so a step that ends on a cap starts with it next time.
+		var idle = 0;
+		var skip = 0;
+		while ( ring.Count > 0 && paste.Has() && idle < ring.Count )
 		{
-			var left = server - spent;
-			if ( k > 0 && left <= 0 ) break;
+			var owner = first != Guid.Empty && ring.Contains( first ) ? first : ring.At( skip );
+			first = Guid.Empty;
 
-			var job = running[(start + k) % running.Count];
-			var budget = new BlueprintPasteBudget
+			var acted = Turn( owner, server, ref readBlocked, ref finished );
+			var gone = !byOwner.TryGetValue( owner, out var jobs ) || jobs.All( x => x.IsDone );
+			if ( acted )
 			{
-				Roots = Math.Max( 1, policy.PastePerTick ),
-				Objects = Math.Min( perPaste, Math.Max( 0, left ) ),
-				Release = policy.ReleaseRootsPerTick,
-				AtLeastOne = k == 0
-			};
+				ring.Served( owner );
+				idle = 0;
+				skip = 0;
+				TurnsThisStep++;
+			}
+			else
+			{
+				idle++;
+				if ( !gone ) skip++;
+			}
 
-			if ( job.Step( budget ) ) finished = true;
-			spent += budget.Spent;
+			if ( gone ) ring.Remove( owner );
 		}
 
 		if ( finished )
@@ -372,23 +521,139 @@ public sealed class BlueprintPasteDriver : Component
 			}
 
 			running.RemoveAll( x => x.IsDone );
+			waiting.RemoveAll( x => x.IsDone );
 		}
 
-		return spent;
+		stepBudgets.Clear();
+		return SpawnedThisStep;
 	}
 
-	// Reads what this tick allows of a paste. True when it is all read or was refused (the refusal goes to
-	// its player), false when it has to wait for the next tick.
-	bool ReadMore( BlueprintPasteJob job )
+	// One owner's turn: the first of its pastes that can do an item does one. True when one did.
+	bool Turn( Guid owner, int server, ref bool readBlocked, ref bool finished )
 	{
-		var refused = job.PrepareStep( this );
-		if ( refused is not null )
+		if ( !byOwner.TryGetValue( owner, out var jobs ) ) return false;
+
+		foreach ( var job in jobs )
 		{
-			BlueprintRefuse.Send( job.Owner, refused );
-			return true;
+			if ( job.IsDone ) continue;
+
+			if ( !job.IsPrepared )
+			{
+				if ( readBlocked ) continue;
+
+				var queued = !running.Contains( job );
+				if ( queued && (!HasSlot() || !CanRead()) ) continue;
+
+				var before = job.ReadProgress;
+				var mark = paste.Mark();
+				if ( queued ) Run( job );
+				var refused = job.PrepareStep( this );
+				paste.Charge( mark );
+
+				if ( refused is not null )
+				{
+					BlueprintRefuse.Send( job.Owner, refused );
+					finished = true;
+					return true;
+				}
+
+				if ( job.IsPrepared || job.ReadProgress > before ) return true;
+
+				// The read didn't fit this tick: nothing else starts reading, and this owner goes first next step.
+				readBlocked = true;
+				blockedOwner = owner;
+				continue;
+			}
+
+			if ( SpawnedThisStep >= server && !job.AllIn ) continue;
+
+			// A paste read by hand while in line (tests) runs like any other.
+			if ( !running.Contains( job ) ) Run( job );
+
+			var budget = BudgetOf( job );
+			var own = budget.Objects;
+			budget.Objects = Math.Min( own, server - SpawnedThisStep );
+			budget.AtLeastOne = SpawnedThisStep == 0;
+			budget.OneItem = true;
+			budget.Items = 0;
+			budget.DeadlineMs = paste.LimitMs > 0 ? BlueprintClock.Now() + Math.Max( 0.0, paste.LimitMs - paste.Spent ) : double.PositiveInfinity;
+
+			var spentBefore = budget.Spent;
+			var stepMark = paste.Mark();
+			var done = job.Step( budget );
+			paste.Charge( stepMark );
+
+			var spent = budget.Spent - spentBefore;
+			budget.Objects = own == int.MaxValue ? int.MaxValue : own - spent;
+			SpawnedThisStep += spent;
+			if ( done ) finished = true;
+			if ( budget.Items > 0 || done ) return true;
 		}
 
-		return job.IsPrepared;
+		return false;
+	}
+
+	// This step's allowance of one paste, shared by all its turns this step.
+	BlueprintPasteBudget BudgetOf( BlueprintPasteJob job )
+	{
+		if ( stepBudgets.TryGetValue( job, out var budget ) ) return budget;
+
+		var policy = BlueprintPolicy.Current();
+		budget = new BlueprintPasteBudget
+		{
+			Roots = Math.Max( 1, policy.PastePerTick ),
+			Objects = policy.PasteObjectsPerTick <= 0 ? int.MaxValue : policy.PasteObjectsPerTick,
+			Release = policy.ReleaseRootsPerTick
+		};
+		stepBudgets[job] = budget;
+		return budget;
+	}
+
+	// Each owner's pastes, running first and then queued, oldest first; owners with any join the ring.
+	void GroupByOwner()
+	{
+		foreach ( var list in byOwner.Values )
+		{
+			list.Clear();
+			spareLists.Add( list );
+		}
+
+		byOwner.Clear();
+		Add( running );
+		Add( waiting );
+
+		// Owners with nothing left leave the ring.
+		if ( ring.Count > byOwner.Count )
+		{
+			for ( var i = ring.Count - 1; i >= 0; i-- )
+			{
+				var owner = ring.At( i );
+				if ( !byOwner.ContainsKey( owner ) ) ring.Remove( owner );
+			}
+		}
+	}
+
+	void Add( List<BlueprintPasteJob> jobs )
+	{
+		foreach ( var job in jobs )
+		{
+			if ( job.IsDone ) continue;
+
+			if ( !byOwner.TryGetValue( job.OwnerId, out var list ) )
+			{
+				if ( spareLists.Count > 0 )
+				{
+					list = spareLists[spareLists.Count - 1];
+					spareLists.RemoveAt( spareLists.Count - 1 );
+				}
+				else list = new List<BlueprintPasteJob>();
+
+				byOwner[job.OwnerId] = list;
+			}
+
+			list.Add( job );
+			ring.Add( job.OwnerId );
+		}
 	}
 
 	// Removes finished pastes and cancels those whose player left.
@@ -397,7 +662,7 @@ public sealed class BlueprintPasteDriver : Component
 		for ( var i = jobs.Count - 1; i >= 0; i-- )
 		{
 			var job = jobs[i];
-			if ( !job.IsDone && Connection.Find( job.OwnerId ) is not null ) continue;
+			if ( !job.IsDone && BlueprintOwners.Connected( job.OwnerId ) ) continue;
 
 			if ( !job.IsDone ) job.Cancel();
 			jobs.RemoveAt( i );

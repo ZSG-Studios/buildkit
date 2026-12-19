@@ -28,24 +28,34 @@ Paste:    owner primary -> RequestPaste [Rpc.Host OwnerOnly] -> FireToolAction -
           -> the player's read allowance (ReadObjectsPerMinute, refused "cooldown" when spent)
           -> policy, cooldown and content checks -> BlueprintShape.Check on the JSON transforms (finite, reach
              of every object, scale; nothing read yet) -> ISpawnEvents.OnSpawn (Sandbox limits, BuilderPolicy)
-          -> runner: start now if a run slot (MaxRunningPastes), no other paste waits or is still reading, and
-             the tick's read budget (PrepareObjectsPerTick) and ServerReadObjectsPerSecond allow, else queue
-             ("queued", ahead n)
-          -> BlueprintPasteJob.PrepareStep, in the request and then each tick until read: first walk the held
-             blueprint's roots for their groups (BlueprintClusters, kept on the BlueprintClip), then read whole
-             groups (roots that refer to each other) within the budget, each in its own batch: copy, rewrite
-             ids against the runner's BlueprintSceneIds,
-             read switched off with scripts disabled; blocklist, strip/freeze, owner; once all are in, OnPrepared)
-          -> Accept: IsFinite -> FarthestFrom -> LargestScale -> building block warm-up -> OnCreated (Track)
-             -> OnUndo (the root, or a BlueprintUndoBundle of the roots: one undo entry, one history update;
-                false, the tool gone, drops the paste: "dropped")
-             -> ISpawnEvents.OnPostSpawn -> FirePostToolAction (CreatedObjects = the roots, when read at once)
-          -> runner OnFixedUpdate: round-robin over running pastes from a rotating start, each within
-             PastePerTick roots and PasteObjectsPerTick objects, all within ServerPasteObjectsPerTick, the first
-             visited always one root -> Release: constraints on, each networked root holding a deferred joint
-             or a link to another root re-sent once,
-             ReleaseRootsPerTick per tick -> "pasted"; a paste whose player left is cancelled
+          -> runner.Enqueue: always; nothing is read in the RPC (Count 0 of Total); "queued" (ahead n) only when
+             a paste waits ahead of it or no run slot (MaxRunningPastes) is free -> FirePostToolAction (no
+             CreatedObjects: the paste is read later)
+          -> runner OnFixedUpdate, Paste lane (PasteMsPerTick, skipped on catch-up steps), turns by owner
+             (BlueprintOwnerRing), one item per turn while the lane has time:
+             -> a queued paste starts when a run slot is free and the tick may read
+             -> BlueprintPasteJob.PrepareStep( driver ), one item: walk the next held-blueprint roots for their
+                groups (BlueprintClusters, kept on the BlueprintClip), or read one whole group (roots that refer
+                to each other) in one batch, within PrepareObjectsPerTick and ServerReadObjectsPerSecond: copy,
+                rewrite ids against the runner's BlueprintSceneIds, read switched off with scripts disabled;
+                blocklist, measure (finite, reach from the player, scale), strip/freeze, owner; after the last
+                group, OnPrepared
+             -> Accept: MeasuredFinite -> MeasuredFarthest -> MeasuredScale (no walk) -> building block warm-up
+                -> OnUndo (the root, or a BlueprintUndoBundle of the roots with the owner's id: one undo entry,
+                one history update; false, the tool gone, drops the paste: "dropped") -> OnCreated
+                -> ISpawnEvents.OnPostSpawn
+             -> Step (BlueprintPasteBudget, OneItem): one batch of PastePerTick roots within PasteObjectsPerTick
+                per paste per tick and ServerPasteObjectsPerTick for all (the step's first root always comes in);
+                or the constraint switch-on; or one re-send batch of ReleaseRootsPerTick roots (each networked
+                root holding a deferred joint or a link to another root, once) -> "pasted"
+             -> a paste whose player left is cancelled; a paste whose bundle was undone cancels
 ```
+
+Removal (undo of a bundle, `Cancel`, `Discard`): more than `ImmediateRoots` roots go to
+`BlueprintPasteDriver.RemoveRoots` -> `BlueprintRemoval.Take` (NotSaved, frozen, pending; one step at once in
+the runner's Removal window) -> runner OnFixedUpdate, Removal lane (`RemovalMsPerTick`, skipped on catch-up
+steps): whole roots `Destroy()`ed newest first, owner by owner, within `RemoveObjectsPerTick` objects, then the
+undo-bundle sweep in what is left of the lane. 32 roots or more send "Removing n objects".
 
 Every distance and scale check is written so NaN fails it (`!(d <= max)`, not `d > max`), and
 `BlueprintData.Read` rejects non-finite bounds or origins. Every copy (connected or area) refuses a
@@ -71,21 +81,30 @@ paste of several roots adds a `BlueprintUndoBundle`: a hidden, never-networked o
 roots as `Members`, under one hidden root per scene ("blueprint_undo_root"). Undoing the entry destroys the
 bundle; one `BlueprintUndoListener` on that root hears `Global.IUndoEvents.OnUndone`, looks each undone object up
 in the bundle index (`BlueprintUndoBundle.Find`) and
-the bundle destroys its members, also the roots still queued, and the runner then skips them and ends the paste
-cancelled. The runner checks up to `BlueprintUndoBundle.SweepPerTick` bundles a tick and removes one whose
-members are all gone, so Sandbox drops the empty entry.
+the bundle removes its members, also the roots still queued: `ImmediateRoots` or fewer at once, more through
+the removal queue (hidden at once, removed over the next steps), so the undo's frame never destroys hundreds of
+roots. The bundle is then `IsRemoved`; its paste, if still coming in, skips pending roots, never switches one on,
+and ends cancelled. The bundle keeps its paste's `OwnerId`, so its roots are removed in that owner's turns. The
+runner checks up to `BlueprintUndoBundle.SweepPerTick` bundle roots a step, 16 at a time in what is left of the
+Removal lane, and removes a bundle whose members are all gone, so Sandbox drops the empty entry.
 
 ### Runner
 `BlueprintPasteDriver` is one host-only component per scene ("blueprint runner", never networked or saved).
-Each fixed update it starts a new tick's budgets (the read budget resets only here, not per frame, so paste
-requests between two ticks share one), frees departed players' state at most once a second, sends
-queued downloads, continues reading pastes oldest first, starts waiting ones, steps pastes and sweeps undo
-bundles. It also holds the scene-id snapshot (up to `BlueprintSceneIds.MaxAge`), the joint index connected
+Each fixed update it calls `BlueprintTickMeter.BeginTick( Time.Delta * 1000 )` (true on a catch-up step) and
+`EndTick()` around `Tick( catchUp )`, which starts a new tick's read budget (reset only here, not per frame),
+frees departed players' state at most once a second, sends queued downloads (network-paced, not in a lane),
+runs the Removal lane (`StepRemoval`: queued roots, then the undo-bundle sweep) and the Paste lane
+(`StepPastes`: turns by owner, one item each, see *Flow*). Both lanes are `BlueprintTickBudget`s whose limits
+come from the Policy; each item is timed with `Mark`/`Charge`, so a step spends at most its limit plus one
+item, and a catch-up step runs no item. An owner whose read didn't fit the tick's read count goes first next
+step, and no other paste starts reading that step, so a big group isn't overtaken forever; an owner that can't
+act is passed without losing its place. Owners come from `BlueprintOwners.Connected`, so tests drive simulated
+owners below the request layer. It also holds the scene-id snapshot (up to `BlueprintSceneIds.MaxAge`), the joint index connected
 copies share (`JointLinks`, rebuilt when the joint count changes or after `JointLinksMaxAge`) and the server read
 and copy-object buckets. `StopAll` and a scene change cancel every paste; a player's paste whose runner is gone
-counts as orphaned (`IsOrphaned`) and is cancelled the next time the player is checked. All its budgets are shared round-robin from a start
-that moves every tick, so with many players each gets a turn and no tick passes a server budget by more than
-the one root (or chunk) that guarantees progress.
+counts as orphaned (`IsOrphaned`) and is cancelled the next time the player is checked. `StopAll` also flushes
+the removal queue (scene end and tests). With many players each gets a turn and no step passes a server budget
+by more than the one item (root, read, or chunk) that guarantees progress.
 
 ### Deliberate exceptions to the action chain
 The rule chain is `Rpc -> FireToolAction -> CanTarget -> hook`. Blueprint departs from it on purpose:
@@ -146,16 +165,17 @@ copies through `Allow`.
 | Name | Signature | Notes |
 |---|---|---|
 | `BlueprintServerHost` | `Copy, UploadBegin, UploadChunk, Paste, Progress, Clear`, `UploadRoom( caller, length, policy )`, `CopyRoom( caller, length, policy )` | The hook bodies. `UploadRoom` and `CopyRoom` return null or `server_busy` for the server-wide upload and memory caps. |
-| `BlueprintSelector` | `Connected( target, canAccess, cap = 0, links = null )`, `Area( scene, box, connected, canAccess, cap = 0, links = null )`, `AreaBox( center, size, max )`, `JointLinks( scene )` | Area takes roots with an `Ownable` whose origin is in the box. Also follows joint components from either end (physics lists a joint only once it is built), indexed by `JointLinks` (both directions; `links` passes the runner's shared index, null builds one) and walked breadth-first from the selection. With a `cap` above 0 a selection stops once it has more than `cap` objects. Skips players, world, blocked objects. |
+| `BlueprintSelector` | `Connected( target, canAccess, cap = 0, links = null )`, `Area( scene, box, connected, canAccess, cap = 0, links = null )`, `AreaBox( center, size, max )`, `JointLinks( scene )`, `IsLeaving( go )` | `IsLeaving`: the root is `NotSaved` or waiting in the removal queue; such roots, and joints through them, are never selected, indexed or followed, and a copy aimed at one is refused `no_target`. Area takes roots with an `Ownable` whose origin is in the box. Also follows joint components from either end (physics lists a joint only once it is built), indexed by `JointLinks` (both directions; `links` passes the runner's shared index, null builds one) and walked breadth-first from the selection. With a `cap` above 0 a selection stops once it has more than `cap` objects. Skips players, world, blocked objects. |
 | `BlueprintBlocklist` | `IsBlocked( Component )`, `FindBlocked( GameObject )`, `FindBlocked( IEnumerable<GameObject> )` | The Duplicator's blocked component list, checked again on the host, including the legacy fogs and action graph components. `IActionComponent` is unavailable to scripts, so action graphs are matched by Sandbox's `SimpleActionComponent` base (every engine action component); a game's own compiled class implementing only the interface is not caught. |
 | `BlueprintSanitizer` | `Prepare( JsonArray, Scene )`, `CollectIds( node )`, `FreshIds( ids )`, `Rewrite( node, ids, BlueprintSceneIds )`, `ReadGuid( node )`, `const IdKey` | New ids, internal references follow, outside references cleared. A held blueprint's ids are collected once, by its groups walk (`BlueprintClusters.Ids`); a paste rewrites one root at a time. A resource's `{Id, Path}` id is left alone. |
 | `BlueprintSceneIds` | `new( scene )`, `Contains( id )`, `NewTick()`, `Walks`, `GatheredAt`, `const MaxAge` 2 s, `const MaxAbsent` | The scene's object and component ids (as `Guid`), gathered on first use. The runner keeps one (`SceneIds`) for every paste for up to `MaxAge`; an id it lacks walks again at most once per tick (after `NewTick`) and is then remembered as absent. |
 | `BlueprintClusters` | `static Find( JsonArray )`, `Step( JsonArray, BlueprintPasteDriver ) -> bool`, `Groups, Ids, Sizes, Walked, IsComplete, Largest` | A blueprint's roots in groups that refer to each other (union of the ids each root defines and references), in blueprint order. `Step` walks roots within the driver's read budget and returns true once all are walked; a null driver walks them all. Kept on the `BlueprintClip` so only the first paste walks. |
 | `BlueprintShape` | `static Read( JsonArray )`, `Check( placement, from, maxDistance, maxScale ) -> reason`, `Count, Roots`, `static ReadVector, ReadRotation` | Every object's transform read once from a held blueprint's JSON (`BlueprintClip.Shape`), so finite, reach and scale refusals happen before reading anything. |
-| `BlueprintPasteJob` | `new( scene, owner, data, placement, frozen, keepConstraints )`, `Prepare()`, `PrepareStep( driver )`, `Clusters`, `ReadObjects`, `IsReading`, `IsOrphaned`, `RefreshTargets`, `IsFinite()`, `FarthestFrom( point )` (infinity for a non-finite position), `LargestScale()`, `Discard()`, `Step( n )`, `Step( BlueprintPasteBudget )`, `SizeOf( i )`, `RunToEnd()`, `Cancel()`, `Roots, Spawned, Total, TotalObjects, IsPrepared, IsReleasing, IsDone, IsCancelled, OwnerId, Owner, Ids, OnPrepared, Refusal, Warmup` | One paste. `PrepareStep( driver )` reads whole groups within the driver's budget (references between roots resolve only within one batch, so each group is one batch) and returns null while more is left; once all are in it runs `OnPrepared` (null or a refusal, which discards it). `Prepare()` reads it all at once. `IsOrphaned`: its scene or runner is gone, or the runner no longer holds it. `RefreshTargets`: roots re-sent after release (deferred joints, links to another root). `Step` waits for `Warmup` (building block models from `BuilderBuildQueue.Prewarm`), spawns roots within the budget, then releases constraints a few roots per tick. `Step( n )` is n roots with no object cap. |
-| `BlueprintPasteBudget` | `Roots, Objects, Release, AtLeastOne, Spent, Spend( n )` | One paste's share of a tick. |
-| `BlueprintPasteDriver` | `static Find( scene )`, `static For( scene )`, `static StopAll( scene )`, `static Running( scene )`, `static Queued( scene )`, `Tick()`, `StepPastes()`, `SendDownloads( now )`, `NewTick()`, `TryReserve( objects )`, `ReadAllowance()`, `TakeCopySlot( now, perSecond )`, `TakeCopyObjects( now, objects )`, `TryStartNow( job )`, `Run( job )`, `Enqueue( job )`, `Position( job )`, `Holds( job )`, `JointLinks()`, `RunningCount, QueuedCount, PreparedThisTick, SceneIds, JointLinkBuilds`, `const JointLinksMaxAge` 1 s | The scene's one runner (see *Runner*). `StopAll` cancels every paste without notice and resets the ledgers. `TryReserve` spends the tick's read budget (reset only by `NewTick`; the first read of a tick always passes it) and the server read bucket. |
-| `BlueprintUndoBundle` | `static Create( scene, roots )`, `Members`, `RemoveMembers()`, `Check( budget )`, `static Sweep( budget )`, `static Watched()`, `static Find( go )`, `static Undone( UndoEvent ) -> int`, `static Root( scene )`, `static Indexed()`, `const SweepPerTick` 64 | Host-only undo holder (see *Undo*), not itself an undo listener. |
+| `BlueprintPasteJob` | `new( scene, owner, data, placement, frozen, keepConstraints )`, `Prepare()`, `PrepareStep( driver )`, `Clusters`, `ReadObjects`, `IsReading`, `IsOrphaned`, `RefreshTargets`, `IsFinite()`, `FarthestFrom( point )` (infinity for a non-finite position), `LargestScale()`, `MeasureFrom`, `MeasuredFinite, MeasuredFarthest, MeasuredScale`, `Bundle`, `ReadProgress`, `AllIn`, `Discard()`, `Step( n )`, `Step( BlueprintPasteBudget )`, `SizeOf( i )`, `RunToEnd()`, `Cancel()`, `Roots, Spawned, Total, TotalObjects, IsPrepared, IsReleasing, IsDone, IsCancelled, OwnerId, Owner, Ids, OnPrepared, Refusal, Warmup` | One paste. `PrepareStep( driver )` does one item per call: walks the next roots for groups, or reads one whole group in one batch (references between roots resolve only within one batch), and returns null while more is left; with `MeasureFrom` set each group is measured as it is read (finite, farthest from the point, largest scale), so the checks after the last read need no walk; once all are in it runs `OnPrepared` (null or a refusal, which discards it). `Prepare()` reads it all at once. `IsOrphaned`: its scene or runner is gone, or the runner no longer holds it. `RefreshTargets`: roots re-sent after release (deferred joints, links to another root). `Step` waits for `Warmup` (building block models from `BuilderBuildQueue.Prewarm`), spawns roots within the budget, then releases constraints a few roots per tick; with the budget's `OneItem` it returns after one item (a batch of roots, the switch-on, or a re-send batch) and stops at its `DeadlineMs`. A paste whose `Bundle` was undone cancels, and roots pending removal are never switched on. `Cancel` and `Discard` remove through `BlueprintPasteDriver.RemoveRoots`. `Step( n )` is n roots with no object cap. |
+| `BlueprintPasteBudget` | `Roots, Objects, Release, AtLeastOne, OneItem, DeadlineMs, Items, Rooted, Released, Spent, Spend( n )` | One paste's share of a step, kept for the whole step so several turns share it. |
+| `BlueprintPasteDriver` | `static Find( scene )`, `static For( scene )`, `static StopAll( scene )`, `static Running( scene )`, `static Queued( scene )`, `static RemoveRoots( scene, roots, owner, neverNetworked )`, `Tick()`, `Tick( catchUp )`, `StepPastes()`, `StepPastes( catchUp )`, `StepRemoval( catchUp ) -> int`, `SendDownloads( now )`, `NewTick()`, `TryReserve( objects )`, `CanRead()`, `HasSlot()`, `ReadAllowance()`, `TakeCopySlot( now, perSecond )`, `TakeCopyObjects( now, objects )`, `Run( job )`, `Enqueue( job )`, `Position( job )`, `Holds( job )`, `JointLinks()`, `Paste, Removal` (`BlueprintTickBudget` lanes), `Owners` (`BlueprintOwnerRing`), `RunningCount, QueuedCount, PreparedThisTick, SpawnedThisStep, TurnsThisStep, SceneIds, JointLinkBuilds`, `const JointLinksMaxAge` 1 s | The scene's one runner (see *Runner*). `StopAll` cancels every paste without notice, resets the ledgers and flushes the removal queue. `TryReserve` needs time left in the Paste lane, then spends the tick's read count (reset only by `NewTick`; the first read of a tick always passes it) and the server read bucket. `RemoveRoots` destroys up to `ImmediateRoots` live roots at once and hands more to `BlueprintRemoval.Take` in the Removal lane (with the "Removing n objects" notice from 32). |
+| `BlueprintUndoBundle` | `static Create( scene, roots )`, `static Create( scene, roots, owner )`, `OwnerId`, `IsRemoved`, `Members`, `RemoveMembers()`, `Check( budget )`, `static Sweep( budget )`, `static Watched()`, `static Find( go )`, `static Undone( UndoEvent ) -> int`, `static Root( scene )`, `static Indexed()`, `const SweepPerTick` 64 | Host-only undo holder (see *Undo*), not itself an undo listener. |
+| `BlueprintCopyMerge` | `new()`, `Append( DuplicationData slice )`, `Data`, `Slices` | Joins copy slices made by separate `DuplicationData.CreateFromObjects` calls into one: objects in order, bounds unioned, preview models and packages (deduplicated). Shown equal to one call by `BlueprintCopyMergeTests`; the sliced copy lane uses it next. |
 | `BlueprintUndoListener` | `Component, Global.IUndoEvents` | The one undo listener per scene, on the hidden undo root; hands each undo to `BlueprintUndoBundle.Undone`. |
 | `BlueprintDownload` | `Start( text, chunkChars, sender )`, `SendNext()`, `Reset()`, `IsActive, NextLength, Sent, Count, Rate` | One player's queued copy download; chunks are cut as they go. |
 | `BlueprintRate` | `Refill( now, rate, capacity )`, `TrySpend( n )`, `Reset()`, `Tokens` | A token bucket; the first refill starts full. |

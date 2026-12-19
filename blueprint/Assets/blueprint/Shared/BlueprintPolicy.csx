@@ -52,7 +52,7 @@ public sealed class BlueprintPolicy
 	/// The most objects, children included, all pastes together bring onto the network per tick, shared
 	/// round-robin between them; 0 for no server-wide cap.
 	/// </summary>
-	public int ServerPasteObjectsPerTick { get; set; } = 256;
+	public int ServerPasteObjectsPerTick { get; set; } = 32;
 
 	/// <summary>
 	/// The most objects, children included, the host reads (deserializes) for pastes per tick, for all
@@ -60,7 +60,34 @@ public sealed class BlueprintPolicy
 	/// each other (welds, links, wires) are one group and are read together, so their references
 	/// resolve. A group bigger than this is read alone in its tick, and later reads wait for the next.
 	/// </summary>
-	public int PrepareObjectsPerTick { get; set; } = 16;
+	public int PrepareObjectsPerTick { get; set; } = 8;
+
+	/// <summary>
+	/// Milliseconds of host time per fixed step for all pastes together: reading, bringing roots onto the
+	/// network, switching constraints on and re-sending roots. Checked before each item (one read, one
+	/// batch of roots, one re-send batch), so a step spends at most this plus one item. Catch-up steps
+	/// (the engine running a second step in one frame) do no paste work. 0 or less lifts it.
+	/// </summary>
+	public double PasteMsPerTick { get; set; } = 1.5;
+
+	/// <summary>
+	/// Milliseconds of host time per fixed step for removing big undone or cancelled pastes a few roots at
+	/// a time, and for the undo-bundle sweep after it. Catch-up steps remove nothing. 0 or less lifts it.
+	/// </summary>
+	public double RemovalMsPerTick { get; set; } = 0.5;
+
+	/// <summary>
+	/// The most objects, children and link partners included, removed per fixed step; 0 or less for no
+	/// cap. The first root of a step is always removed, even when it alone is bigger.
+	/// </summary>
+	public int RemoveObjectsPerTick { get; set; } = 64;
+
+	/// <summary>
+	/// An undo or cancel of this many roots or fewer removes them at once, as before; a bigger one hands its
+	/// roots to the removal queue, which hides them at once (frozen, never saved or copied) and removes them
+	/// over the next steps.
+	/// </summary>
+	public int ImmediateRoots { get; set; } = 8;
 
 	/// <summary>
 	/// The most objects, children included, one player's pastes may make the host read in a minute;
@@ -195,8 +222,12 @@ public sealed class BlueprintPolicy
 		ChunkChars = 16_000;
 		PastePerTick = 4;
 		PasteObjectsPerTick = 64;
-		ServerPasteObjectsPerTick = 256;
-		PrepareObjectsPerTick = 16;
+		ServerPasteObjectsPerTick = 32;
+		PrepareObjectsPerTick = 8;
+		PasteMsPerTick = 1.5;
+		RemovalMsPerTick = 0.5;
+		RemoveObjectsPerTick = 64;
+		ImmediateRoots = 8;
 		ReadObjectsPerMinute = 4000;
 		ServerReadObjectsPerSecond = 400;
 		CopyObjectsPerSecondTotal = 1000;

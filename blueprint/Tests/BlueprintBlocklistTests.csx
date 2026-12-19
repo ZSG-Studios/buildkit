@@ -33,8 +33,8 @@ public static class BlueprintBlocklistTests
 			check.True( world.LastDone && world.LastCount == 2, "it is ready with both objects" );
 
 			var before = Game.ActiveScene.Children.Count( x => !x.IsDestroyed );
-			check.Equal( "blueprint.refuse.blocked", world.Paste( new Vector3( 0f, 0f, 300f ) ), "pasting it is refused" );
-			check.True( BlueprintCallers.For( world.Caller ).Job is null, "no paste is queued" );
+			check.Equal( "blueprint.refuse.blocked", world.PasteRun( new Vector3( 0f, 0f, 300f ) ), "pasting it is refused once it is read" );
+			check.True( BlueprintCallers.For( world.Caller ).Job is { IsDone: true, IsCancelled: true }, "the paste ends cancelled" );
 
 			// Destroyed objects go at the end of the frame, so count the ones that are still live.
 			var after = Game.ActiveScene.Children.Count( x => !x.IsDestroyed );
@@ -56,8 +56,8 @@ public static class BlueprintBlocklistTests
 			var scriptedText = BlueprintData.Write( DuplicationData.CreateFromObjects( new[] { scripted }, scriptedOrigin ), scriptedOrigin );
 			check.True( scriptedText.Contains( "UpdateActionComponent" ), "the hand-made blueprint carries the action graph component" );
 			check.Equal( null, world.Upload( scriptedText, BlueprintPolicy.Current().ChunkChars ), "the action graph blueprint uploads" );
-			check.Equal( "blueprint.refuse.blocked", world.Paste( new Vector3( 0f, 0f, 300f ) ), "pasting an action graph component is refused" );
-			check.True( BlueprintCallers.For( world.Caller ).Job is null, "no action graph paste is queued" );
+			check.Equal( "blueprint.refuse.blocked", world.PasteRun( new Vector3( 0f, 0f, 300f ) ), "pasting an action graph component is refused" );
+			check.True( BlueprintCallers.For( world.Caller ).Job is { IsDone: true, IsCancelled: true }, "the action graph paste ends cancelled" );
 			check.True( !Game.ActiveScene.GetAllComponents<Sandbox.ActionGraphs.UpdateActionComponent>().Any( x => x != action && !x.GameObject.IsDestroyed ),
 				"no pasted action graph component is left in the scene" );
 

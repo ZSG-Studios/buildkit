@@ -30,7 +30,34 @@ public sealed class BlueprintPasteBudget
 	public bool AtLeastOne { get; set; }
 
 	/// <summary>
-	/// The objects brought in so far this turn.
+	/// Do one item only: one batch of roots, or the constraint switch-on, or one re-send batch. The
+	/// runner sets it so each turn is one timed item; a paste run by hand does everything it may.
+	/// </summary>
+	public bool OneItem { get; set; }
+
+	/// <summary>
+	/// The <see cref="BlueprintClock"/> time after which a batch stops early (after at least one root
+	/// or re-send): the end of the paste lane's window. Infinity for no deadline.
+	/// </summary>
+	public double DeadlineMs { get; set; } = double.PositiveInfinity;
+
+	/// <summary>
+	/// The items done on this turn (a batch of roots, the switch-on, a re-send batch, a cancel).
+	/// </summary>
+	public int Items { get; set; }
+
+	/// <summary>
+	/// The roots brought in so far with this allowance (it may last several turns of one step).
+	/// </summary>
+	public int Rooted { get; set; }
+
+	/// <summary>
+	/// The roots re-sent so far with this allowance.
+	/// </summary>
+	public int Released { get; set; }
+
+	/// <summary>
+	/// The objects brought in so far with this allowance.
 	/// </summary>
 	public int Spent { get; set; }
 

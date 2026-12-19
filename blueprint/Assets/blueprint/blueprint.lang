@@ -19,6 +19,7 @@
   "pasted": { "en": "Pasted {count} objects" },
   "loaded": { "en": "Blueprint ready: {count} objects" },
   "queued": { "en": "Paste queued: {ahead} ahead of it" },
+  "notice.removing": { "en": "Removing {count} objects" },
   "browser.name": { "en": "Name" },
   "browser.save": { "en": "Save" },
   "browser.new_folder": { "en": "New folder" },

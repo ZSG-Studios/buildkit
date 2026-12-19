@@ -37,6 +37,11 @@ public static class BlueprintPasteQueueTests
 					undone.AddRange( roots );
 				}
 			} );
+
+			// The request only puts the paste in line; the runner reads it on a later step.
+			check.Equal( 0, BlueprintCallers.For( world.Caller ).Job?.ReadObjects ?? -1, "the request reads nothing" );
+			check.Equal( 0, undoCalls, "nothing is created before it is read" );
+			BlueprintCallers.For( world.Caller ).Job?.Prepare();
 			world.Track( world.PastedRoots() );
 
 			check.Equal( null, result.Reason, "the paste starts" );
@@ -81,6 +86,7 @@ public static class BlueprintPasteQueueTests
 			// Cancel
 			check.Equal( null, world.Paste( new Vector3( 0f, 0f, 900f ) ), "another paste starts once the first is done" );
 			var second = BlueprintCallers.For( world.Caller ).Job;
+			second.Prepare();
 			second.Step( 1 );
 			second.Cancel();
 			check.True( second.IsDone && second.IsCancelled, "a cancelled paste is done" );
@@ -89,6 +95,7 @@ public static class BlueprintPasteQueueTests
 			// Undo removing every root before the paste finished counts as cancelled.
 			check.Equal( null, world.Paste( new Vector3( 0f, 0f, 1100f ) ), "a third paste starts" );
 			var third = BlueprintCallers.For( world.Caller ).Job;
+			third.Prepare();
 			foreach ( var root in third.Roots ) root.DestroyImmediate();
 			third.RunToEnd();
 			check.True( third.IsCancelled, "a paste whose objects were undone ends cancelled" );

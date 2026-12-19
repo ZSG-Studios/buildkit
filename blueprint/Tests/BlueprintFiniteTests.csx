@@ -112,7 +112,10 @@ public static class BlueprintFiniteTests
 			check.True( job is not null, "it is queued" );
 			if ( job is not null )
 			{
+				check.Equal( null, job.Prepare(), "it reads" );
 				check.True( job.IsFinite(), "an honest paste is finite" );
+				check.True( job.MeasuredFinite && job.MeasuredFarthest < policy.MaxPasteDistance, "and measured so while it was read" );
+				check.Near( 1f, job.MeasuredScale, 0.01f, "and measured unscaled" );
 				check.True( job.FarthestFrom( world.Player.WorldPosition ) < policy.MaxPasteDistance, "and in reach" );
 				check.Near( 1f, job.LargestScale(), 0.01f, "and unscaled" );
 				check.True( float.IsPositiveInfinity( job.FarthestFrom( new Vector3( float.NaN, 0f, 0f ) ) ), "distance to a NaN point is infinite, not NaN" );

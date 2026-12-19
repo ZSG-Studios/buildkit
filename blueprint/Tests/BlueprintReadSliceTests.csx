@@ -1,7 +1,7 @@
 /// <summary>
 /// Reading a paste is sliced: roots that refer to each other (links, welds) form one group and are read
 /// together, so their references resolve, while unrelated roots are read a few per tick within
-/// PrepareObjectsPerTick, also in the request. A 500-prop paste of loose props never reads more than the
+/// PrepareObjectsPerTick (the request itself reads nothing). A 500-prop paste of loose props never reads more than the
 /// budget in a tick. The tick's read budget starts over only at a fixed tick, not with a new frame. The
 /// server's read rate and each player's read allowance hold even for the first read of a tick, and roots
 /// linked to another root are re-sent once the paste is in.
@@ -80,7 +80,12 @@ public static class BlueprintReadSliceTests
 		driver.NewTick();
 		check.Equal( null, world.Paste( new Vector3( 0f, 0f, 400f ) ), "the paste starts" );
 		var job = BlueprintCallers.For( world.Caller ).Job;
-		check.True( job is { IsReading: true }, "it is read in part in its request" );
+		check.True( job is { IsReading: false, ReadObjects: 0 }, "the request reads nothing" );
+		if ( job is null ) return;
+
+		driver.NewTick();
+		driver.StepPastes();
+		check.True( job.IsReading, "the next step reads part of it" );
 		if ( job is null ) return;
 
 		world.Track( job.Roots );
@@ -122,8 +127,7 @@ public static class BlueprintReadSliceTests
 		check.True( driver.TryReserve( 4 ), "the first read of a tick goes ahead, whatever its size" );
 		using ( Time.Scope( Time.Now + 1.0, 0.01 ) )
 		{
-			check.True( !driver.TryReserve( 4 ), "a paste request in a later frame of the same tick doesn't" );
-			check.True( !driver.TryStartNow( new BlueprintPasteJob( scene, world.Caller, null, global::Transform.Zero, true, true ) ), "and can't start reading" );
+			check.True( !driver.TryReserve( 4 ), "a read in a later frame of the same tick doesn't" );
 		}
 
 		driver.NewTick();
@@ -166,7 +170,7 @@ public static class BlueprintReadSliceTests
 		b.Destroy();
 	}
 
-	// 500 loose props: the request and every tick read at most the budget, and each tick stays cheap.
+	// 500 loose props: the request reads nothing, every tick reads at most the budget, and each tick stays cheap.
 	static void Big( BlueprintCheck check, BlueprintTestWorld world, BlueprintPolicy policy, Scene scene )
 	{
 		var corner = new Vector3( -500f, 600f, 0f );
@@ -192,7 +196,7 @@ public static class BlueprintReadSliceTests
 		if ( job is null ) return;
 
 		world.Track( job.Roots );
-		check.True( job.ReadObjects <= 16, $"the request reads no more than the budget: {job.ReadObjects}" );
+		check.Equal( 0, job.ReadObjects, "the request reads nothing" );
 		check.True( requestMs < TickBudgetMs, $"the request took {requestMs:0} ms" );
 
 		var reads = new List<int>();

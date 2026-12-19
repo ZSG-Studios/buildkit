@@ -61,16 +61,41 @@ Every budget is a `BlueprintPolicy` field a host game can change; `Reset()` rest
 server with many players (64 and more) building at once smooth: no player's action can stall a tick, flood the
 network or fill the host's memory, and busy moments queue work instead of refusing it.
 
+**Time lanes.** Blueprint's host work runs in two fixed time budgets per fixed step (Buildkit's total is 8 ms per
+step, 40% of a 20 ms tick at 50 Hz, see `Docs/Rules.md`): the **Paste lane** (`PasteMsPerTick` 1.5 ms) and the
+**Removal lane** (`RemovalMsPerTick` 0.5 ms). Work is cut into items, and the lane checks its time before each
+one: the first item of a step always runs, later ones only while time is left, so a step spends at most its
+limit plus one item. Each item kind has a hard size: one read (the next roots walked for groups, or one group
+read in one batch), one batch of up to `PastePerTick` roots brought in, the constraint switch-on of one paste,
+one re-send batch of up to `ReleaseRootsPerTick` roots, one removed root. Both lanes do nothing on a catch-up
+step (the engine running a second step in one frame), so an overloaded server never doubles Blueprint's work.
+Turns go round by owner: a player with three pastes queued gets one turn per round, like everyone else.
+
+**Copy and paste are asynchronous.** The paste request only checks (shape, reach, spawn rules, allowances) and
+puts the paste in line; nothing is read in the RPC, and the status line shows *n/m* as it comes in. Copies are
+still serialized in their RPC (the sliced copy lane is next; `BlueprintCopyMergeTests` shows merged slices equal
+one copy).
+
+**Big undos go over a few steps.** Undoing (or cancelling, or discarding) a paste of more than `ImmediateRoots`
+roots hands them to the removal queue: at once they are hidden from everything (`NotSaved`, bodies frozen, out
+of every selection), the undo-history entry goes as usual and the next undo reaches the older entry at once;
+then the Removal lane removes them newest first, owner by owner, at most `RemoveObjectsPerTick` objects a step.
+32 roots or more show a "Removing n objects" notice. They still count toward Sandbox's prop limits until gone.
+
 | Field | Default | Scope | What it protects |
 |---|---|---|---|
+| `PasteMsPerTick` | 1.5 ms | server, per step | The Paste lane: reads, roots brought in, constraint switch-ons and re-sends of all pastes together. 0 or less lifts it. |
+| `RemovalMsPerTick` | 0.5 ms | server, per step | The Removal lane: queued roots removed, then the undo-bundle sweep in what is left. An undo's own burst draws from the same window. |
+| `RemoveObjectsPerTick` | 64 | server, per step | Objects removed per step, children and link partners counted; the first root of a step always goes. |
+| `ImmediateRoots` | 8 | per undo or cancel | Up to this many roots are removed at once, as before; more go through the removal queue. |
 | `MaxObjects` | 500 | per blueprint | Roots one copy, upload or paste may hold. |
 | `MaxTotalObjects` | 2000 | per blueprint | Objects counting every child; checked on the JSON before any reading. It also bounds the largest group read in one go (Known limits). |
 | `MaxChars` | 8,000,000 | per blueprint | Text size of one transfer. |
 | `ChunkChars` | 16,000 | per chunk | Size of one transfer RPC. |
-| `PastePerTick` | 4 | per paste, per tick | Roots one paste spawns in a tick. |
+| `PastePerTick` | 4 | per paste, per tick | Roots one paste spawns in a tick (and in one item). |
 | `PasteObjectsPerTick` | 64 | per paste, per tick | Objects (children counted) one paste spawns in a tick; a bigger root still comes in, alone. |
-| `ServerPasteObjectsPerTick` | 256 | server, per tick | Objects all pastes spawn together, shared round-robin from a rotating start; the first paste visited always gets one root, so nothing starves. |
-| `PrepareObjectsPerTick` | 16 | server, per tick | Objects read (deserialized) or walked for pastes in a tick, the request included. Roots that refer to each other are one group, read together; other roots are read a few per tick. The first group of a tick always goes ahead; later ones wait. Reading costs about 0.55 to 0.7 ms per object (`BlueprintCostTests`, `integration/Docs/Scale.md`), so a tick reads about 10 ms. |
+| `ServerPasteObjectsPerTick` | 32 (was 256) | server, per tick | Objects all pastes bring onto the network together, a network-create cap beside the Paste lane; the step's first root always comes in, so nothing starves. |
+| `PrepareObjectsPerTick` | 8 (was 16) | server, per tick | Objects read (deserialized) or walked for pastes in a tick, beside the Paste lane. Roots that refer to each other are one group, read together; other roots are read a few per tick. The first read of a tick always goes ahead; later ones wait, and the owner whose read waited goes first next step. Reading costs about 0.55 to 0.7 ms per object (`BlueprintCostTests`, `integration/Docs/Scale.md`). |
 | `ReadObjectsPerMinute` | 4000 | per player, per minute | Objects one player's pastes may make the host read, refilled steadily; a full allowance holds a minute's worth. A paste over what is left is refused ("Slow down a little"); a blueprint bigger than the whole allowance pastes once it is full. |
 | `ServerReadObjectsPerSecond` | 400 | server, per second | Objects read for all pastes together; reads wait, oldest first, while it is spent. It saves up to `MaxTotalObjects`, so the largest group can always be read, and bounds how often one can be: one 2000-object group every 5 seconds. |
 | `ReleaseRootsPerTick` | 8 | per paste, per tick | Roots re-sent to clients after a paste switches its constraints on; each root is re-sent once, however many joints it holds. |
@@ -88,27 +113,39 @@ network or fill the host's memory, and busy moments queue work instead of refusi
 
 Other bounds without a setting: a whole paste is one undo-history update (a bundle holds its roots), and one
 undo listener serves every bundle, so an undo by anyone costs one lookup per object it removes, whatever the
-number of bundles; bundles are checked 64 per tick for emptiness; departed players' blueprints, uploads and
+number of bundles; bundles are checked up to 64 roots per step for emptiness, 16 at a time inside what is left
+of the Removal lane; departed players' blueprints, uploads and
 downloads are freed within a second; a reference from a paste to the rest of the scene is checked against one
 snapshot of the scene's ids, kept up to 2 seconds and shared by every paste, and walked again at most once per
 tick, only for an id it hasn't seen (an id found absent once is remembered); a held blueprint is walked for
 its groups once, by its first paste, within the read budget; connected copies share one index of the scene's
 joints, built again when the scene's joint count changes or after a second; a copy stops as soon as it passes
-`MaxObjects`.
+`MaxObjects`. The host's checks after the last read (real numbers, reach, scale) use what was measured group by
+group while reading, so they no longer walk the whole paste in one item.
 
-The worst a player can make one tick cost is reading one group of roots that refer to each other: at
-0.55 to 0.7 ms per object, about 1.1 to 1.4 s for a group of `MaxTotalObjects` (2000) objects, such as one
-root with 2000 children. `ServerReadObjectsPerSecond` lets that happen at most once every 5 seconds for the
-whole server, and `ReadObjectsPerMinute` twice a minute for one player. Loose props, or several contraptions
-pasted together, are read 16 objects a tick. A server wanting smaller worst cases lowers `MaxTotalObjects`.
+The worst a player can make one tick cost is still reading one group of roots that refer to each other, the
+one item the Paste lane always admits: at 0.55 to 0.7 ms per object, about 1.1 to 1.4 s for a group of
+`MaxTotalObjects` (2000) objects, such as one root with 2000 children. `ServerReadObjectsPerSecond` lets that
+happen at most once every 5 seconds for the whole server, and `ReadObjectsPerMinute` twice a minute for one
+player. Loose props, or several contraptions pasted together, are read 8 objects a tick. Splitting groups into
+reads of at most 8 objects is next (Known limits); until then a server wanting smaller worst cases lowers
+`MaxTotalObjects`.
 
-Measured in the editor (200 props, single machine, `Tests/BlueprintCostTests.csx`): area copy 14 ms, shape
-check before reading 1.2 ms, reading all 200 for a paste at once 113 ms, a runner tick spawning them 0.2 ms on average
-(1.4 ms at most), a scene-id snapshot of 1,200 objects 4 to 19 ms, then 200 lookups 0.2 ms, joint index 0.04 ms.
-The 500-prop integration benchmark (`integration/Docs/Scale.md`) measured the paste request at 334 to 357 ms when
-it read every prop at once; read 16 objects a tick it measured 40 ms for the request (most of it the first
-walk), ticks of 2.6 ms on average and 11 ms at most (23 ms for the one that runs the host's checks on the whole
-paste), and 540 ms of host time for the whole paste.
+Measured in the editor (single machine; `Tests/BlueprintCostTests.csx`, `BlueprintBudgetTests`,
+`BlueprintUndoSliceTests`, `BlueprintPasteRequestTests`), warm unless said:
+- 200-prop paste request: 1.7 to 5 ms warm (13 to 29 ms in a fresh script load), nothing read; it was
+  15 to 88 ms when the request read the first budget, and 334 to 357 ms for 500 props when it read all.
+- 200-prop paste under the default lanes: 130 to 177 steps, 3.3 to 3.7 ms per step on average, the slowest
+  warm step 4.3 to 5.9 ms, the largest single item 3.2 to 5.2 ms (one read). The first step after a script
+  load compiles the runner's code once: about 270 to 300 ms, cold only.
+- Eight players each pasting 20 props: 48 steps, slowest step 3.8 ms, largest item 0.94 ms; every step within
+  its limit plus its largest item; with a driven clock every owner gets its first read in the first step.
+- Undo of a 200-prop paste: the undo call 4.6 to 4.8 ms (Sandbox's undo plus the hand-over, 1.3 ms for 200
+  roots, plus the burst within the Removal window); the rest removed over 3 to 4 steps, 0.6 to 0.8 ms of
+  Removal time in all. Before, the undo frame destroyed every root at once: 4.1 to 7.6 ms warm and 61.6 ms cold
+  for 500 props, then up to 16.5 ms in the next frame's real destroy.
+- Area copy of 200 props 35 to 68 ms (still one item in the copy RPC), shape check 2.3 ms, a scene-id snapshot
+  of about 1,800 objects 21 ms, then 200 lookups 0.5 ms, joint index 0.1 ms.
 
 ## Known limits
 Accepted trade-offs, with why:
@@ -144,18 +181,38 @@ Accepted trade-offs, with why:
   than `PrepareObjectsPerTick` is read alone in its tick (about 0.55 to 0.7 ms per object, see
   `integration/Docs/Scale.md`: 500 objects wired or welded into one group stall one tick for about a third of
   a second, 334 to 357 ms; a group of `MaxTotalObjects` for up to 1.4 s). The server's and each player's
-  read allowances bound how often (Performance and limits). Splitting a group needs the engine to resolve
-  references across batches. The walk that finds the groups is also per root: one root with thousands of
-  children is walked in one tick.
-- **A copy is made in one tick.** Serializing a contraption is the engine's Duplicator; it can't be spread
-  over ticks. `CopiesPerSecondTotal`, `CopyObjectsPerSecondTotal` and `MaxObjects` bound how often and how big. An area copy looks at
+  read allowances bound how often (Performance and limits). The engine does resolve a reference to an
+  object read in an earlier batch (`BlueprintSplitReadTests`: a weld, a Circuit-style component wire), so
+  reading groups in reference order in slices of at most `ReadSliceObjects` (8) objects, with a
+  `MaxGroupObjects` refusal for a tight cycle, is the next step; until it ships, this item is unbounded by
+  time. The walk that finds the groups is also per root: one root with thousands of children is walked in one
+  tick.
+- **A copy is made in one tick.** Serializing a contraption is still done in the copy RPC. Merged slices of
+  `DuplicationData.CreateFromObjects` equal one call (`BlueprintCopyMergeTests`, 100 welded and wired roots), so
+  a sliced copy lane (`CopyMsPerTick`, `CopySliceRoots`) is the next step. Until then
+  `CopiesPerSecondTotal`, `CopyObjectsPerSecondTotal` and `MaxObjects` bound how often and how big. An area copy looks at
   every root object in the scene (cheap checks first) rather than a physics query, which would miss objects
   without colliders. Connected copies share an index of every joint in the scene, built again when the joint
   count changes or after a second: a joint whose body was changed in that second (same count) may be followed
   as it was, which only changes which of your own objects the copy takes.
-- **Queued pastes report later.** A paste that waits in line is read after its tool action is posted, so the
-  post-action lists no created objects for it, and a refusal found when it is read (blocked object, spawn
-  rule) arrives as a notice instead of the tool's answer.
+- **Pastes report later.** Every paste is read on the steps after its request, after its tool action is
+  posted, so the post-action lists no created objects (host games see the roots through `ISpawnEvents` once
+  read), and a refusal found when it is read (blocked object, reach of what was read, spawn rule) arrives as a
+  notice instead of the tool's answer.
+- **Removal is spread, not free.** Roots handed to the removal queue still exist, hidden and frozen, for a few
+  steps (about 0.1 s for a 200-prop undo), and still count toward Sandbox's prop limits until gone. The queue
+  removes whole roots with `Destroy()`, because the engine's docs don't say `DestroyImmediate` sends the network
+  destroy the same way: the Removal lane times only the call, and the real destroy lands at the start of the
+  next frame, untimed, bounded by `RemoveObjectsPerTick`. The undo call itself still pays Sandbox's own undo
+  and the hand-over (marking each root, about 1.3 ms for 200). A script reload loses the queue (development
+  only): its roots stay hidden until the scene ends. Sandbox's own bulk removals (cleanup, a player leaving,
+  Duplicator undo) stay one-frame.
+- **A paste's constraints switch on together.** Once every root is in, all of a paste's joints switch on in one
+  item, so bodies are never joined to some and not others; for a paste with hundreds of joints that item is
+  the biggest after a read.
+- **Fixed budgets.** The lanes are fixed per step, set in the Policy; they don't lend time to each other or
+  adapt to the server's frame time beyond skipping catch-up steps. That waits for measurements from a real
+  64-player server. The first step after a script load compiles Blueprint's runner (a few hundred ms, once).
 - **Scene references use a snapshot.** Scripts can't look an id up in the scene's directory, so references
   from a paste to objects outside it are checked against a snapshot of the scene's ids (only when a paste
   refers outside itself; model and material ids are skipped). The snapshot is shared for up to 2 seconds; an
@@ -182,10 +239,10 @@ These need real mouse and keyboard in a running game; check them by hand after c
 - The settings rows render under the browser, in order (Copy an area, Area size, Area takes connected, then Paste frozen, Paste at original position, Keep constraints), and changing one changes the tool (the automated test checks the rows' order and that the Copy an area switch changes the tool; this checks how they look and that the slider works).
 - The status line shows the held object count, *n%* during a download, and *n/m* during a paste; the notice appears when the paste ends.
 - The browser sheet: its labels read as English words (the automated test sees them only as phrase keys, since the harness has no Blueprint phrases), its notices (saved, refused, copied) read as English, every button, folder navigation, selection border and check (selecting never moves anything), the name field, Copy text (clipboard) and Import (pasting text into the field), and its look in the tool menu at 16:9, 4:3 and 21:9.
-- Undo from the undo menu or key removes a whole paste in one step, also mid-paste (automated through `Player.RunUndo`, by hand through the real input).
+- Undo from the undo menu or key removes a whole paste in one step, also mid-paste (automated through `Player.RunUndo`, by hand through the real input). A big paste disappears over a few ticks with the "Removing n objects" notice, and on a second client the roots vanish too (the removal queue uses `Destroy()`; whether `DestroyImmediate` would network the same way needs a real `-joinlocal` client).
 - A second client: copy and paste as a non-host (download and upload over the network), the upload limit refusal as a client, refusing someone else's prop with prop protection on.
 - A 200-prop contraption with Circuit wires and a Chip: save, restart the map, load and paste queued. (The automated round trip uses a stand-in component with a wire list and long source, since addons must not depend on each other.)
 - A client who disconnects mid-paste: the rest of the paste stops and what came in is removed.
-- Several players pasting and copying big contraptions at once on a real server: pastes queue with the notice and start on their own, downloads arrive at a steady pace (*n%*), and nobody's frame rate stalls beyond the one-tick read of a paste.
+- Several players pasting and copying big contraptions at once on a real server: pastes queue with the notice and start on their own, downloads arrive at a steady pace (*n%*), and nobody's frame rate stalls beyond the one-tick read of a paste. The automated budget tests drive the runner's steps directly; frame-driven runs and a real 64-player `-joinlocal` measurement aren't automated.
 - Loading a file as a client when the server refuses it (for example over the object limit): no ghost or Paste hint appears.
 - A contraption of curved building blocks: the paste waits for the block models, then comes in without a stall; with Building Blocks off for you, the paste is refused.

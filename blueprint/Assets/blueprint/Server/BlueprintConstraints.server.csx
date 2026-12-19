@@ -59,7 +59,8 @@ public static class BlueprintConstraints
 			var go = joint.GameObject;
 			if ( go != root )
 			{
-				if ( !go.Enabled || objects.Contains( go ) ) continue;
+				// Switched off below, so a second joint on the same object is passed over here: no list search.
+				if ( !go.Enabled ) continue;
 				go.Enabled = false;
 				objects.Add( go );
 			}

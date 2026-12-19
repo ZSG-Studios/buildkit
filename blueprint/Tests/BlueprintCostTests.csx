@@ -1,7 +1,7 @@
 /// <summary>
 /// What Blueprint's hot paths cost the host, timed with a fresh Stopwatch each: an area copy of 200
-/// props, the shape check that refuses a bad paste before any reading, the paste request that reads
-/// all 200 (one tick's read budget), each runner tick of that paste under the default budgets, a
+/// props, the shape check that refuses a bad paste before any reading, the paste request (which reads
+/// nothing), each runner tick of that paste under the default read and time budgets, a
 /// scene-reference lookup by id against a walk over the whole scene, and building the joint links.
 /// Budgets are generous, several times what was measured (README, Performance and limits), so the
 /// test catches a path going back to scanning everything, not ordinary noise.
@@ -54,12 +54,16 @@ public static class BlueprintCostTests
 
 			var driver = BlueprintPasteDriver.For( scene );
 			driver.NewTick();
+
+			// The runner's default read count and Paste lane, as a server runs them.
+			policy.PrepareObjectsPerTick = 8;
+			policy.PasteMsPerTick = 1.5;
 			watch = System.Diagnostics.Stopwatch.StartNew();
 			var paste = world.Paste( new Vector3( 0f, 0f, 600f ) );
 			var pasteMs = watch.Elapsed.TotalMilliseconds;
 			check.Equal( null, paste, "the paste starts" );
 			var job = BlueprintCallers.For( world.Caller ).Job;
-			check.True( job is { IsPrepared: true }, "with no read budget it is read whole in its request" );
+			check.True( job is { IsPrepared: false, ReadObjects: 0 }, "the request reads nothing" );
 			numbers.Add( $"paste_request_{count}_ms={pasteMs:0.##}" );
 			if ( job is null ) return check.Result();
 
@@ -75,17 +79,22 @@ public static class BlueprintCostTests
 
 			var ticks = new List<double>();
 			var objects = new List<int>();
+			var items = new List<double>();
 			var guard = 0;
 			while ( !job.IsDone && guard++ < 500 )
 			{
 				watch = System.Diagnostics.Stopwatch.StartNew();
+				driver.NewTick();
 				objects.Add( driver.StepPastes() );
 				ticks.Add( watch.Elapsed.TotalMilliseconds );
+				items.Add( driver.Paste.LargestItemMs );
 			}
 
 			check.True( job.IsDone && !job.IsCancelled, "the paste finishes" );
 			check.True( objects.Max() <= Math.Min( policy.PasteObjectsPerTick, policy.PastePerTick ), "no tick brings in more than one paste's budget" );
-			numbers.Add( $"ticks={ticks.Count} tick_avg_ms={ticks.Average():0.###} tick_max_ms={ticks.Max():0.###}" );
+			// The first step compiles the runner's paths in a fresh script load (cold); the rest are warm.
+			var warm = ticks.Skip( 1 ).DefaultIfEmpty( 0 ).Max();
+			numbers.Add( $"ticks={ticks.Count} tick_avg_ms={ticks.Average():0.###} tick_first_ms={ticks[0]:0.###} tick_max_warm_ms={warm:0.###} largest_item_ms={items.Max():0.###}" );
 
 			// The scene snapshot a tick's pastes share when they refer outside themselves: one walk, then lookups.
 			var ids = scene.GetAllObjects( false ).Take( 200 ).Select( x => x.Id.ToString() ).ToList();
@@ -107,8 +116,9 @@ public static class BlueprintCostTests
 			check.True( copyMs < 5000, $"copying {count} props took {copyMs:0} ms" );
 			check.True( shapeCheckMs < 50, $"the shape check took {shapeCheckMs:0.00} ms" );
 			check.True( walkMs < 1000, $"the scene walk took {walkMs:0.00} ms" );
-			check.True( pasteMs < 5000, $"the paste request took {pasteMs:0} ms" );
-			check.True( ticks.Max() < 100, $"the slowest paste tick took {ticks.Max():0.00} ms" );
+			check.True( pasteMs < 50, $"the paste request took {pasteMs:0.00} ms" );
+			check.True( ticks[0] < 5000, $"the first (cold) paste tick took {ticks[0]:0} ms" );
+			check.True( warm < 100, $"the slowest warm paste tick took {warm:0.00} ms" );
 			check.True( lookupMs < 50, $"200 id lookups took {lookupMs:0.00} ms" );
 		}
 		finally

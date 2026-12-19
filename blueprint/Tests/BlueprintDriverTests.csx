@@ -33,9 +33,11 @@ public static class BlueprintDriverTests
 
 			check.Equal( 1, scene.GetAllComponents<BlueprintPasteDriver>().Count( x => !x.GameObject.IsDestroyed ), "one runner for the scene" );
 			check.Equal( world.Caller.Id, job.OwnerId, "the paste knows whose it is" );
-			check.Equal( 1, driver.RunningCount, "it is running" );
+			check.Equal( 1, driver.QueuedCount, "the request only puts it in line" );
+			check.Equal( 0, job.ReadObjects, "nothing is read in the request" );
 			check.True( driver.StepPastes() > 0, "a tick brings objects in" );
 			check.Equal( 2, job.Spawned, "a tick brings in PastePerTick roots" );
+			check.Equal( 1, driver.RunningCount, "it is running" );
 			var ticks = 1;
 			while ( !job.IsDone && ticks < 20 )
 			{

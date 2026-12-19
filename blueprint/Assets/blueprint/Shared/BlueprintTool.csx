@@ -475,9 +475,10 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 		FirePostToolAction( ToolInput.Primary );
 	}
 
-	// A paste read in its request reports its roots as created by this action
-	// (IToolActionEvents.PostActionData.CreatedObjects) when FirePostToolAction runs. One that waited in
-	// line is read on a later tick, after the action was posted, so it reports nothing here.
+	// Roots reported while the request runs count as created by this action
+	// (IToolActionEvents.PostActionData.CreatedObjects) when FirePostToolAction runs. Blueprint's host never
+	// reads a paste in its request (it is read on later steps, after the action was posted), so a paste
+	// reports nothing here; host games see its roots through ISpawnEvents once it is read.
 	void TrackPaste( List<GameObject> roots )
 	{
 		if ( inPaste ) Track( roots.ToArray() );

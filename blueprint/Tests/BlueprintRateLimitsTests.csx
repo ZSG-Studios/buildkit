@@ -41,14 +41,20 @@ public static class BlueprintRateLimitsTests
 			check.Equal( null, world.Upload( text, policy.ChunkChars ), "again" );
 
 			// Server-wide paste cap: pastes over it wait in line instead of being refused. The tests run
-			// no ticks, so a started paste keeps running until the runner is stepped by hand.
+			// no ticks, so the runner is stepped by hand. A request only puts the paste in line; it starts on
+			// the next step.
 			var scene = Game.ActiveScene;
 			policy.MaxRunningPastes = 1;
 			check.Equal( 0, BlueprintPasteDriver.Running( scene ), "no paste runs yet" );
 			check.Equal( null, world.Paste( new Vector3( 0f, 0f, 300f ) ), "a paste starts under the cap" );
+			var driver = BlueprintPasteDriver.Find( scene );
+			check.True( session.Job is { ReadObjects: 0 }, "the request reads nothing" );
+			policy.PastePerTick = 1;
+			driver.NewTick();
+			driver.StepPastes();
 			var first = session.Job;
 			check.Equal( 1, BlueprintPasteDriver.Running( scene ), "and runs" );
-			check.True( first is not null && first.IsPrepared, "it was read at once" );
+			check.True( first is not null && first.IsPrepared, "it was read on the next step" );
 
 			// The paste goes on without this player waiting on it, as another player's would.
 			session.Job = null;
@@ -61,14 +67,12 @@ public static class BlueprintRateLimitsTests
 			check.True( !hooks.Progress( world.Caller ).Done, "the queued paste shows as under way" );
 			check.Equal( "blueprint.refuse.busy", world.Paste( new Vector3( 0f, 0f, 900f ) ), "its player still runs one paste at a time" );
 
-			var driver = BlueprintPasteDriver.Find( scene );
 			var guard = 0;
 			while ( first is { IsDone: false } && guard++ < 20 ) driver.StepPastes();
 			check.True( first is { IsDone: true, IsCancelled: false }, "the first paste finishes" );
-			check.True( queued is { IsPrepared: false }, "the queued one waits for the next tick" );
 			driver.NewTick();
 			driver.StepPastes();
-			check.True( queued is { IsPrepared: true }, "a free slot reads the queued paste on the next tick" );
+			check.True( queued is { IsPrepared: true }, "a free slot reads the queued paste" );
 			check.Equal( 0, BlueprintPasteDriver.Queued( scene ), "nothing waits any more" );
 			world.Track( queued?.Roots ?? new List<GameObject>() );
 			guard = 0;
@@ -78,10 +82,13 @@ public static class BlueprintRateLimitsTests
 
 			session.Job = null;
 			policy.MaxRunningPastes = 0;
+			policy.PastePerTick = 1;
 			check.Equal( null, world.Paste( new Vector3( 0f, 0f, 1200f ) ), "with no cap a paste runs" );
 			session.Job = null;
 			driver.NewTick();
 			check.Equal( null, world.Paste( new Vector3( 0f, 0f, 1500f ) ), "and another" );
+			driver.NewTick();
+			driver.StepPastes();
 			check.Equal( 2, BlueprintPasteDriver.Running( scene ), "two pastes run" );
 
 			BlueprintPasteDriver.StopAll( scene );

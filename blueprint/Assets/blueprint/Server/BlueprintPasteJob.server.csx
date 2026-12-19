@@ -7,7 +7,12 @@
 // (OnPrepared). Step then brings roots onto the network within a budget of objects per tick.
 // Constraints wait until every body is in, then switch on together, and the roots holding them, and
 // the roots linked or wired to another root, are re-sent to clients a few per tick.
-// BlueprintPasteDriver decides when each stage runs; Prepare, Step( n ) and RunToEnd run a paste by hand.
+// BlueprintPasteDriver decides when each stage runs, one item per turn (one read, one batch of roots,
+// the constraint switch-on, or one re-send batch); Prepare, Step( n ) and RunToEnd run a paste by hand.
+// Reach, scale and real numbers are measured on each group as it is read, so the host's checks after
+// the last read don't walk the whole paste again. A cancelled or discarded paste of more than
+// ImmediateRoots roots hands them to BlueprintRemoval instead of destroying them in one call, and a paste
+// whose undo bundle was undone while it was still coming in cancels: no unreleased root is switched on.
 //
 
 using System.Text.Json.Nodes;
@@ -35,6 +40,9 @@ public sealed class BlueprintPasteJob
 	GameObject[] byIndex;
 	int nextGroup;
 	bool started;
+	bool measuredFinite = true;
+	float measuredFarthest;
+	float measuredScale;
 
 	/// <summary>
 	/// Every root the paste creates, in blueprint order once it is read. While it is being read, the
@@ -76,6 +84,11 @@ public sealed class BlueprintPasteJob
 	/// True once every root is in and the constraints are on, while the roots holding them are re-sent.
 	/// </summary>
 	public bool IsReleasing => releasing && !IsDone;
+
+	/// <summary>
+	/// True once every root has been brought in (or passed over as removed), before or while releasing.
+	/// </summary>
+	public bool AllIn => IsPrepared && !IsDone && Spawned >= Roots.Count;
 
 	/// <summary>
 	/// True once the paste finished or was cancelled.
@@ -143,6 +156,43 @@ public sealed class BlueprintPasteJob
 	public string Refusal { get; set; }
 
 	/// <summary>
+	/// Where reach is measured from while the paste is read (the pasting player's position), or null to
+	/// measure nothing while reading. See <see cref="MeasuredFarthest"/>.
+	/// </summary>
+	public Vector3? MeasureFrom { get; set; }
+
+	/// <summary>
+	/// The largest distance from <see cref="MeasureFrom"/> to any object read so far, children included
+	/// (infinity for one that isn't at a real position). Measured group by group while reading, so the
+	/// host's checks don't walk the whole paste again: <see cref="FarthestFrom"/> without the walk.
+	/// </summary>
+	public float MeasuredFarthest => measuredFarthest;
+
+	/// <summary>
+	/// The largest world scale along any axis of any object read so far (infinity for one that isn't a
+	/// real number): <see cref="LargestScale"/> without the walk.
+	/// </summary>
+	public float MeasuredScale => measuredScale;
+
+	/// <summary>
+	/// Whether every object read so far has a real position, rotation and scale: <see cref="IsFinite"/>
+	/// without the walk.
+	/// </summary>
+	public bool MeasuredFinite => measuredFinite;
+
+	/// <summary>
+	/// The undo bundle of this paste, once it is read (null for a single root). When it is undone while
+	/// roots are still coming in, the paste cancels.
+	/// </summary>
+	public BlueprintUndoBundle Bundle { get; set; }
+
+	/// <summary>
+	/// How far reading has got: roots walked for groups plus objects read. The runner compares it before
+	/// and after a read turn to tell a read that waits for the budget from one that did something.
+	/// </summary>
+	public int ReadProgress => ReadObjects + (Clusters?.Walked ?? 0);
+
+	/// <summary>
 	/// A paste of <paramref name="blueprint"/>'s objects (copied, the blueprint is left alone) placed at
 	/// <paramref name="at"/> and owned by <paramref name="pastedBy"/>.
 	/// </summary>
@@ -165,10 +215,12 @@ public sealed class BlueprintPasteJob
 	public string Prepare() => PrepareStep( null );
 
 	/// <summary>
-	/// Reads the next groups of roots, switched off, each in one batch, while <paramref name="driver"/>'s
-	/// read budget takes them (<see cref="BlueprintPasteDriver.TryReserve"/>; null reads everything).
-	/// After the last group it runs <see cref="OnPrepared"/>. Returns null (see <see cref="IsPrepared"/>
-	/// for whether it is all in), or a refusal reason code after removing whatever it read.
+	/// Reads one item, switched off: with <paramref name="driver"/>, the next roots walked for groups, or
+	/// else the next group of roots in one batch, if the driver's read budget takes it
+	/// (<see cref="BlueprintPasteDriver.TryReserve"/>); with null, everything. After the last group it runs
+	/// <see cref="OnPrepared"/>. Returns null (see <see cref="IsPrepared"/> for whether it is all in, and
+	/// <see cref="ReadProgress"/> for whether it read anything), or a refusal reason code after removing
+	/// whatever it read.
 	/// </summary>
 	public string PrepareStep( BlueprintPasteDriver driver )
 	{
@@ -184,7 +236,12 @@ public sealed class BlueprintPasteJob
 		// The first paste of a held blueprint walks it for its groups first, within the same budget.
 		started = true;
 		Clusters ??= new BlueprintClusters();
+		var walked = Clusters.Walked;
+		var complete = Clusters.IsComplete;
 		if ( !Clusters.Step( source, driver ) ) return null;
+
+		// Under the runner, walking is an item of its own: the first group is read on the next turn.
+		if ( driver is not null && !complete && Clusters.Walked > walked ) return null;
 
 		if ( idMap is null )
 		{
@@ -212,6 +269,9 @@ public sealed class BlueprintPasteJob
 
 			nextGroup++;
 			ReadObjects += cost;
+
+			// Under the runner, one group per turn; the last group goes on to the host's checks.
+			if ( driver is not null && nextGroup < groups.Count ) return null;
 		}
 
 		// Every group is in: the roots go back into blueprint order.
@@ -271,6 +331,7 @@ public sealed class BlueprintPasteJob
 
 		foreach ( var root in read )
 		{
+			if ( MeasureFrom is { } from ) Measure( root, from );
 			if ( !keepConstraints ) BlueprintConstraints.Strip( root );
 			if ( frozen ) BlueprintConstraints.Freeze( root );
 			BlueprintConstraints.Defer( root, deferredObjects, deferredComponents );
@@ -279,6 +340,25 @@ public sealed class BlueprintPasteJob
 		}
 
 		return null;
+	}
+
+	// Reach, scale and real numbers of one root just read, every object under it, as FarthestFrom,
+	// LargestScale and IsFinite measure them, so the host's checks after the last read cost nothing more.
+	void Measure( GameObject root, Vector3 from )
+	{
+		foreach ( var go in root.GetAllObjects( false ) )
+		{
+			var world = go.WorldTransform;
+			if ( !BlueprintPlacement.IsFinite( world ) ) measuredFinite = false;
+
+			var distance = go.WorldPosition.Distance( from );
+			if ( !float.IsFinite( distance ) ) measuredFarthest = float.PositiveInfinity;
+			else if ( distance > measuredFarthest ) measuredFarthest = distance;
+
+			var scale = go.WorldScale;
+			if ( !BlueprintPlacement.IsFinite( scale ) ) measuredScale = float.PositiveInfinity;
+			else measuredScale = Math.Max( measuredScale, Math.Max( Math.Abs( scale.x ), Math.Max( Math.Abs( scale.y ), Math.Abs( scale.z ) ) ) );
+		}
 	}
 
 	// A root with a link or wire (ManualLink) to another root. Roots come onto the network a few per
@@ -363,36 +443,53 @@ public sealed class BlueprintPasteJob
 		if ( IsDone ) return true;
 		if ( !IsPrepared ) return false;
 
+		// Its undo ran while it was still coming in: the bundle handed every root to removal, so nothing
+		// more is switched on and the paste ends cancelled.
+		if ( Bundle is { IsRemoved: true } )
+		{
+			Cancel();
+			budget.Items++;
+			return true;
+		}
+
 		// Building block models are built over the next frames first, as Sandbox's Duplicator does,
 		// so bringing the blocks in doesn't stall a frame.
 		if ( Warmup is { IsCompleted: false } ) return false;
 		if ( Warmup is not null && !(Warmup.IsCompletedSuccessfully && Warmup.Result) )
 		{
 			Cancel();
+			budget.Items++;
 			return true;
 		}
 
 		if ( !releasing )
 		{
 			var roots = 0;
-			while ( Spawned < Roots.Count && roots < budget.Roots )
+			while ( Spawned < Roots.Count && budget.Rooted < budget.Roots )
 			{
 				var size = SizeOf( Spawned );
 				var first = roots == 0 && budget.AtLeastOne;
 				if ( !first && size > budget.Objects ) break;
+				if ( roots > 0 && BlueprintClock.Now() >= budget.DeadlineMs ) break;
 
+				// A root removed or waiting for removal (its paste was undone) is never switched on.
 				var go = Roots[Spawned++];
-				if ( !go.IsValid() || go.IsDestroyed ) continue;
+				if ( !go.IsValid() || go.IsDestroyed || BlueprintRemoval.IsPending( go ) ) continue;
 
 				go.NetworkSpawn( true, null );
 
 				// Without a network session there's nothing to spawn on, but the object still comes in.
 				if ( !go.Enabled ) go.Enabled = true;
 				roots++;
+				budget.Rooted++;
 				budget.Spend( size );
 			}
 
+			if ( roots > 0 ) budget.Items++;
 			if ( Spawned < Roots.Count ) return false;
+
+			// Under the runner, switching the constraints on is an item of its own.
+			if ( budget.OneItem && roots > 0 ) return false;
 
 			BlueprintConstraints.Enable( deferredObjects, deferredComponents, refresh );
 
@@ -406,15 +503,23 @@ public sealed class BlueprintPasteJob
 
 			linked.Clear();
 			releasing = true;
+			budget.Items++;
+			if ( budget.OneItem && refresh.Count > 0 ) return false;
 		}
 
-		var limit = budget.Release <= 0 ? int.MaxValue : budget.Release;
+		var limit = budget.Release <= 0 ? int.MaxValue : budget.Release - budget.Released;
+		var sent = 0;
 		while ( refreshed < refresh.Count && limit > 0 )
 		{
+			if ( sent > 0 && BlueprintClock.Now() >= budget.DeadlineMs ) break;
+
 			BlueprintConstraints.Refresh( refresh[refreshed++] );
 			limit--;
+			sent++;
+			budget.Released++;
 		}
 
+		if ( sent > 0 ) budget.Items++;
 		if ( refreshed >= refresh.Count ) Finish();
 		return IsDone;
 	}
@@ -438,20 +543,19 @@ public sealed class BlueprintPasteJob
 
 	void Finish()
 	{
-		IsCancelled = !Roots.Any( x => x.IsValid() && !x.IsDestroyed );
+		// Roots waiting for removal count as gone.
+		IsCancelled = !Roots.Any( x => x.IsValid() && !x.IsDestroyed && !BlueprintRemoval.IsPending( x ) );
 		IsDone = true;
 	}
 
 	/// <summary>
-	/// Stops the paste and removes everything it made.
+	/// Stops the paste and removes everything it made: at once when that is
+	/// <see cref="BlueprintPolicy.ImmediateRoots"/> roots or fewer, otherwise through the removal queue
+	/// (<see cref="BlueprintPasteDriver.RemoveRoots"/>), which hides them at once.
 	/// </summary>
 	public void Cancel()
 	{
-		foreach ( var go in Roots )
-		{
-			if ( go.IsValid() && !go.IsDestroyed ) go.Destroy();
-		}
-
+		BlueprintPasteDriver.RemoveRoots( scene, Roots, OwnerId, false );
 		IsCancelled = true;
 		IsDone = true;
 	}
@@ -521,16 +625,13 @@ public sealed class BlueprintPasteJob
 	}
 
 	/// <summary>
-	/// Removes everything a prepared paste read, at once. For a paste refused after
-	/// <see cref="Prepare"/>: it never reached the world or the network.
+	/// Removes everything a prepared paste read. For a paste refused after <see cref="Prepare"/>: it never
+	/// reached the world or the network, so <see cref="BlueprintPolicy.ImmediateRoots"/> roots or fewer
+	/// go at once (DestroyImmediate), more through the removal queue.
 	/// </summary>
 	public void Discard()
 	{
-		foreach ( var go in Roots )
-		{
-			if ( go.IsValid() ) go.DestroyImmediate();
-		}
-
+		BlueprintPasteDriver.RemoveRoots( scene, Roots, OwnerId, true );
 		Roots.Clear();
 		sizes.Clear();
 		IsCancelled = true;

@@ -27,8 +27,8 @@ public sealed class BlueprintTestWorld
 	/// <summary>
 	/// A clean lane: a fresh paste runner, no Blueprint state for the caller, and the default policy
 	/// without the paste, copy and upload cooldowns, the server-wide copy rates or the read allowances
-	/// (the tests copy and paste many times within one frame), and with a paste read whole in its request
-	/// (tests of the read budget set PrepareObjectsPerTick themselves).
+	/// (the tests copy and paste many times within one frame), and without the paste and removal time lanes
+	/// (tests of the budgets set them themselves). A paste request never reads: run it with RunPaste.
 	/// </summary>
 	public BlueprintTestWorld( int lane )
 	{
@@ -47,8 +47,9 @@ public sealed class BlueprintTestWorld
 	}
 
 	/// <summary>
-	/// Switches off the read budget, the read allowances and the copy object rate, so a synchronous test
-	/// reads each paste whole in its request and copies as often as it likes.
+	/// Switches off the read budget, the read allowances, the copy object rate and the Paste and Removal
+	/// time lanes (the object caps stay), so a synchronous test
+	/// reads each paste in one RunPaste or StepPastes and copies as often as it likes.
 	/// </summary>
 	public static void Unlimited()
 	{
@@ -57,6 +58,8 @@ public sealed class BlueprintTestWorld
 		policy.ReadObjectsPerMinute = 0;
 		policy.ServerReadObjectsPerSecond = 0;
 		policy.CopyObjectsPerSecondTotal = 0;
+		policy.PasteMsPerTick = 0;
+		policy.RemovalMsPerTick = 0;
 	}
 
 	/// <summary>
@@ -198,6 +201,19 @@ public sealed class BlueprintTestWorld
 	}
 
 	/// <summary>
+	/// Pastes and runs the paste to the end at once. Returns the refusal of the request, or else of the
+	/// read (a paste is read on later steps, so the checks on what it read refuse it then), or null.
+	/// </summary>
+	public string PasteRun( Vector3? offset, float yaw = 0f, bool frozen = true, bool original = false, bool constraints = true )
+	{
+		var refused = Paste( offset, yaw, frozen, original, constraints );
+		if ( refused is not null ) return refused;
+
+		RunPaste();
+		return BlueprintCallers.For( Caller )?.Job?.Refusal;
+	}
+
+	/// <summary>
 	/// Pastes and runs the paste to the end at once. Returns the pasted roots, empty when refused.
 	/// </summary>
 	public List<GameObject> PasteNow( Vector3? offset, float yaw = 0f, bool frozen = true, bool original = false, bool constraints = true )
@@ -216,7 +232,14 @@ public sealed class BlueprintTestWorld
 	/// <summary>
 	/// Runs the caller's current paste to the end.
 	/// </summary>
-	public void RunPaste() => BlueprintCallers.For( Caller )?.Job?.RunToEnd();
+	public void RunPaste()
+	{
+		var job = BlueprintCallers.For( Caller )?.Job;
+		if ( job is null ) return;
+
+		job.RunToEnd();
+		made.AddRange( job.Roots );
+	}
 
 	/// <summary>
 	/// Uploads <paramref name="text"/> in chunks of <paramref name="size"/> through the host hooks.

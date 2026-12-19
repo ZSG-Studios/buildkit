@@ -42,6 +42,9 @@ public static class BlueprintServerHost
 		{
 			if ( !request.Target.IsValid() ) return BlueprintResult.Refuse( "blueprint.refuse.no_target" );
 			if ( ToolMode.IsWorldObject( request.Target ) ) return BlueprintResult.Refuse( "blueprint.refuse.no_target" );
+
+			// A root waiting for removal (any addon's undo or cancel) is out of reach.
+			if ( BlueprintSelector.IsLeaving( request.Target ) ) return BlueprintResult.Refuse( "blueprint.refuse.no_target" );
 			if ( !canAccess( request.Target ) ) return BlueprintResult.Refuse( "blueprint.refuse.not_yours" );
 		}
 
@@ -211,9 +214,9 @@ public static class BlueprintServerHost
 	/// <summary>
 	/// Starts a paste of the caller's blueprint. Reach, scale and real numbers are checked on the
 	/// blueprint's own transforms first, and the objects it would make the host read are taken from the
-	/// caller's read allowance. Then it starts at once when nothing waits ahead of it, a run slot is free
-	/// and this tick may still read: what the tick's read budget allows is read in the request, the rest on
-	/// later ticks. Otherwise it waits in line and is read on later ticks (Count 0 of Total).
+	/// caller's read allowance. Nothing is read in the request: the paste always goes in line (Count 0 of
+	/// Total) and the runner reads it on the following steps, on its owner's turns, within the Paste lane.
+	/// The player is told it is queued only when a paste is ahead of it or no run slot is free.
 	/// </summary>
 	public static BlueprintResult Paste( BlueprintPasteRequest request )
 	{
@@ -256,23 +259,15 @@ public static class BlueprintServerHost
 		// may make the host read only so many objects a minute.
 		if ( !session.TakeReads( RealTime.Now, clip.Data.TotalObjects ) ) return BlueprintResult.Refuse( "blueprint.refuse.cooldown" );
 
-		var job = new BlueprintPasteJob( scene, caller, clip.Data, placement, request.Frozen, request.KeepConstraints ) { Clusters = clip.Clusters };
+		var job = new BlueprintPasteJob( scene, caller, clip.Data, placement, request.Frozen, request.KeepConstraints ) { Clusters = clip.Clusters, MeasureFrom = from };
 		job.OnPrepared = ( BlueprintPasteJob read ) => Accept( read, request, spawner, placement, from );
-
-		if ( driver.TryStartNow( job ) )
-		{
-			driver.Run( job );
-			refused = job.PrepareStep( driver );
-			if ( refused is not null ) return BlueprintResult.Refuse( refused );
-
-			session.Job = job;
-			session.LastPaste = RealTime.Now;
-			return new BlueprintResult { Count = 0, Total = job.Total };
-		}
 
 		session.Job = job;
 		session.LastPaste = RealTime.Now;
+		var wait = driver.QueuedCount > 0 || !driver.HasSlot();
 		driver.Enqueue( job );
+		if ( !wait ) return new BlueprintResult { Count = 0, Total = job.Total };
+
 		Notices.SendLocalizedNotice( caller, "schedule", BlueprintLook.Accent, "#blueprint.queued",
 			new Dictionary<string, string> { { "ahead", (driver.Position( job ) - 1).ToString() } }, 3 );
 		return new BlueprintResult { Count = 0, Total = job.Total };
@@ -287,21 +282,24 @@ public static class BlueprintServerHost
 		var policy = BlueprintPolicy.Current();
 
 		// Written so a NaN fails each check: NaN > max is false, but !(NaN <= max) is true.
-		if ( !job.IsFinite() ) return "blueprint.refuse.bad_file";
-		if ( !(job.FarthestFrom( from ) <= policy.MaxPasteDistance) ) return "blueprint.refuse.too_far";
+		// Measured group by group while the paste was read, so nothing walks the whole paste again here.
+		if ( !job.MeasuredFinite ) return "blueprint.refuse.bad_file";
+		if ( !(job.MeasuredFarthest <= policy.MaxPasteDistance) ) return "blueprint.refuse.too_far";
 
 		// Reach only measures where objects sit, so one huge object could still cover the map.
-		if ( !(job.LargestScale() <= policy.MaxScale) ) return "blueprint.refuse.too_large";
+		if ( !(job.MeasuredScale <= policy.MaxScale) ) return "blueprint.refuse.too_large";
 
 		var scene = Game.ActiveScene;
 		if ( request.OnUndo is not null )
 		{
 			// One object in the undo history per paste: the root itself, or a bundle of every root.
-			var bundle = job.Roots.Count == 1 ? null : BlueprintUndoBundle.Create( scene, job.Roots );
+			var bundle = job.Roots.Count == 1 ? null : BlueprintUndoBundle.Create( scene, job.Roots, job.OwnerId );
 			var undo = bundle is null ? job.Roots[0] : bundle.GameObject;
+			job.Bundle = bundle;
 			if ( !request.OnUndo( undo ) )
 			{
 				bundle?.GameObject.DestroyImmediate();
+				job.Bundle = null;
 				return "blueprint.refuse.dropped";
 			}
 		}

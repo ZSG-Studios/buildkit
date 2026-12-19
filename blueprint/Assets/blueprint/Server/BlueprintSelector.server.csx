@@ -2,7 +2,8 @@
 // Host only. Chooses the objects a copy takes, using Sandbox's LinkedGameObjectBuilder for everything
 // joined, linked (ManualLink, which also carries wires) or no-collided together. Every selection stops
 // as soon as it passes a cap (the policy's MaxObjects + 1), so a copy that is too big is refused
-// without walking the rest of the contraption.
+// without walking the rest of the contraption. Roots waiting for removal (BlueprintRemoval, or flagged
+// NotSaved by any addon's removal queue) and joints that reach one are never selected.
 //
 
 /// <summary>
@@ -55,6 +56,18 @@ public static class BlueprintSelector
 	static bool Over( LinkedGameObjectBuilder builder, int cap ) => cap > 0 && builder.Objects.Count > cap;
 
 	/// <summary>
+	/// True when <paramref name="go"/>'s root is on its way out: waiting in Blueprint's removal queue, or
+	/// flagged NotSaved (every addon's removal queue flags the roots it holds; Blueprint never flags a
+	/// root it lets players select). Selections and copy targets skip it.
+	/// </summary>
+	public static bool IsLeaving( GameObject go )
+	{
+		if ( !go.IsValid() ) return false;
+		var root = go.Root;
+		return (root.Flags & GameObjectFlags.NotSaved) != 0 || BlueprintRemoval.IsPending( root );
+	}
+
+	/// <summary>
 	/// The selection box for an area copy around <paramref name="center"/>, with its edge clamped to
 	/// 1 .. <paramref name="maxSize"/>.
 	/// </summary>
@@ -75,6 +88,7 @@ public static class BlueprintSelector
 		foreach ( var joint in scene.GetAllComponents<Joint>() )
 		{
 			if ( !joint.IsValid() || !joint.Body.IsValid() ) continue;
+			if ( IsLeaving( joint.GameObject ) || IsLeaving( joint.Body ) ) continue;
 
 			var from = joint.GameObject.Root;
 			var to = joint.Body.Root;
@@ -125,7 +139,7 @@ public static class BlueprintSelector
 			foreach ( var next in linked )
 			{
 				// A shared index may be up to a second old: an object removed since is passed over.
-				if ( seen.Contains( next ) || !next.IsValid() || next.IsDestroyed ) continue;
+				if ( seen.Contains( next ) || !next.IsValid() || next.IsDestroyed || IsLeaving( next ) ) continue;
 
 				var before = builder.Objects.Count;
 				builder.AddConnected( next );
@@ -149,7 +163,7 @@ public static class BlueprintSelector
 	static bool IsSpawned( GameObject root )
 	{
 		return root.IsValid() && !root.IsDestroyed && !ToolMode.IsWorldObject( root )
-			&& root.GetComponent<Ownable>( true ).IsValid();
+			&& !IsLeaving( root ) && root.GetComponent<Ownable>( true ).IsValid();
 	}
 
 	static List<GameObject> Filter( List<GameObject> objects, System.Func<GameObject, bool> canAccess )
@@ -157,7 +171,7 @@ public static class BlueprintSelector
 		var result = new List<GameObject>();
 		foreach ( var go in objects )
 		{
-			if ( !go.IsValid() || go.IsDestroyed || ToolMode.IsWorldObject( go ) ) continue;
+			if ( !go.IsValid() || go.IsDestroyed || ToolMode.IsWorldObject( go ) || IsLeaving( go ) ) continue;
 			if ( go.Tags.Has( "player" ) || OwnableExtensions.FindPlayer( go ).IsValid() ) continue;
 			if ( !canAccess( go ) || BlueprintBlocklist.FindBlocked( go ) is not null ) continue;
 

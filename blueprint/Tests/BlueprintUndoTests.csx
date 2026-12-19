@@ -33,8 +33,8 @@ public static class BlueprintUndoTests
 			var first = BlueprintCallers.For( world.Caller ).Job;
 			check.True( first is not null, "the first paste is queued" );
 			if ( first is null ) return check.Result();
-			world.Track( first.Roots );
 			first.RunToEnd();
+			world.Track( first.Roots );
 			check.True( first.Roots.All( x => x.IsValid() && !x.IsDestroyed ), "the first paste is in" );
 			var bundle = Game.ActiveScene.GetAllComponents<BlueprintUndoBundle>().FirstOrDefault( x => !x.GameObject.IsDestroyed && x.Members.Contains( first.Roots[0] ) );
 			check.True( bundle is not null, "the paste's undo is a bundle" );
@@ -46,6 +46,7 @@ public static class BlueprintUndoTests
 			var second = BlueprintCallers.For( world.Caller ).Job;
 			check.True( second is not null && second != first, "the second paste is queued" );
 			if ( second is null || second == first ) return check.Result();
+			check.Equal( null, second.Prepare(), "the second paste is read" );
 			world.Track( second.Roots );
 			check.True( !second.Step( 1 ), "one root of the second paste is in" );
 
