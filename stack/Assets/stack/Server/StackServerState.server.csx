@@ -38,15 +38,10 @@ public sealed class StackServerState
 
 	/// <summary>
 	/// The time lane for removing undone stacks' copies and sweeping undo bundles
-	/// (<see cref="StackPolicy.RemovalMsPerTick"/>), opened once per step. An undo draws from it too.
+	/// (<see cref="StackPolicy.RemovalMsPerTick"/>), opened once per step. An undo draws from it too;
+	/// the removal queue keeps the step's object cap per window itself.
 	/// </summary>
 	public StackTickBudget Removal => removal;
-
-	/// <summary>
-	/// The removal queue's lifetime object count when this step's removal window opened, so an undo
-	/// between steps bursts only with the objects the step has left (<see cref="StackPolicy.RemoveObjectsPerTick"/>).
-	/// </summary>
-	public long RemovalObjectsAtBegin { get; set; }
 
 	/// <summary>
 	/// The owners with a stack queued, in turn order: each step starts with the owner after the last
@@ -157,7 +152,6 @@ public sealed class StackServerState
 		owners.Clear();
 		copies.Clear();
 		removal.Clear();
-		RemovalObjectsAtBegin = 0;
 	}
 
 	/// <summary>

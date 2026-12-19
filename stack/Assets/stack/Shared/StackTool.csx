@@ -296,9 +296,10 @@ public sealed class StackTool : ToolMode
 	static bool MayTarget( Connection caller, GameObject target ) => !target.IsValid() || OwnableExtensions.HasAccess( target, caller );
 
 	/// <summary>
-	/// Whether <paramref name="target"/> belongs to something on its way out: a root flagged NotSaved that
-	/// Stack didn't make for itself, such as a copy in Stack's (or another addon's) removal queue. It
-	/// isn't a target (<c>stack.refuse.no_target</c>).
+	/// Whether <paramref name="target"/> belongs to something on its way out: its root is flagged
+	/// NotSaved, whoever set the flag — a copy waiting in Stack's or another addon's removal queue, but
+	/// also a map or game prop some other system flagged NotSaved. It isn't a target
+	/// (<c>stack.refuse.no_target</c>).
 	/// </summary>
 	public static bool Leaving( GameObject target )
 		=> target.IsValid() && ( target.IsDestroyed || ( target.Root.Flags & GameObjectFlags.NotSaved ) != 0 );

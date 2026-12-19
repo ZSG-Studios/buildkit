@@ -235,13 +235,12 @@ public static class StackServerHost
 
 	/// <summary>
 	/// Opens this step's removal window (<see cref="StackPolicy.RemovalMsPerTick"/>, skipped on a catch-up
-	/// step) and notes the removal queue's object count, so the step's object cap also covers undos made
-	/// before the next step. <see cref="Tick(float, bool)"/> calls it; tests call it to start a window.
+	/// step). <see cref="Tick(float, bool)"/> calls it; tests call it to start a window, and
+	/// <see cref="Removed"/> before the first step of the scene.
 	/// </summary>
 	public static StackTickBudget OpenRemoval( bool catchUp )
 	{
 		state.Removal.Begin( state.Policy.RemovalMsPerTick, catchUp );
-		state.RemovalObjectsAtBegin = StackRemoval.Queue().ObjectsDestroyed;
 		return state.Removal;
 	}
 
@@ -302,10 +301,13 @@ public static class StackServerHost
 	/// <summary>
 	/// Removes the copies of a big stack whose undo bundle an undo removed (the <see cref="StackHostHooks.Removed"/>
 	/// hook). Up to <see cref="StackPolicy.ImmediateRoots"/> copies go at once. More are handed to the
-	/// removal queue (<see cref="StackRemoval.Take"/>): each is NotSaved and frozen at once, a few go now
-	/// inside this step's removal window, and the rest go over the next steps, newest first, so what is
-	/// left of a chain stays welded. The owner gets a "Removing" notice when 32 or more were taken.
-	/// Returns true (it always handles the bundle).
+	/// removal queue (<see cref="StackRemoval.Take"/> with this step's removal window): each is NotSaved
+	/// and frozen at once, a burst goes now inside the window, and the rest go over the next steps,
+	/// newest first, so what is left of a chain stays welded. The queue holds the step's object cap
+	/// (<see cref="StackPolicy.RemoveObjectsPerTick"/>) per window itself, so several undos in one step
+	/// together stay within it, and a burst between steps carries its time into the lane's next window.
+	/// The owner gets a "Removing" notice when 32 or more were taken. Returns true (it always handles
+	/// the bundle).
 	/// </summary>
 	public static bool Removed( StackUndoBundle bundle )
 	{
@@ -325,18 +327,13 @@ public static class StackServerHost
 
 		// Before the first step there is no window yet: open one, so the burst has a limit.
 		var removal = state.Removal;
-		var queue = StackRemoval.Queue();
 		if ( removal.Windows == 0 ) OpenRemoval( false );
 		if ( bundle.IsValid() ) StackQueueRunner.Ensure( bundle.Scene );
 
-		// Hand everything over first, then burst with what this step's window has left, in time and in
-		// objects, so several undos in one step together stay within the step's object cap.
-		var taken = StackRemoval.Take( members, bundle.OwnerId, null, policy.RemoveObjectsPerTick );
+		// Hand everything over; the queue itself bursts inside the current window and keeps the step's
+		// object cap across every Take and Step of that window.
+		var taken = StackRemoval.Take( members, bundle.OwnerId, removal, policy.RemoveObjectsPerTick );
 		bundle.ClearMembers();
-		var cap = policy.RemoveObjectsPerTick;
-		var used = Math.Max( 0L, queue.ObjectsDestroyed - state.RemovalObjectsAtBegin );
-		if ( cap <= 0 ) StackRemoval.Step( removal, 0 );
-		else if ( used < cap ) StackRemoval.Step( removal, (int)( cap - used ) );
 
 		if ( taken >= NoticeAt )
 		{
