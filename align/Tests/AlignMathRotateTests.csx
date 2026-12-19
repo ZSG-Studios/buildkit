@@ -8,21 +8,14 @@ public static class AlignMathRotateTests
 		var check = new AlignCheck();
 
 		// Shortest arc maps from onto to, for ordinary, identical, opposite and zero input.
-		var cases = new[]
+		var froms = new[] { Vector3.Forward, Vector3.Forward, new Vector3( 1, 2, 3 ).Normal, Vector3.Up, Vector3.Up, Vector3.Forward };
+		var tos = new[] { Vector3.Up, Vector3.Left, new Vector3( -3, 1, 0.5f ).Normal, Vector3.Up, Vector3.Down, Vector3.Backward };
+		for ( int i = 0; i < froms.Length; i++ )
 		{
-			(Vector3.Forward, Vector3.Up),
-			(Vector3.Forward, Vector3.Left),
-			(new Vector3( 1, 2, 3 ).Normal, new Vector3( -3, 1, 0.5f ).Normal),
-			(Vector3.Up, Vector3.Up),
-			(Vector3.Up, Vector3.Down),
-			(Vector3.Forward, Vector3.Backward)
-		};
-		foreach ( var (from, to) in cases )
-		{
-			check.Near( to, AlignMath.ShortestArc( from, to ) * from, 0.001f, $"shortest arc {from} -> {to}" );
+			check.Near( tos[i], AlignMath.ShortestArc( froms[i], tos[i] ) * froms[i], 0.001f, $"shortest arc {froms[i]} -> {tos[i]}" );
 		}
 		AlignTestAsserts.Same( check, Rotation.Identity, AlignMath.ShortestArc( Vector3.Zero, Vector3.Up ), "zero input gives no rotation" );
-		check.Near( 90f, Vector3.GetAngle( Vector3.Up, AlignMath.ShortestArc( Vector3.Forward, Vector3.Left ) * Vector3.Up ), 0.01f, "arc leaves the axis it turns around" );
+		check.Near( Vector3.Up, AlignMath.ShortestArc( Vector3.Forward, Vector3.Left ) * Vector3.Up, 0.001f, "the axis the arc turns around stays put" );
 
 		// Right-hand rule: +90 around up turns forward to left.
 		var start = new Transform( new Vector3( 10, 0, 0 ), Rotation.Identity );

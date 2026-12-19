@@ -23,13 +23,13 @@ public static class AlignUndoTests
 			check.True( marker.GameObject.Tags.Has( "align_undo" ), "markers are tagged" );
 
 			// An undo of something else leaves it alone.
-			Global.IUndoEvents events = marker;
-			events.OnUndone( new UndoEvent { Objects = new List<GameObject> { box } } );
+			check.True( !marker.Undone( new UndoEvent { Objects = new List<GameObject> { box } } ), "not this marker's undo" );
 			check.True( !marker.Restored, "another entry's undo is ignored" );
 			AlignTestAsserts.Same( check, moved, box.WorldTransform, "still moved" );
 
 			// Its own undo puts the object back, once.
-			events.OnUndone( new UndoEvent { Objects = new List<GameObject> { marker.GameObject } } );
+			check.True( marker.Undone( new UndoEvent { Objects = new List<GameObject> { marker.GameObject } } ), "this marker's undo" );
+			check.True( !marker.Undone( null ), "no event" );
 			check.True( marker.Restored, "restored" );
 			AlignTestAsserts.Same( check, start, box.WorldTransform, "back where it was" );
 

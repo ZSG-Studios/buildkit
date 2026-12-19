@@ -39,8 +39,8 @@ public static class AlignMover
 	public static AlignUndoMarker Move( Connection caller, GameObject target, Transform world )
 	{
 		var scene = target.Scene;
-		var steamId = caller?.SteamId ?? 0;
-		Trim( scene, steamId, AlignServerHost.Policy().MaxUndoMarkers - 1 );
+		var ownerId = caller is null ? Guid.Empty : caller.Id;
+		Trim( scene, ownerId, AlignServerHost.Policy().MaxUndoMarkers - 1 );
 
 		var go = new GameObject( scene, true, "align undo" );
 		go.Flags |= GameObjectFlags.NotNetworked | GameObjectFlags.NotSaved;
@@ -48,7 +48,7 @@ public static class AlignMover
 		go.Tags.Add( "align_undo" );
 
 		var marker = go.AddComponent<AlignUndoMarker>();
-		marker.OwnerSteamId = steamId;
+		marker.OwnerId = ownerId;
 		marker.Age = 0;
 		marker.Record( target, target.WorldTransform );
 
@@ -59,12 +59,12 @@ public static class AlignMover
 	/// <summary>
 	/// Removes the oldest undo markers of one player until at most <paramref name="keep"/> remain.
 	/// </summary>
-	public static void Trim( Scene scene, long steamId, int keep )
+	public static void Trim( Scene scene, Guid ownerId, int keep )
 	{
 		if ( scene is null ) return;
 
 		var mine = scene.GetAll<AlignUndoMarker>()
-			.Where( x => x.IsValid() && !x.GameObject.IsDestroyed && x.OwnerSteamId == steamId )
+			.Where( x => x.IsValid() && !x.GameObject.IsDestroyed && x.OwnerId == ownerId )
 			.OrderByDescending( x => (float)x.Age )
 			.ToList();
 

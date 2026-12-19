@@ -9,9 +9,9 @@ public sealed class AlignUndoMarker : Component, Global.IUndoEvents
 	readonly List<Transform> before = new();
 
 	/// <summary>
-	/// The SteamId of the player whose action this is.
+	/// The connection id of the player whose action this is.
 	/// </summary>
-	public long OwnerSteamId { get; set; }
+	public Guid OwnerId { get; set; }
 
 	/// <summary>
 	/// When the marker was made, to clean up the oldest first.
@@ -54,12 +54,15 @@ public sealed class AlignUndoMarker : Component, Global.IUndoEvents
 	}
 
 	/// <summary>
-	/// The undo that removes this marker has run: put the objects back.
+	/// An undo has run: if it removed this marker, put the objects back. Returns whether it did.
 	/// </summary>
-	void Global.IUndoEvents.OnUndone( UndoEvent e )
+	public bool Undone( UndoEvent e )
 	{
-		if ( e?.Objects is null || !e.Objects.Contains( GameObject ) ) return;
+		if ( e?.Objects is null || !e.Objects.Contains( GameObject ) ) return false;
 
 		Restore();
+		return true;
 	}
+
+	void Global.IUndoEvents.OnUndone( UndoEvent e ) => Undone( e );
 }
