@@ -79,7 +79,7 @@ does once per update until the paste is in.
 
 Bringing the roots in is cheap and well sliced. Reading the paste is not: the host reads (deserializes)
 every object of a paste in one go so references between them resolve, about 0.7 ms per prop, so a
-500-prop paste costs one tick of about 350 ms. `PrepareObjectsPerTick` (200) keeps a second paste from
+500-prop paste costs one tick of about 350 ms. `PrepareObjectsPerTick` (100) keeps a second paste from
 being read in the same tick, but a single paste bigger than it is still read alone in its tick. See the
 shared change requests below.
 

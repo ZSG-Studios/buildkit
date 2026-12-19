@@ -294,12 +294,17 @@ public sealed class BuildkitRig
 		made.Clear();
 		CircuitSystem.Prune();
 
+		// Every listed Align undo marker, the hidden root they hang under and the index, together.
+		AlignServerHost.Undo().Clear();
+
+		// Roots the index no longer knows (left by earlier script reloads) sit at the top of the scene:
+		// one pass over its top-level objects, not a walk of the whole scene.
 		var scene = Game.ActiveScene;
 		if ( scene is not null )
 		{
-			foreach ( var marker in scene.GetAll<AlignUndoMarker>().ToList() )
+			foreach ( var child in scene.Children.ToList() )
 			{
-				if ( marker.IsValid() ) marker.GameObject.DestroyImmediate();
+				if ( child.IsValid() && !child.IsDestroyed && child.Tags.Has( "align_undo" ) ) child.DestroyImmediate();
 			}
 		}
 

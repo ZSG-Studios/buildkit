@@ -22,6 +22,7 @@ Add `-Filter <substring>` to `Test.ps1` to run only some test classes.
 | `BuildkitToolsTests` | All eight tools (`circuit_wire`, `circuit_inspect`, `circuit_spawn`, `circuit_gate`, `circuit_chip`, `blueprint`, `stack`, `align`) resolve through Sandbox's class-name lookup to the right `ToolMode`. Sandbox's toolgun builds each one exactly once, alongside its own tools (this caught the component tool going missing when the gate tool derived from it). Every phrase and refusal code an addon passes to the engine starts with that addon's own prefix. |
 | `BuildkitPolicyTests` | With all four addons loaded, each one's limits still apply: Stack's per-stack limit, Blueprint's object limit, Circuit's wire limit and Align's move distance. Each refuses with its own code, and tightening one addon leaves the others unaffected. Circuit components pasted by Blueprint count toward the owner's Circuit cap. |
 | `BuildkitUndoTests` | One player places a gate, wires two gates, stacks a prop, pastes a blueprint and moves a prop with Align, using each tool's host half. Each `Player.RunUndo` reverses exactly one of those actions, newest first, under that addon's undo name, and leaves every other action's objects alone. For the wire, the entry holds the target end of the link pair, and the test checks that the source end is tied to it both ways (see Known limits). |
+| `BuildkitRigTests` | The rig's own cleanup: after an Align move lists an undo marker, `BuildkitRig.Clean` leaves no marker listed, no player in the index and no hidden `align undo` root in the scene, so later tests start from a clean Align state. |
 
 ### Scale benchmarks
 The `BuildkitScale*Tests` build large scenes on the host, time the host's work and assert budgets several
@@ -40,8 +41,11 @@ budgets, how to print the numbers and what can't be measured here.
 
 `BuildkitRig` (lanes of owned props, Circuit components and chips, Circuit and stock wires, and Blueprint's
 copy, upload and paste hooks) and `BuildkitTestListener` (tool actions and undos) are test helpers, not
-tests. The rig calls `Reset()` on the policies that have one, and saves and restores the Circuit and Align
-policy fields it changes, so values set before the run survive it.
+tests. The rig resets the Blueprint, Stack and Chip policies to their defaults, so values set on them
+before the run don't survive it, and saves and restores only the Circuit and Align policy fields it
+changes. Its `Clean()` also clears Align's undo index, which removes every undo marker and the hidden
+`align undo` root, and removes any other `align_undo`-tagged root at the top of the scene (earlier script
+reloads in the harness editor leave roots the index no longer knows). `BuildkitRigTests` checks that cleanup.
 
 ## Not automated
 - Anything that waits for later frames. The tests run in a single frame, so physics never steps (they
