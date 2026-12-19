@@ -2,10 +2,10 @@
 
 Wire gates, sensors, screens, controls and physics components together so they drive each other. Works with Sandbox's own wires: Circuit's number and on/off ports are ordinary Sandbox signal ports.
 
-Part of [Buildkit](../README.md). Status: Phase 5 (core, tools, gates and the component catalogue). Chip comes later (see [Docs/Plan.md](../Docs/Plan.md)).
+Part of [Buildkit](../README.md). Status: Phase 5 (core, tools, gates and the component catalogue) and Phase 4 (the Expression Chip; see [Docs/Plan.md](../Docs/Plan.md)).
 
 ## Tools
-All four are in the toolgun's **Circuit** group.
+All of them (and the Expression Chip tool below) are in the toolgun's **Circuit** group.
 
 **Gate** (`circuit_gate`) places a gate. Pick it from the searchable list in the tool settings. Primary places it on what you aim at: on a prop it is welded on, on the world it is frozen in place. Secondary on a placed gate copies it (with its settings) so the next placement matches.
 
@@ -35,6 +35,15 @@ Place them with the **Spawn** tool or from Sandbox's spawn menu (**Circuit** cat
 
 The face of a component is the side facing away from the surface it was placed on: beams, screens and thrust use it.
 
+## Expression Chip
+The **Expression Chip** tool (`circuit_chip`) programs chips in a language that follows Wiremod's Expression 2. Its settings panel is the editor: write a program (or start from the Counter, Hologram Spinner or Chat Command sample), press **Check** to list problems with their lines (click one to jump to it), and **Save**/**Delete** named files in your library (`circuit/chips/` in your data folder; `lib/math` makes a folder). Saved files can be pulled into other programs with `#include "lib/math"`.
+
+- Primary on a surface places a chip running the program; on one of your chips it uploads the program (wires whose port name and type still match stay connected).
+- Secondary on a chip copies its program (and its included files) into the editor.
+- Reload on a chip restarts it, clearing an error.
+
+`@inputs`/`@outputs` become ports that wire like any gate; number ports also appear as Sandbox signals. A chip that runs too long, recurses too deeply or calls `error()` halts and shows the reason in red above it; the server and other chips keep running. The language guide, every function and every limit are in [Docs/Chip.md](Docs/Chip.md).
+
 ## With Sandbox wires
 Number and on/off ports show up in Sandbox's own wiring, so you can drive a light, thruster or door from a gate, or feed a button into a gate, with the normal Sandbox link tool. The Circuit wire tool connects Circuit components to each other.
 
@@ -53,3 +62,7 @@ These need a person with mouse and keyboard in a real game:
 - Tool RPC refusal `not_yours` (aiming at someone else's prop): the host has access to everything, so it can't be triggered in a single-player test.
 - Components in play: pressing a Button with use; numpad keys, the pod controller and the camera view from a real seat (Sandbox's ControlSystem and camera events); lamps, indicators and screens drawing on clients; sound emitters being heard; forces, hoverballs, hydraulics, latches and plug welds behaving physically over time.
 - Spawn-menu entries (`.sent`/`.prefab`): the harness mounts no addon, so they're only checked as valid JSON.
+- Expression Chip editor: typing in the multi-line editor, the coloured view, the problems list and jumping to a line, the sample list, Save/Delete/New in the file library, and the tool's primary/secondary/reload input with real traces (the host halves of upload, check, copy and reset are tested).
+- Chips in play: the red error label over a halted chip; `print` reaching the owner's chat and `hint` notices; real chat messages reaching `event chat` and `hideChat` hiding them (the host path is tested with direct calls); holograms drawing on clients; sounds being heard; `applyForce` moving props physically over time (the capped force is tested); chip native signals in Sandbox's link tool.
+- Copying or uploading to someone else's chip (`not_yours`): the host has access to everything in a single-player test.
+- Chips duplicated or saved through Sandbox's UI and pasted with Blueprint (cloning is tested).
