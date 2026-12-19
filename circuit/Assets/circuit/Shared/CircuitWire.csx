@@ -33,7 +33,8 @@ public sealed class CircuitWire
 	public GameObject Link { get; set; }
 
 	/// <summary>
-	/// Whether the wire still works: its source and its link both exist.
+	/// Whether the wire still works: its source and its link both exist. A destroyed link stays
+	/// valid until the frame ends (undo destroys it that way), so it is checked as well.
 	/// </summary>
-	public bool IsLive => Source.IsValid() && Link.IsValid();
+	public bool IsLive => Source.IsValid() && Link.IsValid() && !Link.IsDestroyed;
 }

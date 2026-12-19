@@ -1,6 +1,7 @@
 # Circuit changelog
 
 ## Unreleased
+- Fixed: a wire counted as live for the rest of the frame after its link was destroyed (by undo, for example).
 - `CircuitPolicySettings.Reset()` and `CircuitComponentLimits.Reset()` put every limit back to its default, like the other Buildkit policies.
 - Unwiring an input that has no wire is refused (`no_wire`) before the wire rate, so it no longer uses up a wire.
 - Fixed: the Component tool could be missing from the toolgun, because the Gate tool derived from it. Both now share a hidden base, `CircuitPlaceTool`.
