@@ -14,6 +14,42 @@ public static class CircuitLimitsTests
 		var linkRate = policy.LinksPerSecond;
 		try
 		{
+			// Reset puts every limit back, the component caps included (on a separate object, so the
+			// limits in force are left alone).
+			var settings = new CircuitPolicySettings();
+			var defaults = new CircuitPolicySettings();
+			var caps = settings.Components;
+			settings.MaxEvaluationsPerTick = 1;
+			settings.MaxWorkPerTick = 2;
+			settings.MaxWiresPerComponent = 3;
+			settings.ReadoutEveryTicks = 4;
+			settings.MaxComponentsPerPlayer = 5;
+			settings.SpawnsPerSecond = 6;
+			settings.LinksPerSecond = 7;
+			caps.MaxAcceleration = 8;
+			caps.MaxRange = 9;
+			caps.MinMass = 10;
+			caps.MaxMass = 11;
+			caps.MaxHoverSpeed = 12;
+			caps.MaxCameraDistance = 13;
+			caps.SoundsPerSecond = 14;
+			caps.SoundsPerPlayerPerSecond = 15;
+			caps.FinderScansPerSecond = 16;
+			settings.Reset();
+			check.True( settings.MaxEvaluationsPerTick == defaults.MaxEvaluationsPerTick && settings.MaxWorkPerTick == defaults.MaxWorkPerTick
+				&& settings.MaxWiresPerComponent == defaults.MaxWiresPerComponent && settings.ReadoutEveryTicks == defaults.ReadoutEveryTicks
+				&& settings.MaxComponentsPerPlayer == defaults.MaxComponentsPerPlayer && settings.SpawnsPerSecond == defaults.SpawnsPerSecond
+				&& settings.LinksPerSecond == defaults.LinksPerSecond, "reset restores the policy's limits" );
+			var fresh = defaults.Components;
+			check.True( settings.Components == caps, "reset keeps the caps object (change the values, not the object)" );
+			check.True( caps.MaxAcceleration == fresh.MaxAcceleration && caps.MaxRange == fresh.MaxRange && caps.MinMass == fresh.MinMass
+				&& caps.MaxMass == fresh.MaxMass && caps.MaxHoverSpeed == fresh.MaxHoverSpeed && caps.MaxCameraDistance == fresh.MaxCameraDistance
+				&& caps.SoundsPerSecond == fresh.SoundsPerSecond && caps.SoundsPerPlayerPerSecond == fresh.SoundsPerPlayerPerSecond
+				&& caps.FinderScansPerSecond == fresh.FinderScansPerSecond, "and the component caps" );
+			settings.Components = null;
+			settings.Reset();
+			check.True( settings.Components is not null, "a missing caps object is replaced" );
+
 			// The window.
 			var rate = new CircuitRateLimit();
 			var who = Guid.NewGuid();
@@ -87,6 +123,23 @@ public static class CircuitLimitsTests
 			check.True( b.WireInto( "A" )?.Link == link.Object, "the refused wire changed nothing" );
 			check.Equal( "circuit.refuse.unavailable", CircuitLimits.CheckLink( null ), "a wire needs a player" );
 			check.True( rig.Wire( a, "Out", b, "A" ) is null, "host code calling CircuitWiring directly isn't rate limited" );
+
+			// Unwiring an input with no wire is refused without using up a wire.
+			CircuitLimits.Reset();
+			var bare = rig.Spawn( "gate.negate" );
+			check.Equal( "circuit.refuse.no_wire", CircuitLimits.Unlink( Connection.Local, bare, "A" ), "nothing to unwire" );
+			check.Equal( 0, CircuitLimits.Links().Count( Connection.Local.Id ), "and the refusal used no wire" );
+			check.True( CircuitLimits.Unlink( Connection.Local, b, "A" ) is null, "so a real unwire still fits this second" );
+			check.Equal( "circuit.refuse.unavailable", CircuitLimits.Unlink( null, bare, "A" ), "an unwire needs a player" );
+
+			// Components nobody owns (their owner has left) share one sound window.
+			CircuitLimits.Reset();
+			var orphanA = rig.Spawn( "gate.add" );
+			var orphanB = rig.Spawn( "gate.negate" );
+			var shared = policy.Components.SoundsPerPlayerPerSecond;
+			for ( var i = 0; i < shared; i++ ) CircuitLimits.CheckSound( i % 2 == 0 ? orphanA : orphanB, 50 );
+			check.True( !CircuitLimits.CheckSound( orphanA, 50.5 ) && !CircuitLimits.CheckSound( orphanB, 50.5 ), "orphaned components share one player's sound rate" );
+			check.True( CircuitLimits.CheckSound( orphanA, 51.1 ), "until the window moves on" );
 		}
 		finally
 		{

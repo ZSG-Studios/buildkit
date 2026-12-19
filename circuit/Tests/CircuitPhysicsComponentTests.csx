@@ -70,7 +70,8 @@ public static class CircuitPhysicsComponentTests
 		forcer.Push();
 		check.True( forcer.LastForce == Vector3.Zero && !CircuitTestRig.Bool( forcer, "Hit" ), "an owned prop isn't pushed by a forcer nobody owns" );
 		var me = Player.FindLocalPlayer();
-		check.True( me is null || !CircuitPhysics.MayTouch( forcer, me.GameObject ), "nor is a player" );
+		check.True( me.IsValid(), "the harness has a local player to test against" );
+		check.True( me.IsValid() && !CircuitPhysics.MayTouch( forcer, me.GameObject ), "nor is a player" );
 		Ownable.Set( forcer.GameObject, Connection.Local );
 		forcer.Push();
 		check.True( forcer.LastTarget == box && forcer.LastForce != Vector3.Zero, "but is by its owner's forcer" );

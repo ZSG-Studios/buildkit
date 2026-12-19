@@ -86,8 +86,11 @@ Accepted trade-offs, with the reason:
 - **Catalogue search matches English names.** Scripts can't translate text, so the search compares against the entries' phrase keys (spaces match underscores), not the translated titles.
 - **Components placed from Sandbox's spawn menu** are owned and limited by Sandbox's own entity limits, not Circuit's per-player cap and spawn rate, which only the Circuit tools apply.
 - **Secondary (copy settings) isn't rate limited.** It changes only your own tool, on your machine; nothing reaches the server until you place.
-- **Chip memory counts a string each time it is stored.** Scripts can't tell one string object from an equal copy, so an array holding the same long string many times counts it many times; counting equal text once would let a chip keep many real copies. Data built and thrown away within one tick isn't counted by the memory budget (the size-based op costs and the per-tick ops quota limit it instead).
+- **Chip memory counts a string each time it is stored.** Scripts can't tell one string object from an equal copy, so an array holding the same long string many times counts it many times; counting equal text once would let a chip keep many real copies. A legal chip that keeps one long string in thousands of slots can therefore reach `MaxChipMemoryCells`; server owners can raise that budget in `CircuitChipPolicy`. Data built and thrown away within one tick isn't counted by the memory budget (the size-based op costs and the per-tick ops quota limit it instead).
 - **A target finder's outputs can be up to a tenth of a second old** (it looks 10 times a second, so many finders don't each run a physics query every tick).
+- **Components nobody owns share one sound rate.** Sound emitters whose owner has left (or that were never owned) count together as one player for `SoundsPerPlayerPerSecond`, so between them they start at most 20 sounds a second. Giving each one its own window would let orphaned emitters escape the per-owner limit.
+- **The chip memory walk's time isn't asserted by tests.** The walk after each run is timed into the tick's CPU time, so the soft time quota covers it, but how long it takes depends on the host; the tests check only that its timer is stopped afterwards.
+- **Unused chip editor phrases.** `circuit.chip.editor.saved` and `circuit.chip.editor.deleted` are no longer shown (saving and deleting are silent) but stay in the phrase files, because released phrase keys stay stable.
 
 ## Not automated
 These need a person with mouse and keyboard in a real game:

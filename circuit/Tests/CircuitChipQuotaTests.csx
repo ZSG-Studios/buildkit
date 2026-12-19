@@ -100,6 +100,16 @@ public static class CircuitChipQuotaTests
 			var big = rig.Chip( "@outputs X\nS = \"aaaaaaaaaaaaaaaa\"\nwhile (1) { S += S }" );
 			check.True( CircuitChipTestRig.Error( big ).Contains( "String" ), "strings can't grow past the limit: " + CircuitChipTestRig.Error( big ) );
 
+			// The memory walk after a run is timed into the tick and its timer is stopped again (how
+			// long it takes isn't deterministic enough to assert; see README Known limits).
+			policy.TimePerRunMs = 1000;
+			var stored = rig.Chip( "@persist A:array\nA[4096, number] = 1" );
+			var storedQuota = CircuitChipTestRig.Runtime( stored ).Quota;
+			check.True( stored.Running, "a chip holding memory runs" );
+			check.Equal( 0.0, storedQuota.RunMs, "no timer is left running after the run and its memory walk" );
+			check.True( storedQuota.TickMs > 0 || storedQuota.LastTickMs > 0, "the run counted toward CPU time" );
+			policy.Reset();
+
 			check.True( endless.Ops >= 0 && other.Ops >= 0, "ops are published" );
 		}
 		finally

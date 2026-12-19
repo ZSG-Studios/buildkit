@@ -109,9 +109,12 @@ public static class CircuitLimits
 
 	/// <summary>
 	/// The Unlink hook: the player's wire rate (unwiring counts as wiring), then <see cref="CircuitWiring.Unlink"/>.
+	/// Unwiring an input that has no wire is refused before the rate, so it doesn't use up a wire.
 	/// </summary>
 	public static string Unlink( Connection caller, CircuitComponent target, string input )
 	{
+		if ( caller is not null && target.IsValid() && target.WireInto( input ) is null ) return "circuit.refuse.no_wire";
+
 		return CheckLink( caller ) ?? CircuitWiring.Unlink( caller, target, input );
 	}
 

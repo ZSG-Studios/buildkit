@@ -1,6 +1,8 @@
 # Circuit changelog
 
 ## Unreleased
+- `CircuitPolicySettings.Reset()` and `CircuitComponentLimits.Reset()` put every limit back to its default, like the other Buildkit policies.
+- Unwiring an input that has no wire is refused (`no_wire`) before the wire rate, so it no longer uses up a wire.
 - Fixed: the Component tool could be missing from the toolgun, because the Gate tool derived from it. Both now share a hidden base, `CircuitPlaceTool`.
 - Unified UI: tool names are singular (Gate, Component); the Component tool's icon is `widgets` and the Chip tool's `memory`; the Gate/Component tools no longer show untranslated phrase keys in the status line, and Inspect's status shows only the live values; Inspect's Unpin and Wire's Next port hints show only when they'd do something; Wire's crosshair turns red over another player's component; the Chip hint says Upload program over a chip and Place chip elsewhere; wording matches the family ("Copy settings", "Slow down a little", "You've reached your chip limit", "There's no file with that name", "The program didn't arrive whole", a short Chip description).
 - Chip editor: Sandbox buttons (`UIButton`) and icons, theme spacing and section headers, file refusals as a red notice (`CircuitNotice`), saving and deleting silent, the open file marked with the accent border and a check, numbers coloured blue instead of the refusal red. The catalogue sheet uses the theme's section headers, text entry and control height, nested under its root.

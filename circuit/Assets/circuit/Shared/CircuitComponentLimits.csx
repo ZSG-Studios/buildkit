@@ -53,4 +53,21 @@ public sealed class CircuitComponentLimits
 	/// over its whole range). 0 or less: every tick.
 	/// </summary>
 	public int FinderScansPerSecond { get; set; } = 10;
+
+	/// <summary>
+	/// Puts every cap back to its default.
+	/// </summary>
+	public void Reset()
+	{
+		var fresh = new CircuitComponentLimits();
+		MaxAcceleration = fresh.MaxAcceleration;
+		MaxRange = fresh.MaxRange;
+		MinMass = fresh.MinMass;
+		MaxMass = fresh.MaxMass;
+		MaxHoverSpeed = fresh.MaxHoverSpeed;
+		MaxCameraDistance = fresh.MaxCameraDistance;
+		SoundsPerSecond = fresh.SoundsPerSecond;
+		SoundsPerPlayerPerSecond = fresh.SoundsPerPlayerPerSecond;
+		FinderScansPerSecond = fresh.FinderScansPerSecond;
+	}
 }

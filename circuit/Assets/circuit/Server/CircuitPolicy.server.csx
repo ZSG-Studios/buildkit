@@ -48,6 +48,23 @@ public sealed class CircuitPolicySettings
 	/// The caps on what components do to the world (force, range, mass, sound…).
 	/// </summary>
 	public CircuitComponentLimits Components { get; set; } = new();
+
+	/// <summary>
+	/// Puts every limit back to its default, the component caps included.
+	/// </summary>
+	public void Reset()
+	{
+		var fresh = new CircuitPolicySettings();
+		MaxEvaluationsPerTick = fresh.MaxEvaluationsPerTick;
+		MaxWorkPerTick = fresh.MaxWorkPerTick;
+		MaxWiresPerComponent = fresh.MaxWiresPerComponent;
+		ReadoutEveryTicks = fresh.ReadoutEveryTicks;
+		MaxComponentsPerPlayer = fresh.MaxComponentsPerPlayer;
+		SpawnsPerSecond = fresh.SpawnsPerSecond;
+		LinksPerSecond = fresh.LinksPerSecond;
+		Components ??= new CircuitComponentLimits();
+		Components.Reset();
+	}
 }
 
 /// <summary>
