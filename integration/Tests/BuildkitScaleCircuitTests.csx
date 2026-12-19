@@ -2,18 +2,21 @@
 /// Scale: 2000 Circuit add gates in 100 wired chains of 20, made and wired the host's way. Measures
 /// building and wiring them, a CircuitSystem tick with nothing changing (the per-tick floor every
 /// server pays for placed gates), a tick where every gate's free input changes (each gate evaluates
-/// once and the change ripples down its chain), and removing them all. Budgets are several times the
-/// measured numbers (integration/Docs/Scale.md), so a busy machine doesn't fail it.
+/// once and the change ripples down its chain, under Circuit's default work and time budgets, which
+/// hold the rest for later ticks), how many ticks the held-back work takes to settle, and removing
+/// them all. Budgets are several times the measured numbers (integration/Docs/Scale.md), so a busy
+/// machine doesn't fail it.
 /// </summary>
 public static class BuildkitScaleCircuitTests
 {
 	const int Chains = 100;
 	const int PerChain = 20;
 	const int Ticks = 20;
+	const int SettleTicks = 500;
 
 	// Budgets, milliseconds.
 	const double IdleTickBudget = 3;
-	const double BusyTickBudget = 400;
+	const double BusyTickBudget = 150;
 	const double BuildBudget = 2000;
 	const double CleanBudget = 300;
 
@@ -72,9 +75,11 @@ public static class BuildkitScaleCircuitTests
 			scale.Series( "idle_tick_ms", idle );
 			check.True( idle.Average() < IdleTickBudget, $"an idle tick of 2000 gates averages {idle.Average():0.00} ms (budget {IdleTickBudget})" );
 
-			// Busy ticks: every gate's B input changes, as if each were fed by a changing wire.
+			// Busy ticks: every gate's B input changes, as if each were fed by a changing wire. One owner,
+			// so Circuit's per-owner work and time budgets hold the rest for later ticks.
 			var busy = new List<double>();
 			var evaluations = new List<double>();
+			var held = new List<double>();
 			for ( var t = 0; t < Ticks; t++ )
 			{
 				var value = CircuitValue.Of( (double)(t + 1) );
@@ -91,12 +96,28 @@ public static class BuildkitScaleCircuitTests
 				CircuitSystem.Flush();
 				busy.Add( BuildkitScale.Ms( watch ) );
 				evaluations.Add( CircuitSystem.State().Work );
+				held.Add( Waiting() );
 			}
 
 			scale.Series( "busy_tick_ms", busy );
 			scale.Add( "busy_evaluations_per_tick", evaluations.Average() );
+			scale.Add( "busy_held_back_per_tick", held.Average() );
 			check.True( busy.Average() < BusyTickBudget, $"a tick where every input changes averages {busy.Average():0.00} ms (budget {BusyTickBudget})" );
-			check.True( CircuitSystem.State().Deferred.Count == 0, "nothing was held back by the loop guard" );
+
+			// What the budgets held back runs on later ticks until nothing waits.
+			var settleMs = new List<double>();
+			while ( settleMs.Count < SettleTicks && Waiting() > 0 )
+			{
+				var watch = BuildkitScale.Start();
+				CircuitSystem.Step( 0.015f );
+				settleMs.Add( BuildkitScale.Ms( watch ) );
+			}
+
+			scale.Add( "settle_ticks", settleMs.Count );
+			if ( settleMs.Count > 0 ) scale.Series( "settle_tick_ms", settleMs );
+			check.Equal( 0, Waiting(), $"the held-back work settles within {SettleTicks} ticks ({settleMs.Count})" );
+			var slowest = settleMs.Count > 0 ? settleMs.Max() : 0;
+			check.True( slowest < BusyTickBudget, $"no settling tick passes the busy budget ({slowest:0.00} ms)" );
 
 			// Every chain settled: gate i outputs i+1 times the last value (A carries the sum down).
 			var last = (double)Ticks;
@@ -128,6 +149,9 @@ public static class BuildkitScaleCircuitTests
 
 		return scale.Finish( check );
 	}
+
+	// Components the loop guard or the budgets are holding for a later tick, or still queued.
+	static int Waiting() => CircuitSystem.State().Deferred.Count + CircuitSystem.State().Queued.Count;
 
 	// A bare owned object carrying an add gate: no model or physics, so the numbers are Circuit's own.
 	static CircuitComponent Gate( BuildkitRig rig, Vector3 offset, List<GameObject> made )

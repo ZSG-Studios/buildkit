@@ -10,7 +10,7 @@ something several times slower still fails.
 A passing test returns nothing, so each benchmark also writes its numbers to the editor console as one
 Info line starting with `[buildkit scale]`. To see them in the `Test.ps1` output instead, set
 `BuildkitScale.Show` to `true` in `integration/Tests/BuildkitScale.csx` and run
-`tools/Test.ps1 -Only integration -Filter Scale`: every benchmark then reports its numbers as a failure.
+`tools/Test.ps1 -Only integration -Scale -Filter Scale` (the benchmarks only run with `-Scale`): every benchmark then reports its numbers as a failure.
 Set it back to `false` before committing.
 
 The numbers below come from the harness editor in play mode on the development PC (scripts interpreted,
@@ -28,15 +28,17 @@ wires, 3800 link objects). One owner.
 |---|---|---|
 | Build and wire 2000 gates | 170–210 ms | 2000 ms |
 | Idle tick (`CircuitSystem.Step`, nothing changes), average of 20 | 0.29–0.33 ms (max 0.4) | 3 ms |
-| Busy tick (every gate's free input changes, 2000 evaluations), average of 20 | 46–50 ms (max 68) | 400 ms |
-| Remove all 2000 (`DestroyImmediate`, then `Prune`) | 25–32 ms | 300 ms |
+| Busy tick (every gate's free input changes, default budgets), average of 20 | 21.9–22.0 ms (max 22.4) | 150 ms |
+| Evaluations per busy tick / components left waiting | 460–467 / about 1990 | not asserted |
+| Ticks for the held-back work to settle after the last change | 5 (max 11.6 ms each) | at most 500, each under 150 ms |
+| Remove all 2000 (`DestroyImmediate`, then `Prune`) | 25–37 ms | 300 ms |
 
 An idle tick costs only what is active, so placed but idle gates cost almost nothing per tick (before
-that day's Circuit changes the same idle tick took 7.5 ms). A busy evaluation costs about 23 µs (input
-delivery down the wire, the evaluation, readout bookkeeping). That makes the server-wide
-`MaxWorkPerTick` default of 20000 evaluations worth roughly 460 ms of host time in one tick if many
-owners are busy at once; `MaxWorkPerOwnerPerTick` (2000, about 46 ms) limits one owner. See the shared
-change requests below.
+that day's Circuit changes the same idle tick took 7.5 ms). Without budgets a busy tick of all 2000
+evaluations took 46–50 ms (about 23 µs per evaluation). Circuit's `MaxWorkMsPerOwnerPerTick` (8 ms) now
+stops one owner after about 460 evaluations; the rest waits, and inputs that change again before their
+turn are evaluated once. The busy tick above also includes the test's own 2000 input changes. Every
+chain still ends with the full sum once the work settles.
 
 ### 200 busy chips (`BuildkitScaleChipTests`)
 200 chips of one owner, each running a loop in its tick event. The loop length is calibrated at run time
@@ -130,9 +132,6 @@ compile cache stays within `CompileCacheEntries`.
 - **The machine.** Numbers depend on the PC and on what else runs; the budgets leave room for that.
 
 ## Shared change requests
-- **Circuit `MaxWorkPerTick`.** At about 23 µs per evaluation, the default of 20000 is roughly 460 ms of
-  host time in one tick. A default near 2000–4000 (or a time budget like Chip's `ServerTimePerTickMs`)
-  would keep a server of busy circuits inside a frame.
 - **Chip turn order.** The thinker rotation starts at `Tick % Count`, one place later each tick, so with
   many busy chips per owner each chip runs several ticks in a row and then waits for nearly a full lap
   (195 ticks for 200 chips here). Resuming after the last chip that got a turn (as Stack's cursor does)
