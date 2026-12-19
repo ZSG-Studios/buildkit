@@ -73,7 +73,7 @@ public sealed class BlueprintPasteDriver : Component
 		if ( !job.IsCancelled )
 		{
 			Notices.SendLocalizedNotice( owner, "check_circle", BlueprintLook.Accent, "#blueprint.pasted",
-				new() { { "count", job.Total.ToString() } }, 3 );
+				new Dictionary<string, string> { { "count", job.Total.ToString() } }, 3 );
 		}
 
 		GameObject.Destroy();

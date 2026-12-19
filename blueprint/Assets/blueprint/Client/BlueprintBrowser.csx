@@ -15,29 +15,38 @@ public sealed class BlueprintBrowser : Panel
 	TextEntry nameEntry;
 	TextEntry importEntry;
 	Label holding;
+	Label holdingCount;
 	Label path;
 	Panel list;
-	string lastHolding;
+	int lastCount = -1;
 
 	/// <summary>
-	/// Adds a browser for <paramref name="tool"/> to a settings sheet body.
+	/// Adds a browser for <paramref name="tool"/> to a settings sheet body, and returns it.
 	/// </summary>
-	public static void Build( Panel body, BlueprintTool tool )
+	public static BlueprintBrowser Build( Panel body, BlueprintTool tool )
 	{
 		var browser = body.AddChild<BlueprintBrowser>( "blueprint-browser" );
 		browser.StyleSheet.Load( "/blueprint/Client/BlueprintBrowser.scss" );
 		browser.Bind( tool );
+		return browser;
 	}
+
+	/// <summary>
+	/// The line saying what the player holds: a phrase, and the object count beside it.
+	/// </summary>
+	public string HoldingText => holding?.Text + " " + holdingCount?.Text;
 
 	void Bind( BlueprintTool owner )
 	{
 		tool = owner;
 
-		holding = AddChild<Label>( "holding" );
+		var holdingRow = AddChild<Panel>( "row" );
+		holding = holdingRow.AddChild<Label>( "holding" );
+		holdingCount = holdingRow.AddChild<Label>( "holding" );
 
 		var nameRow = AddChild<Panel>( "row" );
 		nameEntry = nameRow.AddChild<TextEntry>( "name" );
-		nameEntry.Placeholder = Game.Language.GetPhrase( "blueprint.browser.name" );
+		nameEntry.Placeholder = "#blueprint.browser.name";
 		AddButton( nameRow, "save", "blueprint.browser.save", Save );
 		AddButton( nameRow, "create_new_folder", "blueprint.browser.new_folder", NewFolder );
 
@@ -53,10 +62,10 @@ public sealed class BlueprintBrowser : Panel
 		AddButton( fileRow, "delete", "blueprint.browser.delete", Delete );
 		AddButton( fileRow, "content_copy", "blueprint.browser.export", Export );
 
-		AddChild<Label>( "heading" ).Text = Game.Language.GetPhrase( "blueprint.browser.import_heading" );
+		AddChild<Label>( "heading" ).Text = "#blueprint.browser.import_heading";
 		var importRow = AddChild<Panel>( "row" );
 		importEntry = importRow.AddChild<TextEntry>( "name" );
-		importEntry.Placeholder = Game.Language.GetPhrase( "blueprint.browser.import_hint" );
+		importEntry.Placeholder = "#blueprint.browser.import_hint";
 		AddButton( importRow, "content_paste", "blueprint.browser.import", Import );
 
 		Refresh();
@@ -66,7 +75,7 @@ public sealed class BlueprintBrowser : Panel
 	{
 		var button = row.AddChild<Panel>( "button" );
 		button.AddChild<Label>( "icon" ).Text = icon;
-		button.AddChild<Label>( "text" ).Text = Game.Language.GetPhrase( phrase );
+		button.AddChild<Label>( "text" ).Text = "#" + phrase;
 		button.AddEventListener( "onclick", ( PanelEvent e ) =>
 		{
 			action();
@@ -77,14 +86,21 @@ public sealed class BlueprintBrowser : Panel
 	public override void Tick()
 	{
 		base.Tick();
+		ShowHolding();
+	}
 
-		var text = tool is { CopyCount: > 0 } held
-			? Game.Language.GetPhrase( "blueprint.status.holding", new() { { "count", held.CopyCount.ToString() } } )
-			: Game.Language.GetPhrase( "blueprint.browser.empty" );
+	/// <summary>
+	/// Brings the holding line up to date with the tool. Runs every tick; changes the labels only when
+	/// the count changed.
+	/// </summary>
+	public void ShowHolding()
+	{
+		var count = tool?.CopyCount ?? 0;
+		if ( count == lastCount ) return;
 
-		if ( text == lastHolding ) return;
-		lastHolding = text;
-		holding.Text = text;
+		lastCount = count;
+		holding.Text = count > 0 ? "#blueprint.browser.held" : "#blueprint.browser.empty";
+		holdingCount.Text = count > 0 ? count.ToString() : "";
 	}
 
 	void Refresh()
@@ -212,11 +228,5 @@ public sealed class BlueprintBrowser : Panel
 		Refresh();
 	}
 
-	static void Tell( string phrase )
-	{
-		if ( phrase is null ) return;
-
-		var refused = phrase.Contains( ".refuse." );
-		Notices.AddNotice( refused ? "block" : "check_circle", refused ? BlueprintLook.Invalid : BlueprintLook.Accent, Game.Language.GetPhrase( phrase ), 3 );
-	}
+	static void Tell( string phrase ) => BlueprintNotice.Show( phrase );
 }

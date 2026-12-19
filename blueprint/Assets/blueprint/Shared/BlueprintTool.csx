@@ -100,7 +100,7 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	{
 		base.OnStart();
 
-		RegisterAction( ToolInput.Primary, () => Holding ? "#blueprint.hint.paste" : null, OnPaste );
+		RegisterAction( ToolInput.Primary, () => PrimaryHint(), OnPaste );
 		RegisterAction( ToolInput.Secondary, () => AreaSelect ? "#blueprint.hint.copy_area" : "#blueprint.hint.copy", OnCopy );
 		RegisterAction( ToolInput.Reload, () => Holding ? "#blueprint.hint.clear" : null, OnClear );
 	}
@@ -111,28 +111,32 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	public void BuildSettingsSheet( Panel body ) => BlueprintBrowser.Build( body, this );
 
 	/// <summary>
-	/// The paste progress, the download progress, or how many objects the held blueprint has.
+	/// The paste progress ("3/40"), the download progress ("50%"), or how many objects the held
+	/// blueprint has ("40"). Numbers only: the HUD shows status text as it is, and scripts can't
+	/// translate words. The primary hint says "Pasting" while a paste runs.
 	/// </summary>
 	public override ToolStatus? Status
 	{
 		get
 		{
-			if ( PasteTotal > 0 && PasteDone < PasteTotal )
-				return new ToolStatus( Phrase( "blueprint.status.pasting", "done", PasteDone, "total", PasteTotal ) );
+			if ( IsPasting ) return new ToolStatus( $"{PasteDone}/{PasteTotal}" );
 
 			var download = clipboard.Download;
-			if ( download.IsActive )
-				return new ToolStatus( Phrase( "blueprint.status.receiving", "percent", (int)(download.Progress * 100), "total", 100 ) );
+			if ( download.IsActive ) return new ToolStatus( $"{(int)(download.Progress * 100)}%" );
 
-			if ( Holding )
-				return new ToolStatus( Phrase( "blueprint.status.holding", "count", CopyCount, "total", CopyCount ) );
+			if ( Holding ) return new ToolStatus( CopyCount.ToString() );
 
 			return null;
 		}
 	}
 
-	static string Phrase( string key, string a, int aValue, string b, int bValue )
-		=> Game.Language.GetPhrase( key, new() { { a, aValue.ToString() }, { b, bValue.ToString() } } );
+	bool IsPasting => PasteTotal > 0 && PasteDone < PasteTotal;
+
+	string PrimaryHint()
+	{
+		if ( IsPasting ) return "#blueprint.hint.pasting";
+		return Holding ? "#blueprint.hint.paste" : null;
+	}
 
 	/// <summary>
 	/// The crosshair is valid where the next primary or secondary would work.
@@ -296,7 +300,7 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 		var maxChars = Math.Max( TransferMaxChars, BlueprintPolicy.Current().MaxChars );
 		var refused = clipboard.Receive( index, count, length, chunk, maxChars );
 		if ( refused is not null )
-			Notices.AddNotice( "block", BlueprintLook.Invalid, Game.Language.GetPhrase( refused ), 3 );
+			BlueprintNotice.Show( refused );
 	}
 
 	/// <summary>
@@ -334,7 +338,7 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 		if ( result.Done )
 		{
 			Notices.SendLocalizedNotice( Rpc.Caller, "upload", BlueprintLook.Accent, "#blueprint.loaded",
-				new() { { "count", result.Count.ToString() } }, 3 );
+				new Dictionary<string, string> { { "count", result.Count.ToString() } }, 3 );
 			UploadSettled( uploadId, true );
 		}
 	}
