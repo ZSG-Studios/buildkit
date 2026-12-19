@@ -40,10 +40,9 @@ public static class AlignRulesTests
 		check.Near( 0f, AlignActions.ClampAngle( float.NaN ), 0.0001f, "NaN angle is zero" );
 		check.Near( new Vector3( 4, -4, 0 ), AlignActions.ClampOffset( new Vector3( 9, -9, float.PositiveInfinity ), 4 ), 0.0001f, "offset clamp" );
 
-		// A refusal line can be sent (it shows as a notice for the local player).
+		// A refusal line can be sent (it shows as a notice for the local player); a throw fails the test.
 		AlignRefuse.Send( Connection.Local, "align.refuse.full" );
 		AlignRefuse.Send( null, "align.refuse.full" );
-		check.True( true, "sending refusals doesn't throw" );
 
 		return check.Result();
 	}
