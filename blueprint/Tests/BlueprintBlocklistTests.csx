@@ -40,6 +40,27 @@ public static class BlueprintBlocklistTests
 			var after = Game.ActiveScene.Children.Count( x => !x.IsDestroyed );
 			check.True( after <= before, "nothing it read is left in the scene" );
 
+			// Action graph components (IActionComponent) and the legacy fog are blocked like the Duplicator's.
+			var scripted = world.Prop( new Vector3( 180f, 0f, 0f ) );
+			var action = scripted.AddComponent<Sandbox.ActionGraphs.UpdateActionComponent>();
+			check.True( BlueprintBlocklist.IsBlocked( action ), "an action graph component is blocked" );
+#pragma warning disable CS0618
+			var fogHolder = world.Loose( new Vector3( 240f, 0f, 0f ) );
+			var gradientFog = fogHolder.AddComponent<GradientFog>();
+			var cubemapFog = fogHolder.AddComponent<CubemapFog>();
+			check.True( BlueprintBlocklist.IsBlocked( gradientFog ), "legacy gradient fog is blocked" );
+			check.True( BlueprintBlocklist.IsBlocked( cubemapFog ), "legacy cubemap fog is blocked" );
+#pragma warning restore CS0618
+
+			var scriptedOrigin = new Transform( scripted.WorldPosition );
+			var scriptedText = BlueprintData.Write( DuplicationData.CreateFromObjects( new[] { scripted }, scriptedOrigin ), scriptedOrigin );
+			check.True( scriptedText.Contains( "UpdateActionComponent" ), "the hand-made blueprint carries the action graph component" );
+			check.Equal( null, world.Upload( scriptedText, BlueprintPolicy.Current().ChunkChars ), "the action graph blueprint uploads" );
+			check.Equal( "blueprint.refuse.blocked", world.Paste( new Vector3( 0f, 0f, 300f ) ), "pasting an action graph component is refused" );
+			check.True( BlueprintCallers.For( world.Caller ).Job is null, "no action graph paste is queued" );
+			check.True( !Game.ActiveScene.GetAllComponents<Sandbox.ActionGraphs.UpdateActionComponent>().Any( x => x != action && !x.GameObject.IsDestroyed ),
+				"no pasted action graph component is left in the scene" );
+
 			// The copy itself skips blocked objects instead of taking them.
 			check.Equal( "blueprint.refuse.nothing_selected", world.Copy( spawn ), "copying only a blocked object takes nothing" );
 		}

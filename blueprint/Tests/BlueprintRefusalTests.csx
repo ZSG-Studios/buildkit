@@ -20,7 +20,7 @@ public static class BlueprintRefusalTests
 			check.Equal( "blueprint.refuse.no_target", world.Copy( null ), "copying nothing is refused" );
 			var notYours = hooks.Copy( new BlueprintSelection { Caller = world.Caller, Target = a, Point = a.WorldPosition, CanAccess = ( GameObject go ) => false } );
 			check.Equal( "blueprint.refuse.not_yours", notYours.Reason, "copying someone else's object is refused" );
-			check.Equal( "blueprint.refuse.nothing_selected", world.CopyArea( new Vector3( 0f, 3000f, 0f ), 50f, true ), "an empty area is refused" );
+			check.Equal( "blueprint.refuse.nothing_selected", world.CopyArea( new Vector3( 0f, 0f, 1500f ), 50f, true ), "an empty area is refused" );
 
 			policy.MaxObjects = 1;
 			check.Equal( "blueprint.refuse.too_many", world.Copy( a ), "copying more than the object limit is refused" );

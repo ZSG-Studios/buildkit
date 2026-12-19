@@ -115,7 +115,7 @@ public sealed class BlueprintPasteJob
 		obj["Enabled"] = false;
 
 		var go = new GameObject( false );
-		go.Deserialize( obj, new GameObject.DeserializeOptions { TransformOverride = world } );
+		go.Deserialize( obj, new GameObject.DeserializeOptions { TransformOverride = world, DisableScripts = true } );
 		return go;
 	}
 
@@ -165,6 +165,15 @@ public sealed class BlueprintPasteJob
 	{
 		if ( IsDone ) return true;
 
+		// Building block models are built over the next frames first, as Sandbox's Duplicator does,
+		// so bringing the blocks in doesn't stall a frame.
+		if ( Warmup is { IsCompleted: false } ) return false;
+		if ( Warmup is not null && !(Warmup.IsCompletedSuccessfully && Warmup.Result) )
+		{
+			Cancel();
+			return true;
+		}
+
 		var limit = Math.Max( 1, count );
 		while ( limit > 0 && Spawned < Roots.Count )
 		{
@@ -185,7 +194,17 @@ public sealed class BlueprintPasteJob
 	/// <summary>
 	/// Runs the paste to the end at once.
 	/// </summary>
-	public void RunToEnd() => Step( int.MaxValue );
+	public void RunToEnd()
+	{
+		Warmup = null;
+		Step( int.MaxValue );
+	}
+
+	/// <summary>
+	/// Building block models still being built before the paste may bring objects in, or null.
+	/// Completes false if the scene shut down first, which cancels the paste.
+	/// </summary>
+	public System.Threading.Tasks.Task<bool> Warmup { get; set; }
 
 	void Finish()
 	{
@@ -208,8 +227,29 @@ public sealed class BlueprintPasteJob
 		IsDone = true;
 	}
 
-	// A refused paste never reached the world or the network, so it goes at once.
-	void Discard()
+	/// <summary>
+	/// The largest distance from <paramref name="point"/> to any object the paste made, children
+	/// included, in world units. 0 when it made nothing.
+	/// </summary>
+	public float FarthestFrom( Vector3 point )
+	{
+		var farthest = 0f;
+		foreach ( var root in Roots )
+		{
+			if ( !root.IsValid() ) continue;
+
+			foreach ( var go in root.GetAllObjects( false ) )
+				farthest = Math.Max( farthest, go.WorldPosition.Distance( point ) );
+		}
+
+		return farthest;
+	}
+
+	/// <summary>
+	/// Removes everything a prepared paste read, at once. For a paste refused after
+	/// <see cref="Prepare"/>: it never reached the world or the network.
+	/// </summary>
+	public void Discard()
 	{
 		foreach ( var go in Roots )
 		{

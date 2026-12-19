@@ -4,6 +4,8 @@
 // state never go into or come out of a blueprint.
 //
 
+using Sandbox.ActionGraphs;
+
 /// <summary>
 /// Finds components no blueprint may carry.
 /// </summary>
@@ -17,10 +19,11 @@ public static class BlueprintBlocklist
 		return component is MeshComponent or HammerMesh or Terrain or MapInstance or MapObjectComponent
 			or SceneInformation or SkyBox2D or Skybox3D or MapSkybox3D
 			or LightProbeVolume or IndirectLightVolume or VolumetricFogController
+			or GradientFog or CubemapFog
 			or PostProcessVolume or DefaultTonemapping
 			or ScreenPanel or WorldInput or AudioListener or Voice
 			or CameraViewSystem or DeathCameraTarget
-			or MoviePlayer or ActionsInvoker
+			or MoviePlayer or ActionsInvoker or SimpleActionComponent
 			or NetworkHelper or SpawnPoint or PlayerController
 			or Player or PlayerData or PlayerInventory or PlayerLoadout or PlayerStats
 			or PlayerObserver or PlayerCarry or PlayerFlashlight or PlayerDamageIndicators or PlayerFallDamage;

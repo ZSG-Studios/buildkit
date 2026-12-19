@@ -257,6 +257,7 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 		var result = hook is null ? BlueprintResult.Refuse( "blueprint.refuse.unavailable" ) : hook( new BlueprintSelection
 		{
 			Caller = caller,
+			Player = Player,
 			Target = point.GameObject,
 			Point = point.WorldPosition(),
 			Yaw = yaw,
@@ -345,7 +346,7 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	/// Starts a queued paste of this player's blueprint on the host.
 	/// </summary>
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	void RequestPaste( SelectionPoint point, float yaw, bool frozen, bool original, bool constraints )
+	public void RequestPaste( SelectionPoint point, float yaw, bool frozen, bool original, bool constraints )
 	{
 		if ( !FireToolAction( ToolInput.Primary ) ) return;
 
@@ -372,9 +373,11 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 		FirePostToolAction( ToolInput.Primary );
 	}
 
-	// Every root of one paste goes into one undo entry.
+	// Every root of one paste goes into one undo entry, and is reported as created by this action
+	// (IToolActionEvents.PostActionData.CreatedObjects) when FirePostToolAction runs.
 	void AddPasteUndo( List<GameObject> roots )
 	{
+		Track( roots.ToArray() );
 		undoGroup++;
 		foreach ( var go in roots )
 			AddUndoObject( go, "#blueprint.undo.paste", undoGroup );

@@ -25,10 +25,14 @@ public static class BlueprintServerHost
 		var refused = CheckCaller( caller, policy );
 		if ( refused is not null ) return BlueprintResult.Refuse( refused );
 
+		BlueprintCallers.Prune();
 		var canAccess = request.CanAccess ?? (( GameObject go ) => OwnableExtensions.HasAccess( go, caller ));
 		List<GameObject> objects;
 		if ( request.Area )
 		{
+			if ( !request.Player.IsValid() ) return BlueprintResult.Refuse( "blueprint.refuse.unavailable" );
+			if ( request.Player.WorldPosition.Distance( request.Point ) > policy.MaxCopyDistance ) return BlueprintResult.Refuse( "blueprint.refuse.too_far" );
+
 			var box = BlueprintSelector.AreaBox( request.Point, request.AreaSize, policy.MaxAreaSize );
 			objects = BlueprintSelector.Area( Game.ActiveScene, box, request.AreaConnected, canAccess );
 		}
@@ -49,6 +53,7 @@ public static class BlueprintServerHost
 
 		var data = BlueprintData.Read( text );
 		if ( data is null ) return BlueprintResult.Refuse( "blueprint.refuse.bad_file" );
+		if ( data.TotalObjects > policy.MaxTotalObjects ) return BlueprintResult.Refuse( "blueprint.refuse.too_many" );
 
 		BlueprintCallers.For( caller ).Clip = new BlueprintClip( data );
 		return new BlueprintResult { Count = data.Count, Total = data.Count, Text = text, Done = true };
@@ -90,7 +95,7 @@ public static class BlueprintServerHost
 
 		var data = BlueprintData.Read( text );
 		if ( data is null || data.Count == 0 ) return BlueprintResult.Refuse( "blueprint.refuse.bad_file" );
-		if ( data.Count > policy.MaxObjects ) return BlueprintResult.Refuse( "blueprint.refuse.too_many" );
+		if ( data.Count > policy.MaxObjects || data.TotalObjects > policy.MaxTotalObjects ) return BlueprintResult.Refuse( "blueprint.refuse.too_many" );
 
 		BlueprintCallers.For( caller ).Clip = new BlueprintClip( data );
 		return new BlueprintResult { Count = data.Count, Total = data.Count, Done = true };
@@ -106,13 +111,15 @@ public static class BlueprintServerHost
 		var refused = CheckCaller( caller, policy );
 		if ( refused is not null ) return BlueprintResult.Refuse( refused );
 
+		BlueprintCallers.Prune();
 		var session = BlueprintCallers.For( caller );
 		var clip = session.Clip;
 		if ( clip is null ) return BlueprintResult.Refuse( "blueprint.refuse.no_copy" );
+		if ( clip.IsFailed ) return BlueprintResult.Refuse( "blueprint.refuse.packages" );
 		if ( !clip.IsReady ) return BlueprintResult.Refuse( "blueprint.refuse.loading" );
 		if ( session.IsPasting ) return BlueprintResult.Refuse( "blueprint.refuse.busy" );
 		if ( RealTime.Now - session.LastPaste < policy.PasteCooldown ) return BlueprintResult.Refuse( "blueprint.refuse.cooldown" );
-		if ( clip.Data.Count > policy.MaxObjects ) return BlueprintResult.Refuse( "blueprint.refuse.too_many" );
+		if ( clip.Data.Count > policy.MaxObjects || clip.Data.TotalObjects > policy.MaxTotalObjects ) return BlueprintResult.Refuse( "blueprint.refuse.too_many" );
 
 		refused = PlacementRefusal( request, clip.Data, policy );
 		if ( refused is not null ) return BlueprintResult.Refuse( refused );
@@ -125,6 +132,16 @@ public static class BlueprintServerHost
 		refused = job.Prepare();
 		if ( refused is not null ) return BlueprintResult.Refuse( refused );
 
+		// The aim point is only where the origin goes: the file says where each object sits around it,
+		// and an upload can say anything. Every object the paste made must be in reach.
+		if ( job.FarthestFrom( request.Player.WorldPosition ) > policy.MaxPasteDistance )
+		{
+			job.Discard();
+			return BlueprintResult.Refuse( "blueprint.refuse.too_far" );
+		}
+
+		job.Warmup = Warmup( scene, clip.Spawner );
+
 		request.OnCreated?.Invoke( job.Roots.ToList() );
 		BlueprintSpawnEvents.Spawned( scene, clip.Spawner, placement, caller, job.Roots );
 
@@ -134,8 +151,21 @@ public static class BlueprintServerHost
 		return new BlueprintResult { Count = 0, Total = job.Total };
 	}
 
+	// Sandbox's Duplicator builds building block models before it pastes them. BuilderPolicy already
+	// refused this paste through the spawn events if the player may not build.
+	static System.Threading.Tasks.Task<bool> Warmup( Scene scene, DuplicatorSpawner spawner )
+	{
+		var keys = spawner?.BuilderBlocks?.Keys;
+		if ( keys is null || keys.Count == 0 ) return null;
+
+		var queue = scene.GetSystem<BuilderBuildQueue>();
+		return queue is null ? null : queue.Prewarm( keys );
+	}
+
 	static string PlacementRefusal( BlueprintPasteRequest request, BlueprintData data, BlueprintPolicy policy )
 	{
+		if ( !request.Player.IsValid() && (request.AtOriginal || request.Point is not null) ) return "blueprint.refuse.unavailable";
+
 		if ( request.AtOriginal )
 		{
 			if ( !policy.AllowOriginalPosition ) return "blueprint.refuse.original_off";
@@ -143,7 +173,6 @@ public static class BlueprintServerHost
 		}
 
 		if ( request.Point is not { } point ) return "blueprint.refuse.no_target";
-		if ( !request.Player.IsValid() ) return "blueprint.refuse.unavailable";
 		if ( request.Player.WorldPosition.Distance( point ) > policy.MaxPasteDistance ) return "blueprint.refuse.too_far";
 		return null;
 	}

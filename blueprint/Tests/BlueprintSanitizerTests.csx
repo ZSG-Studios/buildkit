@@ -38,8 +38,25 @@ public static class BlueprintSanitizerTests
 			check.True( !string.IsNullOrEmpty( newBId ) && newBId != b.Id.ToString(), "b's entry has a fresh id" );
 			check.True( newBId is not null && prepared.Split( newBId ).Length - 1 >= 2, "a still refers to the new b" );
 
-			BlueprintSanitizer.Prepare( null, Game.ActiveScene );
-			check.True( true, "null objects are ignored" );
+			// Component ids are remapped too: a reference to b's body follows b's new body id.
+			var bodyRef = a.AddComponent<BlueprintTestGadget>();
+			var body = b.GetComponent<Rigidbody>();
+			bodyRef.Source = body;
+			var withBody = DuplicationData.CreateFromObjects( new[] { a, b }, origin ).Objects;
+			check.True( withBody.ToJsonString().Contains( body.Id.ToString() ), "the copy references b's body" );
+			BlueprintSanitizer.Prepare( withBody, Game.ActiveScene );
+			var remapped = withBody.ToJsonString();
+			check.True( !remapped.Contains( body.Id.ToString() ), "b's body gets a new id" );
+			var newBodyId = FindComponentId( withBody[1] as JsonObject, "Rigidbody" );
+			check.True( newBodyId is not null && newBodyId != body.Id.ToString(), "b's body entry has a fresh id" );
+			check.True( newBodyId is not null && remapped.Split( newBodyId ).Length - 1 >= 2, "the component reference follows the new body id" );
+
+			// Ids that are neither in the blueprint nor in the scene (and non-id strings) are left alone.
+			var stranger = Guid.NewGuid().ToString();
+			var loose = new JsonArray( new JsonObject { ["Ref"] = stranger, ["Text"] = "not an id", ["Empty"] = Guid.Empty.ToString() } );
+			BlueprintSanitizer.Prepare( loose, Game.ActiveScene );
+			check.Equal( stranger, loose[0]?["Ref"]?.ToString(), "an unknown id is kept" );
+			check.Equal( "not an id", loose[0]?["Text"]?.ToString(), "a plain string is kept" );
 		}
 		finally
 		{
@@ -47,5 +64,19 @@ public static class BlueprintSanitizerTests
 		}
 
 		return check.Result();
+	}
+
+	// The id of the first component on an object entry whose type name ends with typeName, or null.
+	static string FindComponentId( JsonObject obj, string typeName )
+	{
+		if ( obj?["Components"] is not JsonArray components ) return null;
+
+		foreach ( var component in components )
+		{
+			var type = component?["__type"]?.ToString();
+			if ( type is not null && type.EndsWith( typeName ) ) return component["__guid"]?.ToString();
+		}
+
+		return null;
 	}
 }

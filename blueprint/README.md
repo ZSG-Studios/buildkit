@@ -36,8 +36,11 @@ The tool's settings sheet is a file browser for your blueprints, kept on your ma
 
 ### Limits
 The server sets them (`BlueprintPolicy`): 500 objects and 8 MB per blueprint, 4 objects per tick,
-a 1 second wait between pastes, pastes within 8192 units of you. Objects the Duplicator never copies
-(map geometry, players, cameras, sky, post-processing, ...) are skipped when copying and refused when pasting.
+a 1 second wait between pastes, pastes within 8192 units of you (every pasted object, also at the
+original position) and area copies centred within 8192 units, at most 5000 objects counting every child. Objects the Duplicator never copies
+(map geometry, players, cameras, sky, post-processing, action graphs, ...) are skipped when copying and refused when pasting.
+Building blocks paste only for players who may build (Sandbox's Building Blocks setting), and their models
+are built before the paste starts, like the Duplicator's.
 
 ## Not automated
 These need real mouse and keyboard in a running game; check them by hand after changes:
@@ -49,3 +52,4 @@ These need real mouse and keyboard in a running game; check them by hand after c
 - Undo removes a whole paste in one step, also when used mid-paste.
 - A second client: copy and paste as a non-host (download and upload over the network), the upload limit refusal as a client, refusing someone else's prop with prop protection on.
 - A 200-prop contraption with Circuit wires and a Chip: save, restart the map, load and paste queued.
+- A contraption of curved building blocks: the paste waits for the block models, then comes in without a stall; with Building Blocks off for you, the paste is refused.

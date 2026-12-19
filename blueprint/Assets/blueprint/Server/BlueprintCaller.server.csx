@@ -68,13 +68,29 @@ public static class BlueprintCallers
 	}
 
 	/// <summary>
-	/// Drops the state of players who have left.
+	/// Drops the state of players who have left, cancelling their running pastes. Runs on every copy,
+	/// upload and paste, so a departed player's blueprint and paste don't outlive the next action.
 	/// </summary>
 	public static void Prune()
 	{
 		foreach ( var id in sessions.Keys.ToList() )
 		{
-			if ( Connection.Find( id ) is null ) sessions.Remove( id );
+			if ( Connection.Find( id ) is not null ) continue;
+
+			var session = sessions[id];
+			if ( session.IsPasting ) session.Job.Cancel();
+			sessions.Remove( id );
 		}
 	}
+
+	/// <summary>
+	/// How many players have Blueprint state on the host.
+	/// </summary>
+	public static int Count() => sessions.Count;
+
+	/// <summary>
+	/// Gives the state of a player who is not connected to <paramref name="session"/>, as if they had left.
+	/// For tests.
+	/// </summary>
+	public static void Adopt( Guid id, BlueprintCaller session ) => sessions[id] = session;
 }

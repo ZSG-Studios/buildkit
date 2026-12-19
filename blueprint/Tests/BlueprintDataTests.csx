@@ -42,6 +42,15 @@ public static class BlueprintDataTests
 			check.Equal( 2, back.Objects.Count, "ToDuplication keeps the objects" );
 			check.True( back.PreviewModels is not null, "ToDuplication has a preview list" );
 
+			// The object total counts children too, at any depth, and skips entries that aren't objects.
+			check.Equal( 2, data.TotalObjects, "two plain props are two objects in all" );
+			var nested = BlueprintData.Read( "{\"Objects\":[{\"Children\":[{},{\"Children\":[{}]}]},{},5]}" );
+			check.Equal( 3, nested?.Count ?? 0, "three root entries" );
+			check.Equal( 5, nested?.TotalObjects ?? 0, "five objects in all, children included" );
+			world.Link( a, b );
+			var linked = BlueprintData.Read( BlueprintData.Write( DuplicationData.CreateFromObjects( new[] { a, b }, origin ), origin ) );
+			check.Equal( 4, linked?.TotalObjects ?? 0, "a link pair adds its two child objects" );
+
 			check.True( BlueprintData.Read( null ) is null, "null is not a blueprint" );
 			check.True( BlueprintData.Read( "" ) is null, "empty text is not a blueprint" );
 			check.True( BlueprintData.Read( "not json" ) is null, "garbage is not a blueprint" );

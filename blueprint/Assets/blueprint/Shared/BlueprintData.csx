@@ -42,6 +42,37 @@ public sealed class BlueprintData
 	/// </summary>
 	public int Count => Objects?.Count ?? 0;
 
+	int totalObjects = -1;
+
+	/// <summary>
+	/// How many objects the blueprint holds in all: every root and every child under it.
+	/// </summary>
+	public int TotalObjects
+	{
+		get
+		{
+			if ( totalObjects < 0 ) totalObjects = CountObjects( Objects );
+			return totalObjects;
+		}
+	}
+
+	// Each entry of an object array is an object; its "Children" array holds more.
+	static int CountObjects( JsonArray objects )
+	{
+		if ( objects is null ) return 0;
+
+		var count = 0;
+		foreach ( var entry in objects )
+		{
+			if ( entry is not JsonObject obj ) continue;
+
+			count++;
+			if ( obj["Children"] is JsonArray children ) count += CountObjects( children );
+		}
+
+		return count;
+	}
+
 	/// <summary>
 	/// Writes a Duplicator copy as blueprint JSON, remembering <paramref name="origin"/>.
 	/// </summary>

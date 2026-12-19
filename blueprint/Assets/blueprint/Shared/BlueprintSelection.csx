@@ -10,6 +10,11 @@ public sealed class BlueprintSelection
 	public Connection Caller { get; set; }
 
 	/// <summary>
+	/// The copying player. An area selection must be centred within the policy's copy distance of them.
+	/// </summary>
+	public Player Player { get; set; }
+
+	/// <summary>
 	/// The aimed object: the start of a connected selection. Unused for an area selection.
 	/// </summary>
 	public GameObject Target { get; set; }

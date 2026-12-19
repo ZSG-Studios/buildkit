@@ -18,6 +18,16 @@ public sealed class BlueprintPolicy
 	public int MaxObjects { get; set; } = 500;
 
 	/// <summary>
+	/// The most objects in all, every root and every child under one, one blueprint may hold.
+	/// </summary>
+	public int MaxTotalObjects { get; set; } = 5000;
+
+	/// <summary>
+	/// How far from the copying player an area selection may be centred, in world units.
+	/// </summary>
+	public float MaxCopyDistance { get; set; } = 8192f;
+
+	/// <summary>
 	/// The largest blueprint, in characters of JSON, that may be copied, uploaded or downloaded.
 	/// </summary>
 	public int MaxChars { get; set; } = 8_000_000;
@@ -38,7 +48,8 @@ public sealed class BlueprintPolicy
 	public float MaxAreaSize { get; set; } = 4096f;
 
 	/// <summary>
-	/// How far from the pasting player a paste may be placed, in world units.
+	/// How far from the pasting player a paste may be placed, in world units. Checked against the aim
+	/// point and against every object the paste would make, also for a paste at the original position.
 	/// </summary>
 	public float MaxPasteDistance { get; set; } = 8192f;
 
@@ -69,6 +80,8 @@ public sealed class BlueprintPolicy
 	public void Reset()
 	{
 		MaxObjects = 500;
+		MaxTotalObjects = 5000;
+		MaxCopyDistance = 8192f;
 		MaxChars = 8_000_000;
 		ChunkChars = 16_000;
 		PastePerTick = 4;

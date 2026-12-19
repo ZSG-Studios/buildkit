@@ -24,6 +24,11 @@ public sealed class BlueprintClip
 	public bool IsReady => Data.Packages.Count == 0 || Spawner.IsReady;
 
 	/// <summary>
+	/// True when installing the packages the blueprint uses finished without success: it can never be pasted.
+	/// </summary>
+	public bool IsFailed => !IsReady && Spawner.Loading is { IsCompleted: true };
+
+	/// <summary>
 	/// Holds <paramref name="data"/>, and starts installing its packages.
 	/// </summary>
 	public BlueprintClip( BlueprintData data )

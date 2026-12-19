@@ -144,6 +144,7 @@ public sealed class BlueprintTestWorld
 		var result = BlueprintHost.Hooks().Copy( new BlueprintSelection
 		{
 			Caller = Caller,
+			Player = Player,
 			Point = Base + offset,
 			Area = true,
 			AreaSize = size,

@@ -43,6 +43,7 @@
   "refuse.bad_transfer": { "en": "The blueprint didn't arrive whole" },
   "refuse.no_copy": { "en": "Copy or load a blueprint first" },
   "refuse.loading": { "en": "The blueprint is still loading" },
+  "refuse.packages": { "en": "The blueprint uses content that could not be installed" },
   "refuse.busy": { "en": "Wait for your paste to finish" },
   "refuse.cooldown": { "en": "Pasting too fast" },
   "refuse.too_far": { "en": "That's too far away" },
