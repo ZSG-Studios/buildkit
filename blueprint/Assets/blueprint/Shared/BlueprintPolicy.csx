@@ -65,6 +65,18 @@ public sealed class BlueprintPolicy
 	public float PasteCooldown { get; set; } = 1f;
 
 	/// <summary>
+	/// Seconds a player waits between two copies. A copy is a small request that makes the host
+	/// serialize a whole contraption and send it back.
+	/// </summary>
+	public float CopyCooldown { get; set; } = 0.5f;
+
+	/// <summary>
+	/// The most cloud packages one blueprint may name. The host installs each one an uploaded
+	/// blueprint names before it can be pasted.
+	/// </summary>
+	public int MaxPackages { get; set; } = 100;
+
+	/// <summary>
 	/// Whether players may paste a blueprint back where it was copied.
 	/// </summary>
 	public bool AllowOriginalPosition { get; set; } = true;
@@ -95,6 +107,8 @@ public sealed class BlueprintPolicy
 		MaxPasteDistance = 8192f;
 		MaxScale = 100f;
 		PasteCooldown = 1f;
+		CopyCooldown = 0.5f;
+		MaxPackages = 100;
 		AllowOriginalPosition = true;
 		Allow = null;
 	}

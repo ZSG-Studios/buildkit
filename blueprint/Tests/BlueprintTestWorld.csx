@@ -25,7 +25,7 @@ public sealed class BlueprintTestWorld
 	public Player Player => Player.FindLocalPlayer();
 
 	/// <summary>
-	/// A clean lane: no Blueprint state for the caller, default policy without the paste cooldown.
+	/// A clean lane: no Blueprint state for the caller, default policy without the paste and copy cooldowns.
 	/// </summary>
 	public BlueprintTestWorld( int lane )
 	{
@@ -37,6 +37,7 @@ public sealed class BlueprintTestWorld
 		BlueprintCallers.Forget( Connection.Local );
 		BlueprintPolicy.Current().Reset();
 		BlueprintPolicy.Current().PasteCooldown = 0f;
+		BlueprintPolicy.Current().CopyCooldown = 0f;
 	}
 
 	/// <summary>

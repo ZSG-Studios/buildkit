@@ -23,10 +23,14 @@ public static class BlueprintPolicyTests
 			check.Equal( 0, policy.MaxChunks, "a zero chunk size allows no chunks" );
 
 			policy.MaxObjects = 3;
+			policy.CopyCooldown = 7f;
+			policy.MaxPackages = 1;
 			policy.Allow = ( Connection c ) => "blueprint.refuse.not_allowed";
 			policy.Reset();
 			check.Equal( 500, policy.MaxObjects, "Reset restores the object limit" );
 			check.Equal( 16_000, policy.ChunkChars, "Reset restores the chunk size" );
+			check.Near( 0.5f, policy.CopyCooldown, 0.0001f, "Reset restores the half second copy cooldown" );
+			check.Equal( 100, policy.MaxPackages, "Reset restores the 100 package limit" );
 			check.True( policy.Allow is null, "Reset removes the Allow rule" );
 
 			// The Allow rule applies to every hook

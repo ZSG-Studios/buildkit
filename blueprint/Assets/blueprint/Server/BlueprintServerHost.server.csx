@@ -26,24 +26,32 @@ public static class BlueprintServerHost
 		if ( refused is not null ) return BlueprintResult.Refuse( refused );
 
 		BlueprintCallers.Prune();
+		var session = BlueprintCallers.For( caller );
+
+		// The point is the copy origin for both kinds of copy, and the area's centre: it must be a real place.
+		if ( !BlueprintPlacement.IsFinite( request.Point ) ) return BlueprintResult.Refuse( "blueprint.refuse.no_target" );
+
 		var canAccess = request.CanAccess ?? (( GameObject go ) => OwnableExtensions.HasAccess( go, caller ));
-		List<GameObject> objects;
 		if ( request.Area )
 		{
 			if ( !request.Player.IsValid() ) return BlueprintResult.Refuse( "blueprint.refuse.unavailable" );
-			if ( !BlueprintPlacement.IsFinite( request.Point ) ) return BlueprintResult.Refuse( "blueprint.refuse.no_target" );
 			if ( !(request.Player.WorldPosition.Distance( request.Point ) <= policy.MaxCopyDistance) ) return BlueprintResult.Refuse( "blueprint.refuse.too_far" );
-
-			var box = BlueprintSelector.AreaBox( request.Point, request.AreaSize, policy.MaxAreaSize );
-			objects = BlueprintSelector.Area( Game.ActiveScene, box, request.AreaConnected, canAccess );
 		}
 		else
 		{
 			if ( !request.Target.IsValid() ) return BlueprintResult.Refuse( "blueprint.refuse.no_target" );
 			if ( ToolMode.IsWorldObject( request.Target ) ) return BlueprintResult.Refuse( "blueprint.refuse.no_target" );
 			if ( !canAccess( request.Target ) ) return BlueprintResult.Refuse( "blueprint.refuse.not_yours" );
-			objects = BlueprintSelector.Connected( request.Target, canAccess );
 		}
+
+		// A copy is a small request that makes the host serialize up to MaxObjects objects and send
+		// up to MaxChars back, so it is rate limited like a paste.
+		if ( RealTime.Now - session.LastCopy < policy.CopyCooldown ) return BlueprintResult.Refuse( "blueprint.refuse.copy_cooldown" );
+		session.LastCopy = RealTime.Now;
+
+		var objects = request.Area
+			? BlueprintSelector.Area( Game.ActiveScene, BlueprintSelector.AreaBox( request.Point, request.AreaSize, policy.MaxAreaSize ), request.AreaConnected, canAccess )
+			: BlueprintSelector.Connected( request.Target, canAccess );
 
 		if ( objects.Count == 0 ) return BlueprintResult.Refuse( "blueprint.refuse.nothing_selected" );
 		if ( objects.Count > policy.MaxObjects ) return BlueprintResult.Refuse( "blueprint.refuse.too_many" );
@@ -54,9 +62,10 @@ public static class BlueprintServerHost
 
 		var data = BlueprintData.Read( text );
 		if ( data is null ) return BlueprintResult.Refuse( "blueprint.refuse.bad_file" );
-		if ( data.TotalObjects > policy.MaxTotalObjects ) return BlueprintResult.Refuse( "blueprint.refuse.too_many" );
+		refused = ContentRefusal( data, policy );
+		if ( refused is not null ) return BlueprintResult.Refuse( refused );
 
-		BlueprintCallers.For( caller ).Clip = new BlueprintClip( data );
+		session.Clip = new BlueprintClip( data );
 		return new BlueprintResult { Count = data.Count, Total = data.Count, Text = text, Done = true };
 	}
 
@@ -96,7 +105,10 @@ public static class BlueprintServerHost
 
 		var data = BlueprintData.Read( text );
 		if ( data is null || data.Count == 0 ) return BlueprintResult.Refuse( "blueprint.refuse.bad_file" );
-		if ( data.Count > policy.MaxObjects || data.TotalObjects > policy.MaxTotalObjects ) return BlueprintResult.Refuse( "blueprint.refuse.too_many" );
+
+		// Before the clip exists: making one starts installing the packages the file names.
+		refused = ContentRefusal( data, policy );
+		if ( refused is not null ) return BlueprintResult.Refuse( refused );
 
 		BlueprintCallers.For( caller ).Clip = new BlueprintClip( data );
 		return new BlueprintResult { Count = data.Count, Total = data.Count, Done = true };
@@ -120,9 +132,9 @@ public static class BlueprintServerHost
 		if ( !clip.IsReady ) return BlueprintResult.Refuse( "blueprint.refuse.loading" );
 		if ( session.IsPasting ) return BlueprintResult.Refuse( "blueprint.refuse.busy" );
 		if ( RealTime.Now - session.LastPaste < policy.PasteCooldown ) return BlueprintResult.Refuse( "blueprint.refuse.cooldown" );
-		if ( clip.Data.Count > policy.MaxObjects || clip.Data.TotalObjects > policy.MaxTotalObjects ) return BlueprintResult.Refuse( "blueprint.refuse.too_many" );
 
-		refused = PlacementRefusal( request, clip.Data, policy );
+		// The limits may have tightened since the blueprint was copied or uploaded.
+		refused = ContentRefusal( clip.Data, policy ) ?? PlacementRefusal( request, clip.Data, policy );
 		if ( refused is not null ) return BlueprintResult.Refuse( refused );
 		var placement = Placement( request, clip.Data );
 
@@ -222,6 +234,15 @@ public static class BlueprintServerHost
 		session.Clip = null;
 		session.Upload.Reset();
 		return new BlueprintResult { Done = true };
+	}
+
+	// What a blueprint holds, checked for every copy, upload and paste: its roots, every object in all,
+	// and the cloud packages the host would install for it.
+	static string ContentRefusal( BlueprintData data, BlueprintPolicy policy )
+	{
+		if ( data.Count > policy.MaxObjects || data.TotalObjects > policy.MaxTotalObjects ) return "blueprint.refuse.too_many";
+		if ( data.Packages.Count > policy.MaxPackages ) return "blueprint.refuse.too_many_packages";
+		return null;
 	}
 
 	static string CheckCaller( Connection caller, BlueprintPolicy policy )
