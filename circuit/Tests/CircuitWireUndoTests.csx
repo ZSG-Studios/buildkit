@@ -55,6 +55,7 @@ public static class CircuitWireUndoTests
 
 			check.True( !stranger.IsValid() || stranger.GameObject.IsDestroyed, "a departed player's token is pruned within a step or two" );
 			check.True( c.WireInto( "A" ) is not null && c.WireInto( "A" ).IsLive, "and their wires stay" );
+			check.Equal( 0, undo.DepartedCount, "the prune emptied the departed list" );
 
 			// The sweep's rotation is capped at SweepVisits tokens a call: past it, tokens wait for
 			// later steps, so one call's walk (each token an AllDead pass over its records, each
@@ -77,6 +78,7 @@ public static class CircuitWireUndoTests
 			check.Equal( 400 - CircuitWireUndo.SweepVisits, undo.Count, "the rest keep their place and wait for a later step" );
 			check.Equal( 400 - CircuitWireUndo.SweepVisits, undo.Sweep( int.MaxValue ), "the next sweep takes the rest" );
 			check.Equal( 0, undo.Count, "nothing left over" );
+			check.Equal( 0, undo.TrackedObjects, "the by-object map is empty too" );
 		}
 		finally
 		{

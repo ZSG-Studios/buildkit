@@ -148,6 +148,19 @@ public sealed class CircuitWireUndo
 	public int CountOf( Guid owner ) => byOwner.TryGetValue( owner, out var queue ) ? queue.Count : 0;
 
 	/// <summary>
+	/// How many token objects the by-object map holds: one per listed token (a token leaves when it
+	/// is destroyed or its undo ran). Read-only, so tests outside the class can count the map.
+	/// </summary>
+	public int TrackedObjects => byObject.Count;
+
+	/// <summary>
+	/// How many owner ids the departed list holds. The list is scratch for
+	/// <see cref="PruneDeparted"/> — gathered when the prune starts and emptied when it returns —
+	/// so this reads 0 outside that call. Read-only, so tests outside the class can count it.
+	/// </summary>
+	public int DepartedCount => departed.Count;
+
+	/// <summary>
 	/// Whether <paramref name="go"/> is a listed token's object.
 	/// </summary>
 	public bool Knows( GameObject go ) => go is not null && byObject.ContainsKey( go );
