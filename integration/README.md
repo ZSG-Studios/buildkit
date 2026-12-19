@@ -23,6 +23,21 @@ Add `-Filter <substring>` to `Test.ps1` to run only some test classes.
 | `BuildkitPolicyTests` | With all four addons loaded, each one's limits still apply: Stack's per-stack limit, Blueprint's object limit, Circuit's wire limit and Align's move distance. Each refuses with its own code, and tightening one addon leaves the others unaffected. Circuit components pasted by Blueprint count toward the owner's Circuit cap. |
 | `BuildkitUndoTests` | One player places a gate, wires two gates, stacks a prop, pastes a blueprint and moves a prop with Align, using each tool's host half. Each `Player.RunUndo` reverses exactly one of those actions, newest first, under that addon's undo name, and leaves every other action's objects alone. For the wire, the entry holds the target end of the link pair, and the test checks that the source end is tied to it both ways (see Known limits). |
 
+### Scale benchmarks
+The `BuildkitScale*Tests` build large scenes on the host, time the host's work and assert budgets several
+times the measured numbers. [Docs/Scale.md](Docs/Scale.md) has the scenarios, the measured numbers, the
+budgets, how to print the numbers and what can't be measured here.
+
+| Test | Scenario |
+|---|---|
+| `BuildkitScaleCircuitTests` | 2000 wired gates in 100 chains: building and wiring them, an idle `CircuitSystem` tick, a tick where every gate's free input changes (2000 evaluations) and removing them. |
+| `BuildkitScaleChipTests` | 200 chips of one owner, each spending just under the soft ops quota per run, then just under the hard quota. Ticks stay within the owner's and the server's chip time, no chip halts, and every chip gets a turn. |
+| `BuildkitScaleBlueprintTests` | A 500-prop area copy and paste: the copy, the paste request (which reads every object) and every tick of the paste drivers, at no more than `PastePerTick` roots per tick. |
+| `BuildkitScaleStackTests` | 20 queued stacks of 50 welded, no-collided copies: per-tick copies stay within Stack's per-stack and server-wide spawn budgets, every stack gets its turn, and the tick time stays low. |
+| `BuildkitScaleMemoryTests` | Four create-and-clean cycles of gates, chips, a stack and a paste: every host collection the addons keep, and the scene's live objects by name, are back where they were. |
+
+`BuildkitScale` (stopwatches, number formatting and the console line) is a helper, not a test.
+
 `BuildkitRig` (lanes of owned props, Circuit components and chips, Circuit and stock wires, and Blueprint's
 copy, upload and paste hooks) and `BuildkitTestListener` (tool actions and undos) are test helpers, not
 tests. The rig calls `Reset()` on the policies that have one, and saves and restores the Circuit and Align
@@ -53,3 +68,8 @@ policy fields it changes, so values set before the run survive it.
   reads as live (`GameObject.IsValid` stays true on an object `Destroy` has marked). The single-frame
   test checks the two-way tie before the undo, and after it that only the target end was in the entry and
   is marked destroyed, not the removal of the other end.
+- The scale benchmarks run as one connection inside one frame, with no network session. They measure the
+  host's CPU per tick, not bandwidth, snapshot sizes, physics, rendering or the managed heap (`GC` is
+  unavailable to scripts, and nothing is collected within a frame), and they can't split per-owner
+  budgets across real players. The memory benchmark checks the addons' host collections and the scene
+  instead. See [Docs/Scale.md](Docs/Scale.md).
