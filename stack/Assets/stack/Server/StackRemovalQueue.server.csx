@@ -1,0 +1,249 @@
+//
+// Generated from shared/server/RemovalQueue.server.csx.tmpl by tools/Sync-Shared.ps1. Edit the template, not this file.
+// Host only: lives in stack/Assets/stack/Server and is never sent to clients.
+//
+
+/// <summary>
+/// Removes Stack's big batches of objects (undo of a big paste or stack, a cancelled job) a few
+/// at a time, so no single frame destroys hundreds of objects. <see cref="Take"/> hides the roots
+/// from everything at once (NotSaved, bodies frozen) and <see cref="Step"/> destroys them, newest
+/// first, owner by owner, inside the addon's Removal lane and its per-step object cap.
+/// <para>
+/// Whole roots are destroyed with <c>Destroy()</c>: the engine's docs don't say DestroyImmediate
+/// networks the destroy the same way, so the queue doesn't use it. Destroy marks the root at once
+/// (IsDestroyed is true) and does the real work at the start of the next frame, untimed; the
+/// per-step object cap is what bounds that cost.
+/// </para>
+/// <para>
+/// No tag is used, so nothing stale is ever saved. A script hotload loses the queue (dev only): the
+/// roots stay frozen and NotSaved until the scene ends.
+/// </para>
+/// </summary>
+public sealed class StackRemovalQueue
+{
+	readonly HashSet<GameObject> pending = new();
+	// Per owner, in creation order: used as a stack, so the newest go first.
+	readonly Dictionary<Guid, List<GameObject>> byOwner = new();
+	readonly StackOwnerRing ring = new();
+	// Reused by the descendant walk.
+	readonly List<GameObject> walk = new();
+
+	/// <summary>
+	/// True while <see cref="Step"/> or <see cref="Flush"/> runs. A <see cref="Take"/> made then
+	/// (re-entry from a component's OnDisabled or OnDestroy) only queues. Tests set it to check that.
+	/// </summary>
+	public bool Draining { get; set; }
+
+	/// <summary>
+	/// Roots handed over (lifetime).
+	/// </summary>
+	public long Taken { get; set; }
+
+	/// <summary>
+	/// Roots destroyed (lifetime).
+	/// </summary>
+	public long Destroyed { get; set; }
+
+	/// <summary>
+	/// Objects destroyed, counting descendants and ManualLink partners (lifetime).
+	/// </summary>
+	public long ObjectsDestroyed { get; set; }
+
+	/// <summary>
+	/// Roots waiting to be destroyed.
+	/// </summary>
+	public int PendingCount => pending.Count;
+
+	/// <summary>
+	/// Owners with roots waiting.
+	/// </summary>
+	public int OwnerCount => ring.Count;
+
+	/// <summary>
+	/// Hands <paramref name="roots"/> (in creation order) to the queue for <paramref name="owner"/>:
+	/// each valid root not already pending is marked NotSaved, its bodies are frozen, and it is
+	/// queued. Then, unless the queue is draining, one <see cref="Step"/> runs at once inside the
+	/// current window as the burst. Returns how many roots were taken; at 32 or more the caller
+	/// sends its 'removing' notice with that count.
+	/// </summary>
+	public int Take( IEnumerable<GameObject> roots, Guid owner, StackTickBudget budget, int maxObjects )
+	{
+		var taken = 0;
+		if ( roots is not null )
+		{
+			foreach ( var root in roots )
+			{
+				if ( !root.IsValid() || root.IsDestroyed ) continue;
+				if ( !pending.Add( root ) ) continue;
+				root.Flags |= GameObjectFlags.NotSaved;
+				foreach ( var body in root.Components.GetAll<Rigidbody>( FindMode.EverythingInSelfAndDescendants ) )
+				{
+					body.MotionEnabled = false;
+				}
+				if ( !byOwner.TryGetValue( owner, out var list ) )
+				{
+					list = new List<GameObject>();
+					byOwner[owner] = list;
+				}
+				list.Add( root );
+				ring.Add( owner );
+				taken++;
+			}
+		}
+		Taken += taken;
+		if ( !Draining && budget is not null ) Step( budget, maxObjects );
+		return taken;
+	}
+
+	/// <summary>
+	/// Destroys queued roots while <paramref name="budget"/> has time and fewer than
+	/// <paramref name="maxObjects"/> objects (0 or less: no cap) went this step, one root per owner
+	/// turn, each owner's newest first. A root that would pass the cap waits for the next step,
+	/// unless it is the step's first. Returns the objects destroyed.
+	/// </summary>
+	public int Step( StackTickBudget budget, int maxObjects )
+	{
+		if ( Draining || budget is null ) return 0;
+		var objects = 0;
+		Draining = true;
+		try
+		{
+			while ( ring.Count > 0 && budget.Has() && ( maxObjects <= 0 || objects < maxObjects ) )
+			{
+				var owner = ring.At( 0 );
+				if ( !byOwner.TryGetValue( owner, out var list ) || list.Count == 0 )
+				{
+					byOwner.Remove( owner );
+					ring.Remove( owner );
+					continue;
+				}
+
+				var root = list[list.Count - 1];
+				list.RemoveAt( list.Count - 1 );
+				if ( !root.IsValid() || root.IsDestroyed )
+				{
+					pending.Remove( root );
+				}
+				else
+				{
+					var n = Count( root );
+					if ( maxObjects > 0 && objects > 0 && objects + n > maxObjects )
+					{
+						list.Add( root );
+						break;
+					}
+
+					var mark = budget.Mark();
+					root.Destroy();
+					budget.Charge( mark );
+					pending.Remove( root );
+					objects += n;
+					Destroyed++;
+					ObjectsDestroyed += n;
+				}
+
+				ring.Served( owner );
+				if ( list.Count == 0 )
+				{
+					byOwner.Remove( owner );
+					ring.Remove( owner );
+				}
+			}
+		}
+		finally
+		{
+			Draining = false;
+		}
+		return objects;
+	}
+
+	/// <summary>
+	/// Whether <paramref name="go"/> (or its root) is waiting to be removed. Selectors and target
+	/// checks refuse it.
+	/// </summary>
+	public bool IsPending( GameObject go ) => go.IsValid() && pending.Count > 0 && ( pending.Contains( go.Root ) || pending.Contains( go ) );
+
+	/// <summary>
+	/// Destroys everything queued at once. Scene end and tests only. Returns the roots destroyed.
+	/// </summary>
+	public int Flush()
+	{
+		var roots = 0;
+		Draining = true;
+		try
+		{
+			foreach ( var root in pending )
+			{
+				if ( !root.IsValid() || root.IsDestroyed ) continue;
+				var n = Count( root );
+				root.Destroy();
+				roots++;
+				Destroyed++;
+				ObjectsDestroyed += n;
+			}
+			pending.Clear();
+			byOwner.Clear();
+			ring.Clear();
+		}
+		finally
+		{
+			Draining = false;
+		}
+		return roots;
+	}
+
+	/// <summary>
+	/// Drops queued roots that aren't in <paramref name="scene"/> (or are gone), for a scene change.
+	/// </summary>
+	public void Forget( Scene scene )
+	{
+		pending.RemoveWhere( ( GameObject go ) => !go.IsValid() || go.IsDestroyed || go.Scene != scene );
+		foreach ( var list in byOwner.Values )
+		{
+			list.RemoveAll( ( GameObject go ) => !go.IsValid() || go.IsDestroyed || go.Scene != scene );
+		}
+		foreach ( var pair in byOwner )
+		{
+			if ( pair.Value.Count == 0 ) ring.Remove( pair.Key );
+		}
+		var empty = byOwner.Where( pair => pair.Value.Count == 0 ).Select( pair => pair.Key ).ToList();
+		foreach ( var owner in empty ) byOwner.Remove( owner );
+	}
+
+	/// <summary>
+	/// Empties the queue without destroying anything, and zeroes the counters. Tests only.
+	/// </summary>
+	public void Clear()
+	{
+		pending.Clear();
+		byOwner.Clear();
+		ring.Clear();
+		walk.Clear();
+		Draining = false;
+		Taken = 0;
+		Destroyed = 0;
+		ObjectsDestroyed = 0;
+	}
+
+	// The objects destroying root takes with it: itself, every descendant (an iterative walk), and
+	// the partner of each ManualLink under it, which dies the frame after.
+	int Count( GameObject root )
+	{
+		var n = 0;
+		walk.Clear();
+		walk.Add( root );
+		while ( walk.Count > 0 )
+		{
+			var go = walk[walk.Count - 1];
+			walk.RemoveAt( walk.Count - 1 );
+			n++;
+			if ( go.Components.Get<ManualLink>( FindMode.EverythingInSelf ) is not null ) n++;
+			var children = go.Children;
+			for ( var i = 0; i < children.Count; i++ )
+			{
+				if ( children[i].IsValid() ) walk.Add( children[i] );
+			}
+		}
+		return n;
+	}
+}

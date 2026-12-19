@@ -6,6 +6,16 @@ Stamps the shared Buildkit files in shared/ into each addon with that addon's pr
 Every addon carries its own copy (for example circuit/Assets/circuit/Shared/CircuitKit.csx),
 so no addon depends on another. Run this after editing anything in shared/, then commit the
 template and the generated copies together. Use -Check to fail when a copy is out of date.
+
+Sources and where they go (Name is the template file name without .tmpl):
+  shared/*.tmpl             -> <folder>/Assets/<folder>/Shared/<Prefix><Name>  (shipped to everyone)
+  shared/server/*.tmpl      -> <folder>/Assets/<folder>/Server/<Prefix><Name>  (host only; addons only)
+  shared/tests/*.tmpl       -> <folder>/Tests/<Prefix><Name>                   (every entry, integration too)
+  shared/addon-tests/*.tmpl -> <folder>/Tests/<Prefix><Name>                   (addons only)
+
+Tokens: {{Prefix}} (type prefix), {{Addon}} (display name), {{Folder}} (lowercase folder name).
+An addon's Skip list names template files it doesn't get; a copy left over from before is
+removed (or, with -Check, reported).
 #>
 param(
 	[switch] $Check
@@ -15,31 +25,48 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 
 $addons = @(
-	@{ Folder = 'circuit';   Prefix = 'Circuit';   Addon = 'Circuit' }
-	@{ Folder = 'blueprint'; Prefix = 'Blueprint'; Addon = 'Blueprint' }
-	@{ Folder = 'stack';     Prefix = 'Stack';     Addon = 'Stack' }
-	@{ Folder = 'align';     Prefix = 'Align';     Addon = 'Align' }
+	@{ Folder = 'circuit';   Prefix = 'Circuit';   Addon = 'Circuit';   Skip = @() }
+	@{ Folder = 'blueprint'; Prefix = 'Blueprint'; Addon = 'Blueprint'; Skip = @() }
+	@{ Folder = 'stack';     Prefix = 'Stack';     Addon = 'Stack';     Skip = @() }
+	# Align removes nothing in bulk and serves one request at a time, so it has no removal queue or owner ring.
+	@{ Folder = 'align';     Prefix = 'Align';     Addon = 'Align';     Skip = @( 'Removal.server.csx.tmpl', 'RemovalQueue.server.csx.tmpl', 'OwnerRing.server.csx.tmpl', 'RemovalTests.csx.tmpl', 'OwnerRingTests.csx.tmpl' ) }
 	# Not an addon: cross-addon tests, which get the test helpers only.
-	@{ Folder = 'integration'; Prefix = 'Buildkit'; Addon = 'Buildkit'; TestsOnly = $true }
+	@{ Folder = 'integration'; Prefix = 'Buildkit'; Addon = 'Buildkit'; TestsOnly = $true; Skip = @() }
 )
 
-# shared/*.tmpl go to each addon's Assets/<addon>/Shared (shipped);
-# shared/tests/*.tmpl go to each addon's Tests folder (never shipped).
-$templates = @( Get-ChildItem -Path (Join-Path $root 'shared') -Filter '*.tmpl' -File | ForEach-Object { @{ File = $_; Into = 'Assets/{0}/Shared' } } )
-$templates += @( Get-ChildItem -Path (Join-Path $root 'shared/tests') -Filter '*.tmpl' -File -ErrorAction SilentlyContinue | ForEach-Object { @{ File = $_; Into = 'Tests' } } )
+function Get-Templates( [string] $from, [string] $into, [bool] $addonOnly ) {
+	$path = Join-Path $root $from
+	if ( -not ( Test-Path $path ) ) { return @() }
+	@( Get-ChildItem -Path $path -Filter '*.tmpl' -File | Sort-Object Name | ForEach-Object { @{ File = $_; From = $from; Into = $into; AddonOnly = $addonOnly } } )
+}
+
+$templates = @()
+$templates += Get-Templates 'shared' 'Assets/{0}/Shared' $true
+$templates += Get-Templates 'shared/server' 'Assets/{0}/Server' $true
+$templates += Get-Templates 'shared/tests' 'Tests' $false
+$templates += Get-Templates 'shared/addon-tests' 'Tests' $true
 $stale = @()
 
 foreach ( $addon in $addons ) {
 	foreach ( $entry in $templates ) {
-		if ( $addon.TestsOnly -and $entry.Into -ne 'Tests' ) { continue }
+		if ( $addon.TestsOnly -and $entry.AddonOnly ) { continue }
 		$template = $entry.File
-		# Kit.csx.tmpl -> CircuitKit.csx
+		# Kit.csx.tmpl -> CircuitKit.csx; TickBudget.server.csx.tmpl -> StackTickBudget.server.csx
 		$name = $addon.Prefix + $template.Name.Substring( 0, $template.Name.Length - '.tmpl'.Length )
 		$into = $entry.Into -f $addon.Folder
 		$target = Join-Path $root "$($addon.Folder)/$into/$name"
 
+		if ( $addon.Skip -contains $template.Name ) {
+			if ( Test-Path $target ) {
+				if ( $Check ) { $stale += "$target (skipped for $($addon.Folder); delete it)"; continue }
+				Remove-Item -LiteralPath $target
+				Write-Host "removed $target (skipped for $($addon.Folder))"
+			}
+			continue
+		}
+
 		$text = [IO.File]::ReadAllText( $template.FullName )
-		$text = $text.Replace( '{{Prefix}}', $addon.Prefix ).Replace( '{{Addon}}', $addon.Addon )
+		$text = $text.Replace( '{{Prefix}}', $addon.Prefix ).Replace( '{{Addon}}', $addon.Addon ).Replace( '{{Folder}}', $addon.Folder )
 
 		$current = if ( Test-Path $target ) { [IO.File]::ReadAllText( $target ) } else { $null }
 		if ( $current -eq $text ) { continue }

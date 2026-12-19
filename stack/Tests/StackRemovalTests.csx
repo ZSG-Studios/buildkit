@@ -1,0 +1,169 @@
+//
+// Generated from shared/addon-tests/RemovalTests.csx.tmpl by tools/Sync-Shared.ps1. Edit the template, not this file.
+// Test-only: lives in Stack's Tests folder, which is never published.
+//
+
+/// <summary>
+/// StackRemovalQueue: roots handed over are NotSaved and frozen at once and hidden from targeting;
+/// they go newest first, owner by owner, within the budget and the per-step object cap (which counts
+/// descendants and ManualLink partners); a catch-up step removes nothing; a Take made while the queue
+/// drains only queues; Flush empties everything. Also records whether serializing leaves NotSaved out.
+/// </summary>
+public static class StackRemovalTests
+{
+	public static string Run()
+	{
+		var check = new StackCheck();
+		// A queue of its own, so the addon's live queue is untouched.
+		var queue = new StackRemovalQueue();
+		var spawned = new List<GameObject>();
+		var owner = Guid.NewGuid();
+		var other = Guid.NewGuid();
+		var skip = new StackTickBudget { Name = "removal" };
+		var free = new StackTickBudget { Name = "removal" };
+		skip.Begin( 1, true );
+		free.Begin( 0, false );
+
+		try
+		{
+			// Take: NotSaved and frozen at once, nothing destroyed on a catch-up step.
+			var a = Root( spawned, "a", 1 );
+			var b = Root( spawned, "b", 1 );
+			var c = Root( spawned, "c", 1 );
+			check.Equal( 3, queue.Take( new[] { a, b, c }, owner, skip, 64 ), "three roots taken" );
+			check.Equal( 3, queue.PendingCount, "three pending" );
+			check.Equal( 3L, queue.Taken, "counted" );
+			check.True( new[] { a, b, c }.All( x => (x.Flags & GameObjectFlags.NotSaved) != 0 ), "every root is NotSaved at Take" );
+			check.True( new[] { a, b, c }.All( x => Frozen( x ) ), "every body is frozen at Take" );
+			check.True( new[] { a, b, c }.All( x => x.IsValid() && !x.IsDestroyed ), "a catch-up step destroys nothing" );
+			check.True( queue.IsPending( a ) && queue.IsPending( a.Children[0] ), "a pending root and its children are pending" );
+			check.True( !queue.IsPending( null ), "nothing isn't pending" );
+			check.Equal( 0, queue.Take( new[] { a, null }, owner, skip, 64 ), "a pending root or null isn't taken again" );
+			check.Equal( 0, queue.Step( skip, 64 ), "a skipped window removes nothing" );
+
+			// Newest first; the cap counts descendants (each root has one child: 2 objects).
+			check.Equal( 2, queue.Step( free, 1 ), "the first root of a step always goes, whole" );
+			check.True( c.IsDestroyed && !b.IsDestroyed && !a.IsDestroyed, "the newest goes first" );
+			check.True( !queue.IsPending( c ), "and leaves the pending set" );
+			check.Equal( 4, queue.Step( free, 4 ), "two roots of 2 fit a cap of 4" );
+			check.True( a.IsDestroyed && b.IsDestroyed, "the rest" );
+			check.Equal( 0, queue.PendingCount, "nothing pending" );
+			check.Equal( 0, queue.OwnerCount, "the owner left the ring" );
+			check.Equal( 3L, queue.Destroyed, "three roots destroyed" );
+			check.Equal( 6L, queue.ObjectsDestroyed, "six objects" );
+
+			// The cap: a root that would pass it waits for the next step.
+			var r1 = Root( spawned, "r1", 3 );
+			var r2 = Root( spawned, "r2", 3 );
+			var r3 = Root( spawned, "r3", 0 );
+			queue.Take( new[] { r1, r2, r3 }, owner, skip, 5 );
+			check.Equal( 5, queue.Step( free, 5 ), "1 + 4 objects fit a cap of 5" );
+			check.True( r3.IsDestroyed && r2.IsDestroyed && !r1.IsDestroyed, "the oldest waits" );
+			check.Equal( 4, queue.Step( free, 5 ), "and goes next step" );
+
+			// A ManualLink under a root counts its partner, which dies the frame after.
+			var partner = new GameObject( true, "stack_removal_test_partner" );
+			spawned.Add( partner );
+			var linked = Root( spawned, "linked", 0 );
+			var link = new GameObject( linked, false, "link" );
+			link.AddComponent<ManualLink>().Body = partner;
+			queue.Take( new[] { linked }, owner, skip, 64 );
+			check.Equal( 3, queue.Step( free, 64 ), "root + link object + link partner" );
+
+			// Owner by owner, each owner's newest first.
+			var o1 = Root( spawned, "o1", 0 );
+			var o2 = Root( spawned, "o2", 0 );
+			var p1 = Root( spawned, "p1", 0 );
+			var p2 = Root( spawned, "p2", 0 );
+			queue.Take( new[] { o1, o2 }, owner, skip, 64 );
+			queue.Take( new[] { p1, p2 }, other, skip, 64 );
+			check.Equal( 2, queue.OwnerCount, "two owners waiting" );
+			queue.Step( free, 2 );
+			check.True( o2.IsDestroyed && p2.IsDestroyed && !o1.IsDestroyed && !p1.IsDestroyed, "one turn each, newest first" );
+			queue.Step( free, 2 );
+			check.True( o1.IsDestroyed && p1.IsDestroyed, "then the next of each" );
+
+			// Take with a budget runs one step at once (the burst), inside the window.
+			var burst = new StackTickBudget { Name = "removal" };
+			burst.Begin( 0, false );
+			var q1 = Root( spawned, "q1", 0 );
+			var q2 = Root( spawned, "q2", 0 );
+			queue.Take( new[] { q1, q2 }, owner, burst, 1 );
+			check.True( q2.IsDestroyed && !q1.IsDestroyed, "the burst removes within the cap" );
+			check.Equal( 1, burst.Items, "and is charged to the window" );
+
+			// A Take while the queue drains (re-entry from OnDestroy) only queues.
+			var nested = Root( spawned, "nested", 0 );
+			queue.Draining = true;
+			check.Equal( 1, queue.Take( new[] { nested }, owner, free, 64 ), "taken while draining" );
+			check.True( !nested.IsDestroyed, "but not removed" );
+			check.Equal( 0, queue.Step( free, 64 ), "a re-entered Step does nothing" );
+			queue.Draining = false;
+
+			// Flush removes everything at once.
+			check.Equal( 2, queue.Flush(), "Flush destroys q1 and nested" );
+			check.True( q1.IsDestroyed && nested.IsDestroyed, "both gone" );
+			check.True( queue.PendingCount == 0 && queue.OwnerCount == 0 && !queue.Draining, "the queue ends empty" );
+
+			// Forget keeps this scene's roots and drops the gone.
+			var kept = Root( spawned, "kept", 0 );
+			var gone = Root( spawned, "gone", 0 );
+			queue.Take( new[] { kept, gone }, owner, skip, 64 );
+			gone.Destroy();
+			queue.Forget( kept.Scene );
+			check.True( queue.IsPending( kept ) && !queue.IsPending( gone ) && queue.PendingCount == 1, "Forget keeps this scene's roots" );
+			queue.Step( free, 64 );
+			check.True( kept.IsDestroyed && queue.PendingCount == 0 && queue.OwnerCount == 0, "and they are still removed" );
+
+			// Serializing leaves a NotSaved object out.
+			Serialized( check, spawned );
+		}
+		finally
+		{
+			queue.Clear();
+			foreach ( var go in spawned )
+			{
+				if ( go.IsValid() && !go.IsDestroyed ) go.Destroy();
+			}
+		}
+		return check.Result();
+	}
+
+	// A root with a Rigidbody and 'children' children, each with its own Rigidbody.
+	static GameObject Root( List<GameObject> spawned, string name, int children )
+	{
+		var root = new GameObject( true, "stack_removal_test_" + name );
+		spawned.Add( root );
+		root.AddComponent<Rigidbody>();
+		for ( var i = 0; i < children; i++ )
+		{
+			var child = new GameObject( root, true, "stack_removal_test_child" );
+			child.AddComponent<Rigidbody>();
+		}
+		return root;
+	}
+
+	static bool Frozen( GameObject root )
+	{
+		foreach ( var body in root.Components.GetAll<Rigidbody>( FindMode.EverythingInSelfAndDescendants ) )
+		{
+			if ( body.MotionEnabled ) return false;
+		}
+		return true;
+	}
+
+	// A NotSaved child is left out of its parent's JSON. Whether a NotSaved object's own Serialize()
+	// still returns it is only recorded (logged), not required.
+	static void Serialized( StackCheck check, List<GameObject> spawned )
+	{
+		var parent = new GameObject( true, "stack_removal_test_parent" );
+		spawned.Add( parent );
+		var hidden = new GameObject( parent, true, "stack_removal_test_hidden" );
+		hidden.Flags |= GameObjectFlags.NotSaved;
+		var id = hidden.Id.ToString();
+		var json = parent.Serialize()?.ToJsonString() ?? "";
+		check.True( json.Length > 0 && !json.Contains( id ), "a NotSaved child is left out of its parent's JSON" );
+		var own = hidden.Serialize()?.ToJsonString();
+		Log.Info( $"stack: a NotSaved object's own Serialize() {( own is null ? "returns null" : own.Contains( id ) ? "still contains it" : "leaves it out" )}" );
+	}
+}
