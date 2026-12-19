@@ -62,9 +62,9 @@ public sealed class CircuitChipEditor : Panel
 
 	static void AddButton( Panel row, string icon, string phrase, System.Action action )
 	{
-		var button = row.AddChild<Panel>( "button" );
-		button.AddChild<Label>( "icon" ).Text = icon;
-		button.AddChild<Label>( "text" ).Text = "#" + phrase;
+		var button = row.AddChild<UIButton>();
+		button.Text = "#" + phrase;
+		button.Icon = icon;
 		button.AddEventListener( "onclick", ( PanelEvent e ) =>
 		{
 			action();
@@ -113,22 +113,29 @@ public sealed class CircuitChipEditor : Panel
 	{
 		var path = CircuitChipFiles.CleanPath( nameEntry.Text );
 		var refusal = path is null ? "circuit.chip.refuse.bad_name" : files.Save( path, source.Text, CircuitChipPolicy.Current().MaxSourceChars );
-		if ( refusal is null )
+		if ( refusal is not null )
 		{
-			tool.FileName = path;
-			nameEntry.Text = path;
+			CircuitNotice.Show( refusal );
+			return;
 		}
 
-		status.Text = "#" + (refusal ?? "circuit.chip.editor.saved");
+		tool.FileName = path;
+		nameEntry.Text = path;
+		status.Text = "";
 		RefreshFiles();
 	}
 
 	void Delete()
 	{
 		var refusal = files.Delete( nameEntry.Text );
-		if ( refusal is null ) tool.FileName = "";
+		if ( refusal is not null )
+		{
+			CircuitNotice.Show( refusal );
+			return;
+		}
 
-		status.Text = "#" + (refusal ?? "circuit.chip.editor.deleted");
+		tool.FileName = "";
+		status.Text = "";
 		RefreshFiles();
 	}
 
@@ -148,6 +155,7 @@ public sealed class CircuitChipEditor : Panel
 		nameEntry.Text = path;
 		source.Text = text;
 		status.Text = "";
+		RefreshFiles();
 	}
 
 	void RefreshFiles()
@@ -157,21 +165,23 @@ public sealed class CircuitChipEditor : Panel
 		foreach ( var name in CircuitChipSamples.Names )
 		{
 			var sample = name;
-			AddEntry( "auto_awesome", sample, () => Open( "", CircuitChipSamples.Find( sample ) ) );
+			AddEntry( "auto_awesome", sample, false, () => Open( "", CircuitChipSamples.Find( sample ) ) );
 		}
 
 		foreach ( var path in files.List() )
 		{
 			var file = path;
-			AddEntry( "description", file, () => Open( file, files.Load( file ) ) );
+			AddEntry( "description", file, file == tool.FileName, () => Open( file, files.Load( file ) ) );
 		}
 	}
 
-	void AddEntry( string icon, string text, System.Action action )
+	void AddEntry( string icon, string text, bool isSelected, System.Action action )
 	{
 		var entry = fileList.AddChild<Panel>( "entry" );
-		entry.AddChild<Label>( "icon" ).Text = icon;
+		entry.SetClass( "selected", isSelected );
+		entry.AddChild<IconPanel>( "icon" ).Text = icon;
 		entry.AddChild<Label>( "text" ).Text = text;
+		entry.AddChild<IconPanel>( "check" ).Text = "check";
 		entry.AddEventListener( "onclick", ( PanelEvent e ) =>
 		{
 			action();
@@ -197,7 +207,7 @@ public sealed class CircuitChipEditor : Panel
 		{
 			var found = diagnostic;
 			var row = problems.AddChild<Panel>( "problem" );
-			row.AddChild<Label>( "icon" ).Text = "error";
+			row.AddChild<IconPanel>( "icon" ).Text = "error";
 			row.AddChild<Label>( "text" ).Text = found.ToString();
 			row.AddEventListener( "onclick", ( PanelEvent e ) =>
 			{

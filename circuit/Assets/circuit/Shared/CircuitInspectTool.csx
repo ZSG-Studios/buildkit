@@ -27,24 +27,17 @@ public sealed class CircuitInspectTool : ToolMode
 	public CircuitComponent Shown => hovered.IsValid() ? hovered : Pinned.IsValid() ? Pinned : null;
 
 	/// <summary>
-	/// The shown component's name and live values.
+	/// The shown component's live values (numbers and port ids only: ToolStatus text isn't
+	/// translated, so the component's name stays out of it).
 	/// </summary>
-	public override ToolStatus? Status => Shown is { } shown ? new ToolStatus( NameOf( shown ), shown.Readout ) : null;
-
-	/// <summary>
-	/// A component's name as the catalogue has it, or its object's name.
-	/// </summary>
-	public static string NameOf( CircuitComponent component )
-	{
-		return CircuitCatalog.Find( component.CatalogId )?.Title ?? component.GameObject.Name;
-	}
+	public override ToolStatus? Status => Shown is { } shown ? new ToolStatus( shown.Readout ) : null;
 
 	protected override void OnStart()
 	{
 		base.OnStart();
 
 		RegisterAction( ToolInput.Primary, () => "#circuit.hint.pin", OnPin );
-		RegisterAction( ToolInput.Reload, () => "#circuit.hint.unpin", () => pinned = null );
+		RegisterAction( ToolInput.Reload, () => pinned.IsValid() ? "#circuit.hint.unpin" : null, () => pinned = null );
 	}
 
 	/// <summary>

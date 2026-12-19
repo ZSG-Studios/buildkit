@@ -67,7 +67,7 @@ public sealed class CircuitWireTool : ToolMode
 		base.OnStart();
 
 		RegisterAction( ToolInput.Primary, () => ChoosingOutput ? "#circuit.hint.wire" : "#circuit.hint.pick_input", OnPrimary );
-		RegisterAction( ToolInput.Secondary, () => "#circuit.hint.next_port", OnSecondary );
+		RegisterAction( ToolInput.Secondary, () => hovered.IsValid() ? "#circuit.hint.next_port" : null, OnSecondary );
 		RegisterAction( ToolInput.Reload, () => picked.Count > 0 ? "#circuit.hint.clear" : "#circuit.hint.unwire", OnReload );
 	}
 
@@ -90,7 +90,7 @@ public sealed class CircuitWireTool : ToolMode
 		foreach ( var pick in picked ) DebugOverlay.Line( pick.Key.WorldPosition, aim, CircuitLook.Accent );
 
 		var port = Port;
-		IsValidState = port is not null && (!ChoosingOutput || picked.All( x => Fits( port, x ) ));
+		IsValidState = port is not null && OwnableExtensions.HasAccess( hovered.GameObject, Connection.Local ) && (!ChoosingOutput || picked.All( x => Fits( port, x ) ));
 
 		base.OnControl();
 	}

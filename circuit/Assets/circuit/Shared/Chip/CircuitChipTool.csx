@@ -7,7 +7,7 @@ using Sandbox.UI;
 /// restarts a chip. Uploads travel in chunks and are checked, compiled and limited on the host.
 /// </summary>
 [Title( "#circuit.chip.tool.name" )]
-[Icon( "developer_board" )]
+[Icon( "memory" )]
 [ClassName( "circuit_chip" )]
 [Group( "#circuit.group" )]
 public class CircuitChipTool : ToolMode, ICustomSettingsSheet
@@ -17,6 +17,7 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	readonly List<double> chunkTimes = new();
 	readonly List<string> download = new();
 	Model ghostModel;
+	bool aimedChip;
 
 	/// <summary>
 	/// The program in the editor.
@@ -68,7 +69,7 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	{
 		base.OnStart();
 
-		RegisterAction( ToolInput.Primary, () => "#circuit.chip.hint.upload", OnUpload );
+		RegisterAction( ToolInput.Primary, () => aimedChip ? "#circuit.chip.hint.upload" : "#circuit.chip.hint.place", OnUpload );
 		RegisterAction( ToolInput.Secondary, () => "#circuit.chip.hint.copy", OnCopy );
 		RegisterAction( ToolInput.Reload, () => "#circuit.chip.hint.reset", OnReset );
 	}
@@ -81,10 +82,11 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	{
 		var select = TraceSelect();
 		IsValidState = select.IsValid() && OwnableExtensions.HasAccess( select.GameObject, Connection.Local );
+		aimedChip = select.IsValid() && select.GameObject.GetComponentInParent<CircuitChipComponent>() is not null;
 
 		base.OnControl();
 
-		if ( !select.IsValid() || select.GameObject.GetComponentInParent<CircuitChipComponent>() is not null ) return;
+		if ( !select.IsValid() || aimedChip ) return;
 
 		ghostModel ??= CircuitPlacement.BoxModel();
 		var surface = select.WorldTransform();
@@ -310,6 +312,13 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 		if ( !CanTarget( point ) )
 		{
 			Refuse( caller, "circuit.refuse.not_yours", "" );
+			return;
+		}
+
+		// Each copy sends the program back in chunks, so it counts against the chunk rate.
+		if ( !TakeChunk( CircuitChipPolicy.Current().ChunksPerSecond ) )
+		{
+			Refuse( caller, "circuit.refuse.too_fast", "" );
 			return;
 		}
 

@@ -1,0 +1,37 @@
+using Sandbox.UI;
+
+/// <summary>
+/// A short notice on this machine only, with its text from a Circuit phrase: the chip editor's file
+/// refusals. Scripts can't translate text themselves (GetPhrase is unavailable to them) and Sandbox's
+/// notices show their text as given, so the notice's text label is switched back to treating its
+/// "#phrase" as a language token, which the engine resolves when it draws. Refusals from the host go
+/// through <see cref="CircuitRefuse"/> instead.
+/// </summary>
+public static class CircuitNotice
+{
+	/// <summary>
+	/// Shows <paramref name="phrase"/> (a key without the leading #, such as "circuit.chip.refuse.missing"):
+	/// a refusal for refusal keys (".refuse."), otherwise a confirmation. Returns the notice, or null
+	/// when the scene has no notices or there's no phrase.
+	/// </summary>
+	public static NoticePanel Show( string phrase )
+	{
+		if ( string.IsNullOrEmpty( phrase ) ) return null;
+
+		var refused = phrase.Contains( ".refuse." );
+		var notice = Notices.AddNotice( refused ? "block" : "check_circle", refused ? CircuitLook.Invalid : CircuitLook.Accent, "#" + phrase, 3 );
+		if ( notice is null ) return null;
+
+		foreach ( var label in notice.Descendants.OfType<Label>() )
+		{
+			if ( !label.HasClass( "text" ) ) continue;
+
+			// Cleared first, so setting the same text again is seen as a change and resolved.
+			label.Text = "";
+			label.Tokenize = true;
+			label.Text = "#" + phrase;
+		}
+
+		return notice;
+	}
+}

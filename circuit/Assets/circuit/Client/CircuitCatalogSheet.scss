@@ -5,63 +5,66 @@
 {
 	flex-direction: column;
 	width: 100%;
-	gap: 4px;
-}
-
-.circuit-search
-{
-	width: 100%;
-}
-
-.circuit-list
-{
-	flex-direction: column;
-	gap: 2px;
-}
-
-.circuit-category
-{
-	margin-top: 6px;
-	color: $ui-text-muted;
-	text-transform: uppercase;
-}
-
-.circuit-row
-{
-	flex-direction: row;
-	align-items: center;
-	gap: 6px;
-	padding: 4px 6px;
-	border: 1px solid transparent;
-	border-radius: $ui-menu-radius;
+	flex-shrink: 0;
+	gap: $hud-radius-sm;
+	font-size: $ui-settings-font;
 	color: $ui-text;
-	cursor: pointer;
 
-	&:hover
+	.circuit-search
 	{
-		background-color: $ui-hover-fill;
+		@include ui-text-entry;
+		width: 100%;
 	}
 
-	.circuit-title
+	.circuit-list
 	{
-		flex-grow: 1;
+		flex-direction: column;
+		gap: $hud-radius-sm;
 	}
 
-	.circuit-check
+	.circuit-category
 	{
-		opacity: 0;
+		@include ui-section-header;
 	}
 
-	&.selected
+	.circuit-row
 	{
-		border-color: $color-accent;
+		flex-direction: row;
+		align-items: center;
+		gap: $hud-radius-sm;
+		padding: 0px $hud-radius-sm;
+		min-height: $ui-menu-control-height;
+		border: 1px solid transparent;
+		border-radius: $ui-menu-radius;
+		color: $ui-text;
+		cursor: pointer;
+		pointer-events: all;
 
+		&:hover
+		{
+			background-color: $ui-hover-fill;
+		}
+
+		.circuit-title
+		{
+			flex-grow: 1;
+		}
+
+		// The check takes its space even when hidden, so choosing never moves anything.
 		.circuit-check
 		{
-			opacity: 1;
-			color: $color-accent;
+			opacity: 0;
+		}
+
+		&.selected
+		{
+			border-color: $color-accent;
+
+			.circuit-check
+			{
+				opacity: 1;
+				color: $color-accent;
+			}
 		}
 	}
 }
-
-@import "/UI/Theme/Apply.scss";

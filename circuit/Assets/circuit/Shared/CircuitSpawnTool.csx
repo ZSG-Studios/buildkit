@@ -6,7 +6,7 @@ using Sandbox.UI;
 /// settings, so the next one placed matches it. The component list is a searchable sheet.
 /// </summary>
 [Title( "#circuit.tool.spawn.name" )]
-[Icon( "add_box" )]
+[Icon( "widgets" )]
 [ClassName( "circuit_spawn" )]
 [Group( "#circuit.group" )]
 public class CircuitSpawnTool : ToolMode, ICustomSettingsSheet
@@ -45,11 +45,6 @@ public class CircuitSpawnTool : ToolMode, ICustomSettingsSheet
 	/// The entry primary fire places, or null when <see cref="Entry"/> isn't one this tool offers.
 	/// </summary>
 	public CircuitCatalogEntry Chosen => Offers( Entry ) ? CircuitCatalog.Find( Entry ) : null;
-
-	/// <summary>
-	/// The chosen entry's name.
-	/// </summary>
-	public override ToolStatus? Status => Chosen is { } chosen ? new ToolStatus( chosen.Title, chosen.Category ) : null;
 
 	/// <summary>
 	/// Whether this tool offers the entry <paramref name="id"/>.

@@ -177,6 +177,9 @@ public static class CircuitChipToolTests
 			Send( tool, packed, 1 );
 			tool.Check();
 			check.Equal( "circuit.chip.refuse.bad_upload", tool.Refusal, "a chunk over ChunksPerSecond spoils the upload" );
+			tool.Source = "";
+			tool.Copy( new ToolMode.SelectionPoint { GameObject = mine.GameObject, LocalTransform = new Transform() } );
+			check.True( tool.Source == "" && tool.Refusal == "circuit.refuse.too_fast", "a Copy counts against ChunksPerSecond too" );
 			policy.Reset();
 
 			check.Equal( posted, listener.Posted, "refusals post nothing" );
