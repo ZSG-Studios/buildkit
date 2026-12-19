@@ -18,7 +18,17 @@ public sealed class BlueprintCaller
 	public BlueprintAssembler Upload { get; private set; } = new();
 
 	/// <summary>
-	/// Their running or last paste.
+	/// How fast their upload chunks may arrive: refilled at the policy's transfer rate.
+	/// </summary>
+	public BlueprintRate UploadRate { get; private set; } = new();
+
+	/// <summary>
+	/// The copy on its way back to them.
+	/// </summary>
+	public BlueprintDownload Download { get; private set; } = new();
+
+	/// <summary>
+	/// Their running, queued or last paste.
 	/// </summary>
 	public BlueprintPasteJob Job { get; set; }
 
@@ -38,9 +48,25 @@ public sealed class BlueprintCaller
 	public double LastUpload { get; set; } = -1e9;
 
 	/// <summary>
-	/// True while one of their pastes is still coming in.
+	/// True while one of their pastes is queued or still coming in.
 	/// </summary>
 	public bool IsPasting => Job is { IsDone: false };
+
+	/// <summary>
+	/// The blueprint characters the host keeps for them: the held blueprint and the upload coming in.
+	/// </summary>
+	public long HeldChars => (long)(Clip?.Data?.Text?.Length ?? 0) + Upload.ReservedChars;
+
+	/// <summary>
+	/// Ends whatever they have running: a queued or running paste is cancelled, and the upload and
+	/// download are dropped.
+	/// </summary>
+	public void Stop()
+	{
+		if ( IsPasting ) Job.Cancel();
+		Upload.Reset();
+		Download.Reset();
+	}
 }
 
 /// <summary>
@@ -67,30 +93,41 @@ public static class BlueprintCallers
 	}
 
 	/// <summary>
-	/// Drops <paramref name="player"/>'s state, cancelling a paste that is still running.
+	/// Drops <paramref name="player"/>'s state, cancelling a paste that is still queued or running.
 	/// </summary>
 	public static void Forget( Connection player )
 	{
 		if ( player is null || !sessions.TryGetValue( player.Id, out var session ) ) return;
 
-		if ( session.IsPasting ) session.Job.Cancel();
+		session.Stop();
 		sessions.Remove( player.Id );
 	}
 
 	/// <summary>
-	/// Drops the state of players who have left, cancelling their running pastes. Runs on every copy,
-	/// upload and paste, so a departed player's blueprint and paste don't outlive the next action.
+	/// Drops the state of players who have left, cancelling their pastes and transfers. Runs on every
+	/// copy, upload and paste, and once a second from the paste driver, so a departed player's
+	/// blueprint doesn't stay in memory. Returns how many were dropped.
 	/// </summary>
-	public static void Prune()
+	public static int Prune()
 	{
-		foreach ( var id in sessions.Keys.ToList() )
+		List<Guid> gone = null;
+		foreach ( var id in sessions.Keys )
 		{
 			if ( Connection.Find( id ) is not null ) continue;
 
-			var session = sessions[id];
-			if ( session.IsPasting ) session.Job.Cancel();
+			gone ??= new List<Guid>();
+			gone.Add( id );
+		}
+
+		if ( gone is null ) return 0;
+
+		foreach ( var id in gone )
+		{
+			sessions[id].Stop();
 			sessions.Remove( id );
 		}
+
+		return gone.Count;
 	}
 
 	/// <summary>
@@ -99,8 +136,57 @@ public static class BlueprintCallers
 	public static int Count() => sessions.Count;
 
 	/// <summary>
+	/// The blueprint characters the host keeps for every player but <paramref name="except"/>: held
+	/// blueprints and uploads coming in.
+	/// </summary>
+	public static long HeldChars( BlueprintCaller except = null )
+	{
+		long total = 0;
+		foreach ( var session in sessions.Values )
+		{
+			if ( session != except ) total += session.HeldChars;
+		}
+
+		return total;
+	}
+
+	/// <summary>
+	/// How many players other than <paramref name="except"/> have an upload coming in.
+	/// </summary>
+	public static int Uploading( BlueprintCaller except = null )
+	{
+		var count = 0;
+		foreach ( var session in sessions.Values )
+		{
+			if ( session != except && session.Upload.IsActive ) count++;
+		}
+
+		return count;
+	}
+
+	/// <summary>
+	/// Fills <paramref name="into"/> with every player's state that has a download waiting, in a
+	/// stable order while nobody joins or leaves, and returns it. Allocates nothing.
+	/// </summary>
+	public static List<BlueprintCaller> Downloading( List<BlueprintCaller> into )
+	{
+		into.Clear();
+		foreach ( var session in sessions.Values )
+		{
+			if ( session.Download.IsActive ) into.Add( session );
+		}
+
+		return into;
+	}
+
+	/// <summary>
 	/// Gives the state of a player who is not connected to <paramref name="session"/>, as if they had left.
 	/// For tests.
 	/// </summary>
 	public static void Adopt( Guid id, BlueprintCaller session ) => sessions[id] = session;
+
+	/// <summary>
+	/// Drops the state of the player with <paramref name="id"/> without stopping anything. For tests.
+	/// </summary>
+	public static void Release( Guid id ) => sessions.Remove( id );
 }

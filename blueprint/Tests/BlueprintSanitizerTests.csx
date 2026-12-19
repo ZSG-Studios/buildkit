@@ -19,6 +19,8 @@ public static class BlueprintSanitizerTests
 			inside.Target = b;
 			var outside = b.AddComponent<BlueprintTestGadget>();
 			outside.Target = outsider;
+			var outsiderBody = outsider.GetComponent<Rigidbody>();
+			outside.Source = outsiderBody;
 
 			var origin = new Transform( a.WorldPosition );
 			var objects = DuplicationData.CreateFromObjects( new[] { a, b }, origin ).Objects;
@@ -31,6 +33,37 @@ public static class BlueprintSanitizerTests
 			check.True( !prepared.Contains( a.Id.ToString() ), "a gets a new id" );
 			check.True( !prepared.Contains( b.Id.ToString() ), "b gets a new id" );
 			check.True( !prepared.Contains( outsider.Id.ToString() ), "the reference to the outsider is cleared" );
+			check.True( !prepared.Contains( outsiderBody.Id.ToString() ), "so is the reference to the outsider's component" );
+
+			// Scene references are checked against a snapshot of the scene's ids, walked only when a paste
+			// refers outside itself, and at most once per tick for every paste read in it.
+			var snapshot = new BlueprintSceneIds( Game.ActiveScene );
+			check.Equal( 0, snapshot.Walks, "a snapshot walks nothing until asked" );
+			check.True( snapshot.Contains( outsider.Id.ToString() ), "a live object is in it" );
+			check.True( snapshot.Contains( outsiderBody.Id.ToString() ), "and a live component" );
+			check.True( !snapshot.Contains( Guid.NewGuid().ToString() ), "an unknown id is not" );
+			check.Equal( 1, snapshot.Walks, "asking again walks no more" );
+			var driver = BlueprintPasteDriver.For( Game.ActiveScene );
+			driver.NewTick();
+			var shared = driver.SceneIds;
+			check.True( shared == driver.SceneIds, "the runner shares one snapshot through a tick" );
+			var own = DuplicationData.CreateFromObjects( new[] { outsider }, origin ).Objects;
+			BlueprintSanitizer.Rewrite( own, BlueprintSanitizer.FreshIds( BlueprintSanitizer.CollectIds( own ) ), shared );
+			check.Equal( 0, shared.Walks, "a paste referring only to itself and resources (a model's id) walks nothing" );
+			for ( var i = 0; i < 3; i++ )
+			{
+				var both = DuplicationData.CreateFromObjects( new[] { b }, origin ).Objects;
+				BlueprintSanitizer.Rewrite( both, BlueprintSanitizer.FreshIds( BlueprintSanitizer.CollectIds( both ) ), shared );
+				check.True( !both.ToJsonString().Contains( outsider.Id.ToString() ), "a paste referring outside is cleared, " + i );
+			}
+
+			check.Equal( 1, shared.Walks, "three such pastes in a tick walk the scene once" );
+			driver.NewTick();
+			check.True( shared != driver.SceneIds, "a new tick takes a new snapshot" );
+			var ids = BlueprintSanitizer.CollectIds( DuplicationData.CreateFromObjects( new[] { a, b }, origin ).Objects );
+			check.True( ids.Contains( a.Id.ToString() ) && ids.Contains( b.Id.ToString() ) && ids.Contains( inside.Id.ToString() ), "collecting ids finds objects and components" );
+			check.Equal( ids.Count, ids.Distinct().Count(), "each id once" );
+			check.True( !ids.Contains( outsider.Id.ToString() ), "a reference is not an id of the blueprint" );
 
 			// a's gadget still points at the new b
 			var newB = objects[1] as JsonObject;

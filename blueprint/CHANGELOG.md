@@ -1,6 +1,19 @@
 # Blueprint changelog
 
 ## Unreleased
+- Scale pass (many players building at once; every new limit is a `BlueprintPolicy` field, reset by `Reset()`, listed in the README's new Performance and limits section):
+  - One paste runner per scene (`BlueprintPasteDriver`, in `OnFixedUpdate`) instead of one driver per paste. It steps running pastes round-robin from a rotating start: `PasteObjectsPerTick` (64, children counted) per paste and `ServerPasteObjectsPerTick` (256) for all, with the first paste visited always getting one root so nothing starves.
+  - `MaxRunningPastes` defaults to 8, and pastes beyond it wait in line ("Paste queued: n ahead of it") instead of being refused.
+  - Pastes are checked on the JSON transforms before anything is read (`BlueprintShape`, finite, reach, scale), and reading is budgeted server-wide: `PrepareObjectsPerTick` (100); the first read of a tick always goes ahead. A paste is still read in one batch, which the engine needs to resolve references between roots (Known limits).
+  - The job no longer deep-clones the whole blueprint: each root is copied and rewritten as it is read, and a held blueprint's ids are collected once.
+  - References to the rest of the scene are checked against one snapshot of the scene's ids per tick, shared by every paste and taken only when a paste refers outside itself (model and material ids skipped), instead of a walk over the whole scene per paste.
+  - A paste is one undo-history update: several roots go into a host-only `BlueprintUndoBundle` added once, instead of one update per root. Empty bundles are swept 64 per tick.
+  - Constraint release re-sends each networked root once, however many joints it holds, `ReleaseRootsPerTick` (8) per tick.
+  - Copy downloads are queued and paced by the runner: `TransferCharsPerSecond` (256k) per player and `ServerTransferCharsPerSecond` (4M) shared, one chunk per player per turn. A copy waits while the last one is still going out (`downloading`, "Your last copy is still arriving").
+  - Uploads are paced by the tool at the mirrored `TransferRate`; the host refuses faster chunks (`too_fast`) and allows `MaxConcurrentUploads` (16) at once (`server_busy`).
+  - `MaxHeldCharsTotal` (64M) caps the blueprint text the host keeps for everyone (`server_busy`); departed players' state is freed within a second by the runner.
+  - `CopiesPerSecondTotal` (8) caps copies server-wide. Connected copies index the scene's joints once and walk them breadth-first, and copies stop as soon as they pass `MaxObjects`.
+  - Tests: the paste schedule (shared budget, fairness, one root past the budget, read budget, release dedupe), transfers (pacer, download pacing and fairness, busy, too fast, upload and memory caps, copies per second), the selector cap and joint index, the scene-id snapshot, and measured costs (`BlueprintCostTests`).
 - Leftovers pass:
   - Tests: the settings sheet's rows are rendered and checked in order (two groups, six rows by their phrases), and the Copy an area switch is shown to change the tool.
   - README: the blueprint size limit is 8 million characters (not 8 MB), and Known limits says that loading twice within a second drops both uploads.

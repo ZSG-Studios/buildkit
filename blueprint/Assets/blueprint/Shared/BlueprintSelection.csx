@@ -50,4 +50,11 @@ public sealed class BlueprintSelection
 	/// (<c>HasAccess</c>, which follows Sandbox's prop protection).
 	/// </summary>
 	public System.Func<GameObject, bool> CanAccess { get; set; }
+
+	/// <summary>
+	/// Sends one chunk of the copy back to the player, returning false once that's no longer possible
+	/// (the tool is gone). When set, the host queues the copy and sends it chunk by chunk at the policy's
+	/// transfer rate; null sends nothing (the copy is only held on the host).
+	/// </summary>
+	public System.Func<BlueprintChunk, bool> Send { get; set; }
 }

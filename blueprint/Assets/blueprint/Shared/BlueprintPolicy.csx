@@ -38,9 +38,57 @@ public sealed class BlueprintPolicy
 	public int ChunkChars { get; set; } = 16_000;
 
 	/// <summary>
-	/// How many root objects a queued paste brings in per tick.
+	/// The most root objects one paste brings in per tick, whatever their size.
 	/// </summary>
 	public int PastePerTick { get; set; } = 4;
+
+	/// <summary>
+	/// The most objects, children included, one paste brings onto the network per tick. A paste always
+	/// brings in at least one root on its turn, so a root bigger than this still comes in, alone.
+	/// </summary>
+	public int PasteObjectsPerTick { get; set; } = 64;
+
+	/// <summary>
+	/// The most objects, children included, all pastes together bring onto the network per tick, shared
+	/// round-robin between them; 0 for no server-wide cap.
+	/// </summary>
+	public int ServerPasteObjectsPerTick { get; set; } = 256;
+
+	/// <summary>
+	/// The most objects, children included, the host reads (deserializes) for pastes per tick, for all
+	/// players together; 0 for no cap. A paste is read in one go, so references between its objects
+	/// resolve: one bigger than this is read alone in its tick, and later pastes wait for the next.
+	/// </summary>
+	public int PrepareObjectsPerTick { get; set; } = 100;
+
+	/// <summary>
+	/// How many roots a finished paste re-sends to clients per tick after switching its constraints on;
+	/// 0 for all at once.
+	/// </summary>
+	public int ReleaseRootsPerTick { get; set; } = 8;
+
+	/// <summary>
+	/// How many characters per second one player's copy download or file upload moves, each way;
+	/// 0 for no limit. The host paces downloads and refuses uploads that come in faster.
+	/// </summary>
+	public int TransferCharsPerSecond { get; set; } = 262_144;
+
+	/// <summary>
+	/// How many characters per second the host sends in copy downloads, to all players together, and
+	/// how many all running uploads may bring in (it caps how many upload at once); 0 for no limit.
+	/// </summary>
+	public int ServerTransferCharsPerSecond { get; set; } = 4_194_304;
+
+	/// <summary>
+	/// The most blueprint characters the host keeps for all players together: every held blueprint and
+	/// every upload coming in; 0 for no cap. A copy or upload that would pass it is refused.
+	/// </summary>
+	public int MaxHeldCharsTotal { get; set; } = 64_000_000;
+
+	/// <summary>
+	/// The most copies, of all players together, the host makes in any one second; 0 for no cap.
+	/// </summary>
+	public int CopiesPerSecondTotal { get; set; } = 8;
 
 	/// <summary>
 	/// The largest edge of an area selection box, in world units.
@@ -77,10 +125,10 @@ public sealed class BlueprintPolicy
 	public float UploadCooldown { get; set; } = 1f;
 
 	/// <summary>
-	/// The most pastes, of all players together, that may run at once; 0 for no limit. Each player
-	/// runs at most one paste at a time either way.
+	/// The most pastes, of all players together, that may run at once; 0 for no limit. Later pastes
+	/// wait in line, and the player is told theirs is queued. Each player runs one paste at a time either way.
 	/// </summary>
-	public int MaxRunningPastes { get; set; }
+	public int MaxRunningPastes { get; set; } = 8;
 
 	/// <summary>
 	/// The most cloud packages one blueprint may name. The host installs each one an uploaded
@@ -105,6 +153,13 @@ public sealed class BlueprintPolicy
 	public int MaxChunks => ChunkChars <= 0 ? 0 : (MaxChars + ChunkChars - 1) / ChunkChars;
 
 	/// <summary>
+	/// How many uploads may come in at once, of all players together, so together they stay within
+	/// <see cref="ServerTransferCharsPerSecond"/>; 0 for no cap (when either rate is off).
+	/// </summary>
+	public int MaxConcurrentUploads => TransferCharsPerSecond <= 0 || ServerTransferCharsPerSecond <= 0
+		? 0 : Math.Max( 1, ServerTransferCharsPerSecond / TransferCharsPerSecond );
+
+	/// <summary>
 	/// Puts every limit back to its default.
 	/// </summary>
 	public void Reset()
@@ -115,13 +170,21 @@ public sealed class BlueprintPolicy
 		MaxChars = 8_000_000;
 		ChunkChars = 16_000;
 		PastePerTick = 4;
+		PasteObjectsPerTick = 64;
+		ServerPasteObjectsPerTick = 256;
+		PrepareObjectsPerTick = 100;
+		ReleaseRootsPerTick = 8;
+		TransferCharsPerSecond = 262_144;
+		ServerTransferCharsPerSecond = 4_194_304;
+		MaxHeldCharsTotal = 64_000_000;
+		CopiesPerSecondTotal = 8;
 		MaxAreaSize = 4096f;
 		MaxPasteDistance = 8192f;
 		MaxScale = 100f;
 		PasteCooldown = 1f;
 		CopyCooldown = 0.5f;
 		UploadCooldown = 1f;
-		MaxRunningPastes = 0;
+		MaxRunningPastes = 8;
 		MaxPackages = 100;
 		AllowOriginalPosition = true;
 		Allow = null;

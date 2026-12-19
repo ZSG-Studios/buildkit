@@ -27,6 +27,11 @@ public sealed class BlueprintAssembler
 	public float Progress => parts is null || parts.Length == 0 ? 0f : received / (float)parts.Length;
 
 	/// <summary>
+	/// The characters this transfer will hold once whole: its announced length while one is under way, else 0.
+	/// </summary>
+	public int ReservedChars => parts is null ? 0 : length;
+
+	/// <summary>
 	/// Starts a transfer of <paramref name="totalChars"/> characters in <paramref name="count"/> chunks,
 	/// checked against <paramref name="maxChars"/> and <paramref name="maxChunkChars"/>.
 	/// </summary>

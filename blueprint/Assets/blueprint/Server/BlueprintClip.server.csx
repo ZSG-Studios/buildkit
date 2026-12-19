@@ -7,6 +7,9 @@
 /// </summary>
 public sealed class BlueprintClip
 {
+	BlueprintShape shape;
+	List<string> ids;
+
 	/// <summary>
 	/// The blueprint itself.
 	/// </summary>
@@ -27,6 +30,16 @@ public sealed class BlueprintClip
 	/// True when installing the packages the blueprint uses finished without success: it can never be pasted.
 	/// </summary>
 	public bool IsFailed => !IsReady && Spawner.Loading is { IsCompleted: true };
+
+	/// <summary>
+	/// Where every object sits, read from the JSON on the first paste and kept for the next.
+	/// </summary>
+	public BlueprintShape Shape => shape ??= BlueprintShape.Read( Data.Objects );
+
+	/// <summary>
+	/// Every object and component id in the blueprint, collected on the first paste and kept for the next.
+	/// </summary>
+	public List<string> Ids => ids ??= BlueprintSanitizer.CollectIds( Data.Objects );
 
 	/// <summary>
 	/// Holds <paramref name="data"/>, and starts installing its packages.

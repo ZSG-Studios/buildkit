@@ -39,8 +39,16 @@ public sealed class BlueprintPasteRequest
 	public bool KeepConstraints { get; set; } = true;
 
 	/// <summary>
-	/// Called once with every root the paste will create, before the first one appears, so the tool
-	/// can add them to one undo entry.
+	/// Called once with every root the paste will create, before the first one appears. For a paste
+	/// read at once this runs inside the request, so the tool can report the roots as created by its
+	/// action. A paste that waits in line is read on a later tick, and this runs then.
 	/// </summary>
 	public System.Action<List<GameObject>> OnCreated { get; set; }
+
+	/// <summary>
+	/// Called once, right after <see cref="OnCreated"/>, with the one object to put in the player's
+	/// undo history for the whole paste: the root itself for a single root, otherwise a host-only
+	/// bundle that removes every root when undone. One undo entry, one history update.
+	/// </summary>
+	public System.Action<GameObject> OnUndo { get; set; }
 }

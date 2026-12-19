@@ -25,7 +25,9 @@ public sealed class BlueprintTestWorld
 	public Player Player => Player.FindLocalPlayer();
 
 	/// <summary>
-	/// A clean lane: no Blueprint state for the caller, default policy without the paste, copy and upload cooldowns.
+	/// A clean lane: a fresh paste runner, no Blueprint state for the caller, and the default policy
+	/// without the paste, copy and upload cooldowns or the server-wide copy rate (the tests copy many
+	/// times within one frame).
 	/// </summary>
 	public BlueprintTestWorld( int lane )
 	{
@@ -39,6 +41,7 @@ public sealed class BlueprintTestWorld
 		BlueprintPolicy.Current().PasteCooldown = 0f;
 		BlueprintPolicy.Current().CopyCooldown = 0f;
 		BlueprintPolicy.Current().UploadCooldown = 0f;
+		BlueprintPolicy.Current().CopiesPerSecondTotal = 0;
 	}
 
 	/// <summary>

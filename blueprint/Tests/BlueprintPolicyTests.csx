@@ -26,7 +26,16 @@ public static class BlueprintPolicyTests
 			policy.CopyCooldown = 7f;
 			policy.MaxPackages = 1;
 			policy.UploadCooldown = 9f;
-			policy.MaxRunningPastes = 4;
+			policy.MaxRunningPastes = 1;
+			policy.PasteObjectsPerTick = 1;
+			policy.ServerPasteObjectsPerTick = 0;
+			policy.PrepareObjectsPerTick = 0;
+			policy.ReleaseRootsPerTick = 0;
+			policy.TransferCharsPerSecond = 0;
+			policy.ServerTransferCharsPerSecond = 0;
+			policy.MaxHeldCharsTotal = 0;
+			policy.CopiesPerSecondTotal = 0;
+			check.Equal( 0, policy.MaxConcurrentUploads, "no upload cap with the rates off" );
 			policy.Allow = ( Connection c ) => "blueprint.refuse.not_allowed";
 			policy.Reset();
 			check.Equal( 500, policy.MaxObjects, "Reset restores the object limit" );
@@ -34,7 +43,16 @@ public static class BlueprintPolicyTests
 			check.Near( 0.5f, policy.CopyCooldown, 0.0001f, "Reset restores the half second copy cooldown" );
 			check.Equal( 100, policy.MaxPackages, "Reset restores the 100 package limit" );
 			check.Near( 1f, policy.UploadCooldown, 0.0001f, "Reset restores the one second upload cooldown" );
-			check.Equal( 0, policy.MaxRunningPastes, "Reset removes the server-wide paste cap" );
+			check.Equal( 8, policy.MaxRunningPastes, "Reset restores the cap of eight pastes running at once" );
+			check.Equal( 64, policy.PasteObjectsPerTick, "Reset restores 64 objects per paste per tick" );
+			check.Equal( 256, policy.ServerPasteObjectsPerTick, "Reset restores 256 objects per tick for all pastes" );
+			check.Equal( 100, policy.PrepareObjectsPerTick, "Reset restores 100 objects read per tick" );
+			check.Equal( 8, policy.ReleaseRootsPerTick, "Reset restores 8 roots re-sent per tick" );
+			check.Equal( 262_144, policy.TransferCharsPerSecond, "Reset restores the per-player transfer rate" );
+			check.Equal( 4_194_304, policy.ServerTransferCharsPerSecond, "Reset restores the server transfer rate" );
+			check.Equal( 64_000_000, policy.MaxHeldCharsTotal, "Reset restores the held characters cap" );
+			check.Equal( 8, policy.CopiesPerSecondTotal, "Reset restores eight copies a second for the server" );
+			check.Equal( 16, policy.MaxConcurrentUploads, "sixteen uploads fit the server rate at once" );
 			check.True( policy.Allow is null, "Reset removes the Allow rule" );
 
 			// The Allow rule applies to every hook

@@ -51,6 +51,24 @@ public static class BlueprintSelectorTests
 			var areaBlocked = BlueprintSelector.Area( Game.ActiveScene, box, false, all );
 			check.True( !areaBlocked.Contains( blocked ), "area leaves objects with blocked components" );
 
+			// A selection stops once it is over its cap, so a copy that is too big is refused early.
+			var chain = new List<GameObject> { world.Prop( new Vector3( 0f, -300f, 0f ) ) };
+			for ( var i = 1; i < 6; i++ )
+			{
+				chain.Add( world.Prop( new Vector3( 60f * i, -300f, 0f ) ) );
+				world.Weld( chain[i - 1], chain[i] );
+			}
+
+			check.Equal( 6, BlueprintSelector.Connected( chain[0], all ).Count, "an uncapped selection follows the whole welded chain" );
+			check.Equal( 6, BlueprintSelector.Connected( chain[5], all ).Count, "from either end" );
+			check.True( BlueprintSelector.Connected( chain[0], all, 2 ).Count <= 3, "a capped one stops just past its cap" );
+			var links = BlueprintSelector.JointLinks( Game.ActiveScene );
+			check.True( links.TryGetValue( chain[0], out var fromFirst ) && fromFirst.Contains( chain[1] ), "joint links lead from a joint's end" );
+			check.True( links.TryGetValue( chain[1], out var fromSecond ) && fromSecond.Contains( chain[0] ), "and back from its body" );
+			BlueprintPolicy.Current().MaxObjects = 2;
+			check.Equal( "blueprint.refuse.too_many", world.Copy( chain[0] ), "a copy over the limit is refused" );
+			BlueprintPolicy.Current().MaxObjects = 500;
+
 			var player = world.Player;
 			if ( player.IsValid() )
 			{

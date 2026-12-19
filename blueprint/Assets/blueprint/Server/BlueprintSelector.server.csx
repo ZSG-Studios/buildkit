@@ -1,6 +1,8 @@
 //
 // Host only. Chooses the objects a copy takes, using Sandbox's LinkedGameObjectBuilder for everything
-// joined, linked (ManualLink, which also carries wires) or no-collided together.
+// joined, linked (ManualLink, which also carries wires) or no-collided together. Every selection stops
+// as soon as it passes a cap (the policy's MaxObjects + 1), so a copy that is too big is refused
+// without walking the rest of the contraption.
 //
 
 /// <summary>
@@ -10,38 +12,45 @@ public static class BlueprintSelector
 {
 	/// <summary>
 	/// The root of <paramref name="target"/> and every root joined, linked or wired to it that
-	/// <paramref name="canAccess"/> allows.
+	/// <paramref name="canAccess"/> allows. Stops growing once it holds more than <paramref name="cap"/>
+	/// objects (0 for no cap), so the caller can refuse it as too many.
 	/// </summary>
-	public static List<GameObject> Connected( GameObject target, System.Func<GameObject, bool> canAccess )
+	public static List<GameObject> Connected( GameObject target, System.Func<GameObject, bool> canAccess, int cap = 0 )
 	{
 		var builder = new LinkedGameObjectBuilder { RejectPlayers = true };
 		builder.AddConnected( target );
-		FollowJoints( target.IsValid() ? target.Scene : null, builder );
+		if ( !Over( builder, cap ) ) FollowJoints( target.IsValid() ? target.Scene : null, builder, cap );
 		return Filter( builder.Objects, canAccess );
 	}
 
 	/// <summary>
 	/// Every spawned root object (one with an owner record) whose origin is inside <paramref name="box"/>,
-	/// and with <paramref name="connected"/> also everything joined, linked or wired to those.
+	/// and with <paramref name="connected"/> also everything joined, linked or wired to those. Stops
+	/// growing once it holds more than <paramref name="cap"/> objects (0 for no cap).
 	/// </summary>
-	public static List<GameObject> Area( Scene scene, BBox box, bool connected, System.Func<GameObject, bool> canAccess )
+	public static List<GameObject> Area( Scene scene, BBox box, bool connected, System.Func<GameObject, bool> canAccess, int cap = 0 )
 	{
 		var builder = new LinkedGameObjectBuilder { RejectPlayers = true };
 		if ( !scene.IsValid() ) return new List<GameObject>();
 
-		foreach ( var root in scene.Children.ToArray() )
+		// The cheap test first: most of a busy server's roots are nowhere near the box.
+		foreach ( var root in scene.Children )
 		{
-			if ( !IsSpawned( root ) || !box.Contains( root.WorldPosition ) ) continue;
-			if ( !canAccess( root ) ) continue;
+			if ( !root.IsValid() || !box.Contains( root.WorldPosition ) ) continue;
+			if ( !IsSpawned( root ) || !canAccess( root ) ) continue;
 
 			if ( connected ) builder.AddConnected( root );
 			else builder.Add( root );
+
+			if ( Over( builder, cap ) ) break;
 		}
 
-		if ( connected ) FollowJoints( scene, builder );
+		if ( connected && !Over( builder, cap ) ) FollowJoints( scene, builder, cap );
 
 		return Filter( builder.Objects, canAccess );
 	}
+
+	static bool Over( LinkedGameObjectBuilder builder, int cap ) => cap > 0 && builder.Objects.Count > cap;
 
 	/// <summary>
 	/// The selection box for an area copy around <paramref name="center"/>, with its edge clamped to
@@ -53,30 +62,82 @@ public static class BlueprintSelector
 		return BBox.FromPositionAndSize( center, edge );
 	}
 
+	/// <summary>
+	/// Every root a joint component ties to another, both ways, from one pass over the scene's joints.
+	/// </summary>
+	public static Dictionary<GameObject, List<GameObject>> JointLinks( Scene scene )
+	{
+		var links = new Dictionary<GameObject, List<GameObject>>();
+		if ( !scene.IsValid() ) return links;
+
+		foreach ( var joint in scene.GetAllComponents<Joint>() )
+		{
+			if ( !joint.IsValid() || !joint.Body.IsValid() ) continue;
+
+			var from = joint.GameObject.Root;
+			var to = joint.Body.Root;
+			if ( from == to ) continue;
+
+			Link( links, from, to );
+			Link( links, to, from );
+		}
+
+		return links;
+	}
+
+	static void Link( Dictionary<GameObject, List<GameObject>> links, GameObject from, GameObject to )
+	{
+		if ( !links.TryGetValue( from, out var list ) )
+		{
+			list = new List<GameObject>();
+			links[from] = list;
+		}
+
+		list.Add( to );
+	}
+
 	// The builder finds joints through the physics bodies, which only list a joint once physics has
 	// made it (a frame later, and never for a switched-off one). Joint components name both ends
-	// themselves, so follow those too, from either end, until nothing new turns up.
-	static void FollowJoints( Scene scene, LinkedGameObjectBuilder builder )
+	// themselves, so follow those too, from either end: one pass over the scene's joints builds the
+	// links, then a walk from the selection follows them, handing every newly reached root to the
+	// builder (which may add more through physics, links and wires).
+	static void FollowJoints( Scene scene, LinkedGameObjectBuilder builder, int cap )
 	{
 		if ( !scene.IsValid() || builder.Objects.Count == 0 ) return;
 
-		var joints = scene.GetAllComponents<Joint>().ToList();
-		var grew = true;
-		while ( grew )
-		{
-			grew = false;
-			var roots = new HashSet<GameObject>( builder.Objects );
-			foreach ( var joint in joints )
-			{
-				if ( !joint.IsValid() || !joint.Body.IsValid() ) continue;
+		var links = JointLinks( scene );
+		if ( links.Count == 0 ) return;
 
-				var from = joint.GameObject.Root;
-				var to = joint.Body.Root;
-				if ( roots.Contains( from ) == roots.Contains( to ) ) continue;
+		var seen = new HashSet<GameObject>();
+		var frontier = new Queue<GameObject>();
+		foreach ( var go in builder.Objects )
+		{
+			if ( seen.Add( go ) ) frontier.Enqueue( go );
+		}
+
+		while ( frontier.Count > 0 )
+		{
+			var root = frontier.Dequeue();
+			if ( !links.TryGetValue( root, out var linked ) ) continue;
+
+			foreach ( var next in linked )
+			{
+				if ( seen.Contains( next ) ) continue;
 
 				var before = builder.Objects.Count;
-				builder.AddConnected( roots.Contains( from ) ? to : from );
-				grew |= builder.Objects.Count > before;
+				builder.AddConnected( next );
+
+				// Only what the builder took is walked on (it refuses the world and players), and that
+				// includes whatever it added through physics, links and wires.
+				for ( var i = before; i < builder.Objects.Count; i++ )
+				{
+					var added = builder.Objects[i];
+					if ( seen.Add( added ) ) frontier.Enqueue( added );
+				}
+
+				seen.Add( next );
+
+				if ( Over( builder, cap ) ) return;
 			}
 		}
 	}

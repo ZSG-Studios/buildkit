@@ -73,8 +73,15 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	/// </summary>
 	[Sync( SyncFlags.FromHost )] public int TransferMaxChars { get; set; }
 
+	/// <summary>
+	/// The host's transfer rate per player, in characters per second (0 for none), so uploads are paced
+	/// to it. Set by the host.
+	/// </summary>
+	[Sync( SyncFlags.FromHost )] public int TransferRate { get; set; }
+
 	readonly BlueprintClipboard clipboard = new();
-	int undoGroup;
+	readonly BlueprintPacer pacer = new();
+	bool inPaste;
 	int uploadId;
 	bool uploadRefused;
 
@@ -171,6 +178,7 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 		if ( Networking.IsHost ) ShareHostState();
 		if ( IsProxy ) return;
 
+		PumpUpload( Time.Delta );
 		DrawPreview();
 	}
 
@@ -179,6 +187,8 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 		var policy = BlueprintPolicy.Current();
 		if ( TransferChunkChars != policy.ChunkChars ) TransferChunkChars = policy.ChunkChars;
 		if ( TransferMaxChars != policy.MaxChars ) TransferMaxChars = policy.MaxChars;
+		var rate = policy.TransferCharsPerSecond > 0 ? policy.TransferCharsPerSecond : -1;
+		if ( TransferRate != rate ) TransferRate = rate;
 
 		var progress = BlueprintHost.Hooks().Progress;
 		var owner = Network.Owner ?? Connection.Local;
@@ -230,13 +240,39 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 		var id = clipboard.BeginUpload( data );
 
 		var chunkChars = TransferChunkChars > 0 ? TransferChunkChars : BlueprintPolicy.Current().ChunkChars;
-		var chunks = BlueprintChunks.Split( text, chunkChars );
-		StartUpload( id, text.Length, chunks.Count );
-		for ( var i = 0; i < chunks.Count; i++ )
-			SendUploadChunk( id, i, chunks[i] );
+		StartUpload( id, text.Length, BlueprintChunks.Count( text.Length, chunkChars ) );
 
+		// The chunks go at the host's rate: what the first burst allows now, the rest from OnUpdate.
+		pacer.Start( id, text, chunkChars, UploadRate() );
+		PumpUpload( 0 );
 		return null;
 	}
+
+	// The host's per-player rate: -1 from the host means no limit, 0 that it hasn't said yet.
+	double UploadRate()
+	{
+		if ( TransferRate < 0 ) return 0;
+		return TransferRate > 0 ? TransferRate : BlueprintPolicy.Current().TransferCharsPerSecond;
+	}
+
+	/// <summary>
+	/// Sends the upload chunks <paramref name="seconds"/> more of the host's rate allow. Runs every
+	/// frame on the owner; true while an upload is still going.
+	/// </summary>
+	public bool PumpUpload( double seconds )
+	{
+		if ( !pacer.IsActive ) return false;
+
+		foreach ( var chunk in pacer.Take( seconds ) )
+			SendUploadChunk( pacer.Id, chunk.Index, chunk.Text );
+
+		return pacer.IsActive;
+	}
+
+	/// <summary>
+	/// The owner's upload still going out, if any.
+	/// </summary>
+	public BlueprintPacer Upload => pacer;
 
 	void OnCopy()
 	{
@@ -277,7 +313,8 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 			Yaw = yaw,
 			Area = area,
 			AreaSize = areaSize,
-			AreaConnected = areaConnected
+			AreaConnected = areaConnected,
+			Send = ( BlueprintChunk chunk ) => DeliverDownload( chunk )
 		} );
 
 		if ( result.Refused )
@@ -286,11 +323,17 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 			return;
 		}
 
-		var chunks = BlueprintChunks.Split( result.Text, BlueprintPolicy.Current().ChunkChars );
-		for ( var i = 0; i < chunks.Count; i++ )
-			ReceiveDownload( i, chunks.Count, result.Text.Length, chunks[i] );
-
 		FirePostToolAction( ToolInput.Secondary );
+	}
+
+	// The host sends a queued copy chunk by chunk, at its transfer rate. False once this tool is gone,
+	// which drops the rest.
+	bool DeliverDownload( BlueprintChunk chunk )
+	{
+		if ( !this.IsValid() || chunk is null ) return false;
+
+		ReceiveDownload( chunk.Index, chunk.Count, chunk.Length, chunk.Text );
+		return true;
 	}
 
 	/// <summary>
@@ -361,6 +404,9 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	void UploadSettled( int id, bool accepted )
 	{
 		clipboard.Settle( id, accepted );
+
+		// A refused upload stops sending the rest of its chunks.
+		if ( !accepted && pacer.Id == id ) pacer.Stop();
 	}
 
 	void OnPaste()
@@ -381,17 +427,27 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 
 		var caller = Rpc.Caller;
 		var hook = BlueprintHost.Hooks().Paste;
-		var result = hook is null ? BlueprintResult.Refuse( "blueprint.refuse.unavailable" ) : hook( new BlueprintPasteRequest
+		inPaste = true;
+		BlueprintResult result;
+		try
 		{
-			Caller = caller,
-			Player = Player,
-			Point = point.IsValid() ? point.WorldPosition() : null,
-			Yaw = yaw,
-			Frozen = frozen,
-			AtOriginal = original,
-			KeepConstraints = constraints,
-			OnCreated = ( List<GameObject> roots ) => AddPasteUndo( roots )
-		} );
+			result = hook is null ? BlueprintResult.Refuse( "blueprint.refuse.unavailable" ) : hook( new BlueprintPasteRequest
+			{
+				Caller = caller,
+				Player = Player,
+				Point = point.IsValid() ? point.WorldPosition() : null,
+				Yaw = yaw,
+				Frozen = frozen,
+				AtOriginal = original,
+				KeepConstraints = constraints,
+				OnCreated = ( List<GameObject> roots ) => TrackPaste( roots ),
+				OnUndo = ( GameObject undo ) => AddPasteUndo( undo )
+			} );
+		}
+		finally
+		{
+			inPaste = false;
+		}
 
 		if ( result.Refused )
 		{
@@ -402,20 +458,28 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 		FirePostToolAction( ToolInput.Primary );
 	}
 
-	// Every root of one paste goes into one undo entry, and is reported as created by this action
-	// (IToolActionEvents.PostActionData.CreatedObjects) when FirePostToolAction runs.
-	void AddPasteUndo( List<GameObject> roots )
+	// A paste read in its request reports its roots as created by this action
+	// (IToolActionEvents.PostActionData.CreatedObjects) when FirePostToolAction runs. One that waited in
+	// line is read on a later tick, after the action was posted, so it reports nothing here.
+	void TrackPaste( List<GameObject> roots )
 	{
-		Track( roots.ToArray() );
-		undoGroup++;
-		foreach ( var go in roots )
-			AddUndoObject( go, "#blueprint.undo.paste", undoGroup );
+		if ( inPaste ) Track( roots.ToArray() );
+	}
+
+	// One undo entry, and so one undo-history update to the owner, per paste: the host hands over the
+	// root itself or a bundle that removes every root.
+	void AddPasteUndo( GameObject undo )
+	{
+		if ( !this.IsValid() || !Player.IsValid() || !undo.IsValid() ) return;
+
+		AddUndoObject( undo, "#blueprint.undo.paste" );
 	}
 
 	void OnClear()
 	{
 		if ( !Holding ) return;
 
+		pacer.Stop();
 		clipboard.Clear();
 		RequestClear();
 	}

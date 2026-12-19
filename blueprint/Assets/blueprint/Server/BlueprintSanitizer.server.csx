@@ -1,7 +1,10 @@
 //
 // Host only. Readies a blueprint's JSON for one paste, the way Sandbox's Duplicator does (its own
 // version is internal): every object gets fresh ids, references between the pasted objects follow
-// them, and references to anything else in the scene are cleared.
+// them, and references to anything else in the scene are cleared. The ids a blueprint holds are
+// collected once per held blueprint; each paste maps them to fresh ones and rewrites one root at a
+// time. References to the rest of the scene are checked against a snapshot of its ids taken at most once
+// per tick and only when a paste holds an id from outside itself (BlueprintSceneIds).
 //
 
 using System.Text.Json.Nodes;
@@ -23,17 +26,37 @@ public static class BlueprintSanitizer
 	{
 		if ( objects is null ) return;
 
-		var ids = new Dictionary<string, Guid>();
-		CollectIds( objects, ids );
-		Rewrite( objects, ids, SceneIds( scene ) );
+		Rewrite( objects, FreshIds( CollectIds( objects ) ), new BlueprintSceneIds( scene ) );
 	}
 
-	// Every object and component id in the tree, each mapped to a fresh one.
-	static void CollectIds( JsonNode node, Dictionary<string, Guid> ids )
+	/// <summary>
+	/// Every object and component id in <paramref name="node"/>'s tree, in lower case, each once.
+	/// </summary>
+	public static List<string> CollectIds( JsonNode node )
+	{
+		var seen = new HashSet<string>();
+		var ids = new List<string>();
+		Collect( node, seen, ids );
+		return ids;
+	}
+
+	/// <summary>
+	/// A fresh id for each of <paramref name="ids"/>: one paste's id map.
+	/// </summary>
+	public static Dictionary<string, Guid> FreshIds( List<string> ids )
+	{
+		var map = new Dictionary<string, Guid>( ids?.Count ?? 0 );
+		if ( ids is null ) return map;
+
+		foreach ( var id in ids ) map[id] = Guid.NewGuid();
+		return map;
+	}
+
+	static void Collect( JsonNode node, HashSet<string> seen, List<string> ids )
 	{
 		if ( node is JsonArray array )
 		{
-			foreach ( var item in array ) CollectIds( item, ids );
+			foreach ( var item in array ) Collect( item, seen, ids );
 			return;
 		}
 
@@ -42,13 +65,21 @@ public static class BlueprintSanitizer
 		foreach ( var pair in obj )
 		{
 			if ( pair.Key == IdKey && ReadGuid( pair.Value ) is { } id )
-				ids[id] = Guid.NewGuid();
+			{
+				if ( seen.Add( id ) ) ids.Add( id );
+			}
 			else
-				CollectIds( pair.Value, ids );
+			{
+				Collect( pair.Value, seen, ids );
+			}
 		}
 	}
 
-	static void Rewrite( JsonNode node, Dictionary<string, Guid> ids, HashSet<string> scene )
+	/// <summary>
+	/// Rewrites the ids in <paramref name="node"/> in place: ids in <paramref name="ids"/> become their
+	/// fresh ones, and ids of other objects or components in <paramref name="scene"/> are cleared.
+	/// </summary>
+	public static void Rewrite( JsonNode node, Dictionary<string, Guid> ids, BlueprintSceneIds scene )
 	{
 		if ( node is JsonArray array )
 		{
@@ -64,10 +95,13 @@ public static class BlueprintSanitizer
 
 		if ( node is not JsonObject obj ) return;
 
+		// A resource reference (a model, a material) is {Id, Path}: its Id names a resource, not an object.
+		var resource = obj.ContainsKey( "Path" );
+
 		// Read the keys first: the object can't change while it's being enumerated.
 		foreach ( var key in obj.Select( x => x.Key ).ToList() )
 		{
-			var replaced = Replacement( key, obj[key], ids, scene );
+			var replaced = resource && key == "Id" ? null : Replacement( key, obj[key], ids, scene );
 			if ( replaced is not null ) obj[key] = replaced;
 			else Rewrite( obj[key], ids, scene );
 		}
@@ -75,7 +109,7 @@ public static class BlueprintSanitizer
 
 	// The new value for one id-looking string, or null to leave it. New values hold a Guid, not a string:
 	// the engine reads ids with GetValue<Guid>, which a string value made in memory refuses.
-	static JsonNode Replacement( string key, JsonNode value, Dictionary<string, Guid> ids, HashSet<string> scene )
+	static JsonNode Replacement( string key, JsonNode value, Dictionary<string, Guid> ids, BlueprintSceneIds scene )
 	{
 		if ( ReadGuid( value ) is not { } id ) return null;
 
@@ -116,20 +150,4 @@ public static class BlueprintSanitizer
 	}
 
 	static bool IsHex( char c ) => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
-
-	// Every object and component id in the live scene.
-	static HashSet<string> SceneIds( Scene scene )
-	{
-		var ids = new HashSet<string>();
-		if ( !scene.IsValid() ) return ids;
-
-		foreach ( var go in scene.GetAllObjects( false ) )
-		{
-			ids.Add( go.Id.ToString() );
-			foreach ( var component in go.Components.GetAll() )
-				ids.Add( component.Id.ToString() );
-		}
-
-		return ids;
-	}
 }

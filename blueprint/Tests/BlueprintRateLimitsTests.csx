@@ -2,7 +2,7 @@
 /// Rate limits on what a blueprint costs the host beyond copies and pastes: uploads wait for the
 /// policy's UploadCooldown (a start refused before it begins doesn't start it, and one refused for the
 /// cooldown drops the upload still coming in), and MaxRunningPastes caps the pastes running at once,
-/// of every player together.
+/// of every player together: later pastes wait in line and start on the tick a slot frees up.
 /// </summary>
 public static class BlueprintRateLimitsTests
 {
@@ -40,26 +40,49 @@ public static class BlueprintRateLimitsTests
 			check.Equal( null, world.Upload( text, policy.ChunkChars ), "with no cooldown uploads follow each other" );
 			check.Equal( null, world.Upload( text, policy.ChunkChars ), "again" );
 
-			// Server-wide paste cap. The tests run no ticks, so a started paste keeps running.
+			// Server-wide paste cap: pastes over it wait in line instead of being refused. The tests run
+			// no ticks, so a started paste keeps running until the runner is stepped by hand.
 			var scene = Game.ActiveScene;
 			policy.MaxRunningPastes = 1;
 			check.Equal( 0, BlueprintPasteDriver.Running( scene ), "no paste runs yet" );
 			check.Equal( null, world.Paste( new Vector3( 0f, 0f, 300f ) ), "a paste starts under the cap" );
+			var first = session.Job;
 			check.Equal( 1, BlueprintPasteDriver.Running( scene ), "and runs" );
+			check.True( first is not null && first.IsPrepared, "it was read at once" );
 
 			// The paste goes on without this player waiting on it, as another player's would.
 			session.Job = null;
-			check.Equal( "blueprint.refuse.server_busy", world.Paste( new Vector3( 0f, 0f, 600f ) ), "a paste over the server-wide cap is refused" );
-			check.Equal( 1, BlueprintPasteDriver.Running( scene ), "and starts nothing" );
+			check.Equal( null, world.Paste( new Vector3( 0f, 0f, 600f ) ), "a paste over the server-wide cap is taken" );
+			var queued = session.Job;
+			check.True( queued is not null && !queued.IsPrepared && queued.Roots.Count == 0, "but waits in line, nothing read yet" );
+			check.Equal( 2, queued?.Total ?? 0, "its progress already knows the total" );
+			check.Equal( 1, BlueprintPasteDriver.Running( scene ), "still one runs" );
+			check.Equal( 1, BlueprintPasteDriver.Queued( scene ), "and one waits" );
+			check.True( !hooks.Progress( world.Caller ).Done, "the queued paste shows as under way" );
+			check.Equal( "blueprint.refuse.busy", world.Paste( new Vector3( 0f, 0f, 900f ) ), "its player still runs one paste at a time" );
 
-			policy.MaxRunningPastes = 2;
-			check.Equal( null, world.Paste( new Vector3( 0f, 0f, 600f ) ), "a raised cap lets it start" );
-			check.Equal( 2, BlueprintPasteDriver.Running( scene ), "two pastes run" );
+			var driver = BlueprintPasteDriver.Find( scene );
+			var guard = 0;
+			while ( first is { IsDone: false } && guard++ < 20 ) driver.StepPastes();
+			check.True( first is { IsDone: true, IsCancelled: false }, "the first paste finishes" );
+			check.True( queued is { IsPrepared: false }, "the queued one waits for the next tick" );
+			driver.NewTick();
+			driver.StepPastes();
+			check.True( queued is { IsPrepared: true }, "a free slot reads the queued paste on the next tick" );
+			check.Equal( 0, BlueprintPasteDriver.Queued( scene ), "nothing waits any more" );
+			world.Track( queued?.Roots ?? new List<GameObject>() );
+			guard = 0;
+			while ( queued is { IsDone: false } && guard++ < 20 ) driver.StepPastes();
+			check.True( queued is { IsDone: true, IsCancelled: false }, "and it finishes" );
+			check.Equal( 2, queued?.Roots.Count( x => x.IsValid() && x.Enabled ) ?? 0, "with both props in" );
 
 			session.Job = null;
 			policy.MaxRunningPastes = 0;
-			check.Equal( null, world.Paste( new Vector3( 0f, 0f, 900f ) ), "with no cap any number may run" );
-			check.Equal( 3, BlueprintPasteDriver.Running( scene ), "three pastes run" );
+			check.Equal( null, world.Paste( new Vector3( 0f, 0f, 1200f ) ), "with no cap a paste runs" );
+			session.Job = null;
+			driver.NewTick();
+			check.Equal( null, world.Paste( new Vector3( 0f, 0f, 1500f ) ), "and another" );
+			check.Equal( 2, BlueprintPasteDriver.Running( scene ), "two pastes run" );
 
 			BlueprintPasteDriver.StopAll( scene );
 			check.Equal( 0, BlueprintPasteDriver.Running( scene ), "stopped runners no longer count" );

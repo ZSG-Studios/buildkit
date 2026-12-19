@@ -16,7 +16,8 @@ BlueprintHost.Hooks().Clear = ( Connection caller ) => BlueprintServerHost.Clear
 public static class BlueprintServerHost
 {
 	/// <summary>
-	/// Copies the request's selection into the caller's blueprint.
+	/// Copies the request's selection into the caller's blueprint. With <see cref="BlueprintSelection.Send"/>
+	/// set, the copy is also queued to go back to the caller at the policy's transfer rate.
 	/// </summary>
 	public static BlueprintResult Copy( BlueprintSelection request )
 	{
@@ -44,14 +45,22 @@ public static class BlueprintServerHost
 			if ( !canAccess( request.Target ) ) return BlueprintResult.Refuse( "blueprint.refuse.not_yours" );
 		}
 
+		// One copy coming back at a time: a cooldown alone would let downloads pile up.
+		if ( session.Download.IsActive ) return BlueprintResult.Refuse( "blueprint.refuse.downloading" );
+
 		// A copy is a small request that makes the host serialize up to MaxObjects objects and send
-		// up to MaxChars back, so it is rate limited like a paste.
+		// up to MaxChars back, so it is rate limited like a paste, per player and for the server.
 		if ( RealTime.Now - session.LastCopy < policy.CopyCooldown ) return BlueprintResult.Refuse( "blueprint.refuse.copy_cooldown" );
+		var driver = BlueprintPasteDriver.For( Game.ActiveScene );
+		if ( driver is not null && !driver.TakeCopySlot( RealTime.Now, policy.CopiesPerSecondTotal ) ) return BlueprintResult.Refuse( "blueprint.refuse.server_busy" );
 		session.LastCopy = RealTime.Now;
 
+		// The selection stops growing once it is over the limit: a copy too big is refused without
+		// walking the rest of it.
+		var cap = Math.Max( 0, policy.MaxObjects ) + 1;
 		var objects = request.Area
-			? BlueprintSelector.Area( Game.ActiveScene, BlueprintSelector.AreaBox( request.Point, request.AreaSize, policy.MaxAreaSize ), request.AreaConnected, canAccess )
-			: BlueprintSelector.Connected( request.Target, canAccess );
+			? BlueprintSelector.Area( Game.ActiveScene, BlueprintSelector.AreaBox( request.Point, request.AreaSize, policy.MaxAreaSize ), request.AreaConnected, canAccess, cap )
+			: BlueprintSelector.Connected( request.Target, canAccess, cap );
 
 		if ( objects.Count == 0 ) return BlueprintResult.Refuse( "blueprint.refuse.nothing_selected" );
 		if ( objects.Count > policy.MaxObjects ) return BlueprintResult.Refuse( "blueprint.refuse.too_many" );
@@ -60,13 +69,53 @@ public static class BlueprintServerHost
 		var text = BlueprintData.Write( DuplicationData.CreateFromObjects( objects, origin ), origin );
 		if ( text.Length > policy.MaxChars ) return BlueprintResult.Refuse( "blueprint.refuse.too_big" );
 
+		// The caller's old blueprint goes when this one is held, so it doesn't count.
+		refused = CopyRoom( session, text.Length, policy );
+		if ( refused is not null ) return BlueprintResult.Refuse( refused );
+
 		var data = BlueprintData.Read( text );
 		if ( data is null ) return BlueprintResult.Refuse( "blueprint.refuse.bad_file" );
 		refused = ContentRefusal( data, policy );
 		if ( refused is not null ) return BlueprintResult.Refuse( refused );
 
 		session.Clip = new BlueprintClip( data );
+
+		if ( request.Send is not null )
+		{
+			session.Download.Start( text, policy.ChunkChars, request.Send );
+
+			// What the rates allow goes at once, so a small copy arrives without waiting for a tick.
+			driver?.SendDownloads( RealTime.Now );
+		}
+
 		return new BlueprintResult { Count = data.Count, Total = data.Count, Text = text, Done = true };
+	}
+
+	static bool OverHeld( BlueprintPolicy policy, long chars ) => policy.MaxHeldCharsTotal > 0 && chars > policy.MaxHeldCharsTotal;
+
+	/// <summary>
+	/// Whether the host has room for <paramref name="session"/>'s new upload of <paramref name="length"/>
+	/// characters: fewer than <see cref="BlueprintPolicy.MaxConcurrentUploads"/> other players uploading, and
+	/// everything held for all players within <see cref="BlueprintPolicy.MaxHeldCharsTotal"/> (the caller's own
+	/// blueprint and upload are replaced, so don't count). Null, or <c>server_busy</c>.
+	/// </summary>
+	public static string UploadRoom( BlueprintCaller session, int length, BlueprintPolicy policy )
+	{
+		var maxUploads = policy.MaxConcurrentUploads;
+		if ( maxUploads > 0 && BlueprintCallers.Uploading( session ) >= maxUploads ) return "blueprint.refuse.server_busy";
+		if ( OverHeld( policy, BlueprintCallers.HeldChars( session ) + Math.Max( 0, length ) ) ) return "blueprint.refuse.server_busy";
+		return null;
+	}
+
+	/// <summary>
+	/// Whether the host has room to hold <paramref name="session"/>'s new copy of <paramref name="length"/>
+	/// characters within <see cref="BlueprintPolicy.MaxHeldCharsTotal"/>: the caller's old blueprint is
+	/// replaced, so doesn't count, their upload still coming in does. Null, or <c>server_busy</c>.
+	/// </summary>
+	public static string CopyRoom( BlueprintCaller session, int length, BlueprintPolicy policy )
+	{
+		var held = BlueprintCallers.HeldChars( session ) + (session?.Upload.ReservedChars ?? 0) + Math.Max( 0, length );
+		return OverHeld( policy, held ) ? "blueprint.refuse.server_busy" : null;
 	}
 
 	/// <summary>
@@ -79,6 +128,7 @@ public static class BlueprintServerHost
 		if ( refused is not null ) return BlueprintResult.Refuse( refused );
 
 		BlueprintCallers.Prune();
+		BlueprintPasteDriver.For( Game.ActiveScene );
 		var session = BlueprintCallers.For( caller );
 		if ( session.IsPasting ) return BlueprintResult.Refuse( "blueprint.refuse.busy" );
 
@@ -90,6 +140,15 @@ public static class BlueprintServerHost
 			return BlueprintResult.Refuse( "blueprint.refuse.upload_cooldown" );
 		}
 
+		// Uploads of all players together stay within the server's transfer rate, and what the host
+		// keeps within its memory cap. The caller's own blueprint and upload are replaced, so don't count.
+		refused = UploadRoom( session, length, policy );
+		if ( refused is not null )
+		{
+			session.Upload.Reset();
+			return BlueprintResult.Refuse( refused );
+		}
+
 		refused = session.Upload.Begin( length, count, policy.MaxChars, policy.ChunkChars );
 		if ( refused is not null ) return BlueprintResult.Refuse( refused );
 
@@ -99,6 +158,7 @@ public static class BlueprintServerHost
 
 	/// <summary>
 	/// Adds an upload chunk. After the last one the blueprint is checked and becomes the caller's.
+	/// Chunks arriving faster than the policy's transfer rate end the upload.
 	/// </summary>
 	public static BlueprintResult UploadChunk( Connection caller, int index, string chunk )
 	{
@@ -106,7 +166,22 @@ public static class BlueprintServerHost
 		var refused = CheckCaller( caller, policy );
 		if ( refused is not null ) return BlueprintResult.Refuse( refused );
 
-		var upload = BlueprintCallers.For( caller ).Upload;
+		var session = BlueprintCallers.For( caller );
+		var upload = session.Upload;
+
+		// The owner paces itself at this rate and may burst a second of it; the host allows two seconds,
+		// so network jitter doesn't refuse an honest upload.
+		var rate = policy.TransferCharsPerSecond;
+		if ( rate > 0 && upload.IsActive )
+		{
+			session.UploadRate.Refill( RealTime.Now, rate, Math.Max( 2.0 * rate, policy.ChunkChars ) );
+			if ( !session.UploadRate.TrySpend( chunk?.Length ?? 0 ) )
+			{
+				upload.Reset();
+				return BlueprintResult.Refuse( "blueprint.refuse.too_fast" );
+			}
+		}
+
 		refused = upload.Add( index, chunk );
 		if ( refused is not null ) return BlueprintResult.Refuse( refused );
 		if ( !upload.IsComplete ) return new BlueprintResult { Count = index + 1 };
@@ -121,12 +196,14 @@ public static class BlueprintServerHost
 		refused = ContentRefusal( data, policy );
 		if ( refused is not null ) return BlueprintResult.Refuse( refused );
 
-		BlueprintCallers.For( caller ).Clip = new BlueprintClip( data );
+		session.Clip = new BlueprintClip( data );
 		return new BlueprintResult { Count = data.Count, Total = data.Count, Done = true };
 	}
 
 	/// <summary>
-	/// Starts a queued paste of the caller's blueprint.
+	/// Starts a paste of the caller's blueprint. Reach, scale and real numbers are checked on the
+	/// blueprint's own transforms first. Then it is read at once when a run slot is free and this tick's
+	/// read budget allows, otherwise it waits in line and is read on a later tick (Count 0 of Total).
 	/// </summary>
 	public static BlueprintResult Paste( BlueprintPasteRequest request )
 	{
@@ -143,51 +220,76 @@ public static class BlueprintServerHost
 		if ( !clip.IsReady ) return BlueprintResult.Refuse( "blueprint.refuse.loading" );
 		if ( session.IsPasting ) return BlueprintResult.Refuse( "blueprint.refuse.busy" );
 		if ( RealTime.Now - session.LastPaste < policy.PasteCooldown ) return BlueprintResult.Refuse( "blueprint.refuse.cooldown" );
-		if ( policy.MaxRunningPastes > 0 && BlueprintPasteDriver.Running( Game.ActiveScene ) >= policy.MaxRunningPastes ) return BlueprintResult.Refuse( "blueprint.refuse.server_busy" );
 
 		// The limits may have tightened since the blueprint was copied or uploaded.
 		refused = ContentRefusal( clip.Data, policy ) ?? PlacementRefusal( request, clip.Data, policy );
 		if ( refused is not null ) return BlueprintResult.Refuse( refused );
 		var placement = Placement( request, clip.Data );
 
-		var scene = Game.ActiveScene;
-		if ( !BlueprintSpawnEvents.Allow( scene, clip.Spawner, placement, caller ) ) return BlueprintResult.Refuse( "blueprint.refuse.not_allowed" );
-
-		var job = new BlueprintPasteJob( scene, caller, clip.Data, placement, request.Frozen, request.KeepConstraints );
-		refused = job.Prepare();
+		// The aim point is only where the origin goes: the file says where each object sits around it,
+		// and an upload can say anything. Every object must be in reach, real numbers and not too large,
+		// checked on the blueprint's own transforms before anything is read.
+		var shape = clip.Shape;
+		if ( shape.Roots == 0 ) return BlueprintResult.Refuse( "blueprint.refuse.empty" );
+		var from = request.Player.WorldPosition;
+		refused = shape.Check( placement, from, policy.MaxPasteDistance, policy.MaxScale );
 		if ( refused is not null ) return BlueprintResult.Refuse( refused );
 
-		// The aim point is only where the origin goes: the file says where each object sits around it,
-		// and an upload can say anything. Every object the paste made must be in reach.
-		// Written so a NaN fails each check: NaN > max is false, but !(NaN <= max) is true.
-		if ( !job.IsFinite() )
+		var scene = Game.ActiveScene;
+		var spawner = clip.Spawner;
+		if ( !BlueprintSpawnEvents.Allow( scene, spawner, placement, caller ) ) return BlueprintResult.Refuse( "blueprint.refuse.not_allowed" );
+
+		var driver = BlueprintPasteDriver.For( scene );
+		if ( driver is null ) return BlueprintResult.Refuse( "blueprint.refuse.unavailable" );
+
+		var job = new BlueprintPasteJob( scene, caller, clip.Data, placement, request.Frozen, request.KeepConstraints ) { Ids = clip.Ids };
+		job.OnPrepared = ( BlueprintPasteJob read ) => Accept( read, request, spawner, placement, from );
+
+		if ( driver.TryStartNow( job ) )
 		{
-			job.Discard();
-			return BlueprintResult.Refuse( "blueprint.refuse.bad_file" );
+			refused = job.Prepare();
+			if ( refused is not null ) return BlueprintResult.Refuse( refused );
+
+			session.Job = job;
+			session.LastPaste = RealTime.Now;
+			driver.Run( job );
+			return new BlueprintResult { Count = 0, Total = job.Total };
 		}
-
-		if ( !(job.FarthestFrom( request.Player.WorldPosition ) <= policy.MaxPasteDistance) )
-		{
-			job.Discard();
-			return BlueprintResult.Refuse( "blueprint.refuse.too_far" );
-		}
-
-		// Reach only measures where objects sit, so one huge object could still cover the map.
-		if ( !(job.LargestScale() <= policy.MaxScale) )
-		{
-			job.Discard();
-			return BlueprintResult.Refuse( "blueprint.refuse.too_large" );
-		}
-
-		job.Warmup = Warmup( scene, clip.Spawner );
-
-		request.OnCreated?.Invoke( job.Roots.ToList() );
-		BlueprintSpawnEvents.Spawned( scene, clip.Spawner, placement, caller, job.Roots );
 
 		session.Job = job;
 		session.LastPaste = RealTime.Now;
-		BlueprintPasteDriver.Start( scene, job, caller );
+		driver.Enqueue( job );
+		Notices.SendLocalizedNotice( caller, "schedule", BlueprintLook.Accent, "#blueprint.queued",
+			new Dictionary<string, string> { { "ahead", (driver.Position( job ) - 1).ToString() } }, 3 );
 		return new BlueprintResult { Count = 0, Total = job.Total };
+	}
+
+	// A paste that was just read: the checks on what the engine really made, then undo and spawn events.
+	// Reach is measured from where the player stood when they asked, also for a paste read later.
+	static string Accept( BlueprintPasteJob job, BlueprintPasteRequest request, DuplicatorSpawner spawner, Transform placement, Vector3 from )
+	{
+		var policy = BlueprintPolicy.Current();
+
+		// Written so a NaN fails each check: NaN > max is false, but !(NaN <= max) is true.
+		if ( !job.IsFinite() ) return "blueprint.refuse.bad_file";
+		if ( !(job.FarthestFrom( from ) <= policy.MaxPasteDistance) ) return "blueprint.refuse.too_far";
+
+		// Reach only measures where objects sit, so one huge object could still cover the map.
+		if ( !(job.LargestScale() <= policy.MaxScale) ) return "blueprint.refuse.too_large";
+
+		var scene = Game.ActiveScene;
+		job.Warmup = Warmup( scene, spawner );
+
+		request.OnCreated?.Invoke( job.Roots.ToList() );
+		if ( request.OnUndo is not null )
+		{
+			// One object in the undo history per paste: the root itself, or a bundle of every root.
+			var undo = job.Roots.Count == 1 ? job.Roots[0] : BlueprintUndoBundle.Create( scene, job.Roots ).GameObject;
+			request.OnUndo( undo );
+		}
+
+		BlueprintSpawnEvents.Spawned( scene, spawner, placement, request.Caller, job.Roots );
+		return null;
 	}
 
 	// Sandbox's Duplicator builds building block models before it pastes them. BuilderPolicy already
@@ -225,7 +327,7 @@ public static class BlueprintServerHost
 	}
 
 	/// <summary>
-	/// The caller's running paste.
+	/// The caller's queued or running paste.
 	/// </summary>
 	public static BlueprintResult Progress( Connection caller )
 	{
@@ -236,7 +338,7 @@ public static class BlueprintServerHost
 	}
 
 	/// <summary>
-	/// Forgets the caller's blueprint and upload.
+	/// Forgets the caller's blueprint, upload and download still queued.
 	/// </summary>
 	public static BlueprintResult Clear( Connection caller )
 	{
@@ -245,6 +347,7 @@ public static class BlueprintServerHost
 
 		session.Clip = null;
 		session.Upload.Reset();
+		session.Download.Reset();
 		return new BlueprintResult { Done = true };
 	}
 

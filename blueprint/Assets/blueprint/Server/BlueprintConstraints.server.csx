@@ -72,31 +72,56 @@ public static class BlueprintConstraints
 	}
 
 	/// <summary>
-	/// Switches the joints <see cref="Defer"/> recorded back on and sends the change to clients.
+	/// Switches the joints <see cref="Defer"/> recorded back on and sends the change to clients, all at once.
 	/// </summary>
 	public static void Release( List<GameObject> objects, List<Component> components )
 	{
+		var targets = new List<GameObject>();
+		Enable( objects, components, targets );
+		foreach ( var target in targets ) Refresh( target );
+	}
+
+	/// <summary>
+	/// Switches the joints <see cref="Defer"/> recorded back on, together, and fills
+	/// <paramref name="targets"/> with the networked objects that must be re-sent for clients to see it:
+	/// each once, however many joints it holds (usually the root). Send them with <see cref="Refresh"/>,
+	/// a few per tick. <paramref name="networked"/> says which objects are on the network (null: their own
+	/// network state).
+	/// </summary>
+	public static void Enable( List<GameObject> objects, List<Component> components, List<GameObject> targets, System.Func<GameObject, bool> networked = null )
+	{
+		networked ??= ( GameObject go ) => go.Network.Active;
+		var seen = new HashSet<GameObject>( targets );
 		foreach ( var go in objects )
 		{
 			if ( !go.IsValid() || go.IsDestroyed ) continue;
 			go.Enabled = true;
-			Refresh( go );
+			AddTarget( go, seen, targets, networked );
 		}
 
 		foreach ( var component in components )
 		{
 			if ( !component.IsValid() ) continue;
 			component.Enabled = true;
-			Refresh( component.GameObject );
+			AddTarget( component.GameObject, seen, targets, networked );
 		}
 
 		objects.Clear();
 		components.Clear();
 	}
 
-	static void Refresh( GameObject go )
+	static void AddTarget( GameObject go, HashSet<GameObject> seen, List<GameObject> targets, System.Func<GameObject, bool> networked )
 	{
-		if ( go.Network.Active ) go.Network.Refresh();
-		else if ( go.Root.IsValid() && go.Root.Network.Active ) go.Root.Network.Refresh();
+		var target = networked( go ) ? go : go.Root;
+		if ( !target.IsValid() || !networked( target ) ) return;
+		if ( seen.Add( target ) ) targets.Add( target );
+	}
+
+	/// <summary>
+	/// Re-sends <paramref name="target"/>, a networked object, to clients.
+	/// </summary>
+	public static void Refresh( GameObject target )
+	{
+		if ( target.IsValid() && !target.IsDestroyed && target.Network.Active ) target.Network.Refresh();
 	}
 }

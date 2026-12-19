@@ -1,8 +1,10 @@
 //
-// Host only. One paste, in two parts. Prepare reads every object switched off and off the network
-// (so references between them resolve, as in Sandbox's Duplicator), checks them against the blocklist,
-// strips constraints or freezes bodies if asked, and sets the owner. Step then brings a few roots
-// onto the network per tick. Constraints wait until every body is in, then switch on together.
+// Host only. One paste, in stages. Prepare reads every object switched off and off the network, in one
+// batch so references between them resolve (as in Sandbox's Duplicator), checks them against the
+// blocklist, strips constraints or freezes bodies if asked, and sets the owner. Step then brings roots
+// onto the network within a budget of objects per tick. Constraints wait until every body is in, then
+// switch on together, and the roots holding them are re-sent to clients a few per tick.
+// BlueprintPasteDriver decides when each stage runs; Step( n ) and RunToEnd run a paste by hand.
 //
 
 using System.Text.Json.Nodes;
@@ -14,15 +16,20 @@ public sealed class BlueprintPasteJob
 {
 	readonly Scene scene;
 	readonly Connection owner;
-	readonly JsonArray objects;
+	readonly JsonArray source;
+	readonly int totalObjects;
 	readonly Transform placement;
 	readonly bool frozen;
 	readonly bool keepConstraints;
 	readonly List<GameObject> deferredObjects = new();
 	readonly List<Component> deferredComponents = new();
+	readonly List<int> sizes = new();
+	readonly List<GameObject> refresh = new();
+	int refreshed;
+	bool releasing;
 
 	/// <summary>
-	/// Every root the paste creates, in blueprint order.
+	/// Every root the paste creates, in blueprint order. Empty until the paste is read.
 	/// </summary>
 	public List<GameObject> Roots { get; private set; } = new();
 
@@ -32,9 +39,34 @@ public sealed class BlueprintPasteJob
 	public int Spawned { get; private set; }
 
 	/// <summary>
-	/// How many roots the paste creates.
+	/// How many roots the paste creates: the blueprint's entries until it is read, then what was read.
 	/// </summary>
-	public int Total => Roots.Count;
+	public int Total => IsPrepared ? Roots.Count : (source?.Count ?? 0);
+
+	/// <summary>
+	/// How many objects the blueprint holds, children included: what reading it costs.
+	/// </summary>
+	public int TotalObjects => totalObjects;
+
+	/// <summary>
+	/// The id of the connection the paste belongs to. The driver cancels the paste once no connection has it.
+	/// </summary>
+	public Guid OwnerId { get; set; }
+
+	/// <summary>
+	/// The player the paste belongs to.
+	/// </summary>
+	public Connection Owner => owner;
+
+	/// <summary>
+	/// True once every object is read and the paste may come in.
+	/// </summary>
+	public bool IsPrepared { get; private set; }
+
+	/// <summary>
+	/// True once every root is in and the constraints are on, while the roots holding them are re-sent.
+	/// </summary>
+	public bool IsReleasing => releasing && !IsDone;
 
 	/// <summary>
 	/// True once the paste finished or was cancelled.
@@ -47,6 +79,23 @@ public sealed class BlueprintPasteJob
 	public bool IsCancelled { get; private set; }
 
 	/// <summary>
+	/// The object ids the blueprint holds (see <see cref="BlueprintSanitizer.CollectIds"/>), kept with
+	/// the held blueprint so each paste doesn't collect them again; null to collect them in Prepare.
+	/// </summary>
+	public List<string> Ids { get; set; }
+
+	/// <summary>
+	/// What the host does once the paste is read: its checks, undo and spawn events. Returns null, or a
+	/// refusal that discards the paste. Set by <see cref="BlueprintServerHost"/>.
+	/// </summary>
+	public System.Func<BlueprintPasteJob, string> OnPrepared { get; set; }
+
+	/// <summary>
+	/// The refusal that ended a paste read on a later tick, or null.
+	/// </summary>
+	public string Refusal { get; set; }
+
+	/// <summary>
 	/// A paste of <paramref name="blueprint"/>'s objects (copied, the blueprint is left alone) placed at
 	/// <paramref name="at"/> and owned by <paramref name="pastedBy"/>.
 	/// </summary>
@@ -54,46 +103,64 @@ public sealed class BlueprintPasteJob
 	{
 		this.scene = scene;
 		owner = pastedBy;
-		objects = blueprint?.Objects?.DeepClone().AsArray();
+		OwnerId = pastedBy?.Id ?? Guid.Empty;
+		source = blueprint?.Objects;
+		totalObjects = blueprint?.TotalObjects ?? 0;
 		placement = at;
 		this.frozen = frozen;
 		this.keepConstraints = keepConstraints;
 	}
 
 	/// <summary>
-	/// Reads every object, switched off. Returns null, or a refusal reason code after removing
-	/// whatever it read.
+	/// Reads every object, switched off, in one batch, then runs <see cref="OnPrepared"/>. Returns
+	/// null, or a refusal reason code after removing whatever it read.
 	/// </summary>
 	public string Prepare()
 	{
-		if ( objects is null || objects.Count == 0 ) return "blueprint.refuse.empty";
-		if ( !scene.IsValid() ) return "blueprint.refuse.unavailable";
+		if ( IsDone ) return Refusal ?? "blueprint.refuse.empty";
+		if ( IsPrepared ) return null;
+		if ( source is null || source.Count == 0 ) return Refuse( "blueprint.refuse.empty" );
+		if ( !scene.IsValid() ) return Refuse( "blueprint.refuse.unavailable" );
 
-		BlueprintSanitizer.Prepare( objects, scene );
+		var ids = BlueprintSanitizer.FreshIds( Ids ?? BlueprintSanitizer.CollectIds( source ) );
+
+		// References outside the paste are checked against the tick's shared snapshot of the scene's ids.
+		var sceneIds = BlueprintPasteDriver.Find( scene )?.SceneIds ?? new BlueprintSceneIds( scene );
 
 		using ( scene.BatchGroup() )
 		{
-			foreach ( var entry in objects )
+			foreach ( var entry in source )
 			{
-				if ( entry is not JsonObject obj ) continue;
+				if ( entry is not JsonObject original ) continue;
+
+				// Each root is copied and rewritten on its own: the held blueprint stays as it is.
+				var obj = original.DeepClone().AsObject();
+				BlueprintSanitizer.Rewrite( obj, ids, sceneIds );
 
 				var go = Read( obj );
 				if ( go is null )
 				{
 					// An object the engine wouldn't read (a NaN or infinite transform throws): not a blueprint.
 					Discard();
-					return "blueprint.refuse.bad_file";
+					return Refuse( "blueprint.refuse.bad_file" );
 				}
 
 				Roots.Add( go );
+				sizes.Add( CountObjects( obj ) );
 			}
 		}
 
-		Roots.RemoveAll( x => !x.IsValid() );
+		for ( var i = Roots.Count - 1; i >= 0; i-- )
+		{
+			if ( Roots[i].IsValid() ) continue;
+			Roots.RemoveAt( i );
+			sizes.RemoveAt( i );
+		}
+
 		if ( BlueprintBlocklist.FindBlocked( Roots ) is not null )
 		{
 			Discard();
-			return "blueprint.refuse.blocked";
+			return Refuse( "blueprint.refuse.blocked" );
 		}
 
 		foreach ( var root in Roots )
@@ -104,20 +171,46 @@ public sealed class BlueprintPasteJob
 			SetOwner( root );
 		}
 
-		if ( Roots.Count == 0 )
+		if ( Roots.Count == 0 ) return Refuse( "blueprint.refuse.empty" );
+
+		IsPrepared = true;
+		var refused = OnPrepared?.Invoke( this );
+		if ( refused is not null )
 		{
-			IsDone = true;
-			return "blueprint.refuse.empty";
+			Discard();
+			return Refuse( refused );
 		}
 
 		return null;
 	}
 
+	string Refuse( string reason )
+	{
+		Refusal = reason;
+		IsCancelled = true;
+		IsDone = true;
+		return reason;
+	}
+
+	// One root entry and every child under it.
+	static int CountObjects( JsonObject obj )
+	{
+		var count = 1;
+		if ( obj["Children"] is not JsonArray children ) return count;
+
+		foreach ( var child in children )
+		{
+			if ( child is JsonObject childObject ) count += CountObjects( childObject );
+		}
+
+		return count;
+	}
+
 	GameObject Read( JsonObject obj )
 	{
-		var position = ReadVector( obj["Position"], Vector3.Zero );
-		var rotation = ReadRotation( obj["Rotation"] );
-		var scale = ReadVector( obj["Scale"], Vector3.One );
+		var position = BlueprintShape.ReadVector( obj["Position"], Vector3.Zero );
+		var rotation = BlueprintShape.ReadRotation( obj["Rotation"] );
+		var scale = BlueprintShape.ReadVector( obj["Scale"], Vector3.One );
 
 		var world = placement.ToWorld( new Transform( position, rotation ) );
 		world.Scale = scale;
@@ -139,35 +232,6 @@ public sealed class BlueprintPasteJob
 		}
 	}
 
-	// Transforms are written as "x,y,z" and "x,y,z,w" strings.
-	static Vector3 ReadVector( JsonNode node, Vector3 fallback )
-	{
-		if ( node is null ) return fallback;
-
-		try
-		{
-			return Vector3.Parse( node.ToString() );
-		}
-		catch ( Exception )
-		{
-			return fallback;
-		}
-	}
-
-	static Rotation ReadRotation( JsonNode node )
-	{
-		if ( node is null ) return Rotation.Identity;
-
-		try
-		{
-			return Rotation.Parse( node.ToString() );
-		}
-		catch ( Exception )
-		{
-			return Rotation.Identity;
-		}
-	}
-
 	void SetOwner( GameObject root )
 	{
 		Ownable.Set( root, owner );
@@ -178,12 +242,30 @@ public sealed class BlueprintPasteJob
 	}
 
 	/// <summary>
-	/// Brings up to <paramref name="count"/> more roots into the world, and finishes the paste after the
-	/// last. Returns true once the paste is done.
+	/// How many objects, children included, root <paramref name="index"/> holds: what bringing it in costs.
+	/// </summary>
+	public int SizeOf( int index ) => index >= 0 && index < sizes.Count ? sizes[index] : 1;
+
+	/// <summary>
+	/// Brings up to <paramref name="count"/> more roots into the world (at least one), whatever their
+	/// size, and finishes the paste after the last, re-sending every constrained root at once.
+	/// Returns true once the paste is done.
 	/// </summary>
 	public bool Step( int count )
 	{
+		return Step( new BlueprintPasteBudget { Roots = Math.Max( 1, count ), Objects = int.MaxValue, Release = 0, AtLeastOne = true } );
+	}
+
+	/// <summary>
+	/// One turn within <paramref name="budget"/>: brings in roots while their objects fit (always one
+	/// when <see cref="BlueprintPasteBudget.AtLeastOne"/>), spending from it, then, once every root is in,
+	/// switches the constraints on and re-sends a few roots. Returns true once the paste is done.
+	/// An unread paste does nothing: the driver reads it first.
+	/// </summary>
+	public bool Step( BlueprintPasteBudget budget )
+	{
 		if ( IsDone ) return true;
+		if ( !IsPrepared ) return false;
 
 		// Building block models are built over the next frames first, as Sandbox's Duplicator does,
 		// so bringing the blocks in doesn't stall a frame.
@@ -194,28 +276,50 @@ public sealed class BlueprintPasteJob
 			return true;
 		}
 
-		var limit = Math.Max( 1, count );
-		while ( limit > 0 && Spawned < Roots.Count )
+		if ( !releasing )
 		{
-			var go = Roots[Spawned++];
-			if ( !go.IsValid() || go.IsDestroyed ) continue;
+			var roots = 0;
+			while ( Spawned < Roots.Count && roots < budget.Roots )
+			{
+				var size = SizeOf( Spawned );
+				var first = roots == 0 && budget.AtLeastOne;
+				if ( !first && size > budget.Objects ) break;
 
-			go.NetworkSpawn( true, null );
+				var go = Roots[Spawned++];
+				if ( !go.IsValid() || go.IsDestroyed ) continue;
 
-			// Without a network session there's nothing to spawn on, but the object still comes in.
-			if ( !go.Enabled ) go.Enabled = true;
+				go.NetworkSpawn( true, null );
+
+				// Without a network session there's nothing to spawn on, but the object still comes in.
+				if ( !go.Enabled ) go.Enabled = true;
+				roots++;
+				budget.Spend( size );
+			}
+
+			if ( Spawned < Roots.Count ) return false;
+
+			BlueprintConstraints.Enable( deferredObjects, deferredComponents, refresh );
+			releasing = true;
+		}
+
+		var limit = budget.Release <= 0 ? int.MaxValue : budget.Release;
+		while ( refreshed < refresh.Count && limit > 0 )
+		{
+			BlueprintConstraints.Refresh( refresh[refreshed++] );
 			limit--;
 		}
 
-		if ( Spawned >= Roots.Count ) Finish();
+		if ( refreshed >= refresh.Count ) Finish();
 		return IsDone;
 	}
 
 	/// <summary>
-	/// Runs the paste to the end at once.
+	/// Reads the paste if it isn't yet and runs it to the end at once.
 	/// </summary>
 	public void RunToEnd()
 	{
+		if ( !IsDone && !IsPrepared && Prepare() is not null ) return;
+
 		Warmup = null;
 		Step( int.MaxValue );
 	}
@@ -228,7 +332,6 @@ public sealed class BlueprintPasteJob
 
 	void Finish()
 	{
-		BlueprintConstraints.Release( deferredObjects, deferredComponents );
 		IsCancelled = !Roots.Any( x => x.IsValid() && !x.IsDestroyed );
 		IsDone = true;
 	}
@@ -323,6 +426,7 @@ public sealed class BlueprintPasteJob
 		}
 
 		Roots.Clear();
+		sizes.Clear();
 		IsCancelled = true;
 		IsDone = true;
 	}

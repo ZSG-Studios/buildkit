@@ -13,20 +13,31 @@ Sandbox's `ISpawnEvents` with a `DuplicatorSpawner`, so Sandbox's limits treat a
 ## Flow
 ```
 Copy:     owner secondary -> RequestCopy [Rpc.Host OwnerOnly] -> FireToolAction -> CanTarget -> Hooks().Copy
-          -> finite point -> target / area reach -> CopyCooldown -> BlueprintSelector
-          -> DuplicationData.CreateFromObjects -> content check -> host keeps a BlueprintClip
-          -> ReceiveDownload [Rpc.Owner HostOnly] x chunks -> owner's clipboard holds the JSON (ghost, save)
+          -> last download still going (downloading) -> finite point -> target / area reach -> CopyCooldown
+          -> CopiesPerSecondTotal (server_busy) -> BlueprintSelector (stops past MaxObjects)
+          -> DuplicationData.CreateFromObjects -> content check -> MaxHeldCharsTotal (server_busy)
+          -> host keeps a BlueprintClip and queues a BlueprintDownload
+          -> runner: ReceiveDownload [Rpc.Owner HostOnly] one chunk per player per turn within
+             TransferCharsPerSecond and ServerTransferCharsPerSecond -> owner's clipboard holds the JSON
 Load:     browser -> BlueprintLibrary.Load -> BlueprintTool.Use -> clipboard.BeginUpload (id n, waiting)
-          -> StartUpload(n) + SendUploadChunk(n) x chunks [Rpc.Host OwnerOnly] -> Hooks().UploadBegin (UploadCooldown) / UploadChunk
-          -> BlueprintAssembler -> content check -> BlueprintClip
+          -> StartUpload(n) [Rpc.Host OwnerOnly] -> Hooks().UploadBegin (UploadCooldown, MaxConcurrentUploads, MaxHeldCharsTotal)
+          -> BlueprintPacer: SendUploadChunk(n) from OnUpdate at the mirrored TransferRate -> Hooks().UploadChunk
+             (token bucket: faster refuses too_fast) -> BlueprintAssembler -> content check -> BlueprintClip
           -> UploadSettled(n, accepted) [Rpc.Owner HostOnly] -> clipboard.Settle(n): holds upload n only if accepted
 Paste:    owner primary -> RequestPaste [Rpc.Host OwnerOnly] -> FireToolAction -> Hooks().Paste
-          -> policy, cooldown, MaxRunningPastes and content checks -> ISpawnEvents.OnSpawn (Sandbox limits, BuilderPolicy) -> BlueprintPasteJob.Prepare
-          (sanitize, read switched off with scripts disabled, a NaN/infinite transform refuses, blocklist,
-          strip/freeze, owner) -> IsFinite -> reach check on every object read (FarthestFrom) -> scale check
-          (LargestScale <= MaxScale) -> building block warm-up -> Track + one undo entry
-          -> ISpawnEvents.OnPostSpawn -> FirePostToolAction (CreatedObjects = the roots)
-          -> BlueprintPasteDriver steps PastePerTick roots per tick, cancelling the paste once its player left
+          -> policy, cooldown and content checks -> BlueprintShape.Check on the JSON transforms (finite, reach
+             of every object, scale; nothing read yet) -> ISpawnEvents.OnSpawn (Sandbox limits, BuilderPolicy)
+          -> runner: start now if a run slot (MaxRunningPastes) and the tick's read budget
+             (PrepareObjectsPerTick, first read always) allow, else queue ("queued", ahead n)
+          -> BlueprintPasteJob.Prepare (each root: copy, rewrite ids against the tick's BlueprintSceneIds,
+             read switched off with scripts disabled, all in one batch; blocklist, strip/freeze, owner)
+          -> Accept: IsFinite -> FarthestFrom -> LargestScale -> building block warm-up -> OnCreated (Track)
+             -> OnUndo (the root, or a BlueprintUndoBundle of the roots: one undo entry, one history update)
+             -> ISpawnEvents.OnPostSpawn -> FirePostToolAction (CreatedObjects = the roots, when read at once)
+          -> runner OnFixedUpdate: round-robin over running pastes from a rotating start, each within
+             PastePerTick roots and PasteObjectsPerTick objects, all within ServerPasteObjectsPerTick, the first
+             visited always one root -> Release: constraints on, each networked root re-sent once,
+             ReleaseRootsPerTick per tick -> "pasted"; a paste whose player left is cancelled
 ```
 
 Every distance and scale check is written so NaN fails it (`!(d <= max)`, not `d > max`), and
@@ -47,11 +58,20 @@ does, never the newest. Reload (`Clear`) forgets every waiting upload, so a late
 A download arriving between an upload and its answer is held, and the answer (sent after it) then wins.
 
 ### Undo
-The tool's `OnCreated` adds every root of a paste with `AddUndoObject` under one new group number per paste,
-so Sandbox keeps one entry for the whole paste: one undo removes it all, also the roots still queued, and the
-driver then skips them and ends the paste cancelled. Sandbox's undo entry sends its owner the history once per
-object added, and `ToolMode` only adds one object at a time, so a large paste sends that many small history
-updates.
+A paste is one undo entry with one object in it, so Sandbox sends its owner the undo history once per paste
+(it sends the whole history each time an object joins an entry). A one-root paste adds the root itself. A
+paste of several roots adds a `BlueprintUndoBundle`: a hidden, never-networked object on the host holding the
+roots as `Members`. Undoing the entry destroys the bundle; the bundle hears `Global.IUndoEvents.OnUndone` and
+destroys its members, also the roots still queued, and the runner then skips them and ends the paste
+cancelled. The runner checks up to `BlueprintUndoBundle.SweepPerTick` bundles a tick and removes one whose
+members are all gone, so Sandbox drops the empty entry.
+
+### Runner
+`BlueprintPasteDriver` is one host-only component per scene ("blueprint runner", never networked or saved).
+Each fixed update it starts a new tick's budgets, frees departed players' state at most once a second, sends
+queued downloads, steps pastes and sweeps undo bundles. All its budgets are shared round-robin from a start
+that moves every tick, so with many players each gets a turn and no tick passes a server budget by more than
+the one root (or chunk) that guarantees progress.
 
 ### Deliberate exceptions to the action chain
 The rule chain is `Rpc -> FireToolAction -> CanTarget -> hook`. Blueprint departs from it on purpose:
@@ -80,6 +100,8 @@ copies through `Allow`.
 | `BlueprintTool.Status` | `ToolStatus?` | Plain numbers, since the HUD shows status text as it is and scripts can't translate: `"3/40"` while pasting, `"50%"` while a download comes in, `"40"` (objects) while holding. The primary hint reads *Pasting* during a paste. |
 | `BlueprintTool.Clipboard` | `BlueprintClipboard` | The owner's held blueprint, waiting uploads, download and ghost (empty on other machines). |
 | `BlueprintTool.TransferChunkChars` / `TransferMaxChars` | `[Sync( FromHost )] int` | The host's transfer limits, mirrored for uploads. |
+| `BlueprintTool.TransferRate` | `[Sync( FromHost )] int` | The host's `TransferCharsPerSecond`, mirrored so the owner paces uploads; -1 for no limit. |
+| `BlueprintTool.Upload` / `PumpUpload( seconds )` | `BlueprintPacer` / `void` | Owner: the upload going out, and sending what its pace allows now (called from `OnUpdate`). |
 | `BlueprintTool.CopyText` / `CopyCount` | `string` / `int` | The owner's held blueprint (null and 0 elsewhere). |
 | `BlueprintTool.Use` | `string Use( string json )` | Owner: upload a blueprint under the next upload id; it is held once the host accepts that upload (a refused upload keeps the previous one). Returns null or a reason code. Example: `tool.Use( library.Load( "", "car" ) )`. |
 | `BlueprintClipboard` | `Data, Download, Ghost, PendingCount`, `Hold( BlueprintData )`, `Clear()`, `int BeginUpload( BlueprintData )`, `bool Settle( id, accepted )`, `Receive( index, count, length, chunk, maxChars )` | Owner state, one per tool (see *Upload ids*). `Hold` keeps waiting uploads, `Clear` forgets them. `Settle` returns false and changes nothing for an id that isn't waiting. Example: `var id = clipboard.BeginUpload( data ); clipboard.Settle( id, true );` |
@@ -90,31 +112,39 @@ copies through `Allow`.
 | `BlueprintHostHooks.Paste` | `Func<BlueprintPasteRequest, BlueprintResult>` | Starts a queued paste; Total = roots. |
 | `BlueprintHostHooks.Progress` | `Func<Connection, BlueprintResult>` | Count of Total roots in; Done when none is running. |
 | `BlueprintHostHooks.Clear` | `Func<Connection, BlueprintResult>` | Forgets the caller's blueprint and upload. |
-| `BlueprintSelection` | `Caller, Player, Target, Point, Yaw, Area, AreaSize, AreaConnected, CanAccess` | `CanAccess` null uses `OwnableExtensions.HasAccess( go, caller )`. An area copy needs `Player` and a `Point` within `MaxCopyDistance` of them. |
-| `BlueprintPasteRequest` | `Caller, Player, Point?, Yaw, Frozen, AtOriginal, KeepConstraints, OnCreated` | `OnCreated( roots )` runs once before the first root appears; the tool tracks and undoes them there. Every paste, also at the original position, needs `Player`. |
+| `BlueprintSelection` | `Caller, Player, Target, Point, Yaw, Area, AreaSize, AreaConnected, CanAccess, Send` | `Send( BlueprintChunk ) -> bool` delivers the copy's download chunks as the host paces them (false or a throw ends the download); null sends nothing. `CanAccess` null uses `OwnableExtensions.HasAccess( go, caller )`. An area copy needs `Player` and a `Point` within `MaxCopyDistance` of them. |
+| `BlueprintPasteRequest` | `Caller, Player, Point?, Yaw, Frozen, AtOriginal, KeepConstraints, OnCreated, OnUndo` | `OnCreated( roots )` runs once before the first root appears (later, from the runner, for a queued paste); the tool tracks them there. `OnUndo( go )` gets the one object to add to the undo entry: the root, or a `BlueprintUndoBundle` for several. Every paste, also at the original position, needs `Player`. |
 | `BlueprintResult` | `Reason, Count, Total, Text, Done, Refused`, `static Refuse( reason )` | Every hook's answer. |
-| `BlueprintPolicy.Current()` | `BlueprintPolicy` | Limits: `MaxObjects` 500 (roots), `MaxTotalObjects` 5000 (roots and every child), `MaxCopyDistance` 8192 (area copy centre), `MaxChars` 8M, `ChunkChars` 16k, `PastePerTick` 4, `MaxAreaSize` 4096, `MaxPasteDistance` 8192 (aim point and every pasted object), `MaxScale` 100 (largest world scale axis of any pasted object), `PasteCooldown` 1 s, `CopyCooldown` 0.5 s (between two copies; a copy refused before any work doesn't start it), `UploadCooldown` 1 s (between two upload starts; a start refused for the cooldown drops the upload coming in), `MaxRunningPastes` 0 (pastes of all players running at once, 0 for no cap), `MaxPackages` 100 (cloud packages one blueprint may name), `AllowOriginalPosition`, `Allow( Connection ) -> reason`, `MaxChunks`, `Reset()`. Example: `BlueprintPolicy.Current().MaxObjects = 200;` |
+| `BlueprintPolicy.Current()` | `BlueprintPolicy` | Limits: `MaxObjects` 500 (roots), `MaxTotalObjects` 5000 (roots and every child), `MaxCopyDistance` 8192 (area copy centre), `MaxChars` 8M, `ChunkChars` 16k, `PastePerTick` 4, `PasteObjectsPerTick` 64, `ServerPasteObjectsPerTick` 256, `PrepareObjectsPerTick` 100, `ReleaseRootsPerTick` 8, `TransferCharsPerSecond` 256k, `ServerTransferCharsPerSecond` 4M, `MaxHeldCharsTotal` 64M, `CopiesPerSecondTotal` 8 (README, Performance and limits), `MaxAreaSize` 4096, `MaxPasteDistance` 8192 (aim point and every pasted object), `MaxScale` 100 (largest world scale axis of any pasted object), `PasteCooldown` 1 s, `CopyCooldown` 0.5 s (between two copies; a copy refused before any work doesn't start it), `UploadCooldown` 1 s (between two upload starts; a start refused for the cooldown drops the upload coming in), `MaxRunningPastes` 8 (pastes of all players running at once, later ones queue; 0 for no cap), `MaxPackages` 100 (cloud packages one blueprint may name), `AllowOriginalPosition`, `Allow( Connection ) -> reason`, `MaxChunks`, `MaxConcurrentUploads` (server rate over player rate, 16), `Reset()`. Example: `BlueprintPolicy.Current().MaxObjects = 200;` |
 | `BlueprintData` | `static Write( DuplicationData, Transform origin )`, `static Read( string )`, `Objects, Bounds, Origin?, Packages, Text, Count, TotalObjects, ToDuplication()` | Blueprint JSON. `Read` returns null for anything that isn't one, or whose bounds or origin aren't finite. |
 | `BlueprintData.OriginKey` | `const "BlueprintOrigin"` | Stable JSON field name. |
 | `BlueprintPlacement` | `OnSurface( point, yaw, bounds )`, `Origin( point, yaw )`, `NormalizeYaw( yaw )`, `IsFinite( Vector3 / Transform / BBox )` | Shared by the ghost and the host. |
 | `BlueprintChunks` | `Split( text, size )`, `Count( length, size )` | Transfer chunking. |
-| `BlueprintAssembler` | `Begin( total, count, maxChars, chunkChars )`, `Add( index, chunk )`, `Text()`, `Reset()`, `IsComplete, IsActive, Progress` | Rebuilds a transfer, refusing anything outside its limits. |
+| `BlueprintChunk` | `Index, Count, Length, Text` | One transfer chunk. |
+| `BlueprintPacer` | `Start( id, text, chunkChars, charsPerSecond )`, `Take( seconds ) -> List<BlueprintChunk>`, `Stop()`, `Id, IsActive, Sent, Count`, `const Margin` 0.9 | Owner-side upload pacing: a first burst of one second's rate, then 90% of the rate; a rate of 0 or less sends everything at once. |
+| `BlueprintAssembler` | `Begin( total, count, maxChars, chunkChars )`, `Add( index, chunk )`, `Text()`, `Reset()`, `IsComplete, IsActive, Progress, ReservedChars` | Rebuilds a transfer, refusing anything outside its limits. |
 | `BlueprintLibrary` | `new( root = "blueprint" )`, `Folders, Blueprints, Exists, Save, Load, Rename, Delete, CreateFolder, DeleteFolder`, `static CleanName, CleanFolder, Parent, Join` | Files in `FileSystem.Data/blueprint/`, `<name>.json`. Changes return null or a reason code. |
 | `BlueprintLook` | `Valid`, `Invalid`, `Accent`, `GhostValid`, `GhostInvalid`, `Ghost( bool )` | Shared look (generated from `shared/Kit.csx.tmpl`). |
 
 ## Host (`Server/*.server.csx`)
 | Name | Signature | Notes |
 |---|---|---|
-| `BlueprintServerHost` | `Copy, UploadBegin, UploadChunk, Paste, Progress, Clear` | The hook bodies. |
-| `BlueprintSelector` | `Connected( target, canAccess )`, `Area( scene, box, connected, canAccess )`, `AreaBox( center, size, max )` | Area takes roots with an `Ownable` whose origin is in the box. Also follows joint components from either end (physics lists a joint only once it is built). Skips players, world, blocked objects. |
+| `BlueprintServerHost` | `Copy, UploadBegin, UploadChunk, Paste, Progress, Clear`, `UploadRoom( caller, length, policy )`, `CopyRoom( caller, length, policy )` | The hook bodies. `UploadRoom` and `CopyRoom` return null or `server_busy` for the server-wide upload and memory caps. |
+| `BlueprintSelector` | `Connected( target, canAccess, cap = 0 )`, `Area( scene, box, connected, canAccess, cap = 0 )`, `AreaBox( center, size, max )`, `JointLinks( scene )` | Area takes roots with an `Ownable` whose origin is in the box. Also follows joint components from either end (physics lists a joint only once it is built), indexed once per copy by `JointLinks` (both directions) and walked breadth-first from the selection. With a `cap` above 0 a selection stops once it has more than `cap` objects. Skips players, world, blocked objects. |
 | `BlueprintBlocklist` | `IsBlocked( Component )`, `FindBlocked( GameObject )`, `FindBlocked( IEnumerable<GameObject> )` | The Duplicator's blocked component list, checked again on the host, including the legacy fogs and action graph components. `IActionComponent` is unavailable to scripts, so action graphs are matched by Sandbox's `SimpleActionComponent` base (every engine action component); a game's own compiled class implementing only the interface is not caught. |
-| `BlueprintSanitizer` | `Prepare( JsonArray, Scene )` | New ids, internal references follow, outside references cleared. |
-| `BlueprintPasteJob` | `new( scene, owner, data, placement, frozen, keepConstraints )`, `Prepare()`, `IsFinite()`, `FarthestFrom( point )` (infinity for a non-finite position), `LargestScale()`, `Discard()`, `Step( n )`, `RunToEnd()`, `Cancel()`, `Roots, Spawned, Total, IsDone, IsCancelled, Warmup` | One queued paste. `Step` waits for `Warmup` (building block models from `BuilderBuildQueue.Prewarm`) and cancels if it fails. |
-| `BlueprintPasteDriver` | `static Start( scene, job, owner )`, `static StopAll( scene )`, `static Running( scene )`, `Tick()`, `IsRunning`, `OwnerId` | Host-only component that steps a job each tick (`Tick`, from `OnUpdate`), and cancels it once no connection has `OwnerId`. |
-| `BlueprintConstraints` | `IsConstraintObject, Strip, Freeze, Defer, Release` | Paste options on read objects. |
+| `BlueprintSanitizer` | `Prepare( JsonArray, Scene )`, `CollectIds( node )`, `FreshIds( ids )`, `Rewrite( node, ids, BlueprintSceneIds )` | New ids, internal references follow, outside references cleared. A held blueprint's ids are collected once (`BlueprintClip.Ids`); a paste rewrites one root at a time. A resource's `{Id, Path}` id is left alone. |
+| `BlueprintSceneIds` | `new( scene )`, `Contains( id )`, `Walks` | The scene's object and component ids, gathered on first use; the runner keeps one per tick (`SceneIds`) shared by every paste read in it. |
+| `BlueprintShape` | `static Read( JsonArray )`, `Check( placement, from, maxDistance, maxScale ) -> reason`, `Count, Roots`, `static ReadVector, ReadRotation` | Every object's transform read once from a held blueprint's JSON (`BlueprintClip.Shape`), so finite, reach and scale refusals happen before reading anything. |
+| `BlueprintPasteJob` | `new( scene, owner, data, placement, frozen, keepConstraints )`, `Prepare()`, `IsFinite()`, `FarthestFrom( point )` (infinity for a non-finite position), `LargestScale()`, `Discard()`, `Step( n )`, `Step( BlueprintPasteBudget )`, `SizeOf( i )`, `RunToEnd()`, `Cancel()`, `Roots, Spawned, Total, TotalObjects, IsPrepared, IsReleasing, IsDone, IsCancelled, OwnerId, Owner, Ids, OnPrepared, Refusal, Warmup` | One paste. `Prepare` reads every root in one batch (references between roots resolve only within one) and runs `OnPrepared` (null or a refusal, which discards it). `Step` waits for `Warmup` (building block models from `BuilderBuildQueue.Prewarm`), spawns roots within the budget, then releases constraints a few roots per tick. `Step( n )` is n roots with no object cap. |
+| `BlueprintPasteBudget` | `Roots, Objects, Release, AtLeastOne, Spent, Spend( n )` | One paste's share of a tick. |
+| `BlueprintPasteDriver` | `static Find( scene )`, `static For( scene )`, `static StopAll( scene )`, `static Running( scene )`, `static Queued( scene )`, `Tick()`, `StepPastes()`, `SendDownloads( now )`, `NewTick()`, `TryReserve( objects )`, `TakeCopySlot( now, perSecond )`, `TryStartNow( job )`, `Run( job )`, `Enqueue( job )`, `Position( job )`, `RunningCount, QueuedCount, PreparedThisTick, SceneIds` | The scene's one runner (see *Runner*). `StopAll` drops every paste without notice and resets the per-tick and per-second ledgers. |
+| `BlueprintUndoBundle` | `static Create( scene, roots )`, `Members`, `RemoveMembers()`, `Check( budget )`, `static Sweep( budget )`, `static Watched()`, `const SweepPerTick` 64 | Host-only undo holder (see *Undo*). |
+| `BlueprintDownload` | `Start( text, chunkChars, sender )`, `SendNext()`, `Reset()`, `IsActive, NextLength, Sent, Count, Rate` | One player's queued copy download; chunks are cut as they go. |
+| `BlueprintRate` | `Refill( now, rate, capacity )`, `TrySpend( n )`, `Reset()`, `Tokens` | A token bucket; the first refill starts full. |
+| `BlueprintConstraints` | `IsConstraintObject, Strip, Freeze, Defer, Release, Enable( objects, components, targets, networked = null ), Refresh( target )` | Paste options on read objects. `Enable` switches deferred joints on and lists each networked root to re-send once. |
 | `BlueprintSpawnEvents` | `Allow( scene, spawner, at, player )`, `Spawned( ... )` | Sandbox's `ISpawnEvents` for pastes. |
-| `BlueprintClip` | `Data, Spawner, IsReady, IsFailed` | A player's held blueprint on the host. |
-| `BlueprintCallers` | `For( Connection )`, `Forget( Connection )`, `Prune()`, `Count()`, `Adopt( Guid, BlueprintCaller )` | Per-player host state (`BlueprintCaller`: `Clip, Upload, Job, LastPaste, LastCopy, LastUpload, IsPasting`). `Prune` runs on every copy, upload and paste: players who left lose their state and their running paste is cancelled. `Adopt` is for tests. |
+| `BlueprintClip` | `Data, Spawner, IsReady, IsFailed, Shape, Ids` | A player's held blueprint on the host. |
+| `BlueprintCallers` | `For( Connection )`, `Forget( Connection )`, `Prune()`, `Count()`, `HeldChars( except )`, `Uploading( except )`, `Downloading( into )`, `Adopt( Guid, BlueprintCaller )`, `Release( Guid )` | Per-player host state (`BlueprintCaller`: `Clip, Upload, UploadRate, Download, Job, LastPaste, LastCopy, LastUpload, IsPasting, HeldChars, Stop()`). `Prune` runs from the runner at most once a second and on every copy, upload and paste: players who left lose their state and their paste and transfers stop. `Adopt` and `Release` are for tests. |
 | `BlueprintRefuse.Send` | `Send( Connection player, string reason, Dictionary<string,string> tokens = null )` | One-line refusal (generated). |
 
 ## Client
@@ -126,5 +156,9 @@ copies through `Allow`.
 
 ## Refusal reason codes
 `blueprint.refuse.` + `not_yours, no_target, unavailable, nothing_selected, too_many, too_big, too_large, bad_file,
-bad_transfer, no_copy, loading, packages, too_many_packages, busy, server_busy, cooldown, copy_cooldown, upload_cooldown, too_far, original_off, no_origin, not_allowed, blocked,
+bad_transfer, no_copy, loading, packages, too_many_packages, busy, downloading, server_busy, too_fast, cooldown, copy_cooldown, upload_cooldown, too_far, original_off, no_origin, not_allowed, blocked,
 empty, bad_name, exists, missing, not_empty`. Phrases are in `Assets/blueprint/blueprint.lang`.
+`busy`: the player's own paste is still running. `downloading`: the player's last copy is still being sent.
+`server_busy`: a server-wide cap is full (`CopiesPerSecondTotal`, `MaxConcurrentUploads`, `MaxHeldCharsTotal`).
+`too_fast`: upload chunks came in faster than `TransferCharsPerSecond`. A paste over `MaxRunningPastes` or the
+read budget is not refused: it queues and the player gets the `blueprint.queued` notice (token `ahead`).

@@ -1,7 +1,8 @@
 /// <summary>
-/// The tool's own undo grouping: every root of one paste goes into one shared undo entry, so a single
-/// undo removes the whole paste (also the roots still waiting in the queue, mid-paste) and nothing
-/// else, and each paste is its own entry.
+/// The tool's own undo grouping: a paste of several roots puts one host-only bundle in the undo history
+/// (one entry, one history update), so a single undo removes the whole paste (also the roots still
+/// waiting in the queue, mid-paste) and nothing else, and each paste is its own entry. A single-root paste
+/// puts the root itself in. Bundles whose roots are gone remove themselves, a budget of roots per sweep.
 /// </summary>
 public static class BlueprintUndoTests
 {
@@ -35,6 +36,10 @@ public static class BlueprintUndoTests
 			world.Track( first.Roots );
 			first.RunToEnd();
 			check.True( first.Roots.All( x => x.IsValid() && !x.IsDestroyed ), "the first paste is in" );
+			var bundle = Game.ActiveScene.GetAllComponents<BlueprintUndoBundle>().FirstOrDefault( x => !x.GameObject.IsDestroyed && x.Members.Contains( first.Roots[0] ) );
+			check.True( bundle is not null, "the paste's undo is a bundle" );
+			check.True( bundle is not null && bundle.Members.Count == 3 && first.Roots.All( x => bundle.Members.Contains( x ) ), "holding exactly its three roots" );
+			check.True( bundle is not null && !bundle.GameObject.Network.Active && bundle.GameObject.NetworkMode == NetworkMode.Never, "never networked" );
 
 			// The second is undone a third of the way in.
 			tool.RequestPaste( default, 0f, true, true, true );
@@ -47,20 +52,33 @@ public static class BlueprintUndoTests
 			Player.RunUndo( world.Caller );
 			check.Equal( 1, listener.Undone, "one undo ran" );
 			check.Equal( "#blueprint.undo.paste", listener.LastName, "it is the paste's entry" );
-			check.Equal( 3, listener.LastCount, "one entry holds every root of the paste, also those still queued" );
+			check.Equal( 1, listener.LastCount, "one entry holds one object for the whole paste: its bundle" );
 			check.True( second.Roots.All( x => !x.IsValid() || x.IsDestroyed ), "one undo removes the whole second paste" );
 			check.True( first.Roots.All( x => x.IsValid() && !x.IsDestroyed ), "the first paste is its own entry and stays" );
 			check.True( new[] { a, b, c }.All( x => x.IsValid() && !x.IsDestroyed ), "the copied originals stay" );
 
 			second.RunToEnd();
 			check.True( second.IsDone && second.IsCancelled, "the undone paste ends cancelled" );
-			check.Equal( 3, listener.LastCount, "nothing was brought in after the undo" );
+			check.Equal( 1, listener.Undone, "nothing more was undone" );
 
 			Player.RunUndo( world.Caller );
 			check.Equal( 2, listener.Undone, "the next undo ran" );
-			check.Equal( 3, listener.LastCount, "it removes the first paste's three roots in one entry" );
+			check.Equal( 1, listener.LastCount, "the first paste is one bundle too" );
 			check.True( first.Roots.All( x => !x.IsValid() || x.IsDestroyed ), "the first paste is gone" );
 			check.True( new[] { a, b, c }.All( x => x.IsValid() && !x.IsDestroyed ), "the copied originals still stay" );
+
+			// Sweeping: a bundle whose roots are gone removes itself, and a sweep checks at most its budget.
+			var members = new List<GameObject>();
+			for ( var i = 0; i < 10; i++ ) members.Add( new GameObject( true, "blueprint_test_bundle_member" ) );
+			var swept = BlueprintUndoBundle.Create( Game.ActiveScene, members );
+			check.Equal( 10, swept.Members.Count, "a bundle holds what it was given" );
+			check.True( BlueprintUndoBundle.Sweep( 4 ) <= 4, "a sweep checks at most its budget" );
+			check.True( swept.IsValid() && !swept.GameObject.IsDestroyed, "a bundle with its roots stays" );
+			foreach ( var member in members ) member.DestroyImmediate();
+			var sweeps = 0;
+			while ( swept.IsValid() && !swept.GameObject.IsDestroyed && sweeps++ < 100 ) BlueprintUndoBundle.Sweep( 4 );
+			check.True( !swept.IsValid() || swept.GameObject.IsDestroyed, "a bundle whose roots are gone removes itself" );
+			check.True( sweeps >= 3, "over several budgeted sweeps (" + sweeps + ")" );
 		}
 		finally
 		{
