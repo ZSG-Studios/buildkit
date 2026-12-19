@@ -1,6 +1,16 @@
 # Align changelog
 
 ## Unreleased
+### Finishing pass
+- Removing and clearing constructs and averaging points go through the host game's tool-action events (reload and secondary), so a host game can cancel them, and removing and clearing count against the request rate limit (new hook `AlignHostHooks.Edit`).
+- Players who leave are forgotten: their request times on every request, their undo markers on the next action.
+- The pick switches name every multi-click mode explicitly; an unknown one is refused instead of falling into the plane branch.
+- A tool with no player refuses with "You need to be playing to do that" instead of "Align isn't running on this server".
+- The crosshair is red over objects you can't move, not only over the map.
+- Settings are ordered by group (`Order`), and worded like the rest of Buildkit: *Relative to* (was *Axes*), *Move step* (was *Step*), *Turn step* (was *Angle step* in the Nudge group).
+- The construct sheet uses Sandbox's themed `UIButton`s, with an icon-only remove button ("Remove" tooltip), and its heading uses the settings group header style.
+- README follows the Buildkit layout: an input table, Settings, Limits, Known limits and Not automated.
+
 ### Review fixes
 - The host refuses pick modes, actions, axes and nudge directions that name no value ("That setting isn't valid"), instead of letting a modified client reach a default branch (an unknown pick mode could index past its clicks).
 - Per-player rate limit: `AlignPolicy.MaxRequestsPerSecond` (10, 0 = off) over picks, averages and actions, refused with "Slow down a little".
