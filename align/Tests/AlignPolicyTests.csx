@@ -20,6 +20,7 @@ public static class AlignPolicyTests
 			MaxUndoMarkers = 8,
 			MaxUndoMarkersTotal = 10,
 			MaxRequestsPerSecond = 9,
+			MaxRequestsPerTickTotal = 11,
 		};
 
 		policy.Reset();
@@ -33,6 +34,7 @@ public static class AlignPolicyTests
 		check.Equal( defaults.MaxUndoMarkers, policy.MaxUndoMarkers, "Reset restores MaxUndoMarkers" );
 		check.Equal( defaults.MaxUndoMarkersTotal, policy.MaxUndoMarkersTotal, "Reset restores MaxUndoMarkersTotal" );
 		check.Equal( defaults.MaxRequestsPerSecond, policy.MaxRequestsPerSecond, "Reset restores MaxRequestsPerSecond" );
+		check.Equal( defaults.MaxRequestsPerTickTotal, policy.MaxRequestsPerTickTotal, "Reset restores MaxRequestsPerTickTotal" );
 
 		// The documented defaults.
 		check.Equal( 32, policy.MaxConstructs, "32 constructs" );
@@ -40,6 +42,7 @@ public static class AlignPolicyTests
 		check.Equal( 128, policy.MaxUndoMarkers, "128 undo markers" );
 		check.Equal( 4096, policy.MaxUndoMarkersTotal, "4096 undo markers server-wide" );
 		check.Equal( 10, policy.MaxRequestsPerSecond, "10 requests per second" );
+		check.Equal( 8, policy.MaxRequestsPerTickTotal, "8 requests per step server-wide" );
 
 		// The list cap follows MaxConstructs but never passes what the owner's copy can show.
 		check.Equal( 32, policy.ConstructCap, "the cap is MaxConstructs" );

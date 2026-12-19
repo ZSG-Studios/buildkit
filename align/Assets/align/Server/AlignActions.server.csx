@@ -18,6 +18,9 @@ public static class AlignActions
 		if ( ToolMode.IsWorldObject( target ) ) return AlignActionResult.Refuse( "align.refuse.world" );
 		if ( target.Tags.Has( "player" ) ) return AlignActionResult.Refuse( "align.refuse.player" );
 
+		// A prop waiting in another addon's removal queue is already gone as far as players can tell.
+		if ( AlignRequestCheck.Pending( target ) ) return AlignActionResult.Refuse( "align.refuse.no_target" );
+
 		// The tool's CanTarget checked the clicked object; what moves is its root, so check that too.
 		if ( !OwnableExtensions.HasAccess( target, caller ) ) return AlignActionResult.Refuse( "align.refuse.not_yours" );
 

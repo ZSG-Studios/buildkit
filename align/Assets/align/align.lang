@@ -107,5 +107,6 @@
   "refuse.need_line": { "en": "Pick a line first" },
   "refuse.need_plane": { "en": "Pick a plane first" },
   "refuse.bad_setting": { "en": "That setting isn't valid" },
-  "refuse.rate": { "en": "Slow down a little" }
+  "refuse.rate": { "en": "Slow down a little" },
+  "refuse.server_busy": { "en": "The server is busy: try again" }
 }

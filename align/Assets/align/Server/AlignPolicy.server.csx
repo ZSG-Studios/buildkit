@@ -64,6 +64,16 @@ public sealed class AlignPolicy
 	public int MaxRequestsPerSecond { get; set; } = 10;
 
 	/// <summary>
+	/// How many picks, averages and actions the whole server takes per step, from every player
+	/// together (0 = no limit). Requests arrive between fixed steps, so this counts the requests that
+	/// share one host time stamp (<c>Time.NowDouble</c>). 64 players at their full
+	/// <see cref="MaxRequestsPerSecond"/> could otherwise land 640 requests in one step; past this many
+	/// the rest are refused with "server busy" and the player clicks again. Align's worst step is this
+	/// many times its slowest request.
+	/// </summary>
+	public int MaxRequestsPerTickTotal { get; set; } = 8;
+
+	/// <summary>
 	/// Puts every limit back to its default.
 	/// </summary>
 	public void Reset()
@@ -78,5 +88,6 @@ public sealed class AlignPolicy
 		MaxUndoMarkers = 128;
 		MaxUndoMarkersTotal = 4096;
 		MaxRequestsPerSecond = 10;
+		MaxRequestsPerTickTotal = 8;
 	}
 }

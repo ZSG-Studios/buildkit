@@ -1,6 +1,7 @@
 /// <summary>
 /// Host only. A one-second sliding window of each player's Align requests (picks, averages and
-/// actions), so a modified client can't make the host solve and move things every frame.
+/// actions), so a modified client can't make the host solve and move things every frame, and a
+/// server-wide count per step (<see cref="TryUseStep"/>), so 64 players together can't either.
 /// </summary>
 public sealed class AlignRateLimit
 {
@@ -16,6 +17,40 @@ public sealed class AlignRateLimit
 
 	readonly Dictionary<Guid, List<float>> times = new();
 	float lastPrune = float.NaN;
+	double step = double.NaN;
+	int stepCount;
+
+	/// <summary>
+	/// The step stamp <see cref="StepCount"/> belongs to (NaN before the first request).
+	/// </summary>
+	public double Step => step;
+
+	/// <summary>
+	/// How many requests the whole server has taken in the step <see cref="Step"/>.
+	/// </summary>
+	public int StepCount => stepCount;
+
+	/// <summary>
+	/// Records one request server-wide in the step stamped <paramref name="stamp"/> (the host time
+	/// every request of one step shares) if fewer than <paramref name="perStep"/> are in it already.
+	/// A new stamp starts a new count. Returns whether it fitted. 0 or less means no limit (and
+	/// nothing is recorded).
+	/// </summary>
+	public bool TryUseStep( double stamp, int perStep )
+	{
+		if ( perStep <= 0 ) return true;
+
+		if ( stamp != step )
+		{
+			step = stamp;
+			stepCount = 0;
+		}
+
+		if ( stepCount >= perStep ) return false;
+
+		stepCount++;
+		return true;
+	}
 
 	/// <summary>
 	/// Whether it is time to look for players who left: the first call, then once every
@@ -80,11 +115,14 @@ public sealed class AlignRateLimit
 	}
 
 	/// <summary>
-	/// Forgets every player's requests, and when it last looked for players who left.
+	/// Forgets every player's requests, the server-wide count of this step, and when it last looked
+	/// for players who left.
 	/// </summary>
 	public void Clear()
 	{
 		times.Clear();
 		lastPrune = float.NaN;
+		step = double.NaN;
+		stepCount = 0;
 	}
 }

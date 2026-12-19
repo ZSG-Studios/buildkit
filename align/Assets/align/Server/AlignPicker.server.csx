@@ -20,6 +20,7 @@ public static class AlignPicker
 		if ( target.Tags.Has( "player" ) ) return "align.refuse.player";
 
 		var isWorld = ToolMode.IsWorldObject( target );
+		if ( !isWorld && AlignRequestCheck.Pending( target ) ) return "align.refuse.no_target";
 		var hitTransform = target.WorldTransform.ToWorld( request.LocalHit );
 		var hit = hitTransform.Position;
 		var normal = AlignMath.Normalize( hitTransform.Rotation.Forward );

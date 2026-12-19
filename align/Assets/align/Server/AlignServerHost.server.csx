@@ -16,6 +16,8 @@ public static class AlignServerHost
 	static readonly AlignPolicy policy = new();
 	static readonly AlignRateLimit rate = new();
 	static readonly AlignUndoIndex undo = new();
+	static readonly AlignRequestMeter meter = new();
+	static readonly HashSet<Guid> connectedIds = new();
 
 	/// <summary>
 	/// Align's limits on this host. Change its properties to tighten them.
@@ -23,7 +25,8 @@ public static class AlignServerHost
 	public static AlignPolicy Policy() => policy;
 
 	/// <summary>
-	/// Each player's recent requests, for <see cref="AlignPolicy.MaxRequestsPerSecond"/>.
+	/// Each player's recent requests, for <see cref="AlignPolicy.MaxRequestsPerSecond"/>, and the
+	/// server-wide count of this step, for <see cref="AlignPolicy.MaxRequestsPerTickTotal"/>.
 	/// </summary>
 	public static AlignRateLimit Rate() => rate;
 
@@ -34,6 +37,11 @@ public static class AlignServerHost
 	public static AlignUndoIndex Undo() => undo;
 
 	/// <summary>
+	/// What admitted requests cost the host: this step's total and the slowest of each kind.
+	/// </summary>
+	public static AlignRequestMeter Meter() => meter;
+
+	/// <summary>
 	/// Turns a click into a construct. Returns null, or a refusal reason code.
 	/// </summary>
 	public static string Pick( Connection caller, AlignPickRequest request )
@@ -41,7 +49,16 @@ public static class AlignServerHost
 		var reason = Admit( caller );
 		if ( reason is not null ) return reason;
 
-		return AlignPicker.Pick( request );
+		var mark = meter.Mark( Time.NowDouble );
+		var result = AlignPicker.Pick( request );
+		var ms = meter.Charge( mark );
+		if ( request is not null && ( request.Mode == AlignPickMode.Bone || request.Mode == AlignPickMode.Attachment ) )
+		{
+			if ( ms > meter.LargestModelPointMs ) meter.LargestModelPointMs = ms;
+		}
+		else if ( ms > meter.LargestPickMs ) meter.LargestPickMs = ms;
+
+		return result;
 	}
 
 	/// <summary>
@@ -52,12 +69,16 @@ public static class AlignServerHost
 		var reason = Admit( caller );
 		if ( reason is not null ) return reason;
 
-		return AlignPicker.Average( set );
+		var mark = meter.Mark( Time.NowDouble );
+		var result = AlignPicker.Average( set );
+		var ms = meter.Charge( mark );
+		if ( ms > meter.LargestAverageMs ) meter.LargestAverageMs = ms;
+		return result;
 	}
 
 	/// <summary>
 	/// Whether the caller may change their construct list now (remove one, clear them). Returns null,
-	/// or a refusal reason code.
+	/// or a refusal reason code. The edit itself is a list change on the tool, so it isn't timed.
 	/// </summary>
 	public static string Edit( Connection caller ) => Admit( caller );
 
@@ -69,7 +90,11 @@ public static class AlignServerHost
 		var reason = Admit( caller );
 		if ( reason is not null ) return AlignActionResult.Refuse( reason );
 
-		return AlignActions.Act( caller, request );
+		var mark = meter.Mark( Time.NowDouble );
+		var result = AlignActions.Act( caller, request );
+		var ms = meter.Charge( mark );
+		if ( ms > meter.LargestActMs ) meter.LargestActMs = ms;
+		return result;
 	}
 
 	/// <summary>
@@ -105,13 +130,21 @@ public static class AlignServerHost
 		return caller is null || connected.Contains( caller.Id );
 	}
 
-	static HashSet<Guid> Connected() => Connection.All.Select( c => c.Id ).ToHashSet();
+	/// <summary>
+	/// The ids of every connected player, and every simulated owner a test put in
+	/// <see cref="AlignOwners"/>. One set, refilled on each call.
+	/// </summary>
+	static HashSet<Guid> Connected()
+	{
+		connectedIds.Clear();
+		AlignOwners.AddConnectedIds( connectedIds );
+		return connectedIds;
+	}
 
 	/// <summary>
-	/// Whether a request from <paramref name="caller"/> may run now: there is a caller and they are
-	/// under the rate limit. Every admitted request counts, even one refused later. Players who left
-	/// are forgotten first, at most once every <see cref="AlignRateLimit.PruneInterval"/> seconds.
-	/// Returns null or a reason code.
+	/// Whether a request from <paramref name="caller"/> may run now (see <see cref="Admit(Guid, double, float)"/>).
+	/// Players who left are forgotten first, at most once every <see cref="AlignRateLimit.PruneInterval"/>
+	/// seconds. Returns null or a reason code.
 	/// </summary>
 	static string Admit( Connection caller )
 	{
@@ -119,6 +152,24 @@ public static class AlignServerHost
 
 		if ( rate.PruneDue( Time.Now, AlignRateLimit.PruneInterval ) ) Prune( Game.ActiveScene, Connected(), caller );
 
-		return rate.TryUse( caller.Id, Time.Now, policy.MaxRequestsPerSecond ) ? null : "align.refuse.rate";
+		return Admit( caller.Id, Time.NowDouble, Time.Now );
+	}
+
+	/// <summary>
+	/// Whether a request from the player <paramref name="playerId"/> may run in the step stamped
+	/// <paramref name="step"/> at <paramref name="now"/> seconds: the player is under
+	/// <see cref="AlignPolicy.MaxRequestsPerSecond"/> ("rate"), then the server is under
+	/// <see cref="AlignPolicy.MaxRequestsPerTickTotal"/> this step ("server_busy"). Every request
+	/// that passes the player's limit counts toward it, even one the server then refuses or the action
+	/// refuses later. Returns null or a reason code. The hooks pass <c>Time.NowDouble</c> and
+	/// <c>Time.Now</c>; tests drive it with simulated owners.
+	/// </summary>
+	public static string Admit( Guid playerId, double step, float now )
+	{
+		if ( playerId == Guid.Empty ) return "align.refuse.unavailable";
+		if ( !rate.TryUse( playerId, now, policy.MaxRequestsPerSecond ) ) return "align.refuse.rate";
+		if ( !rate.TryUseStep( step, policy.MaxRequestsPerTickTotal ) ) return "align.refuse.server_busy";
+
+		return null;
 	}
 }

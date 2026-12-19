@@ -265,7 +265,9 @@ public sealed class AlignUndoIndex
 
 	/// <summary>
 	/// Removes every listed marker and the root object at once, and forgets them. For tests and a host
-	/// game's reset.
+	/// game's reset only, never a runtime path: no request or tick calls it. It destroys at most
+	/// <see cref="AlignPolicy.MaxUndoMarkersTotal"/> (4096 by default) hidden, unnetworked markers
+	/// with <c>DestroyImmediate</c>, so nothing is sent to clients and nothing is left for the next frame.
 	/// </summary>
 	public void Clear()
 	{

@@ -1,6 +1,13 @@
 # Align changelog
 
 ## Unreleased
+### 64 players
+- New `AlignPolicy.MaxRequestsPerTickTotal` (8 per step server-wide, 0 = off, in `Reset()`): past it a request is refused with the new phrase `align.refuse.server_busy` ("The server is busy: try again"). The per-player `MaxRequestsPerSecond` (10) still applies first, and a request it refuses takes no server slot. Align's worst step is 8 times its slowest request (about 5 ms if all are model-point picks, 1-1.5 ms for moves; before, up to 640 requests from 64 players could land in one step).
+- `AlignServerHost.Admit( Guid, double step, float now )` is the admission rule below the request layer, and the connected-player set comes from `AlignOwners.AddConnectedIds` (one reused set), so tests drive 64 simulated owners.
+- Every admitted pick, average and action is timed into `AlignServerHost.Meter()` (`AlignRequestMeter`: a measure-only "Requests" `AlignTickBudget` lane per step, and the slowest request of each kind). Harness: a move 0.11-0.16 ms, the slowest model-point pick 0.33-0.62 ms, so no per-model cache was needed.
+- Picks and actions refuse a root flagged `NotSaved` that Align didn't make (another addon's pending removal) with `no_target` (`AlignRequestCheck.Pending`).
+- `AlignUndoIndex.Clear` is documented as a test and reset path only (it keeps `DestroyImmediate` over at most 4096 hidden, unnetworked markers).
+- New tests: `AlignServerRateTests`, `AlignPendingTargetTests`, `AlignRequestCostTests`. Uses the stamped `AlignClock`, `AlignTickBudget`, `AlignTickMeter` and `AlignOwners`.
 ### Audit fixes
 - `ReceiveConstructs` is `[Rpc.Owner( NetFlags.HostOnly )]`: another client can no longer push a made-up construct list (or a huge string to decode) into a player's tool.
 - `AlignConstructCodec.Decode` keeps at most `MaxItems` (256) constructs and `MaxPending` (4) clicks, ignores data longer than `MaxLength`, and returns whether it replaced the set. The host refuses picks at `AlignPolicy.ConstructCap` (`MaxConstructs`, never above `MaxItems`), so the owner's copy always matches.
