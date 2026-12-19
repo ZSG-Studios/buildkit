@@ -1,6 +1,7 @@
 //
 // Host only. Steps queued pastes once per tick. Lives on its own host-only object that is never
-// networked, and removes itself when its paste is done.
+// networked, and removes itself when its paste is done. A paste whose player left is cancelled
+// between steps, as Sandbox's Duplicator stops a paste whose spawn context went away.
 //
 
 using Sandbox.UI;
@@ -12,6 +13,11 @@ public sealed class BlueprintPasteDriver : Component
 {
 	BlueprintPasteJob job;
 	Connection owner;
+
+	/// <summary>
+	/// The id of the connection the paste belongs to. The paste is cancelled once no connection has it.
+	/// </summary>
+	public Guid OwnerId { get; set; }
 
 	/// <summary>
 	/// Starts running <paramref name="paste"/> in <paramref name="scene"/>, telling <paramref name="pastedBy"/>
@@ -26,6 +32,7 @@ public sealed class BlueprintPasteDriver : Component
 		var runner = go.AddComponent<BlueprintPasteDriver>();
 		runner.job = paste;
 		runner.owner = pastedBy;
+		runner.OwnerId = pastedBy?.Id ?? Guid.Empty;
 		return runner;
 	}
 
@@ -40,15 +47,28 @@ public sealed class BlueprintPasteDriver : Component
 			runner.GameObject.Destroy();
 	}
 
-	protected override void OnUpdate()
+	protected override void OnUpdate() => Tick();
+
+	/// <summary>
+	/// One tick: cancels the paste if its player left, otherwise brings in the next few roots.
+	/// Removes the runner and returns true once the paste is done.
+	/// </summary>
+	public bool Tick()
 	{
 		if ( job is null || job.IsDone )
 		{
 			GameObject.Destroy();
-			return;
+			return true;
 		}
 
-		if ( !job.Step( BlueprintPolicy.Current().PastePerTick ) ) return;
+		if ( Connection.Find( OwnerId ) is null )
+		{
+			job.Cancel();
+			GameObject.Destroy();
+			return true;
+		}
+
+		if ( !job.Step( BlueprintPolicy.Current().PastePerTick ) ) return false;
 
 		if ( !job.IsCancelled )
 		{
@@ -57,5 +77,6 @@ public sealed class BlueprintPasteDriver : Component
 		}
 
 		GameObject.Destroy();
+		return true;
 	}
 }

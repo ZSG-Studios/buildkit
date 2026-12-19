@@ -200,7 +200,8 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	float EyeYaw() => Player.IsValid() ? Player.EyeTransform.Rotation.Angles().yaw : 0f;
 
 	/// <summary>
-	/// Makes <paramref name="text"/> this player's blueprint: shows it as the ghost and uploads it to the host.
+	/// Uploads <paramref name="text"/> to the host to become this player's blueprint. It is held (and
+	/// shown as the ghost) once the host accepts it; a refused upload keeps the blueprint held before.
 	/// Owner only. Returns null, or a refusal reason code without changing anything.
 	/// </summary>
 	public string Use( string text )
@@ -213,7 +214,7 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 		var maxChars = TransferMaxChars > 0 ? TransferMaxChars : BlueprintPolicy.Current().MaxChars;
 		if ( text.Length > maxChars ) return "blueprint.refuse.too_big";
 
-		BlueprintClipboard.For( this ).Hold( data );
+		BlueprintClipboard.For( this ).Pending = data;
 
 		var chunkChars = TransferChunkChars > 0 ? TransferChunkChars : BlueprintPolicy.Current().ChunkChars;
 		var chunks = BlueprintChunks.Split( text, chunkChars );
@@ -324,6 +325,7 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 		{
 			Notices.SendLocalizedNotice( Rpc.Caller, "upload", BlueprintLook.Accent, "#blueprint.loaded",
 				new() { { "count", result.Count.ToString() } }, 3 );
+			UploadSettled( true );
 		}
 	}
 
@@ -332,6 +334,16 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	{
 		uploadRefused = true;
 		BlueprintRefuse.Send( caller, reason );
+		UploadSettled( false );
+	}
+
+	/// <summary>
+	/// The host took (or refused) this player's upload: hold it, or keep what was held before.
+	/// </summary>
+	[Rpc.Owner( NetFlags.HostOnly )]
+	void UploadSettled( bool accepted )
+	{
+		BlueprintClipboard.For( this ).Settle( accepted );
 	}
 
 	void OnPaste()

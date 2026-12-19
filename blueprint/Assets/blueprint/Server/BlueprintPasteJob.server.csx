@@ -75,7 +75,17 @@ public sealed class BlueprintPasteJob
 		{
 			foreach ( var entry in objects )
 			{
-				if ( entry is JsonObject obj ) Roots.Add( Read( obj ) );
+				if ( entry is not JsonObject obj ) continue;
+
+				var go = Read( obj );
+				if ( go is null )
+				{
+					// An object the engine wouldn't read (a NaN or infinite transform throws): not a blueprint.
+					Discard();
+					return "blueprint.refuse.bad_file";
+				}
+
+				Roots.Add( go );
 			}
 		}
 
@@ -112,11 +122,21 @@ public sealed class BlueprintPasteJob
 		var world = placement.ToWorld( new Transform( position, rotation ) );
 		world.Scale = scale;
 
+		if ( !BlueprintPlacement.IsFinite( world ) ) return null;
+
 		obj["Enabled"] = false;
 
 		var go = new GameObject( false );
-		go.Deserialize( obj, new GameObject.DeserializeOptions { TransformOverride = world, DisableScripts = true } );
-		return go;
+		try
+		{
+			go.Deserialize( obj, new GameObject.DeserializeOptions { TransformOverride = world, DisableScripts = true } );
+			return go;
+		}
+		catch ( Exception )
+		{
+			go.DestroyImmediate();
+			return null;
+		}
 	}
 
 	// Transforms are written as "x,y,z" and "x,y,z,w" strings.
@@ -229,7 +249,8 @@ public sealed class BlueprintPasteJob
 
 	/// <summary>
 	/// The largest distance from <paramref name="point"/> to any object the paste made, children
-	/// included, in world units. 0 when it made nothing.
+	/// included, in world units. 0 when it made nothing, and infinity when an object or the point isn't
+	/// at a real position (NaN or infinite), so a reach check refuses it.
 	/// </summary>
 	public float FarthestFrom( Vector3 point )
 	{
@@ -239,10 +260,55 @@ public sealed class BlueprintPasteJob
 			if ( !root.IsValid() ) continue;
 
 			foreach ( var go in root.GetAllObjects( false ) )
-				farthest = Math.Max( farthest, go.WorldPosition.Distance( point ) );
+			{
+				var distance = go.WorldPosition.Distance( point );
+				if ( !float.IsFinite( distance ) ) return float.PositiveInfinity;
+				if ( distance > farthest ) farthest = distance;
+			}
 		}
 
 		return farthest;
+	}
+
+	/// <summary>
+	/// True when every object the paste made, children included, has a real (finite) position,
+	/// rotation and scale.
+	/// </summary>
+	public bool IsFinite()
+	{
+		foreach ( var root in Roots )
+		{
+			if ( !root.IsValid() ) continue;
+
+			foreach ( var go in root.GetAllObjects( false ) )
+			{
+				if ( !BlueprintPlacement.IsFinite( go.WorldTransform ) ) return false;
+			}
+		}
+
+		return true;
+	}
+
+	/// <summary>
+	/// The largest world scale along any axis of any object the paste made, children included.
+	/// 0 when it made nothing, and infinity for a scale that isn't a real number.
+	/// </summary>
+	public float LargestScale()
+	{
+		var largest = 0f;
+		foreach ( var root in Roots )
+		{
+			if ( !root.IsValid() ) continue;
+
+			foreach ( var go in root.GetAllObjects( false ) )
+			{
+				var scale = go.WorldScale;
+				if ( !BlueprintPlacement.IsFinite( scale ) ) return float.PositiveInfinity;
+				largest = Math.Max( largest, Math.Max( Math.Abs( scale.x ), Math.Max( Math.Abs( scale.y ), Math.Abs( scale.z ) ) ) );
+			}
+		}
+
+		return largest;
 	}
 
 	/// <summary>

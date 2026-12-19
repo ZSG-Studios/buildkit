@@ -54,6 +54,12 @@ public sealed class BlueprintPolicy
 	public float MaxPasteDistance { get; set; } = 8192f;
 
 	/// <summary>
+	/// The largest world scale, along any axis, a pasted object may have. Reach only measures where
+	/// objects sit, so this keeps one huge object from covering the map.
+	/// </summary>
+	public float MaxScale { get; set; } = 100f;
+
+	/// <summary>
 	/// Seconds a player waits between two pastes.
 	/// </summary>
 	public float PasteCooldown { get; set; } = 1f;
@@ -87,6 +93,7 @@ public sealed class BlueprintPolicy
 		PastePerTick = 4;
 		MaxAreaSize = 4096f;
 		MaxPasteDistance = 8192f;
+		MaxScale = 100f;
 		PasteCooldown = 1f;
 		AllowOriginalPosition = true;
 		Allow = null;

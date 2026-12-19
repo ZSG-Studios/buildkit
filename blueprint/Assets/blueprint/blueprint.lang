@@ -39,6 +39,7 @@
   "refuse.nothing_selected": { "en": "Nothing to copy there" },
   "refuse.too_many": { "en": "Too many objects for one blueprint" },
   "refuse.too_big": { "en": "That blueprint is too big" },
+  "refuse.too_large": { "en": "Something in that blueprint is scaled too large" },
   "refuse.bad_file": { "en": "That isn't a blueprint" },
   "refuse.bad_transfer": { "en": "The blueprint didn't arrive whole" },
   "refuse.no_copy": { "en": "Copy or load a blueprint first" },

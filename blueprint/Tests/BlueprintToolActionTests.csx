@@ -40,6 +40,28 @@ public static class BlueprintToolActionTests
 
 			job.RunToEnd();
 			check.True( job.Roots.All( x => x.IsValid() && x.Enabled ), "the tool's paste finishes" );
+
+			// Loading a file: the owner holds it only once the host accepts the upload.
+			var text = world.LastText;
+			check.True( tool.CopyText is null, "the tool holds nothing yet" );
+			BlueprintPolicy.Current().Allow = ( Connection c ) => "blueprint.refuse.not_allowed";
+			check.Equal( null, tool.Use( text ), "the text itself is a blueprint" );
+			check.True( tool.CopyText is null, "an upload the host refused is not held, so no ghost or paste hint" );
+			BlueprintPolicy.Current().Allow = null;
+
+			check.Equal( null, tool.Use( text ), "the upload starts" );
+			check.Equal( text, tool.CopyText, "an upload the host accepted is held" );
+			check.Equal( 2, tool.CopyCount, "with its two roots" );
+
+			// A refused second upload keeps the first, which is what the host still has too.
+			BlueprintPolicy.Current().MaxObjects = 1;
+			check.Equal( null, tool.Use( text ), "a second upload starts" );
+			check.Equal( text, tool.CopyText, "the refused second upload leaves the first held" );
+			check.True( BlueprintCallers.For( world.Caller ).Clip is not null, "the host also keeps the first" );
+			BlueprintPolicy.Current().MaxObjects = 500;
+
+			check.Equal( "blueprint.refuse.bad_file", tool.Use( "not json" ), "bad text is refused locally" );
+			check.Equal( text, tool.CopyText, "and changes nothing" );
 		}
 		finally
 		{

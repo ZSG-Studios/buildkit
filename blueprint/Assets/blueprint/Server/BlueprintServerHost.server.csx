@@ -31,7 +31,8 @@ public static class BlueprintServerHost
 		if ( request.Area )
 		{
 			if ( !request.Player.IsValid() ) return BlueprintResult.Refuse( "blueprint.refuse.unavailable" );
-			if ( request.Player.WorldPosition.Distance( request.Point ) > policy.MaxCopyDistance ) return BlueprintResult.Refuse( "blueprint.refuse.too_far" );
+			if ( !BlueprintPlacement.IsFinite( request.Point ) ) return BlueprintResult.Refuse( "blueprint.refuse.no_target" );
+			if ( !(request.Player.WorldPosition.Distance( request.Point ) <= policy.MaxCopyDistance) ) return BlueprintResult.Refuse( "blueprint.refuse.too_far" );
 
 			var box = BlueprintSelector.AreaBox( request.Point, request.AreaSize, policy.MaxAreaSize );
 			objects = BlueprintSelector.Area( Game.ActiveScene, box, request.AreaConnected, canAccess );
@@ -134,10 +135,24 @@ public static class BlueprintServerHost
 
 		// The aim point is only where the origin goes: the file says where each object sits around it,
 		// and an upload can say anything. Every object the paste made must be in reach.
-		if ( job.FarthestFrom( request.Player.WorldPosition ) > policy.MaxPasteDistance )
+		// Written so a NaN fails each check: NaN > max is false, but !(NaN <= max) is true.
+		if ( !job.IsFinite() )
+		{
+			job.Discard();
+			return BlueprintResult.Refuse( "blueprint.refuse.bad_file" );
+		}
+
+		if ( !(job.FarthestFrom( request.Player.WorldPosition ) <= policy.MaxPasteDistance) )
 		{
 			job.Discard();
 			return BlueprintResult.Refuse( "blueprint.refuse.too_far" );
+		}
+
+		// Reach only measures where objects sit, so one huge object could still cover the map.
+		if ( !(job.LargestScale() <= policy.MaxScale) )
+		{
+			job.Discard();
+			return BlueprintResult.Refuse( "blueprint.refuse.too_large" );
 		}
 
 		job.Warmup = Warmup( scene, clip.Spawner );
@@ -173,7 +188,8 @@ public static class BlueprintServerHost
 		}
 
 		if ( request.Point is not { } point ) return "blueprint.refuse.no_target";
-		if ( request.Player.WorldPosition.Distance( point ) > policy.MaxPasteDistance ) return "blueprint.refuse.too_far";
+		if ( !BlueprintPlacement.IsFinite( point ) ) return "blueprint.refuse.no_target";
+		if ( !(request.Player.WorldPosition.Distance( point ) <= policy.MaxPasteDistance) ) return "blueprint.refuse.too_far";
 		return null;
 	}
 

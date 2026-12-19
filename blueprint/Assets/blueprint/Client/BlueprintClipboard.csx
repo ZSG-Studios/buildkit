@@ -47,6 +47,21 @@ public sealed class BlueprintClipboard
 	}
 
 	/// <summary>
+	/// A blueprint uploading to the host, held only once the host accepts it (see <see cref="Settle"/>).
+	/// </summary>
+	public BlueprintData Pending { get; set; }
+
+	/// <summary>
+	/// Ends the pending upload: holds it when the host <paramref name="accepted"/> it, otherwise keeps
+	/// whatever was held before, which is what the host still has too.
+	/// </summary>
+	public void Settle( bool accepted )
+	{
+		if ( accepted && Pending is not null ) Hold( Pending );
+		Pending = null;
+	}
+
+	/// <summary>
 	/// Takes chunk <paramref name="index"/> of <paramref name="count"/> of a download of
 	/// <paramref name="length"/> characters, and holds the blueprint once it's whole. Every chunk but the
 	/// last is full, so the first one says the host's chunk size. Returns null, or a refusal reason code.

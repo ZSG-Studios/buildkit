@@ -84,7 +84,8 @@ public sealed class BlueprintData
 	}
 
 	/// <summary>
-	/// Reads blueprint or dupe JSON, or returns null when it isn't one.
+	/// Reads blueprint or dupe JSON, or returns null when it isn't one or its bounds or origin aren't
+	/// real numbers.
 	/// </summary>
 	public static BlueprintData Read( string text )
 	{
@@ -98,6 +99,9 @@ public sealed class BlueprintData
 			var data = new BlueprintData { Objects = objects, Text = text };
 			if ( root["Bounds"] is { } bounds ) data.Bounds = Json.FromNode<BBox>( bounds );
 			if ( root[OriginKey] is { } origin ) data.Origin = Json.FromNode<Transform>( origin );
+			// A forged NaN or infinite bounds or origin would place the paste nowhere real.
+			if ( !BlueprintPlacement.IsFinite( data.Bounds ) ) return null;
+			if ( data.Origin is { } at && !BlueprintPlacement.IsFinite( at ) ) return null;
 			data.Packages = root["Packages"] is { } packages ? Json.FromNode<List<string>>( packages ) : new List<string>();
 			data.Packages ??= new List<string>();
 			return data;
