@@ -1,8 +1,51 @@
 # Blueprint
 
-Copy, save, share and paste whole contraptions, including their wires and chips.
+Copy, save, share and paste whole contraptions, including their wires and chips. Built on Sandbox's
+own Duplicator: a blueprint file is a Duplicator dupe, so the two always understand each other.
 
-Part of [Buildkit](../README.md). Status: Phase 0 scaffold. The tool loads and checks objects with the host, and the real features come next (see [Docs/Plan.md](../Docs/Plan.md)).
+Part of [Buildkit](../README.md). Status: Phase 3 (see [Docs/Plan.md](../Docs/Plan.md)).
 
 ## Use
-Pick **Blueprint** from the toolgun's tool list. Aim at an object and press primary fire.
+Pick **Blueprint** from the toolgun's tool list (Building group).
+
+| Input | Does |
+|---|---|
+| Secondary | **Copy.** In *Connected* mode, the aimed object and everything welded, roped, no-collided, linked or wired to it. In *Area* mode, every spawned object whose origin is inside the blue box around the aim point (and, with *Area takes connected*, everything connected to those). Only objects you may change are taken. |
+| Primary | **Paste** the blueprint you hold, at the ghost. |
+| Reload | **Clear** the blueprint you hold. |
+
+The ghost shows where the paste goes: white when it can go there, red when it can't. It turns with your
+view and rests on the surface you aim at. A paste comes in a few objects per tick; the tool's status line
+shows *Pasting 12/40* until it's done, and a notice says when it is. The whole paste is one undo entry.
+
+### Settings
+- **Select**: Connected or Area. **Area size**: the box edge. **Area takes connected**.
+- **Paste frozen**: every pasted body starts frozen (on by default).
+- **Paste at original position**: put it back exactly where it was copied, wherever you aim.
+- **Keep constraints**: keep welds, ropes, no-collides and other joints (on by default). Wires are always kept.
+
+### Browser
+The tool's settings sheet is a file browser for your blueprints, kept on your machine in
+`data/blueprint/` (folders inside it are folders in the browser).
+- Type a name and press **Save** to save the blueprint you hold; **Folder** makes a folder with that name.
+- Click a folder to open it, **Up** to go back. Click a blueprint to select it (blue border and a check).
+- **Load** holds the selected blueprint and sends it to the server, which tells you when it's ready.
+- **Rename** gives the selected blueprint the typed name. **Delete** removes it. Folders delete only when empty.
+- **To Duplicator** copies it into Sandbox's own Duplicator saves (from there it can go to the Workshop).
+  The **Duplicator saves** list at the bottom imports any of those into the open folder.
+
+### Limits
+The server sets them (`BlueprintPolicy`): 500 objects and 8 MB per blueprint, 4 objects per tick,
+a 1 second wait between pastes, pastes within 8192 units of you. Objects the Duplicator never copies
+(map geometry, players, cameras, sky, post-processing, ...) are skipped when copying and refused when pasting.
+
+## Not automated
+These need real mouse and keyboard in a running game; check them by hand after changes:
+- Toolgun inputs: secondary copies (both modes), primary pastes, reload clears; hints read Paste / Copy / Copy area / Clear.
+- The ghost follows the aim and turns with the view, white when valid and red when not; *Paste at original position* shows it at the copy spot.
+- The area box draws in the accent colour at the aim point and resizes with *Area size*.
+- The status line shows the held object count, *Receiving n%* during a download, and *Pasting n/m* during a paste; the notice appears when the paste ends.
+- The browser sheet: every button, folder navigation, selection border and check (selecting never moves anything), the name field, imports and exports, and its look in the tool menu at 16:9, 4:3 and 21:9.
+- Undo removes a whole paste in one step, also when used mid-paste.
+- A second client: copy and paste as a non-host (download and upload over the network), the upload limit refusal as a client, refusing someone else's prop with prop protection on.
+- A 200-prop contraption with Circuit wires and a Chip: save, restart the map, load and paste queued.

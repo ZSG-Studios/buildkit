@@ -1,0 +1,47 @@
+/// <summary>
+/// A player's request to copy objects into their blueprint, as the tool hands it to the host.
+/// The tool has already fired the tool action and checked the aimed object; the host checks the rest.
+/// </summary>
+public sealed class BlueprintCopyRequest
+{
+	/// <summary>
+	/// Who is copying.
+	/// </summary>
+	public Connection Caller { get; set; }
+
+	/// <summary>
+	/// The aimed object: the start of a connected selection. Unused for an area selection.
+	/// </summary>
+	public GameObject Target { get; set; }
+
+	/// <summary>
+	/// The aimed point in the world: the copy origin, and the centre of an area selection.
+	/// </summary>
+	public Vector3 Point { get; set; }
+
+	/// <summary>
+	/// The player's view yaw, which becomes the blueprint's forward.
+	/// </summary>
+	public float Yaw { get; set; }
+
+	/// <summary>
+	/// Connected or area selection.
+	/// </summary>
+	public BlueprintSelectMode Mode { get; set; }
+
+	/// <summary>
+	/// The edge length of the area selection box. The host clamps it to the policy.
+	/// </summary>
+	public float AreaSize { get; set; }
+
+	/// <summary>
+	/// For an area selection, also take everything connected to what's in the box.
+	/// </summary>
+	public bool AreaConnected { get; set; }
+
+	/// <summary>
+	/// Whether the caller may copy an object. Null uses the object's own access rule
+	/// (<c>HasAccess</c>, which follows Sandbox's prop protection).
+	/// </summary>
+	public System.Func<GameObject, bool> CanAccess { get; set; }
+}

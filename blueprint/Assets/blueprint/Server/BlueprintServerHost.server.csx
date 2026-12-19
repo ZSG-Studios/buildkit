@@ -3,21 +3,185 @@
 // Every Blueprint rule and action is decided here. Startup code below plugs it into BlueprintHost.
 //
 
-BlueprintHost.Hooks().Probe = ( Connection caller, GameObject target ) => BlueprintServerHost.Probe( caller, target );
+BlueprintHost.Hooks().Copy = ( BlueprintCopyRequest request ) => BlueprintServerHost.Copy( request );
+BlueprintHost.Hooks().UploadBegin = ( Connection caller, int length, int count ) => BlueprintServerHost.UploadBegin( caller, length, count );
+BlueprintHost.Hooks().UploadChunk = ( Connection caller, int index, string chunk ) => BlueprintServerHost.UploadChunk( caller, index, chunk );
+BlueprintHost.Hooks().Paste = ( BlueprintPasteRequest request ) => BlueprintServerHost.Paste( request );
+BlueprintHost.Hooks().Progress = ( Connection caller ) => BlueprintServerHost.Progress( caller );
+BlueprintHost.Hooks().Clear = ( Connection caller ) => BlueprintServerHost.Clear( caller );
 
 /// <summary>
-/// The host side of Blueprint.
+/// The host side of Blueprint: copy, transfer and paste, each checked against <see cref="BlueprintPolicy"/>.
 /// </summary>
 public static class BlueprintServerHost
 {
 	/// <summary>
-	/// Whether <paramref name="caller"/> may use Blueprint on <paramref name="target"/>: null, or a refusal reason code.
+	/// Copies the request's selection into the caller's blueprint.
 	/// </summary>
-	public static string Probe( Connection caller, GameObject target )
+	public static BlueprintResult Copy( BlueprintCopyRequest request )
+	{
+		var policy = BlueprintPolicy.Current();
+		var caller = request?.Caller;
+		var refused = CheckCaller( caller, policy );
+		if ( refused is not null ) return BlueprintResult.Refuse( refused );
+
+		var canAccess = request.CanAccess ?? (( GameObject go ) => go.HasAccess( caller ));
+		List<GameObject> objects;
+		if ( request.Mode == BlueprintSelectMode.Area )
+		{
+			var box = BlueprintSelector.AreaBox( request.Point, request.AreaSize, policy.MaxAreaSize );
+			objects = BlueprintSelector.Area( Game.ActiveScene, box, request.AreaConnected, canAccess );
+		}
+		else
+		{
+			if ( !request.Target.IsValid() ) return BlueprintResult.Refuse( "blueprint.refuse.no_target" );
+			if ( ToolMode.IsWorldObject( request.Target ) ) return BlueprintResult.Refuse( "blueprint.refuse.no_target" );
+			if ( !canAccess( request.Target ) ) return BlueprintResult.Refuse( "blueprint.refuse.not_yours" );
+			objects = BlueprintSelector.Connected( request.Target, canAccess );
+		}
+
+		if ( objects.Count == 0 ) return BlueprintResult.Refuse( "blueprint.refuse.nothing_selected" );
+		if ( objects.Count > policy.MaxObjects ) return BlueprintResult.Refuse( "blueprint.refuse.too_many" );
+
+		var origin = BlueprintPlacement.Origin( request.Point, request.Yaw );
+		var text = BlueprintData.Write( DuplicationData.CreateFromObjects( objects, origin ), origin );
+		if ( text.Length > policy.MaxChars ) return BlueprintResult.Refuse( "blueprint.refuse.too_big" );
+
+		var data = BlueprintData.Read( text );
+		if ( data is null ) return BlueprintResult.Refuse( "blueprint.refuse.bad_file" );
+
+		BlueprintSessions.For( caller ).Clip = new BlueprintClip( data );
+		return new BlueprintResult { Count = data.Count, Total = data.Count, Text = text, Done = true };
+	}
+
+	/// <summary>
+	/// Starts an upload of <paramref name="length"/> characters in <paramref name="count"/> chunks.
+	/// </summary>
+	public static BlueprintResult UploadBegin( Connection caller, int length, int count )
+	{
+		var policy = BlueprintPolicy.Current();
+		var refused = CheckCaller( caller, policy );
+		if ( refused is not null ) return BlueprintResult.Refuse( refused );
+
+		BlueprintSessions.Prune();
+		var session = BlueprintSessions.For( caller );
+		if ( session.IsPasting ) return BlueprintResult.Refuse( "blueprint.refuse.busy" );
+
+		refused = session.Upload.Begin( length, count, policy.MaxChars, policy.ChunkChars );
+		return refused is null ? new BlueprintResult { Total = count } : BlueprintResult.Refuse( refused );
+	}
+
+	/// <summary>
+	/// Adds an upload chunk. After the last one the blueprint is checked and becomes the caller's.
+	/// </summary>
+	public static BlueprintResult UploadChunk( Connection caller, int index, string chunk )
+	{
+		var policy = BlueprintPolicy.Current();
+		var refused = CheckCaller( caller, policy );
+		if ( refused is not null ) return BlueprintResult.Refuse( refused );
+
+		var upload = BlueprintSessions.For( caller ).Upload;
+		refused = upload.Add( index, chunk );
+		if ( refused is not null ) return BlueprintResult.Refuse( refused );
+		if ( !upload.IsComplete ) return new BlueprintResult { Count = index + 1 };
+
+		var text = upload.Text();
+		upload.Reset();
+
+		var data = BlueprintData.Read( text );
+		if ( data is null || data.Count == 0 ) return BlueprintResult.Refuse( "blueprint.refuse.bad_file" );
+		if ( data.Count > policy.MaxObjects ) return BlueprintResult.Refuse( "blueprint.refuse.too_many" );
+
+		BlueprintSessions.For( caller ).Clip = new BlueprintClip( data );
+		return new BlueprintResult { Count = data.Count, Total = data.Count, Done = true };
+	}
+
+	/// <summary>
+	/// Starts a queued paste of the caller's blueprint.
+	/// </summary>
+	public static BlueprintResult Paste( BlueprintPasteRequest request )
+	{
+		var policy = BlueprintPolicy.Current();
+		var caller = request?.Caller;
+		var refused = CheckCaller( caller, policy );
+		if ( refused is not null ) return BlueprintResult.Refuse( refused );
+
+		var session = BlueprintSessions.For( caller );
+		var clip = session.Clip;
+		if ( clip is null ) return BlueprintResult.Refuse( "blueprint.refuse.no_copy" );
+		if ( !clip.IsReady ) return BlueprintResult.Refuse( "blueprint.refuse.loading" );
+		if ( session.IsPasting ) return BlueprintResult.Refuse( "blueprint.refuse.busy" );
+		if ( RealTime.Now - session.LastPaste < policy.PasteCooldown ) return BlueprintResult.Refuse( "blueprint.refuse.cooldown" );
+		if ( clip.Data.Count > policy.MaxObjects ) return BlueprintResult.Refuse( "blueprint.refuse.too_many" );
+
+		var placement = Placement( request, clip.Data, policy, out refused );
+		if ( refused is not null ) return BlueprintResult.Refuse( refused );
+
+		var scene = Game.ActiveScene;
+		if ( !BlueprintSpawnEvents.Allow( scene, clip.Spawner, placement, caller ) ) return BlueprintResult.Refuse( "blueprint.refuse.not_allowed" );
+
+		var job = new BlueprintPasteJob( scene, caller, clip.Data, placement, request.Frozen, request.KeepConstraints );
+		refused = job.Prepare();
+		if ( refused is not null ) return BlueprintResult.Refuse( refused );
+
+		request.OnCreated?.Invoke( job.Roots.ToList() );
+		BlueprintSpawnEvents.Spawned( scene, clip.Spawner, placement, caller, job.Roots );
+
+		session.Job = job;
+		session.LastPaste = RealTime.Now;
+		BlueprintPasteRunner.Start( scene, job, caller );
+		return new BlueprintResult { Count = 0, Total = job.Total };
+	}
+
+	static Transform Placement( BlueprintPasteRequest request, BlueprintData data, BlueprintPolicy policy, out string refused )
+	{
+		refused = null;
+		if ( request.AtOriginal )
+		{
+			if ( !policy.AllowOriginalPosition ) refused = "blueprint.refuse.original_off";
+			else if ( data.Origin is null ) refused = "blueprint.refuse.no_origin";
+			return data.Origin ?? global::Transform.Zero;
+		}
+
+		if ( request.Point is not { } point )
+		{
+			refused = "blueprint.refuse.no_target";
+			return global::Transform.Zero;
+		}
+
+		if ( !request.Player.IsValid() ) refused = "blueprint.refuse.unavailable";
+		else if ( request.Player.WorldPosition.Distance( point ) > policy.MaxPasteDistance ) refused = "blueprint.refuse.too_far";
+
+		return BlueprintPlacement.OnSurface( point, request.Yaw, data.Bounds );
+	}
+
+	/// <summary>
+	/// The caller's running paste.
+	/// </summary>
+	public static BlueprintResult Progress( Connection caller )
+	{
+		var job = BlueprintSessions.For( caller )?.Job;
+		if ( job is null ) return new BlueprintResult { Done = true };
+
+		return new BlueprintResult { Count = job.Spawned, Total = job.Total, Done = job.IsDone };
+	}
+
+	/// <summary>
+	/// Forgets the caller's blueprint and upload.
+	/// </summary>
+	public static BlueprintResult Clear( Connection caller )
+	{
+		var session = BlueprintSessions.For( caller );
+		if ( session is null ) return BlueprintResult.Refuse( "blueprint.refuse.unavailable" );
+
+		session.Clip = null;
+		session.Upload.Reset();
+		return new BlueprintResult { Done = true };
+	}
+
+	static string CheckCaller( Connection caller, BlueprintPolicy policy )
 	{
 		if ( caller is null ) return "blueprint.refuse.unavailable";
-		if ( !target.IsValid() ) return "blueprint.refuse.no_target";
-
-		return null;
+		return policy.Allow?.Invoke( caller );
 	}
 }

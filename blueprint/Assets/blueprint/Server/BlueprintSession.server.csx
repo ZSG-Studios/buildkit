@@ -1,0 +1,80 @@
+//
+// Host only. What the host keeps per player between their Blueprint actions.
+//
+
+/// <summary>
+/// One player's Blueprint state on the host.
+/// </summary>
+public sealed class BlueprintSession
+{
+	/// <summary>
+	/// The blueprint they would paste, or null.
+	/// </summary>
+	public BlueprintClip Clip { get; set; }
+
+	/// <summary>
+	/// Their upload in progress.
+	/// </summary>
+	public BlueprintAssembler Upload { get; private set; } = new();
+
+	/// <summary>
+	/// Their running or last paste.
+	/// </summary>
+	public BlueprintPasteJob Job { get; set; }
+
+	/// <summary>
+	/// When their last paste started (RealTime.Now), or a large negative number.
+	/// </summary>
+	public double LastPaste { get; set; } = -1e9;
+
+	/// <summary>
+	/// True while one of their pastes is still coming in.
+	/// </summary>
+	public bool IsPasting => Job is { IsDone: false };
+}
+
+/// <summary>
+/// Every player's Blueprint state on the host, by connection id.
+/// </summary>
+public static class BlueprintSessions
+{
+	static readonly Dictionary<Guid, BlueprintSession> sessions = new();
+
+	/// <summary>
+	/// <paramref name="player"/>'s state, created on first use. Null for no player.
+	/// </summary>
+	public static BlueprintSession For( Connection player )
+	{
+		if ( player is null ) return null;
+
+		if ( !sessions.TryGetValue( player.Id, out var session ) )
+		{
+			session = new BlueprintSession();
+			sessions[player.Id] = session;
+		}
+
+		return session;
+	}
+
+	/// <summary>
+	/// Drops <paramref name="player"/>'s state, cancelling a paste that is still running.
+	/// </summary>
+	public static void Forget( Connection player )
+	{
+		if ( player is null || !sessions.TryGetValue( player.Id, out var session ) ) return;
+
+		if ( session.IsPasting ) session.Job.Cancel();
+		sessions.Remove( player.Id );
+	}
+
+	/// <summary>
+	/// Drops the state of players who have left.
+	/// </summary>
+	public static void Prune()
+	{
+		foreach ( var id in sessions.Keys.ToList() )
+		{
+			if ( Connection.Find( id ) is null ) sessions.Remove( id );
+		}
+	}
+}

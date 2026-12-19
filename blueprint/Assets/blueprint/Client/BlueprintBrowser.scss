@@ -1,0 +1,108 @@
+@import "/UI/Theme.scss";
+
+.blueprint-browser
+{
+	flex-direction: column;
+	width: 100%;
+	flex-shrink: 0;
+	gap: 6px;
+	font-size: $ui-settings-font;
+	color: $ui-text;
+
+	.row
+	{
+		flex-direction: row;
+		align-items: center;
+		gap: 4px;
+	}
+
+	.holding, .path, .heading
+	{
+		color: $ui-text-muted;
+	}
+
+	.heading
+	{
+		margin-top: $ui-section-gap;
+		color: $ui-sidebar-heading-text;
+	}
+
+	.name
+	{
+		flex-grow: 1;
+		background-color: $ui-control-bg;
+		border: 1px solid $ui-control-border;
+		border-radius: $hud-radius-sm;
+		padding: 4px 6px;
+	}
+
+	.icon
+	{
+		font-family: $ui-icon;
+		font-variation-settings: $ui-icon-filled-axes;
+	}
+
+	.button
+	{
+		flex-direction: row;
+		align-items: center;
+		gap: 4px;
+		padding: 4px 8px;
+		border-radius: $hud-radius-sm;
+		background-color: $ui-button-bg;
+		color: $ui-text-strong;
+		cursor: pointer;
+		pointer-events: all;
+
+		&:hover
+		{
+			background-color: $ui-hover-fill;
+		}
+	}
+
+	.list
+	{
+		flex-direction: column;
+		max-height: 320px;
+		overflow-y: scroll;
+		background-color: $ui-well;
+		border-radius: $hud-radius-sm;
+	}
+
+	.entry
+	{
+		flex-direction: row;
+		align-items: center;
+		gap: 6px;
+		padding: 4px 6px;
+		border: 1px solid transparent;
+		cursor: pointer;
+		pointer-events: all;
+
+		.text
+		{
+			flex-grow: 1;
+		}
+
+		// The check takes its space even when hidden, so selecting never moves anything.
+		.check
+		{
+			opacity: 0;
+		}
+
+		&:hover
+		{
+			background-color: $ui-hover-fill;
+		}
+
+		&.selected
+		{
+			border-color: $color-accent;
+
+			.check
+			{
+				opacity: 1;
+			}
+		}
+	}
+}

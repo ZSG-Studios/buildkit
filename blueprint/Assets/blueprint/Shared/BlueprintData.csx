@@ -1,0 +1,90 @@
+using System.Text.Json.Nodes;
+
+/// <summary>
+/// A blueprint as saved, sent and pasted: the Duplicator's own <see cref="DuplicationData"/> JSON, plus
+/// where it was copied from (<see cref="OriginKey"/>) so it can go back to the same place. Sandbox's
+/// Duplicator ignores the extra field, so a blueprint file is also a valid dupe, and a dupe a blueprint.
+/// </summary>
+public sealed class BlueprintData
+{
+	/// <summary>
+	/// The JSON field holding the world transform the blueprint was copied around.
+	/// </summary>
+	public const string OriginKey = "BlueprintOrigin";
+
+	/// <summary>
+	/// The serialized root objects, in selection space (see <see cref="DuplicationData"/>).
+	/// </summary>
+	public JsonArray Objects { get; private set; }
+
+	/// <summary>
+	/// The bounds of every object, in selection space.
+	/// </summary>
+	public BBox Bounds { get; private set; }
+
+	/// <summary>
+	/// Where the selection space sat in the world when it was copied, or null for a plain dupe.
+	/// </summary>
+	public Transform? Origin { get; private set; }
+
+	/// <summary>
+	/// Cloud packages the objects use.
+	/// </summary>
+	public List<string> Packages { get; private set; }
+
+	/// <summary>
+	/// The JSON this was read from.
+	/// </summary>
+	public string Text { get; private set; }
+
+	/// <summary>
+	/// How many root objects the blueprint holds.
+	/// </summary>
+	public int Count => Objects?.Count ?? 0;
+
+	/// <summary>
+	/// Writes a Duplicator copy as blueprint JSON, remembering <paramref name="origin"/>.
+	/// </summary>
+	public static string Write( DuplicationData dupe, Transform origin )
+	{
+		var root = JsonNode.Parse( Json.Serialize( dupe ) ).AsObject();
+		root[OriginKey] = Json.ToNode( origin );
+		return root.ToJsonString();
+	}
+
+	/// <summary>
+	/// Reads blueprint or dupe JSON, or returns null when it isn't one.
+	/// </summary>
+	public static BlueprintData Read( string text )
+	{
+		if ( string.IsNullOrWhiteSpace( text ) ) return null;
+
+		try
+		{
+			if ( JsonNode.Parse( text ) is not JsonObject root ) return null;
+			if ( root["Objects"] is not JsonArray objects ) return null;
+
+			var data = new BlueprintData { Objects = objects, Text = text };
+			if ( root["Bounds"] is { } bounds ) data.Bounds = Json.FromNode<BBox>( bounds );
+			if ( root[OriginKey] is { } origin ) data.Origin = Json.FromNode<Transform>( origin );
+			data.Packages = root["Packages"] is { } packages ? Json.FromNode<List<string>>( packages ) : new List<string>();
+			data.Packages ??= new List<string>();
+			return data;
+		}
+		catch ( Exception )
+		{
+			return null;
+		}
+	}
+
+	/// <summary>
+	/// This blueprint as Duplicator data without preview models: what limits and spawn events read.
+	/// </summary>
+	public DuplicationData ToDuplication() => new()
+	{
+		Objects = Objects,
+		Bounds = Bounds,
+		Packages = Packages,
+		PreviewModels = new()
+	};
+}
