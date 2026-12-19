@@ -1,6 +1,13 @@
 # Blueprint changelog
 
 ## Unreleased
+- Hardening after review:
+  - NaN and infinite numbers can't bypass the reach check: bounds or origins that aren't finite make a file unreadable (`bad_file`), objects whose transforms aren't finite refuse the paste (`bad_file`), a non-finite aim point or area centre is no target, and every distance check fails on NaN.
+  - `BlueprintPolicy.MaxScale` (100): a paste with any object scaled past it is refused (`too_large`).
+  - The paste driver cancels a paste between ticks once its player has left, without waiting for another action.
+  - A loaded blueprint is held by the owner (ghost, Paste hint) only after the host accepts the upload; a refused upload keeps the previous one.
+  - Architecture documents why uploads skip `FireToolAction`, why paste skips `CanTarget`, and what the area copy reach covers.
+  - Tests: non-finite bounds, origins, object, child and aim positions; scale limit; driver cancel on departure; held-only-after-accept uploads.
 - Host validation fixes:
   - The blocklist now also refuses action graph components and the legacy gradient and cubemap fog, as the Duplicator does; pasted objects are read with scripts disabled.
   - Reach is checked against every object a paste would make, not just the aim point, so a hand-made file can't place objects far away through object offsets, bounds or its original position. Original-position pastes need a player too.
