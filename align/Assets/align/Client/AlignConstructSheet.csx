@@ -22,11 +22,12 @@ public sealed class AlignConstructSheet : Panel
 
 		var header = AddChild<Panel>( "align-header" );
 		header.AddChild<Label>( "align-title" ).Text = "#align.sheet.constructs";
-		header.AddChild( new Button( "#align.sheet.average", "functions", () => tool.AverageConstructs() ) );
-		header.AddChild( new Button( "#align.sheet.clear", "delete_sweep", () => tool.ClearConstructs() ) );
+		AddButton( header, "#align.sheet.average", "functions", () => tool.AverageConstructs() );
+		AddButton( header, "#align.sheet.clear", "delete_sweep", () => tool.ClearConstructs() );
 
 		list = AddChild<Panel>( "align-list" );
 
+		// Sandbox draws only the custom sheet for a tool that has one, so the [Property] rows go here.
 		var settings = AddChild<UISheet>( "align-settings" );
 		settings.Target = Game.TypeLibrary.GetSerializedObject( tool ).Where( p => UISheet.PropertiesAndButtons( p ) ).ToList();
 
@@ -75,10 +76,28 @@ public sealed class AlignConstructSheet : Panel
 		row.AddChild<Label>( "align-kind" ).Text = AlignConstructNames.Kind( construct.Kind );
 		row.AddChild<Label>( "align-source" ).Text = AlignConstructNames.Pick( construct.Source );
 
-		var useSource = row.AddChild( new Button( "#align.sheet.use_source", "logout", () => tool.SourceSlot = slot ) );
-		useSource.SetClass( "active", isSource );
-		var useTarget = row.AddChild( new Button( "#align.sheet.use_target", "login", () => tool.TargetSlot = slot ) );
-		useTarget.SetClass( "active", isTarget );
-		row.AddChild( new Button( null, "close", () => tool.RemoveConstruct( index ) ) );
+		AddButton( row, "#align.sheet.use_source", "logout", () => tool.SourceSlot = slot ).SetClass( "active", isSource );
+		AddButton( row, "#align.sheet.use_target", "login", () => tool.TargetSlot = slot ).SetClass( "active", isTarget );
+		var remove = AddButton( row, "#align.sheet.remove", "close", () => tool.RemoveConstruct( index ) );
+		remove.MakeIconOnly();
+
+		// MakeIconOnly copies the label's resolved text (without the phrase's '#'), so give the tooltip the phrase itself.
+		remove.Tooltip = "#align.sheet.remove";
+	}
+
+	/// <summary>
+	/// A Sandbox-themed button with a phrase and an icon.
+	/// </summary>
+	static UIButton AddButton( Panel parent, string text, string icon, System.Action action )
+	{
+		var button = parent.AddChild<UIButton>();
+		button.Text = text;
+		button.Icon = icon;
+		button.AddEventListener( "onclick", ( PanelEvent e ) =>
+		{
+			action();
+			e.StopPropagation();
+		} );
+		return button;
 	}
 }

@@ -81,6 +81,13 @@ public static class AlignRequestCheckTests
 			tool.Apply( point, (AlignActionMode)99, 0, 0, true, false, 0f, 8f, 0f, Vector3.Zero, default,
 				AlignSpace.World, AlignNudgeDirection.Up, 4f, 1f );
 			check.Near( before, target.WorldPosition, 0.0001f, "the action RPC moves nothing for unknown enums" );
+
+			// The same RPCs with known values do reach the host, so the refusals above came from the checks.
+			tool.Pick( point, AlignPickMode.HitPosition );
+			check.Equal( 1, tool.Constructs.Count, "the pick RPC with a known mode adds a construct" );
+			tool.Apply( point, AlignActionMode.NudgeMove, 0, 0, true, false, 0f, 8f, 0f, Vector3.Zero, default,
+				AlignSpace.World, AlignNudgeDirection.Up, 4f, 1f );
+			check.Near( before + Vector3.Up * 4, target.WorldPosition, 0.01f, "the action RPC with known values moves the box" );
 		}
 		finally
 		{

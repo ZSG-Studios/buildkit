@@ -60,8 +60,13 @@ public static class AlignPicker
 				if ( normal.IsNearlyZero() ) return "align.refuse.degenerate";
 				return Add( set, AlignConstruct.Create( AlignConstructKind.Plane, mode, anchor, hit, normal ) );
 
-			default:
+			case AlignPickMode.Midpoint:
+			case AlignPickMode.LineTwoPoints:
+			case AlignPickMode.PlaneThreePoints:
 				return AddClick( set, mode, AlignConstruct.Create( AlignConstructKind.Point, mode, anchor, hit, Vector3.Zero ) );
+
+			default:
+				return "align.refuse.bad_setting";
 		}
 	}
 
@@ -104,10 +109,13 @@ public static class AlignPicker
 				if ( direction.IsNearlyZero() ) return "align.refuse.degenerate";
 				return Add( set, AlignConstruct.Create( AlignConstructKind.Line, mode, anchor, positions[0], direction ) );
 
-			default:
+			case AlignPickMode.PlaneThreePoints:
 				var normal = AlignMath.PlaneNormal( positions[0], positions[1], positions[2] );
 				if ( normal.IsNearlyZero() ) return "align.refuse.degenerate";
 				return Add( set, AlignConstruct.Create( AlignConstructKind.Plane, mode, anchor, positions[0], normal ) );
+
+			default:
+				return "align.refuse.bad_setting";
 		}
 	}
 

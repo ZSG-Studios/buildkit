@@ -17,7 +17,7 @@ public static class AlignHostGapTests
 			var box = scene.Box( new Vector3( 0, 0, 500 ) );
 			var start = box.WorldPosition;
 			var request = new AlignActionRequest { Mode = AlignActionMode.NudgeMove, Target = box, Constructs = tool.Constructs, NudgeStep = 5f, Space = AlignSpace.World, NudgeDirection = AlignNudgeDirection.Up };
-			check.Equal( "align.refuse.unavailable", tool.RunAction( Connection.Local, request ), "no player, no action" );
+			check.Equal( "align.refuse.no_player", tool.RunAction( Connection.Local, request ), "no player, no action" );
 			check.Near( start, box.WorldPosition, 0.0001f, "the box stayed put" );
 			check.Equal( 0, Game.ActiveScene.GetAll<AlignUndoMarker>().Count(), "no orphan undo marker" );
 

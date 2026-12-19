@@ -39,6 +39,25 @@ public sealed class AlignRateLimit
 	public int Count( Guid player ) => times.TryGetValue( player, out var recent ) ? recent.Count : 0;
 
 	/// <summary>
+	/// How many players have requests on record.
+	/// </summary>
+	public int Players => times.Count;
+
+	/// <summary>
+	/// Forgets every player whose id isn't in <paramref name="connected"/>. Returns how many were forgotten.
+	/// </summary>
+	public int Prune( HashSet<Guid> connected )
+	{
+		var gone = times.Keys.Where( id => !connected.Contains( id ) ).ToList();
+		foreach ( var id in gone )
+		{
+			times.Remove( id );
+		}
+
+		return gone.Count;
+	}
+
+	/// <summary>
 	/// Forgets every player's requests.
 	/// </summary>
 	public void Clear() => times.Clear();

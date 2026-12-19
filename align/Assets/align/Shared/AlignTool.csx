@@ -32,91 +32,91 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 	/// <summary>
 	/// What secondary fire picks.
 	/// </summary>
-	[Property, Group( "#align.group.pick" ), Title( "#align.setting.pick" )]
+	[Property, Group( "#align.group.pick" ), Title( "#align.setting.pick" ), Order( 0 )]
 	public AlignPickMode PickMode { get; set; } = AlignPickMode.HitPosition;
 
 	/// <summary>
 	/// What primary fire does.
 	/// </summary>
-	[Property, Group( "#align.group.action" ), Title( "#align.setting.action" )]
+	[Property, Group( "#align.group.action" ), Title( "#align.setting.action" ), Order( 10 )]
 	public AlignActionMode Action { get; set; } = AlignActionMode.MoveToPoint;
 
 	/// <summary>
 	/// The construct the action starts from (move from, line to turn, rotation axis, mirror plane). 0 picks the first that fits.
 	/// </summary>
-	[Property, Group( "#align.group.action" ), Title( "#align.setting.source" ), Range( 0, 64 ), Step( 1 )]
+	[Property, Group( "#align.group.action" ), Title( "#align.setting.source" ), Order( 11 ), Range( 0, 64 ), Step( 1 )]
 	public int SourceSlot { get; set; }
 
 	/// <summary>
 	/// The construct the action goes to (move to, line to align with). 0 picks the next that fits after the source.
 	/// </summary>
-	[Property, Group( "#align.group.action" ), Title( "#align.setting.target" ), Range( 0, 64 ), Step( 1 )]
+	[Property, Group( "#align.group.action" ), Title( "#align.setting.target" ), Order( 12 ), Range( 0, 64 ), Step( 1 )]
 	public int TargetSlot { get; set; }
 
 	/// <summary>
 	/// Align lines: also slide the source line onto the target line.
 	/// </summary>
-	[Property, Group( "#align.group.lines" ), Title( "#align.setting.move_onto" )]
+	[Property, Group( "#align.group.lines" ), Title( "#align.setting.move_onto" ), Order( 20 )]
 	public bool MoveOntoLine { get; set; } = true;
 
 	/// <summary>
 	/// Align lines: point the source line against the target line instead of along it.
 	/// </summary>
-	[Property, Group( "#align.group.lines" ), Title( "#align.setting.reverse" )]
+	[Property, Group( "#align.group.lines" ), Title( "#align.setting.reverse" ), Order( 21 )]
 	public bool ReverseLine { get; set; }
 
 	/// <summary>
 	/// Rotate around line: degrees per click.
 	/// </summary>
-	[Property, Group( "#align.group.lines" ), Title( "#align.setting.rotate_angle" ), Range( -360, 360 ), Step( 0.5f )]
+	[Property, Group( "#align.group.lines" ), Title( "#align.setting.rotate_angle" ), Order( 22 ), Range( -360, 360 ), Step( 0.5f )]
 	public float RotateAngle { get; set; } = 90f;
 
 	/// <summary>
 	/// Snap to grid: grid size in units.
 	/// </summary>
-	[Property, Group( "#align.group.grid" ), Title( "#align.setting.grid_size" ), Range( 0.125f, 1024 ), Step( 0.125f )]
+	[Property, Group( "#align.group.grid" ), Title( "#align.setting.grid_size" ), Order( 30 ), Range( 0.125f, 1024 ), Step( 0.125f )]
 	public float GridSize { get; set; } = 8f;
 
 	/// <summary>
 	/// Snap to grid: angle step in degrees, 0 keeps the angles.
 	/// </summary>
-	[Property, Group( "#align.group.grid" ), Title( "#align.setting.grid_angle" ), Range( 0, 180 ), Step( 1 )]
+	[Property, Group( "#align.group.grid" ), Title( "#align.setting.grid_angle" ), Order( 31 ), Range( 0, 180 ), Step( 1 )]
 	public float GridAngle { get; set; } = 15f;
 
 	/// <summary>
 	/// Offset: distance to move.
 	/// </summary>
-	[Property, Group( "#align.group.offset" ), Title( "#align.setting.offset_position" )]
+	[Property, Group( "#align.group.offset" ), Title( "#align.setting.offset_position" ), Order( 40 )]
 	public Vector3 OffsetPosition { get; set; }
 
 	/// <summary>
 	/// Offset: angles to turn.
 	/// </summary>
-	[Property, Group( "#align.group.offset" ), Title( "#align.setting.offset_angles" )]
+	[Property, Group( "#align.group.offset" ), Title( "#align.setting.offset_angles" ), Order( 41 )]
 	public Angles OffsetAngles { get; set; }
 
 	/// <summary>
 	/// Offset and nudges: the prop's axes or the world's.
 	/// </summary>
-	[Property, Group( "#align.group.offset" ), Title( "#align.setting.space" )]
+	[Property, Group( "#align.group.offset" ), Title( "#align.setting.space" ), Order( 42 )]
 	public AlignSpace Space { get; set; } = AlignSpace.Local;
 
 	/// <summary>
 	/// Nudges: the axis to move along or turn around.
 	/// </summary>
-	[Property, Group( "#align.group.nudge" ), Title( "#align.setting.nudge_direction" )]
+	[Property, Group( "#align.group.nudge" ), Title( "#align.setting.nudge_direction" ), Order( 50 )]
 	public AlignNudgeDirection NudgeDirection { get; set; } = AlignNudgeDirection.Up;
 
 	/// <summary>
 	/// Nudge move: units per click.
 	/// </summary>
-	[Property, Group( "#align.group.nudge" ), Title( "#align.setting.nudge_step" ), Range( 0.01f, 256 ), Step( 0.01f )]
+	[Property, Group( "#align.group.nudge" ), Title( "#align.setting.nudge_step" ), Order( 51 ), Range( 0.01f, 256 ), Step( 0.01f )]
 	public float NudgeStep { get; set; } = 1f;
 
 	/// <summary>
 	/// Nudge rotate: degrees per click.
 	/// </summary>
-	[Property, Group( "#align.group.nudge" ), Title( "#align.setting.nudge_angle" ), Range( 0.01f, 180 ), Step( 0.01f )]
+	[Property, Group( "#align.group.nudge" ), Title( "#align.setting.nudge_angle" ), Order( 52 ), Range( 0.01f, 180 ), Step( 0.01f )]
 	public float NudgeAngle { get; set; } = 1f;
 
 	/// <summary>
@@ -137,12 +137,13 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 	}
 
 	/// <summary>
-	/// The crosshair is valid over an object primary fire could move, and the constructs are drawn.
+	/// The crosshair is valid over an object primary fire could move (not the map, and one this
+	/// player may change), and the constructs are drawn.
 	/// </summary>
 	public override void OnControl()
 	{
 		var select = TraceSelect();
-		IsValidState = select.IsValid() && !select.IsWorld;
+		IsValidState = select.IsValid() && !select.IsWorld && OwnableExtensions.HasAccess( select.GameObject, Connection.Local );
 
 		var source = SourceIndex();
 		AlignConstructDraw.Draw( Scene, constructs, source, TargetIndex( source ) );
@@ -245,7 +246,7 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 	public string RunAction( Connection caller, AlignActionRequest request )
 	{
 		// Without a player there is no undo history to add the entry to, so don't move anything.
-		if ( !Player.IsValid() ) return "align.refuse.unavailable";
+		if ( !Player.IsValid() ) return "align.refuse.no_player";
 
 		var act = AlignHost.Hooks().Act;
 		var result = act is null ? null : act( caller, request );
@@ -301,9 +302,18 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 	[Rpc.Host( NetFlags.OwnerOnly )]
 	public void AverageConstructs()
 	{
+		// Adding a construct is a pick, so a host game sees it as secondary fire.
+		if ( !FireToolAction( ToolInput.Secondary ) ) return;
+
 		var caller = Rpc.Caller;
 		var reason = RunAverage( caller );
-		if ( reason is not null ) AlignRefuse.Send( caller, reason );
+		if ( reason is not null )
+		{
+			AlignRefuse.Send( caller, reason );
+			return;
+		}
+
+		FirePostToolAction( ToolInput.Secondary );
 	}
 
 	/// <summary>
@@ -326,7 +336,7 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 	[Rpc.Host( NetFlags.OwnerOnly )]
 	public void RemoveConstruct( int index )
 	{
-		if ( constructs.RemoveAt( index ) ) SendConstructs();
+		EditConstructs( Rpc.Caller, false, index );
 	}
 
 	/// <summary>
@@ -335,8 +345,33 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 	[Rpc.Host( NetFlags.OwnerOnly )]
 	public void ClearConstructs()
 	{
-		constructs.Clear();
-		SendConstructs();
+		EditConstructs( Rpc.Caller, true, -1 );
+	}
+
+	/// <summary>
+	/// Host: clears the construct list, or removes the construct at <paramref name="index"/>, for
+	/// <paramref name="caller"/>. Goes through the host game's tool-action events (as reload) and the
+	/// host's rate limit, then sends the owner the new list. Returns whether it was allowed to run.
+	/// </summary>
+	public bool EditConstructs( Connection caller, bool clear, int index )
+	{
+		if ( !FireToolAction( ToolInput.Reload ) ) return false;
+
+		var admit = AlignHost.Hooks().Edit;
+		var reason = admit is null ? "align.refuse.unavailable" : admit( caller );
+		if ( reason is not null )
+		{
+			AlignRefuse.Send( caller, reason );
+			return false;
+		}
+
+		var changed = true;
+		if ( clear ) constructs.Clear();
+		else changed = constructs.RemoveAt( index );
+
+		if ( changed ) SendConstructs();
+		FirePostToolAction( ToolInput.Reload );
+		return true;
 	}
 
 	/// <summary>

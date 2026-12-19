@@ -45,6 +45,20 @@ public static class AlignViewTests
 			check.True( Rows( sheet )[0].HasClass( "source" ), "the auto source is marked" );
 			check.True( Rows( sheet )[1].HasClass( "target" ), "the auto target is marked" );
 
+			// Buttons are Sandbox's themed UIButton: Average and Clear in the header, From, To and an
+			// icon-only Remove (its phrase in the tooltip) on every row.
+			var buttons = sheet.Descendants.OfType<UIButton>().ToList();
+			check.Equal( 2 + 4 * 3, buttons.Count, "two header buttons and three per row" );
+			var firstRow = Rows( sheet )[0].Descendants.OfType<UIButton>().ToList();
+			check.True( firstRow.Count == 3 && firstRow[0].HasClass( "active" ) && !firstRow[1].HasClass( "active" ), "the source row's From button is active" );
+			if ( firstRow.Count == 3 )
+			{
+				check.Equal( "#align.sheet.remove", firstRow[2].Tooltip, "remove has its phrase as tooltip" );
+				check.Equal( "", firstRow[2].Text ?? "", "remove has no text" );
+				check.Equal( "close", firstRow[2].Icon, "remove shows its icon" );
+			}
+			check.True( buttons.All( x => x.HasClass( "menu-control" ) ), "every button has Sandbox's control style" );
+
 			tool.SourceSlot = 2;
 			tool.TargetSlot = 1;
 			sheet.Tick();

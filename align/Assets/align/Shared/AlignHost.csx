@@ -20,6 +20,12 @@ public sealed class AlignHostHooks
 	/// Performs an action on the request's target. Never returns null.
 	/// </summary>
 	public System.Func<Connection, AlignActionRequest, AlignActionResult> Act { get; set; }
+
+	/// <summary>
+	/// Whether the caller may change their construct list now (remove one or clear them).
+	/// Returns null, or a refusal reason code.
+	/// </summary>
+	public System.Func<Connection, string> Edit { get; set; }
 }
 
 /// <summary>

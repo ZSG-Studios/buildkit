@@ -57,6 +57,26 @@ public static class AlignMover
 	}
 
 	/// <summary>
+	/// Removes the undo markers of players who are no longer connected (their undo history went with
+	/// them). Markers with no owner are left alone. Returns how many were removed.
+	/// </summary>
+	public static int PruneDeparted( Scene scene, HashSet<Guid> connected )
+	{
+		if ( scene is null ) return 0;
+
+		var gone = scene.GetAll<AlignUndoMarker>()
+			.Where( x => x.IsValid() && !x.GameObject.IsDestroyed && x.OwnerId != Guid.Empty && !connected.Contains( x.OwnerId ) )
+			.ToList();
+
+		foreach ( var marker in gone )
+		{
+			marker.GameObject.Destroy();
+		}
+
+		return gone.Count;
+	}
+
+	/// <summary>
 	/// Removes the oldest undo markers of one player until at most <paramref name="keep"/> remain.
 	/// </summary>
 	public static void Trim( Scene scene, Guid ownerId, int keep )

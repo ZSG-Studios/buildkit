@@ -2,6 +2,7 @@
 
 // The Align construct list. Colours, spacing and sizes come from Sandbox's theme (UI/Theme.scss);
 // the only literal lengths are the 1px hairline borders Sandbox's own controls use.
+// Theme.scss has no spacing variable, so small gaps reuse $hud-radius-sm (Sandbox's smallest size step).
 .align-sheet
 {
 	flex-direction: column;
@@ -19,7 +20,7 @@
 		.align-title
 		{
 			flex-grow: 1;
-			@include ui-heading-text;
+			@include ui-section-header;
 		}
 	}
 
