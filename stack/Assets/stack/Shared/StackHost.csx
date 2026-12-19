@@ -1,15 +1,21 @@
 /// <summary>
-/// The host side of Stack, as hooks. The tools are shared, but the work and the rules run only on
+/// The host side of Stack, as hooks. The tool is shared, but the work and the rules run only on
 /// the host, in Server/StackServerHost.server.csx, which fills these in when it loads. Clients never
 /// have that file, so on a client every hook is null.
 /// </summary>
 public sealed class StackHostHooks
 {
 	/// <summary>
-	/// Checks whether a player may use Stack on an object. Returns null when they may, or a
-	/// refusal reason code (a phrase key) when they may not.
+	/// Starts a stack of copies of the prop behind a target for a player. Returns null when the stack
+	/// was queued, or why it was refused. The copies are placed over the next ticks, and
+	/// <see cref="StackJobEvents"/> reports each one.
 	/// </summary>
-	public System.Func<Connection, GameObject, string> Probe { get; set; }
+	public System.Func<StackStart, StackRefusal> Start { get; set; }
+
+	/// <summary>
+	/// The most copies one stack may have right now (the policy's limit), or 0 for no limit.
+	/// </summary>
+	public System.Func<int> MaxPerStack { get; set; }
 }
 
 /// <summary>

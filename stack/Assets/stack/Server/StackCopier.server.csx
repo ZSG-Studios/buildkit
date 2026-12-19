@@ -1,0 +1,87 @@
+/// <summary>
+/// Makes one networked copy of a prop, the way Sandbox's own prop spawner builds a prop, then applies
+/// the stack's copy and freeze options.
+/// </summary>
+public static class StackCopier
+{
+	/// <summary>
+	/// Sandbox's tag for props that don't collide with other props.
+	/// </summary>
+	public const string NoPropCollisionsTag = "nocollide_props";
+
+	/// <summary>
+	/// Spawns a copy of <paramref name="source"/> (a prop, see <see cref="StackSource.Find"/>) at
+	/// <paramref name="at"/>, owned by <paramref name="owner"/>. Model, skin and body groups are always
+	/// copied; material, colour and physics surface only when <paramref name="request"/> asks.
+	/// </summary>
+	public static GameObject Spawn( GameObject source, Transform at, StackRequest request, Connection owner )
+	{
+		var sourceProp = source.GetComponent<Prop>();
+
+		var go = new GameObject( false, source.Name );
+		go.Tags.Add( "removable" );
+		if ( source.Tags.Has( NoPropCollisionsTag ) ) go.Tags.Add( NoPropCollisionsTag );
+		go.WorldTransform = at;
+
+		var prop = go.AddComponent<Prop>();
+		prop.Model = sourceProp.Model;
+		prop.MaterialGroup = sourceProp.MaterialGroup;
+		prop.BodyGroups = sourceProp.BodyGroups;
+		prop.IsStatic = sourceProp.IsStatic;
+		if ( request.CopyColour ) prop.Tint = sourceProp.Tint;
+
+		if ( owner is not null ) Ownable.Set( go, owner );
+
+		// A model without physics gets a box, like Sandbox's prop spawner gives it.
+		if ( (prop.Model.Physics?.Parts?.Count ?? 0) == 0 )
+		{
+			var bounds = prop.Model.Bounds;
+			var collider = go.AddComponent<BoxCollider>();
+			collider.Scale = bounds.Size;
+			collider.Center = bounds.Center;
+			go.AddComponent<Rigidbody>();
+		}
+
+		go.NetworkSpawn( true, null );
+
+		if ( request.CopyMaterial ) CopyMaterial( source, go );
+		if ( request.CopyPhysics ) CopySurface( source, go );
+		if ( request.Freeze ) Freeze( go );
+
+		if ( go.Network.Active ) go.Network.Refresh();
+		return go;
+	}
+
+	/// <summary>
+	/// The material override of the source's renderer goes on every renderer of the copy.
+	/// </summary>
+	static void CopyMaterial( GameObject source, GameObject copy )
+	{
+		var material = source.GetComponent<ModelRenderer>()?.MaterialOverride;
+		if ( material is null ) return;
+
+		foreach ( var renderer in copy.GetComponents<ModelRenderer>() )
+			renderer.MaterialOverride = material;
+	}
+
+	/// <summary>
+	/// The surface of the source's first collider goes on every collider of the copy.
+	/// </summary>
+	static void CopySurface( GameObject source, GameObject copy )
+	{
+		var surface = source.GetComponent<Collider>()?.Surface;
+		if ( surface is null ) return;
+
+		foreach ( var collider in copy.GetComponents<Collider>() )
+			collider.Surface = surface;
+	}
+
+	/// <summary>
+	/// Stops the copy's body moving.
+	/// </summary>
+	static void Freeze( GameObject copy )
+	{
+		var body = copy.GetComponent<Rigidbody>();
+		if ( body.IsValid() ) body.MotionEnabled = false;
+	}
+}
