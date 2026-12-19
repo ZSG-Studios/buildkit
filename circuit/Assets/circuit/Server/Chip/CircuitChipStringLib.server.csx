@@ -152,6 +152,11 @@ public static class CircuitChipStringLib
 		return ((char)(int)code).ToString();
 	}
 
+	/// <summary>
+	/// printf-style formatting: %s, %d/%i (whole numbers), %f (fixed, 6 places unless given),
+	/// %x/%X (hex), %g and %%, each with optional "-" (left align), "0" (zero pad), a width and a
+	/// .precision. Missing arguments leave the code out; unknown codes are kept as written.
+	/// </summary>
 	static object Format( CircuitChipRuntime runtime, object[] a )
 	{
 		var pattern = S( a, 0 );
@@ -160,22 +165,103 @@ public static class CircuitChipStringLib
 
 		for ( var i = 0; i < pattern.Length; i++ )
 		{
-			if ( pattern[i] == '%' && i + 1 < pattern.Length )
-			{
-				var code = pattern[++i];
-				if ( code == '%' ) text.Append( '%' );
-				else if ( next < a.Length ) text.Append( CircuitChipValues.Text( a[next++] ) );
-			}
-			else
+			if ( pattern[i] != '%' || i + 1 >= pattern.Length )
 			{
 				text.Append( pattern[i] );
+				continue;
 			}
 
+			var start = i++;
+			var left = false;
+			var zero = false;
+			while ( i < pattern.Length && (pattern[i] == '-' || pattern[i] == '0') )
+			{
+				if ( pattern[i] == '-' ) left = true; else zero = true;
+				i++;
+			}
+
+			var width = Digits( pattern, ref i );
+			var precision = -1;
+			if ( i < pattern.Length && pattern[i] == '.' )
+			{
+				i++;
+				precision = Digits( pattern, ref i );
+			}
+
+			if ( i >= pattern.Length )
+			{
+				text.Append( pattern, start, pattern.Length - start );
+				break;
+			}
+
+			var code = pattern[i];
+			if ( code == '%' )
+			{
+				text.Append( '%' );
+				continue;
+			}
+
+			if ( "sdifxXg".IndexOf( code ) < 0 )
+			{
+				text.Append( pattern, start, i - start + 1 );
+				continue;
+			}
+
+			if ( next >= a.Length ) continue;
+
+			var piece = Piece( code, a[next++], precision );
+			if ( piece.Length < width )
+			{
+				var pad = new string( zero && !left && code != 's' ? '0' : ' ', width - piece.Length );
+				piece = left ? piece + pad : (pad[0] == '0' && piece.StartsWith( "-" ) ? "-" + pad + piece.Substring( 1 ) : pad + piece);
+			}
+
+			text.Append( piece );
 			if ( text.Length > runtime.Policy.MaxStringLength ) Check( runtime, text.Length );
 		}
 
 		return text.ToString();
 	}
+
+	/// <summary>
+	/// A run of up to three digits at <paramref name="i"/> as a number (0 when there are none).
+	/// </summary>
+	static int Digits( string pattern, ref int i )
+	{
+		var value = 0;
+		var count = 0;
+		while ( i < pattern.Length && char.IsDigit( pattern[i] ) )
+		{
+			if ( count++ < 3 ) value = value * 10 + (pattern[i] - '0');
+			i++;
+		}
+
+		return value;
+	}
+
+	/// <summary>
+	/// One formatted value.
+	/// </summary>
+	static string Piece( char code, object value, int precision )
+	{
+		var culture = System.Globalization.CultureInfo.InvariantCulture;
+		if ( code == 's' || value is not double number )
+		{
+			var plain = CircuitChipValues.Text( value );
+			return precision >= 0 && precision < plain.Length ? plain.Substring( 0, precision ) : plain;
+		}
+
+		if ( !double.IsFinite( number ) ) return CircuitChipValues.Text( number );
+
+		if ( code == 'd' || code == 'i' ) return Math.Truncate( number ).ToString( "0", culture );
+		if ( code == 'f' ) return number.ToString( "F" + Math.Min( precision < 0 ? 6 : precision, 30 ), culture );
+		if ( code == 'g' ) return CircuitChipValues.Text( number );
+
+		var whole = (long)Math.Clamp( Math.Truncate( number ), long.MinValue, long.MaxValue );
+		var hex = whole.ToString( code == 'x' ? "x" : "X", culture );
+		return hex;
+	}
+
 
 	/// <summary>
 	/// Stops the chip when a string of <paramref name="length"/> would be too long.

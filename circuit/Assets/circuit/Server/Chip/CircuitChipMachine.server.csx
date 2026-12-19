@@ -80,7 +80,7 @@ public sealed class CircuitChipMachine
 	/// </summary>
 	public void InputsChanged()
 	{
-		if ( Halted ) return;
+		if ( Halted || executing ) return;
 
 		var now = ReadInputs();
 		var inputs = Code.Program.Inputs;
@@ -108,7 +108,7 @@ public sealed class CircuitChipMachine
 	/// </summary>
 	public void Think( float delta )
 	{
-		if ( Halted ) return;
+		if ( Halted || executing ) return;
 
 		var r = Runtime;
 		var reason = r.Quota.EndTick( r.Policy );
@@ -119,6 +119,7 @@ public sealed class CircuitChipMachine
 			return;
 		}
 
+		r.TickDelta = delta;
 		r.Finds.Refill( delta );
 		r.Sounds.Refill( delta );
 		r.Prints.Refill( delta );
@@ -161,11 +162,12 @@ public sealed class CircuitChipMachine
 
 	/// <summary>
 	/// Someone said <paramref name="message"/>: runs the main body (with runOnChat) and the chat
-	/// event. Returns whether the chip asked to hide the message.
+	/// event. Returns whether the chip asked to hide the message. Ignored while the chip is running
+	/// (its own print reaches chat synchronously).
 	/// </summary>
 	public bool Chat( GameObject speaker, string message )
 	{
-		if ( Halted ) return false;
+		if ( Halted || executing ) return false;
 
 		var r = Runtime;
 		r.LastSpeaker = speaker;

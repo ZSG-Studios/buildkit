@@ -37,7 +37,7 @@ public static class CircuitChipTimerLib
 		t.Fn( "tickClk", "", "n", ( r, a ) => CircuitChipValues.Bool( r.TickClk ) );
 		t.Fn( "curtime", "", "n", ( r, a ) => (double)Time.Now );
 		t.Fn( "realtime", "", "n", ( r, a ) => (double)RealTime.Now );
-		t.Fn( "tickInterval", "", "n", ( r, a ) => (double)Time.Delta );
+		t.Fn( "tickInterval", "", "n", ( r, a ) => r.TickDelta >= 0 ? r.TickDelta : (double)Time.Delta );
 	}
 
 	/// <summary>

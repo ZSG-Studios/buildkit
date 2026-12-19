@@ -86,6 +86,7 @@ public static class CircuitChipHologramLib
 	{
 		if ( !hologram.IsValid() ) return null;
 		if ( parent is not null && !parent.IsValid() ) return null;
+		if ( parent is not null && !runtime.Holograms.Owns( parent ) && !CircuitChipSystem.MayChange( runtime, parent ) ) return null;
 		for ( var up = parent; up.IsValid(); up = up.Parent )
 		{
 			if ( up == hologram ) return null;

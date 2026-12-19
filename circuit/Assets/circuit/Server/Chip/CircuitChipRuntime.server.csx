@@ -95,6 +95,16 @@ public sealed class CircuitChipRuntime
 	public IReadOnlyList<string> Printed => printed;
 
 	/// <summary>
+	/// The length of the last tick in seconds (what tickInterval() gives; -1 before the first tick).
+	/// </summary>
+	public double TickDelta { get; set; } = -1;
+
+	/// <summary>
+	/// The last force or torque the chip applied, after the policy cap. For tests and diagnostics.
+	/// </summary>
+	public Vector3 LastForce { get; set; }
+
+	/// <summary>
 	/// Whether the chip stopped for good (until reset).
 	/// </summary>
 	public bool Halted { get; set; }

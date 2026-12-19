@@ -81,9 +81,21 @@ public static class CircuitChipSystem
 
 	/// <summary>
 	/// Compiles the chip's saved program and starts it. Returns the diagnostics (empty when it runs).
+	/// A chip whose owner already runs MaxChipsPerPlayer chips (placed some other way, or pasted)
+	/// doesn't start.
 	/// </summary>
 	public static List<CircuitChipDiagnostic> Load( CircuitChipComponent chip )
 	{
+		var limit = CircuitChipPolicy.Current().MaxChipsPerPlayer;
+		var owner = OwnerOf( chip.GameObject );
+		if ( owner is not null && limit > 0 && RunningOf( owner, chip ) >= limit )
+		{
+			Forget( chip );
+			state.Failed.Add( chip );
+			chip.Error = $"Too many chips (at most {limit} per player)";
+			return new List<CircuitChipDiagnostic> { CircuitChipDiagnostic.At( "", 0, 0, chip.Error ) };
+		}
+
 		var bundle = new CircuitChipBundle { Source = chip.Source ?? "", Includes = chip.IncludeMap() };
 		var code = Compile( bundle );
 		var fresh = state.Fresh.Remove( chip );
@@ -263,7 +275,21 @@ public static class CircuitChipSystem
 	}
 
 	/// <summary>
-	/// How many chips <paramref name="owner"/> has in the scene.
+	/// How many chips <paramref name="owner"/> has running, not counting <paramref name="except"/>.
+	/// </summary>
+	public static int RunningOf( Connection owner, CircuitChipComponent except = null )
+	{
+		var count = 0;
+		foreach ( var machine in state.Machines )
+		{
+			if ( machine.Key != except && machine.Key.IsValid() && OwnerOf( machine.Key.GameObject ) == owner ) count++;
+		}
+
+		return count;
+	}
+
+	/// <summary>
+	/// How many chips <paramref name="owner"/> has placed (running or not).
 	/// </summary>
 	public static int ChipsOf( Connection owner )
 	{

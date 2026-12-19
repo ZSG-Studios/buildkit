@@ -65,6 +65,7 @@ public static class CircuitChipEntityLib
 
 		var limit = runtime.Policy.MaxAcceleration * Math.Max( body.Mass, 0.001f );
 		if ( force.Length > limit ) force = force.Normal * limit;
+		runtime.LastForce = force;
 
 		if ( torque ) body.ApplyTorque( force );
 		else if ( offset ) body.ApplyForceAt( at, force );

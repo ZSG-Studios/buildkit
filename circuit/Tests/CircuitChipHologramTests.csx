@@ -1,0 +1,108 @@
+/// <summary>
+/// Holograms: create/pos/ang/scale/model/colour/alpha/parent/delete, the per-chip, per-player
+/// and per-tick caps, scale and distance clamps, refused models and parents, and clean-up when
+/// the chip halts, gets a new program or is removed.
+/// </summary>
+public static class CircuitChipHologramTests
+{
+	public static string Run()
+	{
+		var check = new CircuitCheck();
+		var rig = new CircuitChipTestRig();
+		var policy = CircuitChipPolicy.Current();
+		var origin = new Vector3( -2000, -2500, 2400 );
+		try
+		{
+			var chip = rig.Chip( "@persist Count Scale:vector Made\nholoCreate(1)\nholoCreate(2, entity():pos() + vec(0, 0, 50), vec(2, 2, 2), ang(0, 90, 0), vec(255, 0, 0), \"sphere\")\nholoAlpha(2, 128)\nholoParent(2, 1)\nCount = holoCount()\nScale = holoScale(2)\nMade = holoEntity(2):isValid()", origin );
+			var holograms = CircuitChipTestRig.Runtime( chip ).Holograms;
+			var one = holograms.Get( 1 );
+			var two = holograms.Get( 2 );
+			check.Equal( 2.0, CircuitChipTestRig.Number( chip, "Count" ), "two holograms" );
+			check.Equal( 1.0, CircuitChipTestRig.Number( chip, "Made" ), "holoEntity finds them" );
+			check.True( one.IsValid() && two.IsValid(), "they exist" );
+			check.Near( origin, one.WorldPosition, 0.01f, "default position is the chip" );
+			check.Near( origin + new Vector3( 0, 0, 50 ), two.WorldPosition, 0.01f, "position" );
+			check.Near( new Vector3( 2 ), (Vector3)CircuitChipTestRig.Get( chip, "Scale" ), 0.01f, "scale" );
+			check.Near( 90f, two.WorldRotation.Angles().yaw, 0.01f, "angles" );
+			var renderer = two.GetComponent<ModelRenderer>();
+			check.Near( 1f, renderer.Tint.r, 0.01f, "colour" );
+			check.Near( 128f / 255f, renderer.Tint.a, 0.01f, "alpha" );
+			check.True( renderer.Model == Model.Sphere, "model by name" );
+			check.True( two.Parent == one, "holoParent to another hologram" );
+			check.True( CircuitChipSystem.OwnerOf( one ) == Connection.Local, "holograms belong to the chip's owner" );
+
+			var moved = rig.Chip( "holoCreate(1)\nholoPos(1, entity():pos() + vec(1e9, 0, 0))\nholoScale(1, vec(1e6, -1e6, 1))\nholoAng(1, ang(0, 45, 0))\nholoModel(1, \"plane\")\nholoColor(1, vec(0, 255, 0))\nholoColor(1, vec(0, 0, 255), 10)", origin );
+			var far = CircuitChipTestRig.Runtime( moved ).Holograms.Get( 1 );
+			check.Near( policy.MaxHologramDistance, far.WorldPosition.Distance( origin ), 1f, "positions stay within MaxHologramDistance" );
+			check.Near( new Vector3( policy.MaxHologramScale, -policy.MaxHologramScale, 1 ), far.WorldScale, 0.01f, "scales stay within MaxHologramScale" );
+			check.Near( 45f, far.WorldRotation.Angles().yaw, 0.01f, "holoAng" );
+			check.True( far.GetComponent<ModelRenderer>().Model == Model.Plane, "holoModel" );
+			check.Near( 1f, far.GetComponent<ModelRenderer>().Tint.b, 0.01f, "holoColor with alpha" );
+			check.Near( 10f / 255f, far.GetComponent<ModelRenderer>().Tint.a, 0.01f, "alpha from holoColor" );
+
+			var bad = rig.Chip( "@persist Made\nMade = holoCreate(1, vec(), vec(1), ang(), vec(255), \"../../secret\"):isValid()\nholoCreate(2)\nholoModel(2, \"nope.txt\")\nholoPos(2, vec(0 / 0, 0, 0))", origin );
+			check.Equal( 0.0, CircuitChipTestRig.Number( bad, "Made" ), "a bad model path makes nothing" );
+			var kept = CircuitChipTestRig.Runtime( bad ).Holograms.Get( 2 );
+			check.True( kept.GetComponent<ModelRenderer>().Model == Model.Cube, "a bad model keeps the old one" );
+			check.Near( origin, kept.WorldPosition, 0.01f, "a non-finite position is ignored" );
+
+			var deleter = rig.Chip( "@persist Left\nholoCreate(1)\nholoCreate(2)\nholoCreate(3)\nholoDelete(1)\nLeft = holoCount()\nholoDeleteAll()\nLeft = Left * 10 + holoCount()", origin );
+			check.Equal( 20.0, CircuitChipTestRig.Number( deleter, "Left" ), "holoDelete and holoDeleteAll" );
+
+			policy.MaxHologramsPerChip = 3;
+			var greedy = rig.Chip( "@persist Made Can Remaining\nfor (I = 1, 5) { if (holoCreate(I):isValid()) { Made++ } }\nCan = holoCanCreate()\nRemaining = holoRemainingSpawns()", origin );
+			check.Equal( 3.0, CircuitChipTestRig.Number( greedy, "Made" ), "per-chip cap" );
+			check.Equal( 0.0, CircuitChipTestRig.Number( greedy, "Can" ), "holoCanCreate says no" );
+			check.Equal( 0.0, CircuitChipTestRig.Number( greedy, "Remaining" ), "none remaining" );
+			check.Equal( "", CircuitChipTestRig.Error( greedy ), "hitting the cap doesn't halt" );
+			policy.Reset();
+
+			var before = CircuitChipSystem.HologramsOf( Connection.Local );
+			policy.MaxHologramsPerPlayer = before + 4;
+			var first = rig.Chip( "@persist Made\nfor (I = 1, 3) { if (holoCreate(I):isValid()) { Made++ } }", origin );
+			var second = rig.Chip( "@persist Made\nfor (I = 1, 3) { if (holoCreate(I):isValid()) { Made++ } }", origin );
+			check.Equal( 3.0, CircuitChipTestRig.Number( first, "Made" ), "the first chip gets its holograms" );
+			check.Equal( 1.0, CircuitChipTestRig.Number( second, "Made" ), "the per-player cap counts every chip" );
+			policy.Reset();
+
+			policy.HologramCreatesPerTick = 2;
+			var burst = rig.Chip( "@persist Made\nif (first()) { runOnTick(1) }\nfor (I = 1, 5) { if (!holoEntity(I):isValid() & holoCreate(I):isValid()) { Made++ } }", origin );
+			check.Equal( 2.0, CircuitChipTestRig.Number( burst, "Made" ), "per-tick cap" );
+			rig.Run( 1, 0.02f );
+			check.Equal( 4.0, CircuitChipTestRig.Number( burst, "Made" ), "more next tick" );
+			policy.Reset();
+
+			var box = rig.Circuit.Object( "circuit_chip_test_holo_box", origin + new Vector3( 0, 200, 0 ) );
+			var foreign = rig.Chip( "@inputs Target:entity\nholoCreate(1)\nholoParent(1, Target)", origin, false );
+			Ownable.Set( box, Connection.Local );
+			rig.Circuit.Feed( foreign, "Target", CircuitValue.Of( box ) );
+			check.True( CircuitChipTestRig.Runtime( foreign ).Holograms.Get( 1 ).Parent != box, "can't parent to things the owner can't touch" );
+			var mine = rig.Chip( "@inputs Target:entity\nholoCreate(1)\nholoParent(1, Target)\nif (Target:isValid()) { holoUnparent(1) }", origin );
+			rig.Circuit.Feed( mine, "Target", CircuitValue.Of( box ) );
+			check.True( CircuitChipTestRig.Runtime( mine ).Holograms.Get( 1 ).Parent != box, "holoUnparent" );
+
+			var temporary = rig.Chip( "holoCreate(1)\nholoCreate(2)", origin );
+			var temporaryRuntime = CircuitChipTestRig.Runtime( temporary );
+			temporary.GameObject.DestroyImmediate();
+			CircuitSystem.Prune();
+			check.Equal( 0, temporaryRuntime.Holograms.Count, "removing the chip removes its holograms" );
+			check.True( CircuitChipSystem.Machine( temporary ) is null, "and forgets the chip" );
+
+			var halting = rig.Chip( "@persist R\nholoCreate(1)\nerror(\"stop\")", origin );
+			check.True( !halting.Running, "the chip halted" );
+			check.Equal( 0, CircuitChipTestRig.Runtime( halting )?.Holograms.Count ?? 0, "halting removes its holograms" );
+
+			var reprogrammed = rig.Chip( "holoCreate(1)", origin );
+			var oldRuntime = CircuitChipTestRig.Runtime( reprogrammed );
+			CircuitChipSystem.Program( reprogrammed, new CircuitChipBundle { Source = "@persist R" }, CircuitChipCompiler.Compile( "@persist R" ) );
+			check.Equal( 0, oldRuntime.Holograms.Count, "a new program removes the old holograms" );
+		}
+		finally
+		{
+			policy.Reset();
+			rig.Dispose();
+		}
+
+		return check.Result();
+	}
+}

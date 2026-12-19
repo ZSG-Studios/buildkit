@@ -92,7 +92,8 @@ public sealed class CircuitChipBundle
 	public static CircuitChipBundle Gather( string source, System.Func<string, string> read, int maxFiles = 16 )
 	{
 		var bundle = new CircuitChipBundle { Source = source ?? "" };
-		var pending = new Queue<string>( IncludesOf( bundle.Source ) );
+		var pending = new Queue<string>();
+		foreach ( var first in IncludesOf( bundle.Source ) ) pending.Enqueue( first );
 
 		while ( pending.Count > 0 && bundle.Includes.Count < maxFiles )
 		{

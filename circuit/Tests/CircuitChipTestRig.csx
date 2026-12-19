@@ -59,12 +59,16 @@ public sealed class CircuitChipTestRig
 
 	/// <summary>
 	/// Runs <paramref name="source"/> on a fresh chip and gives its persist global R (declare it
-	/// with the type you want, e.g. "@persist R:string").
+	/// with the type you want, e.g. "@persist R:string"). The chip is removed again, so many
+	/// evaluations stay under the per-player chip limit.
 	/// </summary>
 	public object Eval( string source )
 	{
 		var chip = Chip( source );
-		return Get( chip, "R" );
+		var result = Get( chip, "R" );
+		chip.GameObject.Destroy();
+		CircuitSystem.Prune();
+		return result;
 	}
 
 	/// <summary>
@@ -76,6 +80,21 @@ public sealed class CircuitChipTestRig
 	/// Evaluates the string expression <paramref name="expression"/> on a fresh chip.
 	/// </summary>
 	public string Str( string expression ) => Eval( "@persist R:string\nR = " + expression ) as string;
+
+	/// <summary>
+	/// Runs <paramref name="statements"/> (which set the number R) on a fresh chip and gives R.
+	/// </summary>
+	public double NumOf( string statements ) => Eval( "@persist R:number\n" + statements ) is double d ? d : double.NaN;
+
+	/// <summary>
+	/// Runs <paramref name="statements"/> (which set the string R) on a fresh chip and gives R.
+	/// </summary>
+	public string StrOf( string statements ) => Eval( "@persist R:string\n" + statements ) as string;
+
+	/// <summary>
+	/// Runs <paramref name="statements"/> (which set the vector R) on a fresh chip and gives R.
+	/// </summary>
+	public Vector3 VecOf( string statements ) => Eval( "@persist R:vector\n" + statements ) is Vector3 v ? v : new Vector3( float.NaN );
 
 	/// <summary>
 	/// Evaluates the vector expression <paramref name="expression"/> on a fresh chip.

@@ -357,9 +357,21 @@ public sealed class CircuitChipExpressions
 	{
 		var collection = Value( node.Child( 0 ) );
 		var index = Value( node.Child( 1 ) );
-		var type = IndexType( node, CircuitChipType.Void );
 		var target = collection.Run;
 		var at = index.Run;
+
+		if ( collection.Type == CircuitChipType.String )
+		{
+			if ( index.Type != CircuitChipType.Number ) throw CircuitChipCompileError.At( node, "A string index must be a number" );
+			if ( IndexType( node, CircuitChipType.String ) != CircuitChipType.String ) throw CircuitChipCompileError.At( node, "Indexing a string gives a string" );
+			return CircuitChipExpr.Of( CircuitChipType.String, ( CircuitChipFrame f ) =>
+			{
+				var position = (double)at( f );
+				return CircuitChipStringLib.Sub( (string)target( f ), position, position );
+			}, node );
+		}
+
+		var type = IndexType( node, CircuitChipType.Void );
 
 		if ( collection.Type == CircuitChipType.Array )
 		{
