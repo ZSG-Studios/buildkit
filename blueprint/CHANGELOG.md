@@ -1,6 +1,9 @@
 # Blueprint changelog
 
 ## Unreleased
+- Leftovers pass:
+  - Tests: the settings sheet's rows are rendered and checked in order (two groups, six rows by their phrases), and the Copy an area switch is shown to change the tool.
+  - README: the blueprint size limit is 8 million characters (not 8 MB), and Known limits says that loading twice within a second drops both uploads.
 - Finishing pass:
   - The settings rows (Copy an area, Area size, Area takes connected, Paste frozen, Paste at original position, Keep constraints) show under the browser: Sandbox draws only the custom sheet for a tool that has one. They have an explicit order (copy 0-2, paste 10-12).
   - The browser uses Sandbox's `UIButton` and `IconPanel`, theme spacing and section headings, the shared row radius and height, and an accent-coloured check.

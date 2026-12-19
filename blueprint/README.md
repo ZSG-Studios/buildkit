@@ -38,7 +38,7 @@ The top of the tool's settings sheet is a file browser for your blueprints, kept
 - **Import**: paste blueprint text into the import field, type a name and press **Import** to save it in the open folder.
 
 ## Limits
-The server sets them (`BlueprintPolicy`): 500 objects and 8 MB per blueprint, 4 objects per tick,
+The server sets them (`BlueprintPolicy`): 500 objects and 8 million characters of text per blueprint, 4 objects per tick,
 a 1 second wait between pastes, half a second between copies and a second between loads, at most 100
 downloadable packages per blueprint, pastes within 8192 units of you (every pasted object, also at the
 original position) and area copies centred within 8192 units, at most 5000 objects counting every child,
@@ -56,7 +56,7 @@ Accepted trade-offs, with why:
 - **The ghost is drawn on your machine.** It is white where your aim and the blueprint allow a paste, but
   the server checks more (reach of every object, scale, your spawn limits, Building Blocks), so a white ghost
   can still be refused. Checking all of that while aiming would mean asking the server every frame.
-- **Uploads go out all at once.** Loading a file sends every chunk (16k characters each, up to 8 MB) in one go,
+- **Uploads go out all at once.** Loading a file sends every chunk (16k characters each, up to 8 million characters) in one go,
   and the server checks each chunk's size and order as it arrives. A big blueprint is a burst of traffic;
   the one second wait between loads keeps it from repeating.
 - **Copy reach.** The 8192-unit copy limit bounds only the centre of an area box (the box reaches half its
@@ -73,6 +73,9 @@ Accepted trade-offs, with why:
   can't translate words. The Paste hint reads *Pasting* during a paste.
 - **Loading and Reload aren't tool actions.** Sending a blueprint to the server or dropping it changes nothing in the
   world, so a host game's tool-action rules see copies and pastes but not loads or Reload.
+- **Loading twice within a second drops both.** A load refused for the one second wait also drops the upload
+  already coming in, so loading two files within a second leaves you holding neither ("Slow down a little").
+  Keeping the first would mean the host tracks two uploads per player at once; loading again after a second works.
 - **No server-wide paste cap by default.** Each player runs one paste at a time; `BlueprintPolicy.MaxRunningPastes`
   caps everyone together but is off (0) in Sandbox, which keeps its defaults permissive.
 - **Circuit and Chip round trips are tested with a stand-in.** Addons must not depend on each other, so the
@@ -84,7 +87,7 @@ These need real mouse and keyboard in a running game; check them by hand after c
 - The ghost follows the aim and turns with the view, white when valid and red when not; *Paste at original position* shows it at the copy spot.
 - The area box draws in the accent colour at the aim point and resizes with *Area size*.
 - The crosshair turns red on someone else's object (connected copy) with prop protection on.
-- The settings rows render under the browser, in order (Copy an area, Area size, Area takes connected, then Paste frozen, Paste at original position, Keep constraints), and changing one changes the tool (the automated test only counts the rows).
+- The settings rows render under the browser, in order (Copy an area, Area size, Area takes connected, then Paste frozen, Paste at original position, Keep constraints), and changing one changes the tool (the automated test checks the rows' order and that the Copy an area switch changes the tool; this checks how they look and that the slider works).
 - The status line shows the held object count, *n%* during a download, and *n/m* during a paste; the notice appears when the paste ends.
 - The browser sheet: its labels read as English words (the automated test sees them only as phrase keys, since the harness has no Blueprint phrases), its notices (saved, refused, copied) read as English, every button, folder navigation, selection border and check (selecting never moves anything), the name field, Copy text (clipboard) and Import (pasting text into the field), and its look in the tool menu at 16:9, 4:3 and 21:9.
 - Undo from the undo menu or key removes a whole paste in one step, also mid-paste (automated through `Player.RunUndo`, by hand through the real input).

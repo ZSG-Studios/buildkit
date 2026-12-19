@@ -40,6 +40,7 @@ public static class BlueprintBrowserTests
 			// original position, Keep constraints), none for the host's synced state.
 			var rows = (sheet?.Target as IEnumerable<object>)?.ToList();
 			check.True( rows is not null && rows.Count == 6, $"the sheet shows the six settings: {rows?.Count}" );
+			CheckSettingsRows( check, sheet, tool );
 			check.True( browser.Descendants.OfType<UIButton>().Count() == 8, $"the browser's eight buttons are Sandbox's themed buttons: {browser.Descendants.OfType<UIButton>().Count()}" );
 
 			browser.ShowHolding();
@@ -77,5 +78,42 @@ public static class BlueprintBrowserTests
 		}
 
 		return check.Result();
+	}
+
+	/// <summary>
+	/// Builds the settings sheet's rows the way its Tick does and reads them through the rendered panels
+	/// (the row labels are the settings' title phrases), so their order and a working control are checked
+	/// without naming SerializedProperty.
+	/// </summary>
+	static void CheckSettingsRows( BlueprintCheck check, UISheet sheet, BlueprintTool tool )
+	{
+		if ( sheet is null ) return;
+		sheet.Rebuild();
+
+		check.True( sheet.Descendants.OfType<UISheetGroup>().Count() == 2, $"the rows sit in two groups, copy and paste: {sheet.Descendants.OfType<UISheetGroup>().Count()}" );
+
+		var rows = sheet.Descendants.OfType<UISheetRow>().ToList();
+		check.True( rows.Count == 6, $"the sheet renders six rows: {rows.Count}" );
+
+		// Each label is the setting's phrase: English with Blueprint mounted, its key in the harness.
+		var expected = new List<string> { "area_select", "area_size", "area_connected", "frozen", "original", "constraints" };
+		var english = new List<string> { "Copy an area", "Area size", "Area takes connected", "Paste frozen", "Paste at original position", "Keep constraints" };
+		for ( var i = 0; i < expected.Count && i < rows.Count; i++ )
+		{
+			var label = rows[i].Descendants.OfType<Label>().FirstOrDefault( x => x.HasClass( "label" ) );
+			var text = label?.Text ?? "";
+			check.True( text == "blueprint.setting." + expected[i] || text == english[i], $"row {i} is {expected[i]}: {text}" );
+		}
+
+		// The first row's switch edits the tool's Copy an area setting.
+		var first = rows.FirstOrDefault()?.Descendants.OfType<SwitchControl>().FirstOrDefault();
+		check.True( first is not null, "the Copy an area row is a switch" );
+		if ( first is null ) return;
+
+		var before = tool.AreaSelect;
+		first.Value = !before;
+		check.True( tool.AreaSelect == !before, "turning the switch changes the tool's setting" );
+		tool.AreaSelect = before;
+		check.True( first.Value == before, "and the switch follows the tool" );
 	}
 }
