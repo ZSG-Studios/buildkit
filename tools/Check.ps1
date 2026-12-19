@@ -94,7 +94,13 @@ foreach ( $addon in $addons ) {
 		$text = Get-Content $script.FullName -Raw
 		foreach ( $match in [regex]::Matches( $text, "`"#?($name\.[a-z0-9_.]+)`"" ) ) {
 			$key = $match.Groups[1].Value
+			if ( $key.EndsWith( '.' ) ) { continue } # a key prefix joined with a reason code at run time
 			if ( $keys -cnotcontains $key ) { Fail "${name}: $($script.Name) uses phrase $key, which isn't in $name.lang" }
+		}
+
+		# Stylesheets: the harness mounts no addon, so a wrong path only shows in game. Check it here.
+		foreach ( $match in [regex]::Matches( $text, 'StyleSheet\.Load\( "/([^"]+)" \)' ) ) {
+			if ( -not ( Test-Path -LiteralPath ( Join-Path $assets $match.Groups[1].Value ) ) ) { Fail "${name}: $($script.Name) loads /$($match.Groups[1].Value), which doesn't exist under Assets" }
 		}
 	}
 }
@@ -106,12 +112,15 @@ if ( $Compile ) {
 	Enter-Harness "check-compile:$( ( $selected.Folder ) -join ',' )"
 	try {
 		Confirm-HarnessEditor
+		$cursor = Get-HarnessConsoleCursor
 		$report = Invoke-HarnessScript ( Join-Path $PSScriptRoot 'CompileScripts.cs' ) @{ ROOT = $root; ADDONS = ( $selected.Folder -join ',' ) }
 		foreach ( $item in $selected ) {
 			$result = $report.( $item.Folder )
 			if ( $result -eq 'ok' ) { Write-Host "PASS $($item.Folder): scripts compile" }
 			else { $result | ForEach-Object { Fail "$($item.Folder): $_" } }
 		}
+		# Warnings and errors count as failures: fix them as they appear.
+		Get-HarnessConsoleProblems $cursor | ForEach-Object { Fail "console: $_" }
 	}
 	catch { Fail "compile: $_" }
 	finally { Exit-Harness }

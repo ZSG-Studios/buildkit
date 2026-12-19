@@ -41,6 +41,7 @@ try {
 		# Give the scene time to spawn the local player and Sandbox's systems.
 		Start-Sleep -Seconds 15
 	}
+	$cursor = Get-HarnessConsoleCursor
 
 	$report = Invoke-HarnessScript ( Join-Path $PSScriptRoot 'RunTests.cs' ) @{ ROOT = $BuildkitRoot; ADDONS = ( $selected -join ',' ); FILTER = $Filter }
 	if ( $report.error ) { throw $report.error }
@@ -56,6 +57,18 @@ try {
 			if ( $result.Value -eq 'pass' ) { Write-Host "PASS ${addon}: $($result.Name)"; $passed++ }
 			else { Write-Host "FAIL ${addon}: $($result.Name): $( $result.Value -join ' | ' )"; $failed++ }
 		}
+	}
+
+	# Warnings and errors logged during the run count as failures: fix them as they appear.
+	# A test that drives a failure path on purpose may expect its log line: <addon>/Tests/ExpectedConsole.txt
+	# holds one regular expression per line (# starts a comment saying which test logs it and why).
+	$expected = @( foreach ( $addon in $selected ) {
+		$file = Join-Path $BuildkitRoot "$addon/Tests/ExpectedConsole.txt"
+		if ( Test-Path $file ) { Get-Content $file | Where-Object { $_ -and $_ -notmatch '^\s*#' } }
+	} )
+	foreach ( $problem in Get-HarnessConsoleProblems $cursor ) {
+		if ( $expected | Where-Object { $problem -match $_ } ) { Write-Host "EXPECTED console: $problem"; continue }
+		Write-Host "FAIL console: $problem"; $failed++
 	}
 }
 finally {

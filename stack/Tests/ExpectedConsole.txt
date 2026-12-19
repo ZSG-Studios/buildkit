@@ -1,0 +1,2 @@
+# StackQueueFailureTests throws on purpose inside a stack job to check that the host stops it and says so.
+^\[Generic\] Warn: Stack: a stack failed and was stopped: stack test failure$

@@ -57,6 +57,8 @@ public static class BlueprintRefuse
 	{
 		if ( player is null || string.IsNullOrEmpty( reason ) ) return;
 
-		Notices.SendLocalizedNotice( player, "block", BlueprintLook.Invalid, "#" + reason, tokens, 3 );
+		// Sandbox's notice RPC fails to read null tokens (Json.Deserialize( null ) throws), so
+		// always send a dictionary.
+		Notices.SendLocalizedNotice( player, "block", BlueprintLook.Invalid, "#" + reason, tokens ?? new Dictionary<string, string>(), 3 );
 	}
 }

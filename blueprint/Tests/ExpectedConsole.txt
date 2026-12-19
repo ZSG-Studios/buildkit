@@ -1,0 +1,4 @@
+# BlueprintEventsTests checks that a blueprint naming a package that doesn't exist is refused. The engine
+# asks the cloud for it first and logs these two lines.
+^\[Generic\] Warn: Failed to fetch package info for buildkittest\.nosuchpackage: package not found\.$
+^\[Generic\] Warn: Cloud: Package buildkittest\.nosuchpackage has no PrimaryAsset$

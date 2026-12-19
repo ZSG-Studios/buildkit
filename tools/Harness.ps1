@@ -87,6 +87,38 @@ function Confirm-HarnessEditor( [int] $MaxMemoryMB = 10240 ) {
 	try { if ( $process.PriorityClass -ne 'BelowNormal' ) { $process.PriorityClass = 'BelowNormal' } } catch {}
 }
 
+# The editor console's current position. Pass it to Get-HarnessConsoleProblems after a run.
+function Get-HarnessConsoleCursor {
+	$output = Invoke-HarnessTool 'read_console' @{ limit = 1 }
+	if ( $output -match 'Cursor:\s*(\d+)' ) { return [int] $Matches[1] }
+	return 0
+}
+
+# Engine noise that isn't ours: hot-reload bookkeeping, frame-time and stall reports. Also our
+# own stylesheets: the harness mounts no addon, so they can't be found here (Check.ps1 checks
+# their paths statically instead).
+$script:ConsoleNoise = @( '^\[hotload/', '^\[engine/ToolsStallMonitor\]', '^\[Generic\] Warn: Borealis\.Vulkan:', '^\[Generic\] Warn: HotloadObjectIndex took ', '^\[Generic\] Warn: Error opening stylesheet: /(circuit|blueprint|stack|align)/' )
+
+# Every warning and error logged since $Since, except engine noise, as distinct message texts
+# (first line, with its first indented detail line). A run holds the lock, so they are its own.
+function Get-HarnessConsoleProblems( [int] $Since ) {
+	$output = Invoke-HarnessTool 'read_console' @{ since = $Since; minimumLevel = 'Warn'; limit = 2000 }
+	$problems = [System.Collections.Generic.List[string]]::new()
+	$current = $null
+	foreach ( $line in ( $output -split "`r?`n" ) ) {
+		if ( $line -match '^\d\d:\d\d:\d\d (\[.*)$' ) {
+			if ( $current ) { $problems.Add( $current ) }
+			$entry = $Matches[1]
+			$current = if ( $script:ConsoleNoise | Where-Object { $entry -match $_ } ) { $null } else { $entry }
+		}
+		elseif ( $current -and $line -match '^\s+(\S.*)$' -and $current -notmatch ' \| ' ) {
+			$current = "$current | $( $Matches[1] )"
+		}
+	}
+	if ( $current ) { $problems.Add( $current ) }
+	return @( $problems | Group-Object | ForEach-Object { if ( $_.Count -gt 1 ) { "$( $_.Name ) (x$( $_.Count ))" } else { $_.Name } } )
+}
+
 function Exit-Harness {
 	Remove-Item -LiteralPath $script:HarnessLock -ErrorAction SilentlyContinue
 }
