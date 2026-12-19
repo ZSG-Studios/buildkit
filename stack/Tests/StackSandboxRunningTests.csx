@@ -27,7 +27,7 @@ public static class StackSandboxRunningTests
 			check.Equal( 3, StackSandboxLimits.RoomIn( data, prop, StackFixture.Request( 5 ), 5 ), "room for three props" );
 			check.Equal( 2, StackSandboxLimits.RoomIn( data, prop, StackFixture.Request( 5 ), 2 ), "never more than wanted" );
 			LimitsSystem.MaxConstraints = usedConstraints + 5;
-			var welded = new StackRequest { Count = 3, Weld = StackWeld.Chain, NoCollide = true };
+			var welded = new StackRequest { Count = 3, Weld = StackWeld.Original, NoCollide = true };
 			check.Equal( 2, StackSandboxLimits.RoomIn( data, prop, welded, 3 ), "two constraints a copy: room for two in five" );
 			check.Equal( 0, StackSandboxLimits.RoomIn( null, prop, welded, 3 ), "no player data, no room" );
 			LimitsSystem.MaxPropsPerPlayer = -1;

@@ -16,6 +16,13 @@ public sealed class StackHostHooks
 	/// The most copies one stack may have right now (the policy's limit), or 0 for no limit.
 	/// </summary>
 	public System.Func<int> MaxPerStack { get; set; }
+
+	/// <summary>
+	/// An undo removed a big stack's <see cref="StackUndoBundle"/>: the host removes its copies (a few
+	/// at once, the rest over the next steps). Returns whether it handled them; when the hook is null or
+	/// returns false the bundle removes its copies itself.
+	/// </summary>
+	public System.Func<StackUndoBundle, bool> Removed { get; set; }
 }
 
 /// <summary>

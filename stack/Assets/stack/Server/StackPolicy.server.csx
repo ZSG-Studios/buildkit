@@ -37,11 +37,36 @@ public sealed class StackPolicy
 	public int SpawnsPerTick { get; set; } = 4;
 
 	/// <summary>
-	/// How many copies all queued stacks together place per fixed update (0: no limit). Shared
-	/// round-robin: each tick starts with the stack after the last one served, so every stack gets
-	/// its turn; a stack that gets nothing this tick waits for the next.
+	/// How many copies all queued stacks together place per fixed update (0: no limit), a cap on the
+	/// network creates of one step. Shared by owner in turn: each step starts with the owner after the
+	/// last one served, so every player gets a turn; one who gets nothing this step waits for the next.
 	/// </summary>
-	public int SpawnsPerTickTotal { get; set; } = 32;
+	public int SpawnsPerTickTotal { get; set; } = 16;
+
+	/// <summary>
+	/// Milliseconds of host time all queued stacks together may spend placing copies per fixed update
+	/// (0 or less: no limit). The first copy of a step always goes, later ones only while time is left,
+	/// so a step spends at most this plus one copy (about 0.3 ms). Catch-up steps place nothing.
+	/// </summary>
+	public double CopyMsPerTick { get; set; } = 0.75;
+
+	/// <summary>
+	/// Milliseconds of host time per fixed update for removing the copies of undone big stacks (0 or
+	/// less: no limit). The undo itself draws from the same window. Catch-up steps remove nothing.
+	/// </summary>
+	public double RemovalMsPerTick { get; set; } = 0.25;
+
+	/// <summary>
+	/// The most objects removed per fixed update, counting each copy's weld and no-collide children
+	/// (0 or less: no cap). Bounds the network destroys of one step, which the time budget can't see.
+	/// </summary>
+	public int RemoveObjectsPerTick { get; set; } = 64;
+
+	/// <summary>
+	/// An undone stack with at most this many copies left is removed at once; a bigger one is handed to
+	/// the removal queue and goes over the next few steps, newest copy first.
+	/// </summary>
+	public int ImmediateRoots { get; set; } = 8;
 
 	/// <summary>
 	/// Puts every limit back to its default.
@@ -54,6 +79,10 @@ public sealed class StackPolicy
 		MaxStacksPerMinute = 30;
 		MaxRequestsPerSecond = 10;
 		SpawnsPerTick = 4;
-		SpawnsPerTickTotal = 32;
+		SpawnsPerTickTotal = 16;
+		CopyMsPerTick = 0.75;
+		RemovalMsPerTick = 0.25;
+		RemoveObjectsPerTick = 64;
+		ImmediateRoots = 8;
 	}
 }

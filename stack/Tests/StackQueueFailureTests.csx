@@ -18,11 +18,15 @@ public static class StackQueueFailureTests
 		try
 		{
 			StackServerHost.Policy().SpawnsPerTick = 1;
+			// Counts, not time: no copy-time limit (StackBudgetTests covers it).
+			StackServerHost.Policy().CopyMsPerTick = 0;
 			bad = StackFixture.Job( prop, StackFixture.Request( 3 ), new StackJobEvents
 			{
 				Spawned = ( GameObject copy, int left ) => { throw new InvalidOperationException( "stack test failure" ); }
 			} );
 			good = StackFixture.Job( prop, StackFixture.Request( 2 ) );
+			// Two players' stacks: one player's broken stack doesn't take the other's turn.
+			good.OwnerId = Guid.NewGuid();
 			state.Queue.Add( bad );
 			state.Queue.Add( good );
 
@@ -43,6 +47,7 @@ public static class StackQueueFailureTests
 				Finished = ( List<GameObject> copies ) => { throw new InvalidOperationException( "stack test finish failure" ); }
 			} );
 			after = StackFixture.Job( prop, StackFixture.Request( 1 ) );
+			after.OwnerId = Guid.NewGuid();
 			state.Queue.Add( worse );
 			state.Queue.Add( after );
 

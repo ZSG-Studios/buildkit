@@ -16,6 +16,8 @@ public static class StackQueueTests
 		try
 		{
 			StackServerHost.Policy().SpawnsPerTick = 2;
+			// Counts, not time: no copy-time limit (StackBudgetTests covers it).
+			StackServerHost.Policy().CopyMsPerTick = 0;
 			var refusal = StackServerHost.Start( me, prop, StackFixture.Request( 5 ), new StackJobEvents
 			{
 				Spawned = ( GameObject copy, int left ) => placed.Add( copy ),

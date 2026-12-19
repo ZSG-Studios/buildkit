@@ -13,6 +13,7 @@
   "hint.reset": { "en": "Reset offset and rotation" },
   "undo": { "en": "Stack" },
   "done": { "en": "Props stacked: {count}" },
+  "notice.removing": { "en": "Removing props: {count}" },
   "group.layout": { "en": "Layout" },
   "group.options": { "en": "Options" },
   "setting.count": { "en": "Count" },

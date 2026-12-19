@@ -13,7 +13,16 @@ public sealed class StackQueueRunner : Component
 	{
 		if ( !Networking.IsHost ) return;
 
-		StackServerHost.Tick();
+		// Catch-up steps (a second step in one frame) skip the copy and removal lanes.
+		var catchUp = StackTickMeter.BeginTick( Time.Delta * 1000 );
+		try
+		{
+			StackServerHost.Tick( Time.Now, catchUp );
+		}
+		finally
+		{
+			StackTickMeter.EndTick();
+		}
 	}
 
 	/// <summary>
@@ -25,6 +34,9 @@ public sealed class StackQueueRunner : Component
 
 		var existing = scene.GetAll<StackQueueRunner>().FirstOrDefault();
 		if ( existing.IsValid() ) return existing;
+
+		// A new runner means a new scene (or none ran yet): drop removals queued in another one.
+		StackRemoval.Forget( scene );
 
 		var go = new GameObject( true, ObjectName );
 		go.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked | GameObjectFlags.Hidden;

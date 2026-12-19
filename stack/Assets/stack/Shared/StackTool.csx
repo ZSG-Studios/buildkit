@@ -174,7 +174,7 @@ public sealed class StackTool : ToolMode
 	{
 		var select = TraceSelect();
 		var source = select.IsValid() ? StackSource.Find( select.GameObject ) : null;
-		IsValidState = CanStack( source is not null, Count, HostMaxPerStack, Pending )
+		IsValidState = CanStack( source is not null, Count, HostMaxPerStack, Pending ) && !Leaving( source )
 			&& OwnableExtensions.HasAccess( source, Connection.Local );
 
 		if ( source is not null ) DrawGhosts( source );
@@ -256,6 +256,7 @@ public sealed class StackTool : ToolMode
 	public StackRefusal Act( Connection caller, GameObject target, StackRequest request )
 	{
 		if ( !FireToolAction( ToolInput.Primary ) ) return StackRefusal.Quiet();
+		if ( Leaving( target ) ) return StackRefusal.Of( "stack.refuse.no_target" );
 		if ( !MayTarget( caller, target ) ) return StackRefusal.Of( "stack.refuse.not_yours" );
 
 		var start = StackHost.Hooks().Start;
@@ -280,6 +281,7 @@ public sealed class StackTool : ToolMode
 			if ( request.Count > DirectUndoMax )
 			{
 				undo.Bundle = StackUndoBundle.Create( Scene );
+				undo.Bundle.OwnerId = caller.Id;
 				undo.Bundle.Filling = true;
 				AddUndoObject( undo.Bundle.GameObject, "#stack.undo", group );
 			}
@@ -292,6 +294,14 @@ public sealed class StackTool : ToolMode
 	/// or something the caller may use.
 	/// </summary>
 	static bool MayTarget( Connection caller, GameObject target ) => !target.IsValid() || OwnableExtensions.HasAccess( target, caller );
+
+	/// <summary>
+	/// Whether <paramref name="target"/> belongs to something on its way out: a root flagged NotSaved that
+	/// Stack didn't make for itself, such as a copy in Stack's (or another addon's) removal queue. It
+	/// isn't a target (<c>stack.refuse.no_target</c>).
+	/// </summary>
+	public static bool Leaving( GameObject target )
+		=> target.IsValid() && ( target.IsDestroyed || ( target.Root.Flags & GameObjectFlags.NotSaved ) != 0 );
 
 	/// <summary>
 	/// Whether the tool and its player are still here to hear about the stack.

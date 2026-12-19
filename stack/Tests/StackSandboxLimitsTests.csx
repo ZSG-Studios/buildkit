@@ -33,7 +33,9 @@ public static class StackSandboxLimitsTests
 			request.Weld = StackWeld.Chain;
 			check.Equal( 1, StackSandboxLimits.ConstraintsPerCopy( request ), "a weld per copy" );
 			request.NoCollide = true;
-			check.Equal( 2, StackSandboxLimits.ConstraintsPerCopy( request ), "a weld and a no-collide per copy" );
+			check.Equal( 1, StackSandboxLimits.ConstraintsPerCopy( request ), "a chain weld already stops the pair colliding: no separate no-collide" );
+			request.Weld = StackWeld.Original;
+			check.Equal( 2, StackSandboxLimits.ConstraintsPerCopy( request ), "a weld to the original and a no-collide per copy" );
 
 			check.True( !StackSandboxLimits.IsExplosive( Model.Cube ), "a cube isn't explosive" );
 			check.True( !StackSandboxLimits.IsRagdoll( Model.Cube ), "a cube isn't a ragdoll" );

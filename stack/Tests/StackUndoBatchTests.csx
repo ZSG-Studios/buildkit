@@ -40,6 +40,8 @@ public static class StackUndoBatchTests
 			// A big stack: its undo entry holds one bundle, which holds the copies.
 			var count = StackTool.DirectUndoMax + 4;
 			StackServerHost.Policy().SpawnsPerTick = 4;
+			// Counts, not time: no copy-time limit (StackBudgetTests covers it).
+			StackServerHost.Policy().CopyMsPerTick = 0;
 			check.Equal( null, tool.Act( me, prop, StackFixture.Request( count ) ), "a big stack is queued" );
 			var job = StackServerHost.State().For( me ).Active;
 			check.True( job is not null, "the job is there" );

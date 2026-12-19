@@ -154,10 +154,11 @@ public static class StackSandboxLimits
 	}
 
 	/// <summary>
-	/// How many constraint objects each copy brings: one for a weld, one for a no-collide.
+	/// How many constraint objects each copy brings: one for a weld, one for a no-collide, except that a
+	/// chain weld already stops the pair colliding, so chain mode makes no separate no-collide.
 	/// </summary>
 	public static int ConstraintsPerCopy( StackRequest request )
-		=> (request.Weld == StackWeld.None ? 0 : 1) + (request.NoCollide ? 1 : 0);
+		=> (request.Weld == StackWeld.None ? 0 : 1) + (request.NoCollide && request.Weld != StackWeld.Chain ? 1 : 0);
 
 	/// <summary>
 	/// Null when <paramref name="adding"/> more fit under <paramref name="max"/> with <paramref name="used"/>

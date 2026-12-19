@@ -7,6 +7,13 @@ public sealed class StackServerState
 	readonly List<Guid> pruneBuffer = new();
 	readonly HashSet<Guid> connectedBuffer = new();
 	readonly List<GameObject> departed = new();
+	readonly HashSet<StackJob> indexed = new();
+	readonly HashSet<StackJob> queueBuffer = new();
+	readonly List<Guid> ownerBuffer = new();
+	readonly StackTickBudget copies = new() { Name = "stack copies" };
+	readonly StackTickBudget removal = new() { Name = "stack removal" };
+	readonly StackOwnerRing owners = new();
+	readonly Dictionary<Guid, List<StackJob>> jobsByOwner = new();
 
 	/// <summary>
 	/// The limits.
@@ -14,7 +21,8 @@ public sealed class StackServerState
 	public StackPolicy Policy { get; set; } = new();
 
 	/// <summary>
-	/// Stacks still being placed, oldest first.
+	/// Stacks still being placed, oldest first: every job of every owner. The tick finds jobs added
+	/// here (also by tests) and files them under their <see cref="StackJob.OwnerId"/>.
 	/// </summary>
 	public List<StackJob> Queue { get; set; } = new();
 
@@ -24,10 +32,138 @@ public sealed class StackServerState
 	public Dictionary<Guid, StackPlayerState> Players { get; set; } = new();
 
 	/// <summary>
-	/// Where the next tick starts handing out the server-wide spawn budget: the index in
-	/// <see cref="Queue"/> of the first stack not served last tick.
+	/// The time lane for placing copies (<see cref="StackPolicy.CopyMsPerTick"/>), opened once per step.
 	/// </summary>
-	public int Cursor { get; set; }
+	public StackTickBudget Copies => copies;
+
+	/// <summary>
+	/// The time lane for removing undone stacks' copies and sweeping undo bundles
+	/// (<see cref="StackPolicy.RemovalMsPerTick"/>), opened once per step. An undo draws from it too.
+	/// </summary>
+	public StackTickBudget Removal => removal;
+
+	/// <summary>
+	/// The removal queue's lifetime object count when this step's removal window opened, so an undo
+	/// between steps bursts only with the objects the step has left (<see cref="StackPolicy.RemoveObjectsPerTick"/>).
+	/// </summary>
+	public long RemovalObjectsAtBegin { get; set; }
+
+	/// <summary>
+	/// The owners with a stack queued, in turn order: each step starts with the owner after the last
+	/// one served. An owner leaves once their jobs are done.
+	/// </summary>
+	public StackOwnerRing Owners => owners;
+
+	/// <summary>
+	/// Each owner's queued jobs, oldest first (keyed by <see cref="StackJob.OwnerId"/>).
+	/// </summary>
+	public Dictionary<Guid, List<StackJob>> JobsByOwner => jobsByOwner;
+
+	/// <summary>
+	/// Files every job in <see cref="Queue"/> not filed yet under its owner (joining the owner ring),
+	/// and forgets filed jobs that left <see cref="Queue"/> another way. One set lookup per queued job.
+	/// </summary>
+	public void SyncJobs()
+	{
+		var live = 0;
+		foreach ( var job in Queue )
+		{
+			if ( job is null ) continue;
+			live++;
+			if ( indexed.Contains( job ) ) continue;
+
+			indexed.Add( job );
+			if ( !jobsByOwner.TryGetValue( job.OwnerId, out var list ) )
+			{
+				list = new List<StackJob>();
+				jobsByOwner[job.OwnerId] = list;
+			}
+			list.Add( job );
+			owners.Add( job.OwnerId );
+		}
+
+		if ( indexed.Count == live ) return;
+
+		// Rare: a job left the queue without the tick (a test cleared it).
+		queueBuffer.Clear();
+		foreach ( var job in Queue )
+			if ( job is not null ) queueBuffer.Add( job );
+		indexed.RemoveWhere( ( StackJob job ) => !queueBuffer.Contains( job ) );
+		ownerBuffer.Clear();
+		foreach ( var pair in jobsByOwner )
+		{
+			pair.Value.RemoveAll( ( StackJob job ) => !queueBuffer.Contains( job ) );
+			if ( pair.Value.Count == 0 ) ownerBuffer.Add( pair.Key );
+		}
+		foreach ( var owner in ownerBuffer ) DropOwner( owner );
+		queueBuffer.Clear();
+	}
+
+	/// <summary>
+	/// <paramref name="owner"/>'s oldest job still running, or null (their finished jobs are dropped).
+	/// </summary>
+	public StackJob OldestRunning( Guid owner )
+	{
+		if ( !jobsByOwner.TryGetValue( owner, out var list ) ) return null;
+		foreach ( var job in list )
+			if ( !job.Done ) return job;
+
+		return null;
+	}
+
+	/// <summary>
+	/// Whether <paramref name="owner"/> has a job still running.
+	/// </summary>
+	public bool HasRunning( Guid owner ) => OldestRunning( owner ) is not null;
+
+	/// <summary>
+	/// Takes <paramref name="owner"/> out of the ring and forgets their job list.
+	/// </summary>
+	public void DropOwner( Guid owner )
+	{
+		owners.Remove( owner );
+		jobsByOwner.Remove( owner );
+	}
+
+	/// <summary>
+	/// Drops finished jobs from <see cref="Queue"/> and their owners' lists; owners with none left
+	/// leave the ring.
+	/// </summary>
+	public void DropDone()
+	{
+		for ( var i = Queue.Count - 1; i >= 0; i-- )
+		{
+			var job = Queue[i];
+			if ( job is not null && !job.Done ) continue;
+
+			Queue.RemoveAt( i );
+			if ( job is null ) continue;
+			indexed.Remove( job );
+			if ( !jobsByOwner.TryGetValue( job.OwnerId, out var list ) ) continue;
+			list.Remove( job );
+			if ( list.Count == 0 ) DropOwner( job.OwnerId );
+		}
+	}
+
+	/// <summary>
+	/// Forgets every job, owner turn and both lanes' windows (the jobs aren't stopped: see
+	/// <see cref="StackServerHost.Clear"/>).
+	/// </summary>
+	public void ForgetJobs()
+	{
+		Queue.Clear();
+		indexed.Clear();
+		jobsByOwner.Clear();
+		owners.Clear();
+		copies.Clear();
+		removal.Clear();
+		RemovalObjectsAtBegin = 0;
+	}
+
+	/// <summary>
+	/// The id set <see cref="StackServerHost.PruneDeparted"/> fills (reused).
+	/// </summary>
+	public HashSet<Guid> ConnectedBuffer() => connectedBuffer;
 
 	/// <summary>
 	/// When the tick last forgot departed players (<see cref="StackServerHost.PruneEvery"/>).
@@ -169,15 +305,14 @@ public sealed class StackServerState
 	}
 
 	/// <summary>
-	/// Forgets every player, the copies of players who left, the server count, the tick cursor and
-	/// when the last prune and walk ran. The queue and the policy are left alone.
+	/// Forgets every player, the copies of players who left, the server count and when the last prune
+	/// and walk ran. The queue and the policy are left alone.
 	/// </summary>
 	public void ForgetPlayers()
 	{
 		Players.Clear();
 		departed.Clear();
 		Tracked = 0;
-		Cursor = 0;
 		LastPrune = float.NegativeInfinity;
 		LastWalk = float.NaN;
 	}

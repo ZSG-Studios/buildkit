@@ -5,6 +5,7 @@
 
 StackHost.Hooks().Start = ( StackStart start ) => StackServerHost.Start( start.Caller, start.Target, start.Request, start.Events );
 StackHost.Hooks().MaxPerStack = () => StackServerHost.Policy().MaxPerStack;
+StackHost.Hooks().Removed = ( StackUndoBundle bundle ) => StackServerHost.Removed( bundle );
 
 /// <summary>
 /// The host side of Stack: checks a stack against the rules and the policy, then queues it.
@@ -34,6 +35,7 @@ public static class StackServerHost
 
 		var source = StackSource.Find( target );
 		if ( source is null ) return StackRefusal.Of( "stack.refuse.not_prop" );
+		if ( StackTool.Leaving( source ) || StackRemoval.IsPending( source ) ) return StackRefusal.Of( "stack.refuse.no_target" );
 		if ( !OwnableExtensions.HasAccess( source, caller ) ) return StackRefusal.Of( "stack.refuse.not_yours" );
 
 		var policy = state.Policy;
@@ -182,26 +184,43 @@ public static class StackServerHost
 	public const float PruneEvery = 1f;
 
 	/// <summary>
-	/// <see cref="Tick(float)"/> at the current time. The queue runner calls it every fixed update.
+	/// <see cref="Tick(float, bool)"/> at the current time, not a catch-up step.
 	/// </summary>
-	public static void Tick() => Tick( Time.Now );
+	public static void Tick() => Tick( Time.Now, false );
 
 	/// <summary>
-	/// Steps the queued stacks and drops finished ones. Each stack places up to the policy's
-	/// <see cref="StackPolicy.SpawnsPerTick"/>, and all of them together up to
-	/// <see cref="StackPolicy.SpawnsPerTickTotal"/>: the budget is handed out round-robin, starting with
-	/// the stack after the last one served, so with more stacks than budget every stack still gets its
-	/// turn. Stacks of players who left are stopped first (at most every <see cref="PruneEvery"/>
-	/// seconds of <paramref name="now"/>). A stack that throws is stopped (keeping what it placed), so
-	/// one bad stack can't stall the others. Also checks up to <see cref="StackUndoBundle.SweepPerTick"/>
-	/// copies of big stacks' undo bundles, so a bundle with nothing left leaves the undo history.
-	/// Allocates nothing per tick.
+	/// <see cref="Tick(float, bool)"/>, not a catch-up step. Tests pass <paramref name="now"/>.
 	/// </summary>
-	public static void Tick( float now )
-	{
-		// Big stacks' undo bundles whose copies are all gone remove themselves, a budget per tick.
-		StackUndoBundle.Sweep( StackUndoBundle.SweepPerTick );
+	public static void Tick( float now ) => Tick( now, false );
 
+	/// <summary>
+	/// One fixed step of Stack's host work, in two time lanes that skip catch-up steps
+	/// (<paramref name="catchUp"/>, from <see cref="StackTickMeter.BeginTick"/>):
+	/// <list type="bullet">
+	/// <item>Removal (<see cref="StackPolicy.RemovalMsPerTick"/>): undone stacks' copies, newest first,
+	/// at most <see cref="StackPolicy.RemoveObjectsPerTick"/> objects; then, with what is left of the
+	/// window, up to <see cref="StackUndoBundle.SweepPerTick"/> bundled copies are checked so a bundle
+	/// with nothing left leaves the undo history.</item>
+	/// <item>Copies (<see cref="StackPolicy.CopyMsPerTick"/>): owners take turns from the one after the
+	/// last served (<see cref="StackServerState.Owners"/>); each places its oldest running stack's next
+	/// copies, up to <see cref="StackPolicy.SpawnsPerTick"/>, while the lane has time and the step is
+	/// under <see cref="StackPolicy.SpawnsPerTickTotal"/>. So an owner with three stacks gets no more
+	/// turns than one with one, and every owner is served within one round.</item>
+	/// </list>
+	/// Stacks of players who left are stopped first (at most every <see cref="PruneEvery"/> seconds of
+	/// <paramref name="now"/>). A stack that throws is stopped (keeping what it placed), so one bad stack
+	/// can't stall the others. Allocates nothing per tick.
+	/// </summary>
+	public static void Tick( float now, bool catchUp )
+	{
+		var policy = state.Policy;
+
+		var removal = OpenRemoval( catchUp );
+		StackRemoval.Step( removal, policy.RemoveObjectsPerTick );
+		Sweep( removal );
+
+		state.Copies.Begin( policy.CopyMsPerTick, catchUp );
+		state.SyncJobs();
 		if ( state.Queue.Count == 0 ) return;
 
 		if ( now - state.LastPrune >= PruneEvery || now < state.LastPrune )
@@ -210,24 +229,63 @@ public static class StackServerHost
 			PruneDeparted();
 		}
 
-		var jobs = state.QueueSnapshot();
-		var count = jobs.Count;
-		var perJob = Math.Max( 1, state.Policy.SpawnsPerTick );
-		var budget = state.Policy.SpawnsPerTickTotal > 0 ? state.Policy.SpawnsPerTickTotal : int.MaxValue;
-		var start = state.Cursor >= 0 && state.Cursor < count ? state.Cursor : 0;
-		var next = ( start + 1 ) % count;
+		PlaceCopies( policy );
+		state.DropDone();
+	}
 
-		for ( int i = 0; i < count && budget > 0; i++ )
+	/// <summary>
+	/// Opens this step's removal window (<see cref="StackPolicy.RemovalMsPerTick"/>, skipped on a catch-up
+	/// step) and notes the removal queue's object count, so the step's object cap also covers undos made
+	/// before the next step. <see cref="Tick(float, bool)"/> calls it; tests call it to start a window.
+	/// </summary>
+	public static StackTickBudget OpenRemoval( bool catchUp )
+	{
+		state.Removal.Begin( state.Policy.RemovalMsPerTick, catchUp );
+		state.RemovalObjectsAtBegin = StackRemoval.Queue().ObjectsDestroyed;
+		return state.Removal;
+	}
+
+	/// <summary>
+	/// Batches of bundled copies checked per <see cref="StackTickBudget.Has"/> in the removal lane's sweep.
+	/// </summary>
+	public const int SweepBatch = 16;
+
+	// Big stacks' undo bundles whose copies are all gone remove themselves: a budget of copies per
+	// step, in batches of 16 timed into what is left of the removal window.
+	static void Sweep( StackTickBudget removal )
+	{
+		var swept = 0;
+		while ( swept < StackUndoBundle.SweepPerTick && StackUndoBundle.Watched() > 0 && removal.Has() )
 		{
-			var index = ( start + i ) % count;
-			var job = jobs[index];
-			next = ( index + 1 ) % count;
-			if ( job.Done ) continue;
+			var mark = removal.Mark();
+			var checkedNow = StackUndoBundle.Sweep( Math.Min( SweepBatch, StackUndoBundle.SweepPerTick - swept ) );
+			removal.Charge( mark );
+			if ( checkedNow <= 0 ) break;
+			swept += checkedNow;
+		}
+	}
+
+	static void PlaceCopies( StackPolicy policy )
+	{
+		var copies = state.Copies;
+		var owners = state.Owners;
+		var perOwner = Math.Max( 1, policy.SpawnsPerTick );
+		var left = policy.SpawnsPerTickTotal > 0 ? policy.SpawnsPerTickTotal : int.MaxValue;
+
+		for ( var turns = owners.Count; turns > 0 && owners.Count > 0 && left > 0 && copies.Has(); turns-- )
+		{
+			var owner = owners.At( 0 );
+			var job = state.OldestRunning( owner );
+			if ( job is null )
+			{
+				state.DropOwner( owner );
+				continue;
+			}
 
 			var before = job.Copies().Count;
 			try
 			{
-				job.Step( Math.Min( perJob, budget ) );
+				job.Step( Math.Min( perOwner, left ), copies );
 			}
 			catch ( Exception e )
 			{
@@ -235,49 +293,94 @@ public static class StackServerHost
 				job.Stop();
 			}
 
-			budget -= Math.Max( 0, job.Copies().Count - before );
+			left -= Math.Max( 0, job.Copies().Count - before );
+			owners.Served( owner );
+			if ( !state.HasRunning( owner ) ) state.DropOwner( owner );
 		}
-
-		state.Queue.RemoveAll( job => job.Done );
-		state.Cursor = NextCursor( jobs, next );
 	}
 
 	/// <summary>
-	/// Where the next tick starts: the queue index of the first stack still running, going round from
-	/// <paramref name="from"/> in this tick's snapshot.
+	/// Removes the copies of a big stack whose undo bundle an undo removed (the <see cref="StackHostHooks.Removed"/>
+	/// hook). Up to <see cref="StackPolicy.ImmediateRoots"/> copies go at once. More are handed to the
+	/// removal queue (<see cref="StackRemoval.Take"/>): each is NotSaved and frozen at once, a few go now
+	/// inside this step's removal window, and the rest go over the next steps, newest first, so what is
+	/// left of a chain stays welded. The owner gets a "Removing" notice when 32 or more were taken.
+	/// Returns true (it always handles the bundle).
 	/// </summary>
-	static int NextCursor( List<StackJob> jobs, int from )
+	public static bool Removed( StackUndoBundle bundle )
 	{
-		for ( int k = 0; k < jobs.Count; k++ )
-		{
-			var job = jobs[( from + k ) % jobs.Count];
-			if ( job.Done ) continue;
+		if ( bundle is null ) return false;
 
-			var index = state.Queue.IndexOf( job );
-			if ( index >= 0 ) return index;
+		var policy = state.Policy;
+		var members = bundle.Members;
+		var live = 0;
+		foreach ( var member in members )
+			if ( member.IsValid() && !member.IsDestroyed ) live++;
+
+		if ( live <= Math.Max( 0, policy.ImmediateRoots ) )
+		{
+			bundle.RemoveMembers();
+			return true;
 		}
 
-		return 0;
+		// Before the first step there is no window yet: open one, so the burst has a limit.
+		var removal = state.Removal;
+		var queue = StackRemoval.Queue();
+		if ( removal.Windows == 0 ) OpenRemoval( false );
+		if ( bundle.IsValid() ) StackQueueRunner.Ensure( bundle.Scene );
+
+		// Hand everything over first, then burst with what this step's window has left, in time and in
+		// objects, so several undos in one step together stay within the step's object cap.
+		var taken = StackRemoval.Take( members, bundle.OwnerId, null, policy.RemoveObjectsPerTick );
+		bundle.ClearMembers();
+		var cap = policy.RemoveObjectsPerTick;
+		var used = Math.Max( 0L, queue.ObjectsDestroyed - state.RemovalObjectsAtBegin );
+		if ( cap <= 0 ) StackRemoval.Step( removal, 0 );
+		else if ( used < cap ) StackRemoval.Step( removal, (int)( cap - used ) );
+
+		if ( taken >= NoticeAt )
+		{
+			var owner = Connection.Find( bundle.OwnerId );
+			if ( owner is not null )
+			{
+				Sandbox.UI.Notices.SendLocalizedNotice( owner, "delete_sweep", StackLook.Accent, "#stack.notice.removing",
+					new Dictionary<string, string> { { "count", taken.ToString() } }, 3 );
+			}
+		}
+
+		return true;
 	}
+
+	/// <summary>
+	/// How many copies handed to the removal queue at once earn the owner a "Removing" notice.
+	/// </summary>
+	public const int NoticeAt = 32;
 
 	/// <summary>
 	/// Forgets the state of every player who is no longer connected and stops their running stack.
 	/// Returns how many were forgotten.
 	/// </summary>
 	public static int PruneDeparted()
-		=> state.Prune( state.Connected( Connection.All ) );
+	{
+		var connected = state.ConnectedBuffer();
+		connected.Clear();
+		StackOwners.AddConnectedIds( connected );
+		return state.Prune( connected );
+	}
 
 	/// <summary>
-	/// Stops every queued stack (keeping what was placed), forgets all player state and removes the
-	/// queue runner from <paramref name="scene"/>. The policy is kept.
+	/// Stops every queued stack (keeping what was placed), forgets all player state, owner turns and the
+	/// lanes' windows, and removes the queue runner from <paramref name="scene"/>. Copies already handed
+	/// to the removal queue are removed at once. The policy is kept.
 	/// </summary>
 	public static void Clear( Scene scene )
 	{
 		foreach ( var job in state.Queue.ToList() )
-			job.Stop();
+			job?.Stop();
 
-		state.Queue.Clear();
+		state.ForgetJobs();
 		state.ForgetPlayers();
+		StackRemoval.Flush();
 		StackQueueRunner.Remove( scene );
 	}
 }
