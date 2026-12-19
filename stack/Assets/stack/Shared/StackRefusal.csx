@@ -20,6 +20,12 @@ public sealed class StackRefusal
 	public static StackRefusal Of( string reason ) => new() { Reason = reason };
 
 	/// <summary>
+	/// A refusal with no line of its own: a tool action listener (Sandbox's limits, a host game's
+	/// rules) cancelled the action and has already told the player why.
+	/// </summary>
+	public static StackRefusal Quiet() => new();
+
+	/// <summary>
 	/// A refusal whose phrase shows a limit as {max}.
 	/// </summary>
 	public static StackRefusal Limit( string reason, int max ) => new()

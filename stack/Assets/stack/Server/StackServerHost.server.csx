@@ -46,6 +46,9 @@ public static class StackServerHost
 		if ( policy.MaxTotalProps > 0 && player.Alive() + request.Count > policy.MaxTotalProps )
 			return StackRefusal.Limit( "stack.refuse.total", policy.MaxTotalProps );
 
+		var sandbox = StackSandboxLimits.Check( caller, source, request );
+		if ( sandbox is not null ) return sandbox;
+
 		if ( !StackRate.Allows( player.Starts, now, policy.MaxStacksPerMinute ) )
 			return StackRefusal.Limit( "stack.refuse.rate", policy.MaxStacksPerMinute );
 
@@ -80,6 +83,8 @@ public static class StackServerHost
 	/// </summary>
 	public static StackJob Begin( Connection caller, GameObject target, StackRequest request, StackJobEvents events, out StackRefusal refusal )
 	{
+		PruneDeparted();
+
 		var now = Time.Now;
 		refusal = Check( caller, target, request, now );
 		if ( refusal is not null ) return null;
@@ -104,16 +109,39 @@ public static class StackServerHost
 	}
 
 	/// <summary>
-	/// Steps every queued stack by the policy's spawns per tick and drops finished ones.
+	/// Steps every queued stack by the policy's spawns per tick and drops finished ones. Stacks of
+	/// players who left are stopped first. A stack that throws is stopped (keeping what it placed), so
+	/// one bad stack can't stall the others.
 	/// </summary>
 	public static void Tick()
 	{
+		if ( state.Queue.Count == 0 ) return;
+
+		PruneDeparted();
+
 		var perTick = Math.Max( 1, state.Policy.SpawnsPerTick );
 		foreach ( var job in state.Queue.ToList() )
-			job.Step( perTick );
+		{
+			try
+			{
+				job.Step( perTick );
+			}
+			catch ( Exception e )
+			{
+				Log.Warning( $"Stack: a stack failed and was stopped: {e.Message}" );
+				job.Stop();
+			}
+		}
 
 		state.Queue.RemoveAll( job => job.Done );
 	}
+
+	/// <summary>
+	/// Forgets the state of every player who is no longer connected and stops their running stack.
+	/// Returns how many were forgotten.
+	/// </summary>
+	public static int PruneDeparted()
+		=> state.Prune( Connection.All.Select( c => c.Id ).ToHashSet() );
 
 	/// <summary>
 	/// Stops every queued stack (keeping what was placed), forgets all player state and removes the

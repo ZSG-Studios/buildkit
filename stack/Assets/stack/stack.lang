@@ -3,12 +3,16 @@
   "tool.name": { "en": "Stack" },
   "tool.description": { "en": "Place copies of a prop in a row, in any direction." },
   "hint.stack": { "en": "Stack" },
-  "hint.direction": { "en": "Next direction" },
+  "hint.stacking": { "en": "Stacking, wait for it to finish" },
+  "hint.direction.up": { "en": "Change direction (now up)" },
+  "hint.direction.down": { "en": "Change direction (now down)" },
+  "hint.direction.front": { "en": "Change direction (now front)" },
+  "hint.direction.back": { "en": "Change direction (now back)" },
+  "hint.direction.left": { "en": "Change direction (now left)" },
+  "hint.direction.right": { "en": "Change direction (now right)" },
   "hint.reset": { "en": "Reset offset and rotation" },
   "undo": { "en": "Stack" },
   "done": { "en": "Stacked {count} props" },
-  "status.count": { "en": "{count} copies, {direction}" },
-  "status.pending": { "en": "Stacking, {left} to go" },
   "group.layout": { "en": "Layout" },
   "group.options": { "en": "Options" },
   "setting.count": { "en": "Count" },
@@ -42,5 +46,6 @@
   "refuse.total": { "en": "You can have {max} stacked props" },
   "refuse.rate": { "en": "Slow down: {max} stacks a minute" },
   "refuse.busy": { "en": "Your last stack is still being placed" },
-  "refuse.out_of_world": { "en": "That stack would leave the world" }
+  "refuse.out_of_world": { "en": "That stack would leave the world" },
+  "refuse.server_limit": { "en": "Server limit for {category} is {max}: room for {left} more" }
 }

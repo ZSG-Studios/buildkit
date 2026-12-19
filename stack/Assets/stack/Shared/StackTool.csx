@@ -106,23 +106,14 @@ public sealed class StackTool : ToolMode
 	/// </summary>
 	public override string Description => "#stack.tool.description";
 
-	/// <summary>
-	/// The count and direction, or the copies still to come while a stack is placed.
-	/// </summary>
-	public override ToolStatus? Status => Pending > 0
-		? new ToolStatus( Game.Language.GetPhrase( "stack.status.pending", new() { { "left", Pending.ToString() } } ) )
-		: new ToolStatus( Game.Language.GetPhrase( "stack.status.count", new()
-		{
-			{ "count", Count.ToString() },
-			{ "direction", Game.Language.GetPhrase( StackToolText.DirectionKey( Direction ) ) }
-		} ) );
-
+	// No Status: scripts can't translate text, and Sandbox shows status text as is. The hints carry
+	// the direction and whether a stack is still being placed instead.
 	protected override void OnStart()
 	{
 		base.OnStart();
 
-		RegisterAction( ToolInput.Primary, () => "#stack.hint.stack", OnStack );
-		RegisterAction( ToolInput.Secondary, () => "#stack.hint.direction", OnNextDirection );
+		RegisterAction( ToolInput.Primary, () => StackToolText.StackHint( Pending ), OnStack );
+		RegisterAction( ToolInput.Secondary, () => StackToolText.DirectionHint( Direction ), OnNextDirection );
 		RegisterAction( ToolInput.Reload, () => "#stack.hint.reset", OnReset );
 	}
 
@@ -201,56 +192,77 @@ public sealed class StackTool : ToolMode
 	}
 
 	/// <summary>
-	/// Host: checks and queues a stack of the prop behind <paramref name="target"/>. Every value is
-	/// clamped by <see cref="StackRequest.From"/>, and the policy is applied by the host hook.
+	/// Owner → host: stack the prop behind <paramref name="target"/>. Every value is clamped by
+	/// <see cref="StackRequest.From"/>; <see cref="Act"/> does the rest and a refusal is sent as one line.
 	/// </summary>
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	void Stack( GameObject target, int count, int direction, int space, Vector3 offset, Angles turn, bool rotatePerItem,
+	public void Stack( GameObject target, int count, int direction, int space, Vector3 offset, Angles turn, bool rotatePerItem,
 		bool freeze, int weld, bool noCollide, bool copyMaterial, bool copyColour, bool copyPhysics )
 	{
-		if ( !FireToolAction( ToolInput.Primary ) ) return;
-
 		var caller = Rpc.Caller;
-		if ( !CanTarget( target ) )
-		{
-			StackRefuse.Send( caller, "stack.refuse.not_yours" );
-			return;
-		}
-
-		var start = StackHost.Hooks().Start;
-		if ( start is null )
-		{
-			StackRefuse.Send( caller, "stack.refuse.unavailable" );
-			return;
-		}
-
 		var request = StackRequest.From( count, direction, space, offset, turn, rotatePerItem,
 			freeze, weld, noCollide, copyMaterial, copyColour, copyPhysics );
-		var group = ++undoGroup;
 
+		var refusal = Act( caller, target, request );
+		if ( refusal is not null ) StackRefuse.Send( caller, refusal.Reason, refusal.Tokens );
+	}
+
+	/// <summary>
+	/// Host: one stack action for <paramref name="caller"/>, the tool's owner. Fires the tool action
+	/// (listeners may cancel it), checks the target is theirs, then hands the clamped request to the
+	/// host hook. Each copy goes into one undo group; when the stack ends its copies are tracked and the
+	/// post tool action fires. Returns null when the stack was queued, or why not (a
+	/// <see cref="StackRefusal.Quiet"/> one when a listener cancelled it).
+	/// </summary>
+	public StackRefusal Act( Connection caller, GameObject target, StackRequest request )
+	{
+		if ( !FireToolAction( ToolInput.Primary ) ) return StackRefusal.Quiet();
+		if ( !MayTarget( caller, target ) ) return StackRefusal.Of( "stack.refuse.not_yours" );
+
+		var start = StackHost.Hooks().Start;
+		if ( start is null || request is null ) return StackRefusal.Of( "stack.refuse.unavailable" );
+
+		var group = ++undoGroup;
 		var events = new StackJobEvents
 		{
-			Alive = () => this.IsValid() && Player.IsValid(),
-			Spawned = ( GameObject copy, int remaining ) =>
-			{
-				AddUndoObject( copy, "#stack.undo", group );
-				Pending = remaining;
-			},
-			Finished = ( List<GameObject> copies ) =>
-			{
-				Pending = 0;
-				if ( copies.Count == 0 ) return;
-
-				Track( copies.ToArray() );
-				FirePostToolAction( ToolInput.Primary );
-			}
+			Alive = () => IsPresent(),
+			Spawned = ( GameObject copy, int remaining ) => OnSpawned( copy, remaining, group ),
+			Finished = ( List<GameObject> copies ) => OnFinished( copies )
 		};
 
 		var refusal = start( new StackStart { Caller = caller, Target = target, Request = request, Events = events } );
+		if ( refusal is null ) Pending = request.Count;
+		return refusal;
+	}
 
-		if ( refusal is not null )
-			StackRefuse.Send( caller, refusal.Reason, refusal.Tokens );
-		else
-			Pending = request.Count;
+	/// <summary>
+	/// What <see cref="ToolMode.CanTarget(GameObject)"/> checks, for an explicit caller: nothing aimed at,
+	/// or something the caller may use.
+	/// </summary>
+	static bool MayTarget( Connection caller, GameObject target ) => !target.IsValid() || OwnableExtensions.HasAccess( target, caller );
+
+	/// <summary>
+	/// Whether the tool and its player are still here to hear about the stack.
+	/// </summary>
+	bool IsPresent() => this.IsValid() && Player.IsValid();
+
+	void OnSpawned( GameObject copy, int remaining, int group )
+	{
+		if ( !IsPresent() ) return;
+
+		AddUndoObject( copy, "#stack.undo", group );
+		Pending = remaining;
+	}
+
+	// The stack can end ticks after the click, by which time the tool or its player may be gone.
+	void OnFinished( List<GameObject> copies )
+	{
+		if ( !this.IsValid() ) return;
+
+		Pending = 0;
+		if ( !Player.IsValid() || copies.Count == 0 ) return;
+
+		Track( copies.ToArray() );
+		FirePostToolAction( ToolInput.Primary );
 	}
 }

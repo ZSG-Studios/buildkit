@@ -31,6 +31,10 @@ public static class StackToolTests
 			check.Near( 5f, layout.Rotation.yaw, 0.001f, "layout rotation" );
 			check.True( layout.RotatePerItem, "layout per item" );
 			check.True( StackTool.MaxGhosts >= 1, "the ghost shows copies" );
+
+			// Sandbox reads the status every frame: it must not need text a script can't translate.
+			tool.Pending = 3;
+			check.True( tool.Status is null, "no status text (the hints carry the state)" );
 		}
 		finally
 		{

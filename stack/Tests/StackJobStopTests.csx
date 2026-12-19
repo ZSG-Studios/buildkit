@@ -1,6 +1,6 @@
 /// <summary>
-/// A job stops early, keeping what it placed, when the original is gone, a copy was undone, the tool
-/// went away, or it is stopped.
+/// A job stops early, keeping what it placed, when the original is gone or no longer a prop, a copy
+/// was undone, the tool went away, or it is stopped.
 /// </summary>
 public static class StackJobStopTests
 {
@@ -22,6 +22,17 @@ public static class StackJobStopTests
 			check.Equal( 1, job.Copies().Count, "keeps the copy it placed" );
 			check.Equal( 1, finished?.Count ?? -1, "Finished got the placed copy" );
 			all.AddRange( job.Copies() );
+
+			// The original stops being a prop between ticks.
+			var changed = StackFixture.Prop( StackFixture.Origin + Vector3.Left * 400, Rotation.Identity );
+			all.Add( changed );
+			var changing = StackFixture.Job( changed, StackFixture.Request( 4 ) );
+			changing.Step( 1 );
+			changed.GetComponent<Prop>().Destroy();
+			check.True( StackSource.Find( changed ) is null, "the original is no longer a prop" );
+			check.True( changing.Step( 1 ), "stops when the original is no longer a prop" );
+			check.Equal( 1, changing.Copies().Count, "places nothing from it" );
+			all.AddRange( changing.Copies() );
 
 			// A copy is undone.
 			var undone = StackFixture.Job( prop, StackFixture.Request( 4 ) );

@@ -54,7 +54,8 @@ public sealed class StackJob
 
 	/// <summary>
 	/// Places up to <paramref name="count"/> more copies (at least one). Stops early, and finishes the job,
-	/// when the original is gone, a placed copy was removed (undone), or the tool says to stop.
+	/// when the original is gone or no longer a usable prop, the owner lost access to it, a placed copy
+	/// was removed (undone), or the tool says to stop.
 	/// Returns true once the job is done.
 	/// </summary>
 	public bool Step( int count )
@@ -85,7 +86,9 @@ public sealed class StackJob
 
 	bool CanContinue()
 	{
-		if ( !Source.IsValid() ) return false;
+		// The original must still be a prop with a model the owner may use: it can change between ticks.
+		if ( !Source.IsValid() || StackSource.Find( Source ) != Source ) return false;
+		if ( Owner is not null && !OwnableExtensions.HasAccess( Source, Owner ) ) return false;
 		if ( Events.Alive is not null && !Events.Alive() ) return false;
 
 		foreach ( var copy in copies )

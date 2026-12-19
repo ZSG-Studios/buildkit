@@ -1,5 +1,6 @@
 /// <summary>
-/// The tool cycles directions in order and names each with a phrase.
+/// The tool cycles directions in order, and its hints name the current direction and whether a stack
+/// is still being placed.
 /// </summary>
 public static class StackToolTextTests
 {
@@ -12,14 +13,20 @@ public static class StackToolTextTests
 
 		var direction = StackDirection.Up;
 		var seen = new HashSet<StackDirection>();
+		var hints = new HashSet<string>();
 		for ( int i = 0; i < 6; i++ )
 		{
 			seen.Add( direction );
-			check.True( StackToolText.DirectionKey( direction ).StartsWith( "stack.direction." ), $"{direction} has a phrase" );
+			hints.Add( StackToolText.DirectionHint( direction ) );
+			check.True( StackToolText.DirectionHint( direction ).StartsWith( "#stack.hint.direction." ), $"{direction} has a hint phrase" );
 			direction = StackToolText.Next( direction );
 		}
 		check.Equal( 6, seen.Count, "cycling visits all six directions" );
-		check.Equal( "stack.direction.front", StackToolText.DirectionKey( StackDirection.Front ), "front phrase" );
+		check.Equal( 6, hints.Count, "each direction has its own hint" );
+		check.Equal( "#stack.hint.direction.front", StackToolText.DirectionHint( StackDirection.Front ), "front hint" );
+
+		check.Equal( "#stack.hint.stack", StackToolText.StackHint( 0 ), "stack when nothing is pending" );
+		check.Equal( "#stack.hint.stacking", StackToolText.StackHint( 3 ), "wait while a stack is placed" );
 
 		return check.Result();
 	}

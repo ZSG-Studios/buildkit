@@ -31,4 +31,20 @@ public sealed class StackServerState
 
 		return state;
 	}
+
+	/// <summary>
+	/// Forgets every player whose connection id isn't in <paramref name="connected"/>, stopping their
+	/// running stack (what it placed stays). Returns how many were forgotten.
+	/// </summary>
+	public int Prune( HashSet<Guid> connected )
+	{
+		var gone = Players.Keys.Where( id => !connected.Contains( id ) ).ToList();
+		foreach ( var id in gone )
+		{
+			Players[id].Active?.Stop();
+			Players.Remove( id );
+		}
+
+		return gone.Count;
+	}
 }
