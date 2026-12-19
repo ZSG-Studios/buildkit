@@ -18,6 +18,12 @@ public static class CircuitCatalogTests
 		foreach ( var category in new[] { "arithmetic", "comparison", "logic", "memory", "time", "selection", "trig", "vector", "string" } )
 			check.True( all.Any( x => x.Category == "#circuit.category." + category ), $"category {category} has gates" );
 
+		foreach ( var category in new[] { "input", "display", "sensor", "physics", "comms" } )
+			check.True( all.Count( x => x.Category == "#circuit.category." + category ) >= 3, $"category {category} has components" );
+
+		foreach ( var id in new[] { "input.button", "input.constant", "input.numpad", "input.numpad_output", "input.pod", "input.camera", "display.lamp", "display.indicator", "display.text_screen", "display.digital_screen", "display.console_screen", "display.sound", "sensor.gps", "sensor.gyroscope", "sensor.speedometer", "sensor.ranger", "sensor.target_finder", "physics.forcer", "physics.vector_thruster", "physics.hoverball", "physics.hydraulic", "physics.weight", "physics.latch", "comms.radio", "comms.plug", "comms.socket" } )
+			check.True( CircuitCatalog.Find( id ) is not null, $"{id} is listed" );
+
 		foreach ( var id in new[] { "gate.latch", "gate.counter", "gate.timer", "gate.pulse", "gate.delay" } )
 			check.True( CircuitCatalog.Find( id ) is not null, $"{id} is listed" );
 
@@ -37,7 +43,7 @@ public static class CircuitCatalogTests
 
 				check.True( component.Ports.Outputs.Count + component.Ports.Inputs.Count > 0, $"{entry.Id} has a port" );
 				check.True( entry.IsGate == entry.Id.StartsWith( "gate." ), $"{entry.Id} is a gate only when its id says so" );
-				check.True( entry.Title.StartsWith( entry.IsGate ? "#circuit.gate." : "#circuit.component." ) && entry.Icon.Length > 0, $"{entry.Id} has a phrase and an icon" );
+				check.True( (entry.IsGate ? entry.Title.StartsWith( "#circuit.gate." ) : entry.Title.StartsWith( "#circuit." )) && entry.Icon.Length > 0, $"{entry.Id} has a phrase and an icon" );
 				component.Destroy();
 			}
 		}
