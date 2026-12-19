@@ -80,6 +80,17 @@ public class CircuitComponent : Component
 	public void RunThink( float delta ) => Think( delta );
 
 	/// <summary>
+	/// Runs on the host when another component sends <paramref name="value"/> in
+	/// <paramref name="slot"/> on the channel this one joined (see <see cref="CircuitHostHooks.Join"/>).
+	/// </summary>
+	public virtual void Hear( string channel, string slot, CircuitValue value ) { }
+
+	/// <summary>
+	/// The player who owns this component's object (its Ownable), or null.
+	/// </summary>
+	public Connection Owner => GetComponentInParent<Ownable>( true )?.Owner;
+
+	/// <summary>
 	/// The value of an input, or null when there's no such input.
 	/// </summary>
 	public CircuitValue Input( string id ) => Ports.FindInput( id )?.Value;
@@ -219,6 +230,24 @@ public class CircuitComponent : Component
 	void Receive( string id, CircuitValue value )
 	{
 		if ( Accept( id, value ) ) CircuitHost.Hooks().InputChanged?.Invoke( this );
+	}
+
+	/// <summary>
+	/// Asks the host to evaluate this component again, for a setting that changed. Does nothing
+	/// on clients or while the component isn't live.
+	/// </summary>
+	protected void Refresh()
+	{
+		if ( Networking.IsHost ) CircuitHost.Hooks().InputChanged?.Invoke( this );
+	}
+
+	/// <summary>
+	/// <paramref name="value"/> clamped to <paramref name="min"/>…<paramref name="max"/>, or
+	/// <paramref name="fallback"/> when it isn't a real number.
+	/// </summary>
+	protected static float Clean( float value, float min, float max, float fallback )
+	{
+		return float.IsFinite( value ) ? Math.Clamp( value, min, max ) : fallback;
 	}
 
 	/// <summary>

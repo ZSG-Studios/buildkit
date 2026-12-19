@@ -9,14 +9,14 @@
 public static class CircuitSpawner
 {
 	/// <summary>
-	/// The model every Circuit component uses until Phase 5 brings its own art.
+	/// The model every Circuit component uses (see <see cref="CircuitPlacement"/>).
 	/// </summary>
-	public const string ModelPath = "models/dev/box.vmdl";
+	public const string ModelPath = CircuitPlacement.ModelPath;
 
 	/// <summary>
 	/// How big the box is, as a fraction of the model.
 	/// </summary>
-	public const float Scale = 0.2f;
+	public const float Scale = CircuitPlacement.Scale;
 
 	/// <summary>
 	/// Makes the requested component just off the surface, welded to the object it was placed on
@@ -31,11 +31,11 @@ public static class CircuitSpawner
 		var transform = request.Surface;
 		var weldTo = request.WeldTo;
 		if ( entry is null ) return CircuitHostResult.Refuse( "circuit.refuse.unknown_component" );
-		if ( !IsFinite( transform.Position ) ) return CircuitHostResult.Refuse( "circuit.refuse.no_target" );
+		if ( !CircuitPlacement.IsFinite( transform.Position ) || !CircuitPlacement.IsFinite( transform.Rotation ) )
+			return CircuitHostResult.Refuse( "circuit.refuse.no_target" );
 
-		var model = Model.Load( ModelPath );
-		var half = (model?.Bounds.Size.x ?? 50) * Scale * 0.5f;
-		var placed = new Transform( transform.Position + transform.Rotation.Forward * half, transform.Rotation, Scale );
+		var model = CircuitPlacement.BoxModel();
+		var placed = CircuitPlacement.Place( transform, model );
 
 		var go = new GameObject( false, "circuit_" + entry.Id.Replace( '.', '_' ) );
 		go.WorldTransform = placed;
@@ -68,6 +68,4 @@ public static class CircuitSpawner
 
 		return CircuitHostResult.Done( go );
 	}
-
-	static bool IsFinite( Vector3 v ) => float.IsFinite( v.x ) && float.IsFinite( v.y ) && float.IsFinite( v.z );
 }

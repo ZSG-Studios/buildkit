@@ -48,6 +48,29 @@ public sealed class CircuitHostHooks
 	/// Returns the object, or a refusal reason.
 	/// </summary>
 	public System.Func<CircuitSpawnRequest, CircuitHostResult> Spawn { get; set; }
+
+	/// <summary>
+	/// The component caps in force (CircuitPolicy's).
+	/// </summary>
+	public System.Func<CircuitComponentLimits> Limits { get; set; }
+
+	/// <summary>
+	/// Puts a component on a channel (a radio's channel, a numpad key): it hears what others send
+	/// there through <see cref="CircuitComponent.Hear"/>, starting with the latest of each value.
+	/// A component is on at most one channel; joining another leaves the old one.
+	/// </summary>
+	public System.Action<CircuitComponent, string> Join { get; set; }
+
+	/// <summary>
+	/// Takes a component off its channel.
+	/// </summary>
+	public System.Action<CircuitComponent> Leave { get; set; }
+
+	/// <summary>
+	/// Sends a value from a component to everyone else on the message's channel. The sender must
+	/// have joined that channel.
+	/// </summary>
+	public System.Action<CircuitComponent, CircuitMessage> Send { get; set; }
 }
 
 /// <summary>
@@ -56,9 +79,15 @@ public sealed class CircuitHostHooks
 public static class CircuitHost
 {
 	static readonly CircuitHostHooks hooks = new();
+	static readonly CircuitComponentLimits defaults = new();
 
 	/// <summary>
 	/// The host hooks. Set on the host by Server/CircuitServerHost.server.csx, unset on clients.
 	/// </summary>
 	public static CircuitHostHooks Hooks() => hooks;
+
+	/// <summary>
+	/// The component caps in force on the host; the defaults elsewhere (clients never act on them).
+	/// </summary>
+	public static CircuitComponentLimits Limits() => hooks.Limits?.Invoke() ?? defaults;
 }

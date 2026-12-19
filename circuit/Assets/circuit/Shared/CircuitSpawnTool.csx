@@ -11,6 +11,8 @@ using Sandbox.UI;
 [Group( "#circuit.group" )]
 public class CircuitSpawnTool : ToolMode, ICustomSettingsSheet
 {
+	Model ghostModel;
+
 	/// <summary>
 	/// The catalogue id of what primary fire places.
 	/// </summary>
@@ -86,14 +88,28 @@ public class CircuitSpawnTool : ToolMode, ICustomSettingsSheet
 	}
 
 	/// <summary>
-	/// Valid over any surface while the chosen entry exists.
+	/// Valid over any surface the player may build on while the chosen entry exists. Draws the
+	/// placement ghost where primary fire would put the component, tinted valid or invalid.
 	/// </summary>
 	public override void OnControl()
 	{
 		var select = TraceSelect();
-		IsValidState = select.IsValid() && Chosen is not null;
+		IsValidState = select.IsValid() && Chosen is not null && OwnableExtensions.HasAccess( select.GameObject, Connection.Local );
 
 		base.OnControl();
+
+		if ( select.IsValid() ) DrawGhost( select.WorldTransform(), IsValidState );
+	}
+
+	/// <summary>
+	/// Draws the placement ghost for a surface point this frame.
+	/// </summary>
+	void DrawGhost( Transform surface, bool valid )
+	{
+		ghostModel ??= CircuitPlacement.BoxModel();
+		if ( ghostModel is null || !CircuitPlacement.IsFinite( surface.Position ) ) return;
+
+		DebugOverlay.Model( ghostModel, color: CircuitLook.Ghost( valid ), transform: CircuitPlacement.Place( surface, ghostModel ), castShadows: false );
 	}
 
 	void OnPlace()
@@ -121,7 +137,7 @@ public class CircuitSpawnTool : ToolMode, ICustomSettingsSheet
 	/// <paramref name="settings"/> (only the component's player-editable ones are applied).
 	/// </summary>
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	void Spawn( SelectionPoint point, string entryId, string settings )
+	public void Spawn( SelectionPoint point, string entryId, string settings )
 	{
 		if ( !FireToolAction( ToolInput.Primary ) ) return;
 

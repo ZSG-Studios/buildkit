@@ -35,8 +35,9 @@ public static class CircuitCatalogTests
 				check.True( component.IsValid(), $"{entry.Id} makes a component" );
 				if ( !component.IsValid() ) continue;
 
-				check.True( component.Ports.Outputs.Count > 0, $"{entry.Id} has an output" );
-				check.True( entry.Title.StartsWith( "#circuit.gate." ) && entry.Icon.Length > 0, $"{entry.Id} has a phrase and an icon" );
+				check.True( component.Ports.Outputs.Count + component.Ports.Inputs.Count > 0, $"{entry.Id} has a port" );
+				check.True( entry.IsGate == entry.Id.StartsWith( "gate." ), $"{entry.Id} is a gate only when its id says so" );
+				check.True( entry.Title.StartsWith( entry.IsGate ? "#circuit.gate." : "#circuit.component." ) && entry.Icon.Length > 0, $"{entry.Id} has a phrase and an icon" );
 				component.Destroy();
 			}
 		}

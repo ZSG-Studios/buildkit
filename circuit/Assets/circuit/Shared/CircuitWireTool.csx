@@ -154,7 +154,7 @@ public sealed class CircuitWireTool : ToolMode
 	/// share <paramref name="group"/>, so they undo together.
 	/// </summary>
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	void Link( Component source, string output, Component target, string input, int group )
+	public void Link( Component source, string output, Component target, string input, int group )
 	{
 		if ( !FireToolAction( ToolInput.Primary ) ) return;
 
@@ -179,9 +179,14 @@ public sealed class CircuitWireTool : ToolMode
 			return;
 		}
 
-		SetOwner( result.Object );
-		Track( result.Object );
-		AddUndoObject( result.Object, "#circuit.undo.wire", group );
+		// Owner first, then spawn: prop protection reads the owner from the first snapshot.
+		var targetLink = result.Object;
+		var sourceLink = targetLink.GetComponent<ManualLink>( true )?.Body;
+		SetOwner( targetLink, sourceLink );
+		sourceLink?.NetworkSpawn( true, null );
+		targetLink.NetworkSpawn( true, null );
+		Track( targetLink, sourceLink );
+		AddUndoObject( targetLink, "#circuit.undo.wire", group );
 
 		FirePostToolAction( ToolInput.Primary );
 	}
@@ -190,7 +195,7 @@ public sealed class CircuitWireTool : ToolMode
 	/// Removes the wire into <c>target.input</c> on the host.
 	/// </summary>
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	void Unlink( Component target, string input )
+	public void Unlink( Component target, string input )
 	{
 		if ( !FireToolAction( ToolInput.Reload ) ) return;
 

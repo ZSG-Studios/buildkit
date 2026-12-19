@@ -41,7 +41,8 @@ public static class CircuitSystem
 	}
 
 	/// <summary>
-	/// A component went away: it no longer evaluates. Its inputs keep their values in case it comes back.
+	/// A component went away: it no longer evaluates and leaves its wireless channel. Its inputs keep
+	/// their values in case it comes back.
 	/// </summary>
 	public static void Detach( CircuitComponent component )
 	{
@@ -50,6 +51,7 @@ public static class CircuitSystem
 		state.Live.Remove( component );
 		state.Readouts.Remove( component );
 		foreach ( var listeners in state.Listeners.Values ) listeners.Remove( component );
+		CircuitBus.Leave( component );
 	}
 
 	/// <summary>

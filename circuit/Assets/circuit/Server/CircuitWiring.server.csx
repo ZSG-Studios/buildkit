@@ -30,7 +30,9 @@ public static class CircuitWiring
 
 	/// <summary>
 	/// Wires <c>Source.Output</c> into <c>Target.Input</c>, replacing any wire already in that
-	/// input, and delivers the output's current value. Returns the link object for the undo entry.
+	/// input, and delivers the output's current value. Returns the target-side link object for the
+	/// undo entry; its <see cref="ManualLink.Body"/> is the source side. Both are disabled and not yet
+	/// networked: the caller sets their owner, then enables and spawns them.
 	/// </summary>
 	public static CircuitHostResult Link( CircuitLinkRequest request )
 	{
@@ -88,12 +90,14 @@ public static class CircuitWiring
 	}
 
 	/// <summary>
-	/// Makes the link pair: one object under each root, each pointing at the other. Returns the target-side one.
+	/// Makes the link pair: one object under each root, each pointing at the other. Returns the
+	/// target-side one. Like Sandbox's own link pairs, both start disabled and not networked: the
+	/// tool sets their owner first (prop protection reads it from the first snapshot), then spawns them.
 	/// </summary>
 	static GameObject CreateLink( CircuitComponent source, CircuitComponent target )
 	{
-		var targetLink = new GameObject( target.GameObject.Root, true, "circuit_link" );
-		var sourceLink = new GameObject( source.GameObject.Root, true, "circuit_link" );
+		var targetLink = new GameObject( target.GameObject.Root, false, "circuit_link" );
+		var sourceLink = new GameObject( source.GameObject.Root, false, "circuit_link" );
 
 		targetLink.AddComponent<ManualLink>().Body = sourceLink;
 		sourceLink.AddComponent<ManualLink>().Body = targetLink;
@@ -102,8 +106,6 @@ public static class CircuitWiring
 		beam.From = source.GameObject;
 		beam.To = target.GameObject;
 
-		sourceLink.NetworkSpawn();
-		targetLink.NetworkSpawn();
 		return targetLink;
 	}
 }

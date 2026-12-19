@@ -13,6 +13,11 @@ public static class CircuitCatalog
 	const string Trig = "#circuit.category.trig";
 	const string Vectors = "#circuit.category.vector";
 	const string Strings = "#circuit.category.string";
+	const string Inputs = "#circuit.category.input";
+	const string Displays = "#circuit.category.display";
+	const string Sensors = "#circuit.category.sensor";
+	const string Physics = "#circuit.category.physics";
+	const string Comms = "#circuit.category.comms";
 
 	static readonly List<CircuitCatalogEntry> entries = new()
 	{
@@ -81,6 +86,7 @@ public static class CircuitCatalog
 		new( "gate.string_equal", "#circuit.gate.string_equal", Strings, "drag_handle", ( GameObject go ) => go.AddComponent<CircuitStringEqualGate>() ),
 		new( "gate.number_to_string", "#circuit.gate.number_to_string", Strings, "text_fields", ( GameObject go ) => go.AddComponent<CircuitNumberToStringGate>() ),
 		new( "gate.string_to_number", "#circuit.gate.string_to_number", Strings, "pin", ( GameObject go ) => go.AddComponent<CircuitStringToNumberGate>() ),
+		new( "input.constant", "#circuit.component.constant", Inputs, "pin", ( GameObject go ) => go.AddComponent<CircuitConstant>() ),
 	};
 
 	/// <summary>

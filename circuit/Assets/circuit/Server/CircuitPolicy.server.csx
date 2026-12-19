@@ -28,6 +28,26 @@ public sealed class CircuitPolicySettings
 	/// How often (in ticks) changed readouts are sent to clients for the inspect tool.
 	/// </summary>
 	public int ReadoutEveryTicks { get; set; } = 5;
+
+	/// <summary>
+	/// How many Circuit components one player may own at once. 0 or less: no limit.
+	/// </summary>
+	public int MaxComponentsPerPlayer { get; set; } = 1000;
+
+	/// <summary>
+	/// How many components one player may place per second. 0 or less: no limit.
+	/// </summary>
+	public int SpawnsPerSecond { get; set; } = 10;
+
+	/// <summary>
+	/// How many wires one player may make per second. 0 or less: no limit.
+	/// </summary>
+	public int LinksPerSecond { get; set; } = 30;
+
+	/// <summary>
+	/// The caps on what components do to the world (force, range, mass, sound…).
+	/// </summary>
+	public CircuitComponentLimits Components { get; set; } = new();
 }
 
 /// <summary>
