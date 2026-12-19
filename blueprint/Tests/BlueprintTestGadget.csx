@@ -64,3 +64,23 @@ public sealed class BlueprintTestToolListener : Component, IToolActionEvents
 		Created = e.CreatedObjects;
 	}
 }
+
+/// <summary>
+/// Test-only undo listener that remembers every undo that ran: how many, and the last one's name
+/// and how many objects it removed.
+/// </summary>
+public sealed class BlueprintTestUndoListener : Component, Global.IUndoEvents
+{
+	public int Undone { get; set; }
+
+	public string LastName { get; set; }
+
+	public int LastCount { get; set; }
+
+	public void OnUndone( UndoEvent e )
+	{
+		Undone++;
+		LastName = e.Name;
+		LastCount = e.Objects?.Count ?? 0;
+	}
+}
