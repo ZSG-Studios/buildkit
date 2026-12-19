@@ -1,5 +1,6 @@
 /// <summary>
-/// Sensor: a beam straight out of its face, traced every tick. It reports whether the beam hit
+/// Sensor: a beam straight out of its face, traced up to RangerTracesPerSecond times a second
+/// (within the physics query budget; its outputs keep the last trace in between). It reports whether the beam hit
 /// something within range, how far, where, the surface's normal and what it hit. The Range input
 /// overrides its setting while above 0; both stay within the policy's MaxRange. Hit and Distance
 /// are also Sandbox signal outputs.
@@ -8,6 +9,7 @@
 public sealed class CircuitRanger : CircuitComponent
 {
 	float range = 256;
+	double tracedAt = double.NegativeInfinity;
 
 	/// <summary>
 	/// How far it looks while the Range input is 0, in units.
@@ -55,7 +57,26 @@ public sealed class CircuitRanger : CircuitComponent
 		return null;
 	}
 
-	protected override void Think( float delta ) => Measure();
+	/// <summary>
+	/// Whether a tick at <paramref name="now"/> should trace again (the policy's
+	/// RangerTracesPerSecond; 0 or less: every tick). Records the trace when it's due.
+	/// </summary>
+	public bool Due( double now )
+	{
+		if ( !RateDue( tracedAt, now, CircuitHost.Limits().RangerTracesPerSecond ) ) return false;
+
+		tracedAt = now;
+		return true;
+	}
+
+	protected override void Think( float delta )
+	{
+		var now = Time.NowDouble;
+		if ( !RateDue( tracedAt, now, CircuitHost.Limits().RangerTracesPerSecond ) || !MayQuery() ) return;
+
+		tracedAt = now;
+		Measure();
+	}
 
 	/// <summary>
 	/// Traces the beam now and sets the outputs. Host only.

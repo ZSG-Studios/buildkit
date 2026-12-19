@@ -10,6 +10,7 @@ public sealed class CircuitInspectTool : ToolMode
 {
 	CircuitComponent hovered;
 	CircuitComponent pinned;
+	readonly CircuitWatcher watcher = new();
 
 	/// <summary>
 	/// The description shown in the tool picker.
@@ -50,6 +51,7 @@ public sealed class CircuitInspectTool : ToolMode
 		IsValidState = hovered.IsValid();
 
 		if ( Pinned.IsValid() ) DebugOverlay.Sphere( new Sphere( Pinned.WorldPosition, 6 ), CircuitLook.Accent );
+		if ( watcher.Due( Shown, Time.NowDouble ) ) Watch( watcher.Watching );
 
 		base.OnControl();
 	}
@@ -59,5 +61,23 @@ public sealed class CircuitInspectTool : ToolMode
 		if ( !hovered.IsValid() ) return;
 
 		pinned = pinned == hovered ? null : hovered;
+	}
+
+	/// <summary>
+	/// Tells the host this player's tool now watches <paramref name="target"/> (null: nothing), so
+	/// it sends this player that component's readout. Rate limited on the host.
+	/// </summary>
+	[Rpc.Host( NetFlags.OwnerOnly )]
+	public void Watch( Component target )
+	{
+		CircuitHost.Hooks().Watch?.Invoke( Rpc.Caller, target as CircuitComponent );
+	}
+
+	protected override void OnDisabled()
+	{
+		if ( watcher.Watching is not null && !IsProxy ) Watch( null );
+		watcher.Forget();
+
+		base.OnDisabled();
 	}
 }

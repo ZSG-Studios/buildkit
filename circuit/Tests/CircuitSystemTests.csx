@@ -68,11 +68,14 @@ public static class CircuitSystemTests
 				policy.MaxWorkPerTick = work;
 			}
 
-			// Readouts.
+			// Readouts: only a watched component is described, and only for its watcher.
+			CircuitSystem.Watch( Connection.Local, left );
 			for ( var i = 0; i < policy.ReadoutEveryTicks; i++ ) CircuitSystem.Step( 0 );
 			check.Equal( left.Describe(), left.Readout, "readout matches the values" );
-			check.True( left.Readout.Contains( "Out = -3" ), "readout lists the output" );
-			check.True( counter.Readout is not null && counter.Readout.Contains( "Count = 0" ), "every live component gets a readout" );
+			check.True( left.Readout?.Contains( "Out = -3" ) == true, "readout lists the output" );
+			check.True( string.IsNullOrEmpty( counter.Readout ), "an unwatched component gets no readout" );
+			CircuitSystem.Watch( Connection.Local, null );
+			check.Equal( 0, state.Watches.Count, "watching nothing ends the watch" );
 
 			// Hooks drive the same system.
 			check.True( state.Tick > 0, "ticks counted" );

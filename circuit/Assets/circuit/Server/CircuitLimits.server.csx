@@ -3,16 +3,27 @@
 //
 
 /// <summary>
-/// Checks a player's spawn and wire requests against CircuitPolicy before the host acts: how many
-/// components they own and how fast they place components and wires. The host hooks run these;
+/// Checks a player's requests against CircuitPolicy before the host acts: how many components and
+/// wires they have (and the server has), and how fast they place components, wire, press buttons,
+/// change what they watch, play sounds and update screens. Counts come from CircuitSystem's
+/// per-owner bookkeeping, so a check is O(1) however big the server is. The host hooks run these;
 /// CircuitSpawner and CircuitWiring themselves don't, so host code (and tests) can still use them freely.
 /// </summary>
 public static class CircuitLimits
 {
+	/// <summary>
+	/// The id the server-wide sound window is kept under.
+	/// </summary>
+	public static readonly Guid Everyone = new Guid( "c1c0170e-0000-4000-8000-000000000001" );
+
 	static readonly CircuitRateLimit spawns = new();
 	static readonly CircuitRateLimit links = new();
 	static readonly CircuitRateLimit sounds = new();
+	static readonly CircuitRateLimit soundsTotal = new();
 	static readonly CircuitRateLimit compiles = new();
+	static readonly CircuitRateLimit watches = new();
+	static readonly CircuitRateLimit presses = new();
+	static readonly CircuitAllowance display = new();
 
 	/// <summary>
 	/// The spawn rate window, for tests and diagnostics.
@@ -25,42 +36,59 @@ public static class CircuitLimits
 	public static CircuitRateLimit Links() => links;
 
 	/// <summary>
-	/// The per-owner sound rate window, for tests and diagnostics.
+	/// The per-owner sound rate window (emitters and chips), for tests and diagnostics.
 	/// </summary>
 	public static CircuitRateLimit Sounds() => sounds;
 
 	/// <summary>
-	/// The chip compile window (checks, uploads and resets), which the chip tool's host actions use.
+	/// The server-wide sound window (kept under <see cref="Everyone"/>), for tests and diagnostics.
+	/// </summary>
+	public static CircuitRateLimit SoundsTotal() => soundsTotal;
+
+	/// <summary>
+	/// The chip compile window (checks, uploads, tool resets and scripted resets).
 	/// </summary>
 	public static CircuitRateLimit Compiles() => compiles;
 
 	/// <summary>
-	/// Forgets every player's recent spawns, wires, sounds and chip compiles.
+	/// The readout watch window, for tests and diagnostics.
+	/// </summary>
+	public static CircuitRateLimit Watches() => watches;
+
+	/// <summary>
+	/// The button press window, for tests and diagnostics.
+	/// </summary>
+	public static CircuitRateLimit Presses() => presses;
+
+	/// <summary>
+	/// The per-owner screen character allowance, for tests and diagnostics.
+	/// </summary>
+	public static CircuitAllowance Display() => display;
+
+	/// <summary>
+	/// Forgets every player's recent spawns, wires, sounds, chip compiles, watches, presses and screen sends.
 	/// </summary>
 	public static void Reset()
 	{
 		spawns.Clear();
 		links.Clear();
 		sounds.Clear();
+		soundsTotal.Clear();
 		compiles.Clear();
+		watches.Clear();
+		presses.Clear();
+		display.Clear();
 	}
 
 	/// <summary>
-	/// How many Circuit components <paramref name="player"/> owns in the active scene.
+	/// How many live Circuit components <paramref name="player"/> owns. O(1).
 	/// </summary>
-	public static int Owned( Connection player )
-	{
-		if ( player is null || Game.ActiveScene is null ) return 0;
+	public static int Owned( Connection player ) => player is null ? 0 : CircuitSystem.OwnedBy( player.Id );
 
-		var count = 0;
-		foreach ( var component in Game.ActiveScene.GetAll<CircuitComponent>() )
-		{
-			if ( !component.IsValid() || component.GameObject.IsDestroyed ) continue;
-			if ( component.Owner?.Id == player.Id ) count++;
-		}
-
-		return count;
-	}
+	/// <summary>
+	/// How many wires feed <paramref name="player"/>'s live components. O(1).
+	/// </summary>
+	public static int Wires( Connection player ) => player is null ? 0 : CircuitSystem.WiresOf( player.Id );
 
 	/// <summary>
 	/// Why <paramref name="player"/> can't place another component now, or null. Counts the
@@ -72,6 +100,7 @@ public static class CircuitLimits
 
 		var policy = CircuitPolicy.Current();
 		if ( policy.MaxComponentsPerPlayer > 0 && Owned( player ) >= policy.MaxComponentsPerPlayer ) return "circuit.refuse.component_limit";
+		if ( policy.MaxComponentsTotal > 0 && CircuitSystem.State().Live.Count >= policy.MaxComponentsTotal ) return "circuit.refuse.component_limit";
 		if ( !spawns.TryUse( player.Id, Time.NowDouble, policy.SpawnsPerSecond ) ) return "circuit.refuse.too_fast";
 
 		return null;
@@ -99,10 +128,15 @@ public static class CircuitLimits
 	}
 
 	/// <summary>
-	/// The Link hook: the player's wire rate, then <see cref="CircuitWiring.Link"/>.
+	/// The Link hook: the player's wire cap (a new wire, not one replacing the input's wire), their
+	/// wire rate, then <see cref="CircuitWiring.Link"/>.
 	/// </summary>
 	public static CircuitHostResult Link( CircuitLinkRequest request )
 	{
+		var max = CircuitPolicy.Current().MaxWiresPerPlayer;
+		var adding = request?.Target is { } target && target.IsValid() && target.WireInto( request.Input ) is null;
+		if ( max > 0 && adding && request.Caller is not null && Wires( request.Caller ) >= max ) return CircuitHostResult.Refuse( "circuit.refuse.wire_limit" );
+
 		var reason = CheckLink( request?.Caller );
 		return reason is null ? CircuitWiring.Link( request ) : CircuitHostResult.Refuse( reason );
 	}
@@ -119,15 +153,64 @@ public static class CircuitLimits
 	}
 
 	/// <summary>
-	/// Whether <paramref name="component"/> may start a sound at <paramref name="now"/> under its owner's sound rate
-	/// (the policy's SoundsPerPlayerPerSecond, for all of one player's emitters together; components
-	/// nobody owns share one window). Counts the sound when it's allowed.
+	/// Whether <paramref name="component"/> may start a sound at <paramref name="now"/>: under its
+	/// owner's sound rate (SoundsPerPlayerPerSecond, all of one player's emitters and chips together;
+	/// components nobody owns share one window) and the server's (SoundsPerSecondTotal). Counts the
+	/// sound when it's allowed.
 	/// </summary>
 	public static bool CheckSound( CircuitComponent component, double now )
 	{
 		if ( !component.IsValid() ) return false;
 
+		var limits = CircuitPolicy.Current().Components;
 		var owner = component.Owner?.Id ?? Guid.Empty;
-		return sounds.TryUse( owner, now, CircuitPolicy.Current().Components.SoundsPerPlayerPerSecond );
+		if ( !soundsTotal.Fits( Everyone, now, limits.SoundsPerSecondTotal ) ) return false;
+		if ( !sounds.TryUse( owner, now, limits.SoundsPerPlayerPerSecond ) ) return false;
+
+		soundsTotal.TryUse( Everyone, now, limits.SoundsPerSecondTotal );
+		return true;
+	}
+
+	/// <summary>
+	/// The Watch hook: <paramref name="viewer"/> watches <paramref name="target"/>'s readout from
+	/// now on, unless they changed what they watch too often this second (ReadoutWatchesPerSecond).
+	/// Only a component the viewer may see is watched (any, in Sandbox).
+	/// </summary>
+	public static void Watch( Connection viewer, CircuitComponent target )
+	{
+		if ( viewer is null ) return;
+
+		var watching = CircuitSystem.State().Watches.TryGetValue( viewer.Id, out var watch ) ? watch.Target : null;
+		if ( watching == target ) return;
+		if ( !watches.TryUse( viewer.Id, Time.NowDouble, CircuitPolicy.Current().ReadoutWatchesPerSecond ) ) return;
+
+		CircuitSystem.Watch( viewer, target );
+	}
+
+	/// <summary>
+	/// Whether <paramref name="caller"/> may press or release <paramref name="button"/> at
+	/// <paramref name="now"/>: under PressesPerSecond, and their pawn within MaxPressDistance of it.
+	/// </summary>
+	public static bool CheckPress( CircuitComponent button, Connection caller, double now )
+	{
+		if ( !button.IsValid() || caller is null ) return false;
+
+		var limits = CircuitPolicy.Current().Components;
+		if ( !presses.TryUse( caller.Id, now, limits.PressesPerSecond ) ) return false;
+		if ( limits.MaxPressDistance <= 0 ) return true;
+
+		var pawn = CircuitChipSystem.PlayerObject( caller );
+		return pawn.IsValid() && pawn.WorldPosition.Distance( button.WorldPosition ) <= limits.MaxPressDistance;
+	}
+
+	/// <summary>
+	/// Whether <paramref name="screen"/> may send <paramref name="chars"/> characters at
+	/// <paramref name="now"/> under its owner's DisplayCharsPerPlayerPerSecond. Counts them when allowed.
+	/// </summary>
+	public static bool CheckDisplay( CircuitComponent screen, int chars, double now )
+	{
+		if ( !screen.IsValid() ) return false;
+
+		return display.TryUse( CircuitSystem.OwnerOf( screen ), now, chars, CircuitPolicy.Current().Components.DisplayCharsPerPlayerPerSecond );
 	}
 }

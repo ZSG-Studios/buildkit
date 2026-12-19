@@ -8,18 +8,46 @@ public static class CircuitCommsComponentTests
 	{
 		var check = new CircuitCheck();
 		var rig = new CircuitTestRig();
+		var limits = CircuitHost.Limits();
 		try
 		{
 			Radio( check, rig );
 			Bus( check, rig );
+
+			// Plugging in, with the socket's scan rate off; then the rate itself.
+			limits.SocketScansPerSecond = 0;
 			PlugAndSocket( check, rig );
+			limits.SocketScansPerSecond = new CircuitComponentLimits().SocketScansPerSecond;
+			SocketRate( check, rig );
 		}
 		finally
 		{
+			limits.Reset();
 			rig.Dispose();
 		}
 
 		return check.Result();
+	}
+
+	// An unplugged socket looks for plugs at most SocketScansPerSecond times a second, through the
+	// registry of enabled plugs (not a walk of the scene).
+	static void SocketRate( CircuitCheck check, CircuitTestRig rig )
+	{
+		var origin = new Vector3( -500, 500, 2500 );
+		var socket = (CircuitDataSocket)rig.Spawn( "comms.socket", origin );
+		var plug = (CircuitDataPlug)rig.Spawn( "comms.plug", origin + new Vector3( 40, 0, 0 ) );
+		socket.Range = 16;
+		socket.Weld = false;
+		check.True( CircuitDataPlug.All().Contains( plug ), "an enabled plug is in the registry" );
+
+		rig.Run( 1, 0.1f );
+		plug.WorldPosition = origin + new Vector3( 10, 0, 0 );
+		rig.Run( 3, 0.1f );
+		check.True( socket.Plug is null, "a socket that just looked doesn't look again in the same moment" );
+		check.True( socket.Nearest() == plug, "though the plug is in range" );
+
+		plug.GameObject.Enabled = false;
+		check.True( !CircuitDataPlug.All().Contains( plug ), "a disabled plug leaves the registry" );
 	}
 
 	static void Radio( CircuitCheck check, CircuitTestRig rig )

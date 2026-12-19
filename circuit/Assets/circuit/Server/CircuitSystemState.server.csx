@@ -4,7 +4,9 @@
 
 /// <summary>
 /// What CircuitSystem keeps between calls: the live components, who listens to whom, the
-/// evaluation queue and this tick's loop-guard counters.
+/// per-owner evaluation queues, this tick's loop-guard counters and budgets, the per-owner counts
+/// and the readout watchers. Everything a tick walks is kept as its own set (thinkers, native
+/// emitters, a sliced sweep), so an idle contraption costs next to nothing per tick.
 /// </summary>
 public sealed class CircuitSystemState
 {
@@ -14,24 +16,73 @@ public sealed class CircuitSystemState
 	public readonly HashSet<CircuitComponent> Live = new();
 
 	/// <summary>
+	/// The host's record of each live component (owner and counted wires).
+	/// </summary>
+	public readonly Dictionary<CircuitComponent, CircuitComponentEntry> Entries = new();
+
+	/// <summary>
+	/// The live components again, walkable by index, for the sliced wire sweep.
+	/// </summary>
+	public readonly CircuitComponentRing Order = new();
+
+	/// <summary>
+	/// Live components that think every tick (time gates, sensors, chips).
+	/// </summary>
+	public readonly CircuitComponentRing Thinkers = new();
+
+	/// <summary>
+	/// Live components with a native (stock Sandbox) output that something is linked to, re-sent every
+	/// tick. A component joins when it attaches linked or when the sweep finds a new link on it, and
+	/// leaves when its links are gone, so unlinked outputs cost nothing per tick.
+	/// </summary>
+	public readonly CircuitComponentRing Emitters = new();
+
+	/// <summary>
 	/// For each source, the components with a wire from it.
 	/// </summary>
 	public readonly Dictionary<CircuitComponent, HashSet<CircuitComponent>> Listeners = new();
 
 	/// <summary>
-	/// Components waiting to evaluate, in order.
+	/// For each target, the sources it listens to (may hold a few stale entries; only used to
+	/// take a leaving component out of <see cref="Listeners"/> without walking every source).
 	/// </summary>
-	public readonly Queue<CircuitComponent> Dirty = new();
+	public readonly Dictionary<CircuitComponent, HashSet<CircuitComponent>> Sources = new();
 
 	/// <summary>
-	/// The same components as <see cref="Dirty"/>, for a quick membership test.
+	/// Components that went away but may still exist (disabled), checked a few per tick so a
+	/// destroyed source's <see cref="Listeners"/> entry is dropped.
+	/// </summary>
+	public readonly Queue<CircuitComponent> Departed = new();
+
+	/// <summary>
+	/// The evaluation queue of each owner (Guid.Empty: nobody's).
+	/// </summary>
+	public readonly Dictionary<Guid, Queue<CircuitComponent>> Queues = new();
+
+	/// <summary>
+	/// Owners with queued work, in turn order: the queue is worked one component per owner per turn.
+	/// </summary>
+	public readonly Queue<Guid> Ready = new();
+
+	/// <summary>
+	/// The owners in <see cref="Ready"/>.
+	/// </summary>
+	public readonly HashSet<Guid> ReadySet = new();
+
+	/// <summary>
+	/// Components waiting to evaluate, for a quick membership test.
 	/// </summary>
 	public readonly HashSet<CircuitComponent> Queued = new();
 
 	/// <summary>
-	/// Components that hit the loop guard this tick and evaluate next tick.
+	/// Components that hit the loop guard (or a work budget) this tick and evaluate next tick.
 	/// </summary>
 	public readonly List<CircuitComponent> Deferred = new();
+
+	/// <summary>
+	/// The same components as <see cref="Deferred"/>, for a quick membership test.
+	/// </summary>
+	public readonly HashSet<CircuitComponent> DeferredSet = new();
 
 	/// <summary>
 	/// How many times each component evaluated this tick.
@@ -39,9 +90,87 @@ public sealed class CircuitSystemState
 	public readonly Dictionary<CircuitComponent, int> Evaluations = new();
 
 	/// <summary>
-	/// Components whose readout changed since it was last sent.
+	/// How many evaluations each owner's components ran this tick.
+	/// </summary>
+	public readonly Dictionary<Guid, int> WorkByOwner = new();
+
+	/// <summary>
+	/// How many live components each owner has.
+	/// </summary>
+	public readonly Dictionary<Guid, int> OwnedCount = new();
+
+	/// <summary>
+	/// How many wires feed each owner's live components.
+	/// </summary>
+	public readonly Dictionary<Guid, int> WiresByOwner = new();
+
+	/// <summary>
+	/// The live chips of each owner (running or not). Sets, so a count can skip chips already destroyed
+	/// but not yet detached (a deferred Destroy), at O(that owner's chips).
+	/// </summary>
+	public readonly Dictionary<Guid, HashSet<CircuitComponent>> ChipsByOwner = new();
+
+	/// <summary>
+	/// The running chips of each owner (see <see cref="CircuitSystem.SetRunning"/>).
+	/// </summary>
+	public readonly Dictionary<Guid, HashSet<CircuitComponent>> RunningByOwner = new();
+
+	/// <summary>
+	/// Components that attached without an owner in the last moments; their owner is read again
+	/// before a count is used (the spawn tools and pastes set the owner just after enabling).
+	/// </summary>
+	public readonly List<CircuitComponent> Recent = new();
+
+	/// <summary>
+	/// Components whose readout changed since it was last sent (only watched ones are tracked).
 	/// </summary>
 	public readonly HashSet<CircuitComponent> Readouts = new();
+
+	/// <summary>
+	/// Who is watching which component's readout, by player id.
+	/// </summary>
+	public readonly Dictionary<Guid, CircuitWatch> Watches = new();
+
+	/// <summary>
+	/// How many players watch each component.
+	/// </summary>
+	public readonly Dictionary<CircuitComponent, int> Watched = new();
+
+	/// <summary>
+	/// This tick's physics-query budget (rangers, finders, forcers, chip finds).
+	/// </summary>
+	public readonly CircuitPhysicsBudget Physics = new();
+
+	/// <summary>
+	/// Reused lists, so a tick allocates nothing once warmed up.
+	/// </summary>
+	public readonly List<CircuitComponent> Buffer = new();
+
+	/// <summary>
+	/// A second reused list (the sweep's slice, while <see cref="Buffer"/> holds the thinkers).
+	/// </summary>
+	public readonly List<CircuitComponent> SweepBuffer = new();
+
+	/// <summary>
+	/// Run after the thinkers each tick: the chip pass (set by the chip host).
+	/// </summary>
+	public System.Action<float> AfterThink;
+
+	/// <summary>
+	/// Hands one chat line (speaker, text) to the chips; true hides it. Set by the chip host,
+	/// called by the runner once per line.
+	/// </summary>
+	public System.Func<Connection, string, bool> Chat;
+
+	/// <summary>
+	/// The runner component driving <see cref="CircuitSystem.TickIfDue"/>, once one exists.
+	/// </summary>
+	public CircuitTickRunner Runner;
+
+	/// <summary>
+	/// Where the sliced wire sweep carries on next tick.
+	/// </summary>
+	public int SweepCursor;
 
 	/// <summary>
 	/// Ticks run so far.
@@ -54,7 +183,7 @@ public sealed class CircuitSystemState
 	public int Work;
 
 	/// <summary>
-	/// When the last real-time tick ran, so many components calling Tick run it once.
+	/// When the last real-time tick ran, so many callers of Tick run it once.
 	/// </summary>
 	public double LastTickTime = -1;
 

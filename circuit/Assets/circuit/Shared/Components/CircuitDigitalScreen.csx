@@ -1,7 +1,10 @@
 /// <summary>
 /// Display: a square grid of coloured pixels in front of its face. Each time Draw turns on, the
 /// pixel at X, Y (from 0, top left) takes the Color input (red, green, blue 0–255); Clear turns
-/// every pixel black. Draw and Clear are also Sandbox signal inputs.
+/// every pixel black. Draw and Clear are also Sandbox signal inputs. The host sends the picture
+/// (four base64 characters a pixel) at most ScreenUpdatesPerSecond times a second, within its
+/// owner's DisplayCharsPerPlayerPerSecond, so many draws in a tick cost one send; clients draw it
+/// only near the camera (<see cref="CircuitView"/>).
 /// </summary>
 [Title( "#circuit.component.digital_screen" ), Icon( "grid_on" )]
 public sealed class CircuitDigitalScreen : CircuitComponent
@@ -17,6 +20,8 @@ public sealed class CircuitDigitalScreen : CircuitComponent
 	bool wasDraw;
 	bool wasClear;
 	string decodedFrom;
+	bool dirty;
+	double sentAt = double.NegativeInfinity;
 	int[] decoded = System.Array.Empty<int>();
 
 	/// <summary>
@@ -33,7 +38,7 @@ public sealed class CircuitDigitalScreen : CircuitComponent
 
 			resolution = clamped;
 			pixels = new int[resolution * resolution];
-			Publish();
+			Changed();
 		}
 	}
 
@@ -48,7 +53,8 @@ public sealed class CircuitDigitalScreen : CircuitComponent
 	}
 
 	/// <summary>
-	/// Every pixel as six hex digits (RRGGBB), row by row. Set by the host.
+	/// Every pixel as three bytes (red, green, blue) in base64, row by row (see <see cref="Encode"/>).
+	/// Set by the host at most ScreenUpdatesPerSecond times a second.
 	/// </summary>
 	[Sync( SyncFlags.FromHost )]
 	public string Picture { get; set; } = "";
@@ -64,6 +70,13 @@ public sealed class CircuitDigitalScreen : CircuitComponent
 	/// </summary>
 	[SignalInput]
 	public bool Clear { get => Bool( "Clear" ); set => Receive( "Clear", value ); }
+
+	/// <summary>
+	/// How many times the host sent a new picture. Host only, for tests and diagnostics.
+	/// </summary>
+	public int Sends { get; set; }
+
+	public override bool Thinks => true;
 
 	/// <summary>
 	/// The pixel at <paramref name="x"/>, <paramref name="y"/> as 0xRRGGBB, or -1 off the screen.
@@ -109,7 +122,7 @@ public sealed class CircuitDigitalScreen : CircuitComponent
 
 		wasDraw = draw;
 		wasClear = clear;
-		if ( changed ) Publish();
+		if ( changed ) Changed();
 	}
 
 	/// <summary>
@@ -123,19 +136,84 @@ public sealed class CircuitDigitalScreen : CircuitComponent
 		return (r << 16) | (g << 8) | b;
 	}
 
-	void Publish()
+	/// <summary>
+	/// <paramref name="pixels"/> (0xRRGGBB each) as base64 of three bytes per pixel: four characters
+	/// for each pixel, 4096 for a full 32x32 screen.
+	/// </summary>
+	public static string Encode( int[] pixels )
 	{
-		if ( !Networking.IsHost ) return;
+		var bytes = new byte[pixels.Length * 3];
+		for ( var i = 0; i < pixels.Length; i++ )
+		{
+			var pixel = pixels[i];
+			bytes[i * 3] = (byte)((pixel >> 16) & 255);
+			bytes[i * 3 + 1] = (byte)((pixel >> 8) & 255);
+			bytes[i * 3 + 2] = (byte)(pixel & 255);
+		}
 
-		var text = new System.Text.StringBuilder( pixels.Length * 6 );
-		foreach ( var pixel in pixels ) text.Append( pixel.ToString( "x6" ) );
-		Picture = text.ToString();
+		return Convert.ToBase64String( bytes );
+	}
+
+	/// <summary>
+	/// The pixels in a picture made by <see cref="Encode"/> (none for a broken one, which only a
+	/// bad host could send).
+	/// </summary>
+	public static int[] Decode( string picture )
+	{
+		if ( string.IsNullOrEmpty( picture ) ) return System.Array.Empty<int>();
+
+		byte[] bytes;
+		try
+		{
+			bytes = Convert.FromBase64String( picture );
+		}
+		catch ( FormatException )
+		{
+			return System.Array.Empty<int>();
+		}
+
+		var count = Math.Min( bytes.Length / 3, MaxResolution * MaxResolution );
+		var pixels = new int[count];
+		for ( var i = 0; i < count; i++ ) pixels[i] = (bytes[i * 3] << 16) | (bytes[i * 3 + 1] << 8) | bytes[i * 3 + 2];
+		return pixels;
+	}
+
+	/// <summary>
+	/// Sends the picture at <paramref name="now"/> if it changed and the screen's rate and its
+	/// owner's allowance allow. Returns whether it was sent. Host only.
+	/// </summary>
+	public bool Send( double now )
+	{
+		if ( !dirty || !Networking.IsHost ) return false;
+		if ( !RateDue( sentAt, now, CircuitHost.Limits().ScreenUpdatesPerSecond ) ) return false;
+
+		var picture = Encode( pixels );
+		if ( !(CircuitHost.Hooks().Display?.Invoke( this, picture.Length ) ?? true) ) return false;
+
+		sentAt = now;
+		dirty = false;
+		if ( Picture != picture ) Picture = picture;
+		Sends++;
+		return true;
+	}
+
+	protected override void Think( float delta ) => Send( Time.NowDouble );
+
+	void Changed()
+	{
+		dirty = true;
+		Send( Time.NowDouble );
 	}
 
 	protected override void OnUpdate()
 	{
-		if ( decodedFrom != Picture ) Decode();
-		if ( decoded.Length == 0 ) return;
+		if ( decodedFrom != Picture )
+		{
+			decodedFrom = Picture;
+			decoded = Decode( Picture );
+		}
+
+		if ( decoded.Length == 0 || !CircuitView.Near( WorldPosition ) ) return;
 
 		var side = (int)Math.Round( Math.Sqrt( decoded.Length ) );
 		var plane = Model.Plane;
@@ -156,18 +234,6 @@ public sealed class CircuitDigitalScreen : CircuitComponent
 			var position = corner + facing.Right * (pixel * (i % side)) - facing.Up * (pixel * (i / side));
 			var color = new Color( ((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f );
 			DebugOverlay.Model( plane, color: color, transform: new Transform( position, turn, scale ), castShadows: false );
-		}
-	}
-
-	void Decode()
-	{
-		decodedFrom = Picture;
-		var text = Picture ?? "";
-		var count = text.Length / 6;
-		decoded = new int[count];
-		for ( var i = 0; i < count; i++ )
-		{
-			if ( !int.TryParse( text.Substring( i * 6, 6 ), System.Globalization.NumberStyles.HexNumber, null, out decoded[i] ) ) decoded[i] = 0;
 		}
 	}
 }

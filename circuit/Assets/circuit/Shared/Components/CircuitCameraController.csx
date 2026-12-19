@@ -10,6 +10,8 @@ public sealed class CircuitCameraController : CircuitComponent, IPlayerControlla
 	bool local = true;
 	float fov;
 	Guid viewer;
+	Guid sentTo;
+	int viewSends;
 
 	/// <summary>
 	/// Whether Position and Angle are relative to the controller (else world space).
@@ -42,15 +44,13 @@ public sealed class CircuitCameraController : CircuitComponent, IPlayerControlla
 	public Guid Viewer { get; set; }
 
 	/// <summary>
-	/// Where the view is, in world space. Set by the host.
+	/// Where the view is, in world space. Sent by the host to the viewer only (not synced to everyone).
 	/// </summary>
-	[Sync( SyncFlags.FromHost )]
 	public Vector3 ViewPosition { get; set; }
 
 	/// <summary>
-	/// Which way the view looks, in world space. Set by the host.
+	/// Which way the view looks, in world space. Sent by the host to the viewer only.
 	/// </summary>
-	[Sync( SyncFlags.FromHost )]
 	public Rotation ViewRotation { get; set; }
 
 	/// <summary>
@@ -130,9 +130,35 @@ public sealed class CircuitCameraController : CircuitComponent, IPlayerControlla
 	{
 		if ( viewer == Guid.Empty ) return;
 
+		// Only the viewer needs the view, and only when it moved noticeably.
 		var view = View();
+		var moved = view.Position.Distance( ViewPosition ) > 0.01f || view.Rotation.Distance( ViewRotation ) > 0.1f || viewer != sentTo;
+		if ( !moved ) return;
+
 		ViewPosition = view.Position;
 		ViewRotation = view.Rotation;
+		sentTo = viewer;
+		var connection = Connection.Find( viewer );
+		if ( connection is null ) return;
+
+		viewSends++;
+
+		using ( Rpc.FilterInclude( connection ) )
+		{
+			ShowView( view.Position, view.Rotation );
+		}
+	}
+
+	/// <summary>
+	/// How many view updates the host sent. Host only, for tests and diagnostics.
+	/// </summary>
+	public int ViewSends => viewSends;
+
+	[Rpc.Broadcast( NetFlags.HostOnly )]
+	void ShowView( Vector3 position, Rotation rotation )
+	{
+		ViewPosition = position;
+		ViewRotation = rotation;
 	}
 
 	/// <summary>

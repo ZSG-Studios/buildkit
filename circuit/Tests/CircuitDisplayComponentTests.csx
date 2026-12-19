@@ -8,21 +8,83 @@ public static class CircuitDisplayComponentTests
 	{
 		var check = new CircuitCheck();
 		var rig = new CircuitTestRig();
+		var limits = CircuitHost.Limits();
 		try
 		{
 			Lamp( check, rig );
 			Indicator( check, rig );
+
+			// The contents first, with the screens' update rate off; then the rate itself.
+			limits.ScreenUpdatesPerSecond = 0;
 			TextScreen( check, rig );
 			ConsoleScreen( check, rig );
 			DigitalScreen( check, rig );
+			limits.ScreenUpdatesPerSecond = new CircuitComponentLimits().ScreenUpdatesPerSecond;
+			ScreenRate( check, rig );
 			Sound( check, rig );
 		}
 		finally
 		{
+			limits.Reset();
+			CircuitLimits.Reset();
 			rig.Dispose();
 		}
 
 		return check.Result();
+	}
+
+	// A screen sends at most ScreenUpdatesPerSecond updates a second (the newest content wins), and
+	// one owner's screens share DisplayCharsPerPlayerPerSecond characters a second.
+	static void ScreenRate( CircuitCheck check, CircuitTestRig rig )
+	{
+		var limits = CircuitHost.Limits();
+		var screen = (CircuitTextScreen)rig.Spawn( "display.text_screen" );
+		var rate = limits.ScreenUpdatesPerSecond;
+		var sends = screen.Sends;
+		var now = Time.NowDouble;
+		for ( var i = 0; i < 100; i++ )
+		{
+			rig.Feed( screen, "Value", i + 1.0 );
+			screen.Send( now + i * 0.001 );
+		}
+
+		check.True( screen.Sends - sends <= rate + 1, $"100 changes in a tenth of a second send at most {rate + 1} updates ({screen.Sends - sends})" );
+		check.Equal( "100", screen.Showing, "the newest content is waiting" );
+		check.True( screen.Send( now + 1 ), "and goes out once the rate allows" );
+		check.Equal( "100", screen.Shown, "the newest content is shown" );
+
+		var digital = (CircuitDigitalScreen)rig.Spawn( "display.digital_screen" );
+		digital.Resolution = 4;
+		var digitalSends = digital.Sends;
+		for ( var i = 0; i < 50; i++ )
+		{
+			rig.Feed( digital, "X", (double)(i % 4) );
+			rig.Feed( digital, "Draw", i % 2 == 0 );
+			digital.Send( now + i * 0.001 );
+		}
+
+		check.True( digital.Sends - digitalSends <= rate + 1, $"a drawing loop sends at most {rate + 1} pictures in a tenth of a second ({digital.Sends - digitalSends})" );
+
+		// The drawing screen still has a picture waiting; it would share the owner's characters.
+		digital.GameObject.Enabled = false;
+		CircuitLimits.Reset();
+		var chars = limits.DisplayCharsPerPlayerPerSecond;
+		try
+		{
+			limits.DisplayCharsPerPlayerPerSecond = 10;
+			limits.ScreenUpdatesPerSecond = 0;
+			rig.Feed( screen, "Text", "12345678" );
+			check.Equal( "12345678", screen.Shown, "8 characters fit the owner's 10 a second" );
+			rig.Feed( screen, "Text", "abcdefgh" );
+			check.Equal( "12345678", screen.Shown, "8 more in the same second wait" );
+			check.Equal( "abcdefgh", screen.Showing, "and are kept for later" );
+		}
+		finally
+		{
+			limits.DisplayCharsPerPlayerPerSecond = chars;
+			limits.ScreenUpdatesPerSecond = rate;
+			CircuitLimits.Reset();
+		}
 	}
 
 	static void Lamp( CircuitCheck check, CircuitTestRig rig )
@@ -121,7 +183,7 @@ public static class CircuitDisplayComponentTests
 	{
 		var screen = (CircuitDigitalScreen)rig.Spawn( "display.digital_screen" );
 		screen.Resolution = 4;
-		check.Equal( 16 * 6, screen.Picture.Length, "a 4x4 picture is 16 pixels of six hex digits" );
+		check.Equal( 16 * 4, screen.Picture.Length, "a 4x4 picture is 16 pixels of 3 bytes in base64 (4 characters each)" );
 
 		rig.Feed( screen, "X", 2.0 );
 		rig.Feed( screen, "Y", 1.0 );
@@ -129,7 +191,11 @@ public static class CircuitDisplayComponentTests
 		check.Equal( 0, screen.Pixel( 2, 1 ), "nothing drawn until Draw" );
 		rig.Feed( screen, "Draw", true );
 		check.Equal( 0xff8000, screen.Pixel( 2, 1 ), "Draw sets the pixel" );
-		check.Equal( "ff8000", screen.Picture.Substring( (1 * 4 + 2) * 6, 6 ), "and the synced picture" );
+		check.Equal( 0xff8000, CircuitDigitalScreen.Decode( screen.Picture )[1 * 4 + 2], "and the synced picture" );
+
+		var pixels = new[] { 0, 0xffffff, 0x123456, 0xabcdef };
+		check.True( CircuitDigitalScreen.Decode( CircuitDigitalScreen.Encode( pixels ) ).SequenceEqual( pixels ), "a picture decodes to what was encoded" );
+		check.Equal( 32 * 32 * 4, CircuitDigitalScreen.Encode( new int[32 * 32] ).Length, "a 32x32 picture is 4096 characters (6144 as hex)" );
 
 		rig.Feed( screen, "Draw", false );
 		rig.Feed( screen, "X", 99.0 );

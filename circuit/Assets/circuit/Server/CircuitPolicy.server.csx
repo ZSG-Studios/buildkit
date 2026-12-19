@@ -20,19 +20,59 @@ public sealed class CircuitPolicySettings
 	public int MaxWorkPerTick { get; set; } = 20000;
 
 	/// <summary>
+	/// How many evaluations one owner's components together may run in one tick. The queue is
+	/// worked one component per owner in turn, so a busy owner can't hold up everyone else's gates;
+	/// an owner past this waits for next tick. 0 or less: no limit (only MaxWorkPerTick).
+	/// </summary>
+	public int MaxWorkPerOwnerPerTick { get; set; } = 2000;
+
+	/// <summary>
 	/// How many wires may feed one component.
 	/// </summary>
 	public int MaxWiresPerComponent { get; set; } = 64;
 
 	/// <summary>
-	/// How often (in ticks) changed readouts are sent to clients for the inspect tool.
+	/// How often (in ticks) changed readouts are sent to the players watching them.
 	/// </summary>
 	public int ReadoutEveryTicks { get; set; } = 5;
+
+	/// <summary>
+	/// The longest readout sent to a watching player, in characters (longer ones are cut).
+	/// 0 or less: no limit.
+	/// </summary>
+	public int MaxReadoutChars { get; set; } = 256;
+
+	/// <summary>
+	/// How many times per second one player may change which component they watch (the inspect
+	/// and wire tools ask while they aim). 0 or less: no limit.
+	/// </summary>
+	public int ReadoutWatchesPerSecond { get; set; } = 10;
+
+	/// <summary>
+	/// How many live components the sliced sweep checks per tick for dead wires and changed owners.
+	/// Wires are also checked when they deliver, so the sweep only tidies up: at 64 a 20,000-component
+	/// server is swept every ~310 ticks (about 6 s). Each check re-reads the owner (about 4 µs in a
+	/// script), so this sets the sweep's cost per tick (about 0.25 ms). It also finds new stock Sandbox
+	/// links on native outputs, which are then re-sent every tick. 0 or less: every component every tick.
+	/// </summary>
+	public int PruneComponentsPerTick { get; set; } = 64;
 
 	/// <summary>
 	/// How many Circuit components one player may own at once. 0 or less: no limit.
 	/// </summary>
 	public int MaxComponentsPerPlayer { get; set; } = 1000;
+
+	/// <summary>
+	/// How many live Circuit components the whole server may have (checked when a player places
+	/// one). 0 or less: no limit.
+	/// </summary>
+	public int MaxComponentsTotal { get; set; }
+
+	/// <summary>
+	/// How many wires may feed one player's components together (each wire is two networked link
+	/// objects). Checked when a player wires; pasted wires aren't refused but count. 0 or less: no limit.
+	/// </summary>
+	public int MaxWiresPerPlayer { get; set; } = 2000;
 
 	/// <summary>
 	/// How many components one player may place per second. 0 or less: no limit.
@@ -57,9 +97,15 @@ public sealed class CircuitPolicySettings
 		var fresh = new CircuitPolicySettings();
 		MaxEvaluationsPerTick = fresh.MaxEvaluationsPerTick;
 		MaxWorkPerTick = fresh.MaxWorkPerTick;
+		MaxWorkPerOwnerPerTick = fresh.MaxWorkPerOwnerPerTick;
 		MaxWiresPerComponent = fresh.MaxWiresPerComponent;
 		ReadoutEveryTicks = fresh.ReadoutEveryTicks;
+		MaxReadoutChars = fresh.MaxReadoutChars;
+		ReadoutWatchesPerSecond = fresh.ReadoutWatchesPerSecond;
+		PruneComponentsPerTick = fresh.PruneComponentsPerTick;
 		MaxComponentsPerPlayer = fresh.MaxComponentsPerPlayer;
+		MaxComponentsTotal = fresh.MaxComponentsTotal;
+		MaxWiresPerPlayer = fresh.MaxWiresPerPlayer;
 		SpawnsPerSecond = fresh.SpawnsPerSecond;
 		LinksPerSecond = fresh.LinksPerSecond;
 		Components ??= new CircuitComponentLimits();

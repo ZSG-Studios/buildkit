@@ -41,6 +41,23 @@ public sealed class CircuitRateLimit
 	}
 
 	/// <summary>
+	/// Whether one more action of <paramref name="player"/> at <paramref name="now"/> would fit under
+	/// <paramref name="perSecond"/>, without recording it (so two windows can be checked before either is used).
+	/// </summary>
+	public bool Fits( Guid player, double now, int perSecond )
+	{
+		if ( perSecond <= 0 || !times.TryGetValue( player, out var recent ) ) return true;
+
+		var live = 0;
+		foreach ( var time in recent )
+		{
+			if ( !Stale( time, now ) ) live++;
+		}
+
+		return live < perSecond;
+	}
+
+	/// <summary>
 	/// Forgets every player whose actions have all left the window at <paramref name="now"/>.
 	/// Returns how many were forgotten.
 	/// </summary>

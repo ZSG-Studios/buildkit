@@ -105,6 +105,17 @@ public sealed class CircuitButton : CircuitComponent, Component.IPressable
 
 	public void Release( IPressable.Event e ) => PushOnHost( false );
 
+	/// <summary>
+	/// A press or release from a player's machine. The host only takes it from a player whose pawn
+	/// is within MaxPressDistance of the button and who is under PressesPerSecond (the Press hook),
+	/// so nobody can work someone else's button from across the map or flood it.
+	/// </summary>
 	[Rpc.Host]
-	void PushOnHost( bool down ) => Push( down );
+	public void PushOnHost( bool down )
+	{
+		var press = CircuitHost.Hooks().Press;
+		if ( press is not null && !press( this, Rpc.Caller ) ) return;
+
+		Push( down );
+	}
 }

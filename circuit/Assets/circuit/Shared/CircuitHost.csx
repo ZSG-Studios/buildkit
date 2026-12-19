@@ -77,6 +77,30 @@ public sealed class CircuitHostHooks
 	/// owner's sound rate (all of one player's emitters together). Counts the sound when it's allowed.
 	/// </summary>
 	public System.Func<CircuitComponent, double, bool> Sound { get; set; }
+
+	/// <summary>
+	/// A player's inspect or wire tool now watches a component (null: nothing): the host sends
+	/// that player its readout while it changes. Rate limited per player (ReadoutWatchesPerSecond).
+	/// </summary>
+	public System.Action<Connection, CircuitComponent> Watch { get; set; }
+
+	/// <summary>
+	/// Whether a component may run one physics query (trace or search) this tick, under its owner's
+	/// and the server's per-tick budget. Counts it when allowed. Unset: always allowed.
+	/// </summary>
+	public System.Func<CircuitComponent, bool> Query { get; set; }
+
+	/// <summary>
+	/// Whether a screen may send this many characters to clients now, under its owner's
+	/// DisplayCharsPerPlayerPerSecond. Counts them when allowed. Unset: always allowed.
+	/// </summary>
+	public System.Func<CircuitComponent, int, bool> Display { get; set; }
+
+	/// <summary>
+	/// Whether a player may press or release a button now: their pawn is within MaxPressDistance
+	/// of it and they are under PressesPerSecond. Counts the press when allowed.
+	/// </summary>
+	public System.Func<CircuitComponent, Connection, bool> Press { get; set; }
 }
 
 /// <summary>

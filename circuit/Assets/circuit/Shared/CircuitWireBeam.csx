@@ -21,6 +21,10 @@ public sealed class CircuitWireBeam : Component
 	{
 		if ( !From.IsValid() || !To.IsValid() ) return;
 
-		DebugOverlay.Line( From.WorldPosition, To.WorldPosition, CircuitLook.Accent );
+		var from = From.WorldPosition;
+		var to = To.WorldPosition;
+		if ( !CircuitView.Near( from ) && !CircuitView.Near( to ) ) return;
+
+		DebugOverlay.Line( from, to, CircuitLook.Accent );
 	}
 }

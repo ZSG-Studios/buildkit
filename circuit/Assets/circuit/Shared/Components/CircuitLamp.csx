@@ -10,6 +10,10 @@ public sealed class CircuitLamp : CircuitComponent
 	float brightness = 1;
 	bool shown;
 	Color shownTint;
+	float shownRadius = -1;
+	Color shownGlow;
+	PointLight light;
+	ModelRenderer model;
 
 	/// <summary>
 	/// Its colour while the Color input is black.
@@ -93,18 +97,26 @@ public sealed class CircuitLamp : CircuitComponent
 	/// </summary>
 	public void Show()
 	{
-		var light = GameObject.Components.Get<PointLight>( FindMode.EverythingInSelf );
+		if ( !light.IsValid() ) light = GameObject.Components.Get<PointLight>( FindMode.EverythingInSelf );
 		if ( light is null ) return;
 
 		if ( light.Enabled != Lit ) light.Enabled = Lit;
-		light.Radius = Radius;
-		light.LightColor = Tint * Brightness;
+
+		// Only touch the light when something changed: setting it marks the scene light dirty.
+		var glow = Tint * Brightness;
+		if ( Lit && (shownRadius != Radius || shownGlow != glow) )
+		{
+			shownRadius = Radius;
+			shownGlow = glow;
+			light.Radius = Radius;
+			light.LightColor = glow;
+		}
 
 		if ( shown == Lit && shownTint == Tint ) return;
 
 		shown = Lit;
 		shownTint = Tint;
-		var model = GameObject.Components.Get<ModelRenderer>( FindMode.EverythingInSelf );
+		if ( !model.IsValid() ) model = GameObject.Components.Get<ModelRenderer>( FindMode.EverythingInSelf );
 		if ( model is not null ) model.Tint = Lit ? Tint : Color.White;
 	}
 }

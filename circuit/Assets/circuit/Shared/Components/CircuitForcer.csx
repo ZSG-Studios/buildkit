@@ -1,6 +1,6 @@
 /// <summary>
-/// Physics: pushes whatever its beam (straight out of its face) touches, every tick, along the
-/// beam: Force is the push as an acceleration in units per second squared (negative pulls). The
+/// Physics: pushes whatever its beam (straight out of its face) touches, every tick (within the
+/// physics query budget; with Force 0 it doesn't trace and Hit reads off), along the beam: Force is the push as an acceleration in units per second squared (negative pulls). The
 /// Length input overrides its beam length while above 0. The push stays within the policy's
 /// MaxAcceleration and the beam within MaxRange. It leaves alone what its owner has no access to
 /// (another player's props, another player). Force and Hit are also Sandbox signal ports.
@@ -58,7 +58,19 @@ public sealed class CircuitForcer : CircuitComponent
 
 	protected override SignalOutput NativeOutput( string id ) => id == "Hit" ? Hit : null;
 
-	protected override void Think( float delta ) => Push();
+	protected override void Think( float delta )
+	{
+		// No force, no push: skip the trace (Hit reads off while Force is 0).
+		if ( Number( "Force" ) == 0 )
+		{
+			Set( "Hit", false );
+			LastTarget = null;
+			LastForce = Vector3.Zero;
+			return;
+		}
+
+		if ( MayQuery() ) Push();
+	}
 
 	/// <summary>
 	/// Traces the beam and pushes what it touches, for this tick. Host only.

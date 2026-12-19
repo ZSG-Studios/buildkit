@@ -56,6 +56,7 @@ public static class CircuitWiring
 		target.Wires.Add( new CircuitWire { Input = input.Id, Source = source, Output = output.Id, Link = link } );
 
 		CircuitSystem.Listen( source, target );
+		CircuitSystem.Recount( target );
 		if ( target.Accept( input.Id, output.Value ) ) CircuitSystem.MarkDirty( target );
 		CircuitSystem.Flush();
 
@@ -84,6 +85,7 @@ public static class CircuitWiring
 	static void Remove( CircuitComponent target, CircuitWire wire )
 	{
 		target.Wires.Remove( wire );
+		CircuitSystem.Recount( target );
 		if ( wire.Link.IsValid() ) wire.Link.Destroy();
 
 		if ( CircuitSystem.ResetInput( target, wire.Input ) ) CircuitSystem.MarkDirty( target );

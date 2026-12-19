@@ -40,6 +40,7 @@
   "refuse.unavailable": { "en": "Circuit isn't running on this server" },
   "refuse.component_limit": { "en": "You've reached your Circuit component limit" },
   "refuse.too_fast": { "en": "Slow down a little" },
+  "refuse.wire_limit": { "en": "You've reached your wire limit" },
 
   "type.number": { "en": "Number" },
   "type.bool": { "en": "Bool" },

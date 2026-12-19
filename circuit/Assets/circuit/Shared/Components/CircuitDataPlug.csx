@@ -12,6 +12,13 @@ public sealed class CircuitDataPlug : CircuitComponent
 	/// </summary>
 	public static readonly string[] Slots = { "A", "B", "C", "D" };
 
+	static readonly HashSet<CircuitDataPlug> enabled = new();
+
+	/// <summary>
+	/// Every enabled plug on this machine, so a socket looking for one doesn't walk the scene.
+	/// </summary>
+	public static HashSet<CircuitDataPlug> All() => enabled;
+
 	/// <summary>
 	/// The socket it's plugged into, or null. Set by that socket on the host. (Typed as a plain
 	/// component: two script files that name each other's types can't be unloaded.)
@@ -62,5 +69,17 @@ public sealed class CircuitDataPlug : CircuitComponent
 	{
 		foreach ( var slot in Slots ) Set( "Out" + slot, from is null ? 0.0 : from.Input( slot )?.Number ?? 0 );
 		Set( "Connected", from is not null );
+	}
+
+	protected override void OnEnabled()
+	{
+		enabled.Add( this );
+		base.OnEnabled();
+	}
+
+	protected override void OnDisabled()
+	{
+		enabled.Remove( this );
+		base.OnDisabled();
 	}
 }

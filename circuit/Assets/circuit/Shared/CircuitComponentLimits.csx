@@ -55,6 +55,65 @@ public sealed class CircuitComponentLimits
 	public int FinderScansPerSecond { get; set; } = 10;
 
 	/// <summary>
+	/// The farthest a target finder looks, in units (each look gathers every collider in its
+	/// sphere, so a big sphere on a busy map is costly). 0 or less: MaxRange.
+	/// </summary>
+	public float FinderMaxRange { get; set; } = 2048;
+
+	/// <summary>
+	/// How many times per second a ranger traces its beam; its outputs keep the last trace in
+	/// between. 0 or less: every tick.
+	/// </summary>
+	public int RangerTracesPerSecond { get; set; } = 20;
+
+	/// <summary>
+	/// How many times per second an empty data socket looks for a plug. 0 or less: every tick.
+	/// </summary>
+	public int SocketScansPerSecond { get; set; } = 4;
+
+	/// <summary>
+	/// How many physics queries (ranger and forcer traces, target finder looks, chip finds) the
+	/// whole server's Circuit components and chips may run in one tick. A sensor refused this tick
+	/// keeps its last outputs (a chip find gets an empty array). 0 or less: no limit.
+	/// </summary>
+	public int PhysicsQueriesPerTick { get; set; } = 512;
+
+	/// <summary>
+	/// How many physics queries one owner's components and chips together may run in one tick.
+	/// 0 or less: no limit.
+	/// </summary>
+	public int PhysicsQueriesPerOwnerPerTick { get; set; } = 64;
+
+	/// <summary>
+	/// How many sounds all Circuit sound emitters and chips on the server together may start per
+	/// second (each is sent to every client). 0 or less: no limit.
+	/// </summary>
+	public int SoundsPerSecondTotal { get; set; } = 200;
+
+	/// <summary>
+	/// How many times per second one screen (text, console or digital) may send what it shows to
+	/// clients; changes in between are batched into the next send. 0 or less: every change.
+	/// </summary>
+	public int ScreenUpdatesPerSecond { get; set; } = 8;
+
+	/// <summary>
+	/// How many characters all of one player's screens together may send per second. A screen
+	/// over it sends later. 0 or less: no limit.
+	/// </summary>
+	public int DisplayCharsPerPlayerPerSecond { get; set; } = 32768;
+
+	/// <summary>
+	/// How far from a button a player may press it, in units (the host checks the presser's pawn).
+	/// 0 or less: any distance.
+	/// </summary>
+	public float MaxPressDistance { get; set; } = 200;
+
+	/// <summary>
+	/// How many presses and releases one player may send to buttons per second. 0 or less: no limit.
+	/// </summary>
+	public int PressesPerSecond { get; set; } = 10;
+
+	/// <summary>
 	/// Puts every cap back to its default.
 	/// </summary>
 	public void Reset()
@@ -69,5 +128,15 @@ public sealed class CircuitComponentLimits
 		SoundsPerSecond = fresh.SoundsPerSecond;
 		SoundsPerPlayerPerSecond = fresh.SoundsPerPlayerPerSecond;
 		FinderScansPerSecond = fresh.FinderScansPerSecond;
+		FinderMaxRange = fresh.FinderMaxRange;
+		RangerTracesPerSecond = fresh.RangerTracesPerSecond;
+		SocketScansPerSecond = fresh.SocketScansPerSecond;
+		PhysicsQueriesPerTick = fresh.PhysicsQueriesPerTick;
+		PhysicsQueriesPerOwnerPerTick = fresh.PhysicsQueriesPerOwnerPerTick;
+		SoundsPerSecondTotal = fresh.SoundsPerSecondTotal;
+		ScreenUpdatesPerSecond = fresh.ScreenUpdatesPerSecond;
+		DisplayCharsPerPlayerPerSecond = fresh.DisplayCharsPerPlayerPerSecond;
+		MaxPressDistance = fresh.MaxPressDistance;
+		PressesPerSecond = fresh.PressesPerSecond;
 	}
 }

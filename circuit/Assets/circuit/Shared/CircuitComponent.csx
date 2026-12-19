@@ -44,15 +44,31 @@ public class CircuitComponent : Component
 	public string CatalogId { get; set; }
 
 	/// <summary>
-	/// The live port values as one line, kept current by the host for the inspect tool.
+	/// The live port values as one line, for the inspect and wire tools. Not synced: the host sends
+	/// it only to players whose tool watches this component (<see cref="CircuitHostHooks.Watch"/>).
 	/// </summary>
-	[Sync( SyncFlags.FromHost )]
 	public string Readout { get; set; }
 
 	/// <summary>
 	/// Whether <see cref="Think"/> should run every tick (timers, pulses, delays).
 	/// </summary>
 	public virtual bool Thinks => false;
+
+	/// <summary>
+	/// Whether any output is native (a stock Sandbox signal), so the host re-sends it every tick.
+	/// </summary>
+	public virtual bool EmitsNative
+	{
+		get
+		{
+			foreach ( var port in Ports.Outputs )
+			{
+				if ( port.Native ) return true;
+			}
+
+			return false;
+		}
+	}
 
 	/// <summary>
 	/// Declare the inputs and outputs here, in display order.
@@ -130,18 +146,52 @@ public class CircuitComponent : Component
 	}
 
 	/// <summary>
-	/// Sends every Number and Bool output to its stock Sandbox wires again. Sandbox inputs such as
-	/// thrusters act on each delivery, so the host repeats this every tick.
+	/// Sends every Number and Bool output that has a stock Sandbox wire to it again. Sandbox inputs
+	/// such as thrusters act on each delivery, so the host repeats this every tick for the components
+	/// it knows are linked; outputs nobody wired are skipped (a change still emits at once, see
+	/// <see cref="Set(string, CircuitValue)"/>). Returns whether any output was linked.
 	/// </summary>
-	public void EmitNative()
+	public bool EmitNative()
 	{
-		foreach ( var port in Ports.Outputs ) Emit( port );
+		var linked = false;
+		var outputs = Ports.Outputs;
+		for ( var i = 0; i < outputs.Count; i++ )
+		{
+			var port = outputs[i];
+			if ( !port.Native ) continue;
+
+			var output = NativeOutput( port.Id );
+			if ( output?.Connections is null || output.Connections.Count == 0 ) continue;
+
+			linked = true;
+			Emit( port );
+		}
+
+		return linked;
+	}
+
+	/// <summary>
+	/// Whether any native output has a stock Sandbox wire to it.
+	/// </summary>
+	public bool NativeLinked()
+	{
+		var outputs = Ports.Outputs;
+		for ( var i = 0; i < outputs.Count; i++ )
+		{
+			var port = outputs[i];
+			if ( !port.Native ) continue;
+
+			var output = NativeOutput( port.Id );
+			if ( output?.Connections is not null && output.Connections.Count > 0 ) return true;
+		}
+
+		return false;
 	}
 
 	/// <summary>
 	/// Every port and its value on one line: "A = 1, B = 2 → Out = 3".
 	/// </summary>
-	public string Describe()
+	public virtual string Describe()
 	{
 		var inputs = string.Join( ", ", Ports.Inputs.Select( x => $"{x.Id} = {x.Value}" ) );
 		var outputs = string.Join( ", ", Ports.Outputs.Select( x => $"{x.Id} = {x.Value}" ) );
@@ -149,6 +199,27 @@ public class CircuitComponent : Component
 		if ( outputs.Length == 0 ) return inputs;
 
 		return inputs + " → " + outputs;
+	}
+
+	/// <summary>
+	/// Sends <paramref name="text"/> as this component's readout to <paramref name="viewer"/> only
+	/// (and keeps it here). Host only; the host's CircuitSystem calls this for watched components.
+	/// </summary>
+	public void SendReadout( Connection viewer, string text )
+	{
+		if ( !Networking.IsHost || viewer is null ) return;
+
+		Readout = text;
+		using ( Rpc.FilterInclude( viewer ) )
+		{
+			ShowReadout( text );
+		}
+	}
+
+	[Rpc.Broadcast( NetFlags.HostOnly )]
+	void ShowReadout( string text )
+	{
+		Readout = text;
 	}
 
 	/// <summary>
@@ -179,9 +250,10 @@ public class CircuitComponent : Component
 	/// <summary>
 	/// Sets an output. When the value changed, the host delivers it down the output's wires.
 	/// </summary>
-	protected void Set( string id, CircuitValue value )
+	protected void Set( string id, CircuitValue value ) => Store( Ports.FindOutput( id ), value );
+
+	void Store( CircuitPort port, CircuitValue value )
 	{
-		var port = Ports.FindOutput( id );
 		if ( port is null || value is null ) return;
 
 		var converted = value.To( port.Type );
@@ -193,14 +265,28 @@ public class CircuitComponent : Component
 	}
 
 	/// <summary>
-	/// Sets a Number (or Bool) output.
+	/// Sets a Number (or Bool) output. An unchanged number allocates nothing.
 	/// </summary>
-	protected void Set( string id, double value ) => Set( id, CircuitValue.Of( value ) );
+	protected void Set( string id, double value )
+	{
+		var port = Ports.FindOutput( id );
+		if ( port is null ) return;
+		if ( port.Type == CircuitType.Number && double.IsFinite( value ) && port.Value.Number == value ) return;
+
+		Store( port, CircuitValue.Of( value ) );
+	}
 
 	/// <summary>
-	/// Sets a Bool (or Number) output.
+	/// Sets a Bool (or Number) output. An unchanged value allocates nothing.
 	/// </summary>
-	protected void Set( string id, bool value ) => Set( id, CircuitValue.Of( value ) );
+	protected void Set( string id, bool value )
+	{
+		var port = Ports.FindOutput( id );
+		if ( port is null ) return;
+		if ( port.Type == CircuitType.Bool && port.Value.Number == (value ? 1 : 0) ) return;
+
+		Store( port, CircuitValue.Of( value ) );
+	}
 
 	/// <summary>
 	/// Sets a String output.
@@ -208,9 +294,16 @@ public class CircuitComponent : Component
 	protected void Set( string id, string value ) => Set( id, CircuitValue.Of( value ) );
 
 	/// <summary>
-	/// Sets a Vector output.
+	/// Sets a Vector output. An unchanged vector allocates nothing.
 	/// </summary>
-	protected void Set( string id, Vector3 value ) => Set( id, CircuitValue.Of( value ) );
+	protected void Set( string id, Vector3 value )
+	{
+		var port = Ports.FindOutput( id );
+		if ( port is null ) return;
+		if ( port.Type == CircuitType.Vector && float.IsFinite( value.x ) && float.IsFinite( value.y ) && float.IsFinite( value.z ) && port.Value.Vector == value ) return;
+
+		Store( port, CircuitValue.Of( value ) );
+	}
 
 	/// <summary>
 	/// Sets an Angle output.
@@ -240,6 +333,20 @@ public class CircuitComponent : Component
 	{
 		if ( Networking.IsHost ) CircuitHost.Hooks().InputChanged?.Invoke( this );
 	}
+
+	/// <summary>
+	/// Whether this component may run one physics query (a trace or a search) this tick, under its
+	/// owner's and the server's per-tick budget. Counts it when allowed. Call from <see cref="Think"/>;
+	/// when refused, keep the outputs as they are.
+	/// </summary>
+	protected bool MayQuery() => CircuitHost.Hooks().Query?.Invoke( this ) ?? true;
+
+	/// <summary>
+	/// Whether something rate limited to <paramref name="perSecond"/> times a second, last done at
+	/// <paramref name="last"/>, may be done again at <paramref name="now"/> (0 or less: always; a
+	/// clock that went back, after a map change, allows it at once).
+	/// </summary>
+	protected static bool RateDue( double last, double now, double perSecond ) => perSecond <= 0 || now - last >= 1.0 / perSecond || now < last;
 
 	/// <summary>
 	/// <paramref name="value"/> clamped to <paramref name="min"/>…<paramref name="max"/>, or
@@ -280,10 +387,5 @@ public class CircuitComponent : Component
 		if ( Networking.IsHost ) CircuitHost.Hooks().Detach?.Invoke( this );
 
 		base.OnDisabled();
-	}
-
-	protected override void OnFixedUpdate()
-	{
-		if ( Networking.IsHost ) CircuitHost.Hooks().Tick?.Invoke();
 	}
 }

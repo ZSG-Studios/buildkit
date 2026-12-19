@@ -15,6 +15,7 @@ public sealed class CircuitWireTool : ToolMode
 	CircuitComponent hovered;
 	int portIndex;
 	int undoGroup;
+	readonly CircuitWatcher watcher = new();
 
 	/// <summary>
 	/// The description shown in the tool picker.
@@ -85,6 +86,7 @@ public sealed class CircuitWireTool : ToolMode
 			portIndex = 0;
 		}
 
+		if ( watcher.Due( hovered, Time.NowDouble ) ) Watch( watcher.Watching );
 		picked.RemoveAll( x => !x.Key.IsValid() );
 		var aim = select.IsValid() ? select.WorldPosition() : AimRay.Project( 128 );
 		foreach ( var pick in picked ) DebugOverlay.Line( pick.Key.WorldPosition, aim, CircuitLook.Accent );
@@ -221,5 +223,23 @@ public sealed class CircuitWireTool : ToolMode
 		}
 
 		FirePostToolAction( ToolInput.Reload );
+	}
+
+	/// <summary>
+	/// Tells the host this player's tool now watches <paramref name="target"/> (null: nothing), so
+	/// it sends this player that component's readout. Rate limited on the host.
+	/// </summary>
+	[Rpc.Host( NetFlags.OwnerOnly )]
+	public void Watch( Component target )
+	{
+		CircuitHost.Hooks().Watch?.Invoke( Rpc.Caller, target as CircuitComponent );
+	}
+
+	protected override void OnDisabled()
+	{
+		if ( watcher.Watching is not null && !IsProxy ) Watch( null );
+		watcher.Forget();
+
+		base.OnDisabled();
 	}
 }

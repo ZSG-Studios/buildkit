@@ -1,5 +1,6 @@
 /// <summary>
-/// Comms: the fixed end of a data connection. Every tick without a plug it takes the nearest free
+/// Comms: the fixed end of a data connection. Without a plug it looks SocketScansPerSecond times a
+/// second (the policy's) and takes the nearest free
 /// data plug within its Range whose owner its own owner has access to (a plug nobody owns is free
 /// to take), welding the plug's prop to its own if Weld is set and its owner has
 /// access to that prop. Once plugged, its A–D inputs come out of the plug's OutA–OutD and the
@@ -12,6 +13,7 @@ public sealed class CircuitDataSocket : CircuitComponent
 	float range = 16;
 	bool weld = true;
 	bool wasEject;
+	double scannedAt = double.NegativeInfinity;
 
 	/// <summary>
 	/// How close a plug must come to plug in, in units (1–128).
@@ -92,25 +94,37 @@ public sealed class CircuitDataSocket : CircuitComponent
 	protected override void Think( float delta )
 	{
 		if ( Plug is not null && (!Plug.IsValid() || !Plug.Active || Plug.WorldPosition.Distance( WorldPosition ) > Range * 2) ) Release();
-		if ( !Plug.IsValid() && !Bool( "Eject" ) ) Connect( Nearest() );
+		if ( !Plug.IsValid() && !Bool( "Eject" ) )
+		{
+			var now = Time.NowDouble;
+			if ( RateDue( scannedAt, now, CircuitHost.Limits().SocketScansPerSecond ) )
+			{
+				scannedAt = now;
+				Connect( Nearest() );
+			}
+		}
+
 		Exchange();
 	}
 
 	/// <summary>
-	/// The nearest free plug within Range that its owner has access to, or null.
+	/// The nearest free plug within Range that its owner has access to, or null. Walks the
+	/// enabled plugs only (<see cref="CircuitDataPlug.All"/>), checking distance before access.
 	/// </summary>
 	public CircuitDataPlug Nearest()
 	{
 		CircuitDataPlug best = null;
 		var bestDistance = Range;
+		var here = WorldPosition;
+		var root = GameObject.Root;
 
-		foreach ( var plug in Scene.GetAllComponents<CircuitDataPlug>() )
+		foreach ( var plug in CircuitDataPlug.All() )
 		{
-			if ( !plug.IsValid() || !plug.Active || plug.Socket.IsValid() || plug.GameObject.Root == GameObject.Root ) continue;
-			if ( !CircuitPhysics.MayTouch( this, plug.GameObject ) ) continue;
+			if ( !plug.IsValid() || !plug.Active || plug.Socket.IsValid() || plug.Scene != Scene ) continue;
 
-			var distance = plug.WorldPosition.Distance( WorldPosition );
-			if ( distance > bestDistance ) continue;
+			var distance = plug.WorldPosition.Distance( here );
+			if ( distance > bestDistance || plug.GameObject.Root == root ) continue;
+			if ( !CircuitPhysics.MayTouch( this, plug.GameObject ) ) continue;
 
 			bestDistance = distance;
 			best = plug;

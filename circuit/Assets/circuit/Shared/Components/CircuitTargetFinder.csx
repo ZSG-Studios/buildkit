@@ -1,7 +1,8 @@
 /// <summary>
 /// Sensor: finds the nearest player or prop within its range (each kind can be turned
 /// off) and reports it, where it is, how far, and how many there are. It looks the policy's
-/// FinderScansPerSecond times a second and keeps its outputs in between. Its own contraption is never
+/// FinderScansPerSecond times a second, within FinderMaxRange and the physics query budget, and
+/// keeps its outputs in between. Its own contraption is never
 /// a target. Found, Distance and Count are also Sandbox signal outputs.
 /// </summary>
 [Title( "#circuit.component.target_finder" ), Icon( "gps_fixed" )]
@@ -85,7 +86,11 @@ public sealed class CircuitTargetFinder : CircuitComponent
 
 	protected override void Think( float delta )
 	{
-		if ( Due( Time.NowDouble ) ) Search();
+		var now = Time.NowDouble;
+		if ( !RateDue( scannedAt, now, CircuitHost.Limits().FinderScansPerSecond ) || !MayQuery() ) return;
+
+		scannedAt = now;
+		Search();
 	}
 
 	/// <summary>
@@ -94,25 +99,40 @@ public sealed class CircuitTargetFinder : CircuitComponent
 	/// </summary>
 	public bool Due( double now )
 	{
-		var rate = CircuitHost.Limits().FinderScansPerSecond;
-		if ( rate > 0 && now - scannedAt < 1.0 / rate && now >= scannedAt ) return false;
+		if ( !RateDue( scannedAt, now, CircuitHost.Limits().FinderScansPerSecond ) ) return false;
 
 		scannedAt = now;
 		return true;
 	}
 
 	/// <summary>
-	/// Whether <paramref name="root"/> counts as a target with the current settings.
+	/// Whether <paramref name="root"/> counts as a target with the current settings. The cheap
+	/// checks on the root itself come before any walk of its descendants.
 	/// </summary>
 	public bool Wants( GameObject root )
 	{
 		if ( !root.IsValid() || root == GameObject.Root || ToolMode.IsWorldObject( root ) ) return false;
 		if ( root == CircuitPhysics.Welded( this )?.Root ) return false;
 
-		var isPlayer = root.Components.Get<Player>( FindMode.EverythingInSelfAndDescendants ) is not null;
+		var isPlayer = root.Tags.Has( "player" ) || root.Components.Get<Player>( FindMode.EverythingInSelf ) is not null
+			|| root.Components.Get<Player>( FindMode.EverythingInDescendants ) is not null;
 		if ( isPlayer ) return Players;
+		if ( !Props ) return false;
 
-		return Props && root.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndDescendants ) is not null;
+		return root.Components.Get<Rigidbody>( FindMode.EverythingInSelf ) is not null
+			|| root.Components.Get<Rigidbody>( FindMode.EverythingInDescendants ) is not null;
+	}
+
+	/// <summary>
+	/// How far the finder looks: its Range, capped by FinderMaxRange.
+	/// </summary>
+	public float Reach
+	{
+		get
+		{
+			var most = CircuitHost.Limits().FinderMaxRange;
+			return CircuitPhysics.Range( most > 0 ? Math.Min( Range, most ) : Range );
+		}
 	}
 
 	/// <summary>
@@ -120,7 +140,7 @@ public sealed class CircuitTargetFinder : CircuitComponent
 	/// </summary>
 	public void Search()
 	{
-		var reach = CircuitPhysics.Range( Range );
+		var reach = Reach;
 		var origin = WorldPosition;
 		GameObject nearest = null;
 		var best = float.MaxValue;

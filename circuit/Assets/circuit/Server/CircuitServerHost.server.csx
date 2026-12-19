@@ -16,3 +16,7 @@ CircuitHost.Hooks().Limits = () => CircuitPolicy.Current().Components;
 CircuitHost.Hooks().Join = ( CircuitComponent component, string channel ) => CircuitBus.Join( component, channel );
 CircuitHost.Hooks().Leave = ( CircuitComponent component ) => CircuitBus.Leave( component );
 CircuitHost.Hooks().Send = ( CircuitComponent sender, CircuitMessage message ) => CircuitBus.Send( sender, message?.Channel, message?.Slot, message?.Value );
+CircuitHost.Hooks().Watch = ( Connection viewer, CircuitComponent target ) => CircuitLimits.Watch( viewer, target );
+CircuitHost.Hooks().Query = ( CircuitComponent component ) => CircuitSystem.Query( component );
+CircuitHost.Hooks().Display = ( CircuitComponent component, int chars ) => CircuitLimits.CheckDisplay( component, chars, Time.NowDouble );
+CircuitHost.Hooks().Press = ( CircuitComponent button, Connection caller ) => CircuitLimits.CheckPress( button, caller, Time.NowDouble );
