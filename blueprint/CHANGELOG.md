@@ -1,6 +1,13 @@
 # Blueprint changelog
 
 ## Unreleased
+- Review fixes (Phase 3):
+  - Uploads carry an id. The host answers with the id of the upload it settled, so a late answer to an older upload holds that one (as the host does), never the newest, and an upload let go of with Reload can't come back.
+  - The owner's clipboard (held blueprint, waiting uploads, download, ghost) moved from `Client/` to `Shared/` and is a field of the tool (`BlueprintTool.Clipboard`), now that the harness unloads scripts in repeated passes.
+  - Connected copies refuse a NaN or infinite aim point too, not only area copies.
+  - `BlueprintPolicy.CopyCooldown` (0.5 s, `copy_cooldown`): a copy is a small request that makes the server serialize a whole contraption and send it back. `BlueprintPolicy.MaxPackages` (100, `too_many_packages`): an upload naming more cloud packages is refused before the server installs any. One content check (roots, total objects, packages) for copies, uploads and pastes.
+  - The status line, the browser sheet and local notices called `Game.Language.GetPhrase`, which scripts can't call at run time, so they threw: the status line now shows plain numbers (*40*, *50%*, *12/40*) and the Paste hint reads *Pasting* during a paste, browser labels are phrase tokens, and `BlueprintNotice` shows local notices from phrases.
+  - Tests: the refused-second-upload test uploads a different blueprint; upload ids and late answers; finite copy points and NaN yaw; copy cooldown, package limit and paste rechecks; the tool's undo grouping (one entry per paste, removed whole by one undo, also mid-paste); the status line in every state; the browser builds and its notices resolve their phrase.
 - Hardening after review:
   - NaN and infinite numbers can't bypass the reach check: bounds or origins that aren't finite make a file unreadable (`bad_file`), objects whose transforms aren't finite refuse the paste (`bad_file`), a non-finite aim point or area centre is no target, and every distance check fails on NaN.
   - `BlueprintPolicy.MaxScale` (100): a paste with any object scaled past it is refused (`too_large`).

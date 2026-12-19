@@ -2,8 +2,8 @@
 /// Test-only helper: builds props, links and welds in their own lane of the world near the local
 /// player, runs Blueprint's host hooks as the local connection, and removes everything afterwards.
 /// Each test uses a different lane so area selections never see another test's objects.
-/// Its members only use engine types in their signatures: a script file can't be unloaded while a
-/// loaded file names its types there, so tests name Blueprint's types only inside method bodies.
+/// Lanes are 600 units apart, so keep |lane| at 13 or under: lanes past that start beyond the default
+/// MaxPasteDistance and pastes there are refused as too far.
 /// </summary>
 public sealed class BlueprintTestWorld
 {
