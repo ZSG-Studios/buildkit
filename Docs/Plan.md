@@ -1,7 +1,7 @@
 # Buildkit: Circuit · Blueprint · Stack · Align for s&box
 
 ## Context
-The user wants s&box versions of four classic Garry's Mod building addons, rebuilt as **four separate, clean addons that extend Facepunch's official Sandbox** and later run inside **DarkRP Next** (`C:\Users\ZacharyR\Documents\S&Box\darkrp_next`, which is Sandbox unedited plus `Code/Roleplay`). They should be simple, powerful, and share one unified UI.
+The user wants s&box versions of four classic Garry's Mod building addons, rebuilt as **four separate, clean addons that extend Facepunch's official Sandbox** and later run inside **DarkRP Next** (a sibling project, which is Sandbox unedited plus `Code/Roleplay`). They should be simple, powerful, and share one unified UI.
 
 | Addon | Replaces (GMod) | Reference license | How we use it |
 |---|---|---|---|
@@ -41,7 +41,7 @@ The family name is **Buildkit**. Our code is original and MIT-licensed, and `THI
 7. Commits are small and each one works. "Done" means seen working in game, not just compiling. Local git only; nothing is pushed or published without the user's go-ahead.
 
 ## Repository
-One local git repo at `C:\Users\ZacharyR\Documents\S&Box\buildkit\`:
+One git repo, `buildkit/`:
 ```
 buildkit/
   README.md  LICENSE (MIT)  THIRD_PARTY_NOTICES.md  Docs/{Rules.md, Style.md}
