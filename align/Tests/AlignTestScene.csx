@@ -1,10 +1,21 @@
 /// <summary>
 /// Test helper: makes and cleans up the objects Align's play-mode tests work on. Not a test itself
 /// (the runner only calls classes whose name ends in Tests).
+/// All tests run in one frame as the local player, so while a scene is in use the request rate
+/// limit is off (a test of the limit turns it back on); <see cref="Clean"/> restores it.
 /// </summary>
 public sealed class AlignTestScene
 {
 	readonly List<GameObject> made = new();
+	readonly int rateLimit;
+
+	public AlignTestScene()
+	{
+		var policy = AlignServerHost.Policy();
+		rateLimit = policy.MaxRequestsPerSecond;
+		policy.MaxRequestsPerSecond = 0;
+		AlignServerHost.Rate().Clear();
+	}
 
 	/// <summary>
 	/// A dev box at <paramref name="position"/>, turned by <paramref name="rotation"/>.
@@ -82,10 +93,14 @@ public sealed class AlignTestScene
 	}
 
 	/// <summary>
-	/// Removes the objects this test made, and every undo marker (the harness has no real play), right away.
+	/// Removes the objects this test made, and every undo marker (the harness has no real play), right
+	/// away, and puts the rate limit back as it was.
 	/// </summary>
 	public void Clean()
 	{
+		AlignServerHost.Policy().MaxRequestsPerSecond = rateLimit;
+		AlignServerHost.Rate().Clear();
+
 		foreach ( var go in made )
 		{
 			if ( go.IsValid() ) go.DestroyImmediate();

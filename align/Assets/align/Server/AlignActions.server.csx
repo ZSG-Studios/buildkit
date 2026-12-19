@@ -11,11 +11,15 @@ public static class AlignActions
 	public static AlignActionResult Act( Connection caller, AlignActionRequest request )
 	{
 		if ( request?.Constructs is null ) return AlignActionResult.Refuse( "align.refuse.unavailable" );
+		if ( !AlignRequestCheck.Known( request ) ) return AlignActionResult.Refuse( "align.refuse.bad_setting" );
 
 		var target = AlignMover.MovableRoot( request.Target );
 		if ( !target.IsValid() ) return AlignActionResult.Refuse( "align.refuse.no_target" );
 		if ( ToolMode.IsWorldObject( target ) ) return AlignActionResult.Refuse( "align.refuse.world" );
 		if ( target.Tags.Has( "player" ) ) return AlignActionResult.Refuse( "align.refuse.player" );
+
+		// The tool's CanTarget checked the clicked object; what moves is its root, so check that too.
+		if ( !OwnableExtensions.HasAccess( target, caller ) ) return AlignActionResult.Refuse( "align.refuse.not_yours" );
 
 		request.Constructs.Prune();
 
@@ -111,7 +115,7 @@ public static class AlignActions
 			}
 
 			default:
-				return "align.refuse.unavailable";
+				return "align.refuse.bad_setting";
 		}
 	}
 

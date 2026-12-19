@@ -244,6 +244,9 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 	/// </summary>
 	public string RunAction( Connection caller, AlignActionRequest request )
 	{
+		// Without a player there is no undo history to add the entry to, so don't move anything.
+		if ( !Player.IsValid() ) return "align.refuse.unavailable";
+
 		var act = AlignHost.Hooks().Act;
 		var result = act is null ? null : act( caller, request );
 		if ( result is null ) return "align.refuse.unavailable";
@@ -251,7 +254,7 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 		SendConstructs();
 		if ( result.Reason is not null ) return result.Reason;
 
-		if ( result.UndoMarker.IsValid() && Player.IsValid() )
+		if ( result.UndoMarker.IsValid() )
 			AddUndoObject( result.UndoMarker, result.UndoName );
 
 		return null;

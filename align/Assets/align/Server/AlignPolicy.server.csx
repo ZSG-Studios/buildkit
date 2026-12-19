@@ -43,4 +43,10 @@ public sealed class AlignPolicy
 	/// whose entry has fallen out of history is cleaned up.
 	/// </summary>
 	public int MaxUndoMarkers { get; set; } = 128;
+
+	/// <summary>
+	/// How many picks, averages and actions one player may send per second (0 = no limit). Faster
+	/// than anyone clicks the toolgun by hand, so only spam is refused.
+	/// </summary>
+	public int MaxRequestsPerSecond { get; set; } = 10;
 }

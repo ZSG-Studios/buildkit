@@ -103,5 +103,7 @@
   "refuse.need_points": { "en": "Pick two points first" },
   "refuse.need_lines": { "en": "Pick two lines first" },
   "refuse.need_line": { "en": "Pick a line first" },
-  "refuse.need_plane": { "en": "Pick a plane first" }
+  "refuse.need_plane": { "en": "Pick a plane first" },
+  "refuse.bad_setting": { "en": "That setting isn't valid" },
+  "refuse.rate": { "en": "Slow down a little" }
 }

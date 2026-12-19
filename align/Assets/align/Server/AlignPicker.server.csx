@@ -15,6 +15,7 @@ public static class AlignPicker
 		var set = request?.Constructs;
 		var target = request?.Target;
 		if ( set is null ) return "align.refuse.unavailable";
+		if ( !AlignRequestCheck.Known( request.Mode ) ) return "align.refuse.bad_setting";
 		if ( !target.IsValid() ) return "align.refuse.no_target";
 		if ( target.Tags.Has( "player" ) ) return "align.refuse.player";
 
@@ -113,6 +114,9 @@ public static class AlignPicker
 	static string Add( AlignConstructSet set, AlignConstruct construct )
 	{
 		if ( set.Count >= AlignServerHost.Policy().MaxConstructs ) return "align.refuse.full";
+
+		// Bone and attachment positions come from the model, and averages from many points: none may be broken.
+		if ( !AlignRequestCheck.Finite( construct.WorldOrigin() ) || !AlignRequestCheck.Finite( construct.WorldDirection() ) ) return "align.refuse.bad_point";
 
 		set.Add( construct );
 		return null;

@@ -13,6 +13,7 @@ AlignHost.Hooks().Act = ( Connection caller, AlignActionRequest request ) => Ali
 public static class AlignServerHost
 {
 	static readonly AlignPolicy policy = new();
+	static readonly AlignRateLimit rate = new();
 
 	/// <summary>
 	/// Align's limits on this host. Change its properties to tighten them.
@@ -20,11 +21,17 @@ public static class AlignServerHost
 	public static AlignPolicy Policy() => policy;
 
 	/// <summary>
+	/// Each player's recent requests, for <see cref="AlignPolicy.MaxRequestsPerSecond"/>.
+	/// </summary>
+	public static AlignRateLimit Rate() => rate;
+
+	/// <summary>
 	/// Turns a click into a construct. Returns null, or a refusal reason code.
 	/// </summary>
 	public static string Pick( Connection caller, AlignPickRequest request )
 	{
-		if ( caller is null ) return "align.refuse.unavailable";
+		var reason = Admit( caller );
+		if ( reason is not null ) return reason;
 
 		return AlignPicker.Pick( request );
 	}
@@ -34,7 +41,8 @@ public static class AlignServerHost
 	/// </summary>
 	public static string Average( Connection caller, AlignConstructSet set )
 	{
-		if ( caller is null ) return "align.refuse.unavailable";
+		var reason = Admit( caller );
+		if ( reason is not null ) return reason;
 
 		return AlignPicker.Average( set );
 	}
@@ -44,8 +52,21 @@ public static class AlignServerHost
 	/// </summary>
 	public static AlignActionResult Act( Connection caller, AlignActionRequest request )
 	{
-		if ( caller is null ) return AlignActionResult.Refuse( "align.refuse.unavailable" );
+		var reason = Admit( caller );
+		if ( reason is not null ) return AlignActionResult.Refuse( reason );
 
 		return AlignActions.Act( caller, request );
+	}
+
+	/// <summary>
+	/// Whether a request from <paramref name="caller"/> may run now: there is a caller and they are
+	/// under the rate limit. Every admitted request counts, even one refused later. Returns null or a
+	/// reason code.
+	/// </summary>
+	static string Admit( Connection caller )
+	{
+		if ( caller is null ) return "align.refuse.unavailable";
+
+		return rate.TryUse( caller.Id, Time.Now, policy.MaxRequestsPerSecond ) ? null : "align.refuse.rate";
 	}
 }
