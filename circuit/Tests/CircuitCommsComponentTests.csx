@@ -97,6 +97,7 @@ public static class CircuitCommsComponentTests
 
 		sender.GameObject.Enabled = false;
 		check.True( sender.Joined is null, "a disabled radio leaves" );
+		CircuitBus.Step();
 		check.Equal( 0.0, CircuitTestRig.Number( late, "OutA" ), "and what it said is forgotten" );
 		sender.GameObject.Enabled = true;
 	}
@@ -116,6 +117,8 @@ public static class CircuitCommsComponentTests
 		check.True( CircuitBus.Others( "radio:-:77", a ).Contains( b ), "Others lists the rest of the channel" );
 
 		CircuitBus.Leave( b );
+		check.Equal( 9.0, CircuitTestRig.Number( a, "OutA" ), "a leaver's slots are reset at the next step, not at once" );
+		CircuitBus.Step();
 		check.Equal( 0.0, CircuitTestRig.Number( a, "OutA" ), "a leaver's slots go back to default" );
 		check.True( !CircuitBus.Others( "radio:-:77", a ).Contains( b ), "and it's off the channel" );
 	}

@@ -70,6 +70,13 @@ public sealed class CircuitSystemState
 	public readonly HashSet<Guid> ReadySet = new();
 
 	/// <summary>
+	/// Chips waiting to evaluate (an input change, or a program to load). Kept apart from the gates'
+	/// owner queues because chips are timed by their own lanes (CircuitChipPolicy): a spent gate lane
+	/// doesn't hold them back.
+	/// </summary>
+	public readonly Queue<CircuitComponent> ChipsDirty = new();
+
+	/// <summary>
 	/// Components waiting to evaluate, for a quick membership test.
 	/// </summary>
 	public readonly HashSet<CircuitComponent> Queued = new();
@@ -95,15 +102,9 @@ public sealed class CircuitSystemState
 	public readonly Dictionary<Guid, int> WorkByOwner = new();
 
 	/// <summary>
-	/// Host time each owner's evaluations took this tick, in milliseconds.
+	/// Host time each owner's evaluations took this tick, in milliseconds (read through CircuitClock).
 	/// </summary>
 	public readonly Dictionary<Guid, double> WorkMsByOwner = new();
-
-	/// <summary>
-	/// A clock that never stops: an evaluation's time is the difference between two readings, so
-	/// timing one allocates nothing.
-	/// </summary>
-	public readonly System.Diagnostics.Stopwatch Clock = System.Diagnostics.Stopwatch.StartNew();
 
 	/// <summary>
 	/// Emptied evaluation queues kept for reuse, so an owner's queue can be dropped when it empties
@@ -212,9 +213,35 @@ public sealed class CircuitSystemState
 	public int Work;
 
 	/// <summary>
-	/// Host time all evaluations took this tick, in milliseconds.
+	/// The gate lane (CircuitPolicySettings.MaxWorkMsPerTick): evaluations and the tidy-up sweeps,
+	/// opened at the start of every step. Evaluations between steps are carried into its next window.
 	/// </summary>
-	public double WorkMs;
+	public readonly CircuitTickBudget Gates = new CircuitTickBudget { Name = "gates" };
+
+	/// <summary>
+	/// The removal lane (CircuitPolicySettings.RemovalMsPerTick) the removal queue drains in,
+	/// opened at the start of every step and skipped on catch-up steps.
+	/// </summary>
+	public readonly CircuitTickBudget Removal = new CircuitTickBudget { Name = "removal" };
+
+	/// <summary>
+	/// Host time evaluations took since the last step began, outside it (wires made, pastes, stock
+	/// Sandbox inputs). Bounded by MaxWorkMsBetweenSteps and carried into the next window of <see cref="Gates"/>.
+	/// </summary>
+	public double OutsideMs;
+
+	/// <summary>
+	/// The part of <see cref="Gates"/>' spend this step that was carried in from between steps. The
+	/// sweeps budget against the step's own spend (Spent - Carried), so carried evaluation time slows
+	/// evaluations but never stops the clean-up.
+	/// </summary>
+	public double Carried;
+
+	/// <summary>
+	/// Whether <see cref="CircuitSystem.Step"/> is running (evaluations are charged to the open
+	/// window of <see cref="Gates"/>, not carried to the next one).
+	/// </summary>
+	public bool Stepping;
 
 	/// <summary>
 	/// When the last real-time tick ran, so many callers of Tick run it once.

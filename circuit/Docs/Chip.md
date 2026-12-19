@@ -162,16 +162,17 @@ letters, digits, spaces, `-` and `_`; `/` separates folders.
 
 ## Limits
 
-Every limit is a field of `CircuitChipPolicy` on the host (defaults shown).
+Every limit is a field of `CircuitChipPolicy` on the host (defaults shown). The defaults are sized for 64 players sharing one host (Buildkit's 8 ms a step, 40% of a 20 ms step); a host with fewer players can raise the time and ops limits.
 
 | Limit | Default | When it's passed |
 | --- | --- | --- |
-| `OpsPerTick` | 4000 ops | Ops in one tick (every run together); the chip halts with "Tick quota exceeded" |
+| `OpsPerTick` | 1200 ops (was 4000) | Ops in one tick (every run together); the chip halts with "Tick quota exceeded" |
 | `SoftOpsPerTick` / `OpsBurst` | 500 / 20000 | Ops over the soft average build a debt; past the burst the chip halts |
-| `TimePerRunMs` | 12 ms | Wall-clock time of one run (main body or one event); the chip halts with "Run time quota exceeded". A backstop with headroom, so a busy host doesn't halt normal chips, and no more than `ServerTimePerTickMs`, so one run can't pass the server's chip time by more than that |
+| `TimePerRunMs` | 5 ms (was 12) | Wall-clock time of one run (main body or one event); the chip halts with "Run time quota exceeded". A backstop with headroom, so a busy host doesn't halt normal chips; it is also the most the one run the chip lane always admits can add, so a step's chip time is at most `ServerTimePerTickMs` plus this |
 | `SoftTimePerTickMs` / `TimeBurstMs` | 8 / 1000 ms | Like the soft ops quota, for CPU time |
-| `OwnerTimePerTickMs` | 8 ms | CPU time all of one player's chips may use for tick work, input runs, chat runs and starts in one tick (applied as set: a larger `SoftTimePerTickMs` doesn't raise it). Past it their other chips wait for a later tick: timers and intervals run late, not lost, and an input change or the latest chat line is handled on the chip's next turn |
-| `ServerTimePerTickMs` | 12 ms | The same for every chip on the server (applied as set); turns go one chip per player in rotation, so no player's chips always go first, and within a player the chips that waited longest go first, so each busy chip runs about every (chips / turns per tick) ticks |
+| `OwnerTimePerTickMs` | 1 ms (was 8) | CPU time all of one player's chips may use for tick work, input runs, chat runs and starts in one tick (applied as set: a larger `SoftTimePerTickMs` doesn't raise it). Past it their other chips wait for a later tick: timers and intervals run late, not lost, and an input change or the latest chat line is handled on the chip's next turn |
+| `ServerTimePerTickMs` | 2.5 ms (was 12) | The same for every chip on the server (applied as set); turns go one chip per player round a ring of owners that starts each step with the owner after the last one served, so no player's chips always go first, and within a player the chips that waited longest go first, so each busy chip runs about every (chips / turns per tick) ticks |
+| `RemovedEventMsPerTick` | 2 ms | Time every chip's `removed` event may use in one step. When many chips go at once (a cleanup, an undo, a player leaving) the rest of that step's chips are removed without running their event; a chip removed on its own always runs it |
 | `MaxCallDepth` | 32 | Function calls nested deeper halt the chip |
 | `MaxSourceChars` | 65536 | Upload refused (source plus includes) |
 | `CompilesPerSecond` | 4 | Checks, uploads and resets per player per second; more are refused (`Slow down a little`). `reset()` from a program counts too: past it the restart waits for a later tick, and so does a chip that arrives with a program (pasted, duplicated, loaded) unless its program is already cached. A scripted restart keeps the soft quota debts; the tool's reset clears them |

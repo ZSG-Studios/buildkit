@@ -77,6 +77,17 @@ Circuit is built for busy servers (64 players and more, each with wired contrapt
 
 Every budget below is in the policy objects (`CircuitPolicy`, its `Components`, and `CircuitChipPolicy`), so a server (DarkRP Next, for example) can tune it; 0 turns a budget off where noted.
 
+**Time lanes.** All of Buildkit shares 8 ms of host time per fixed step, 40% of a 20 ms step at the default 50 Hz, so the game keeps the rest. Circuit's share is split into lanes, each a time budget per step; a lane always admits the one item it started, so a step spends at most its lane plus one item, and what doesn't fit carries on next step:
+
+| Lane | Default | Work in it |
+|---|---|---|
+| `MaxWorkMsPerTick` (gates) | 2 ms | gate evaluations and the tidy-up sweeps (dead wires, owner changes, departed and inert components); evaluation time spent between steps (a wire made, a paste, a stock Sandbox input) is carried into the next step, up to one full lane |
+| `ServerTimePerTickMs` (chips) | 2.5 ms | every chip run: turns, input, chat and start runs |
+| `RemovedEventMsPerTick` (chip `removed` events) | 2 ms | chips' `removed` events when many chips go at once |
+| `RemovalMsPerTick` (removal) | 0.5 ms | destroying a chip's holograms past `ImmediateRoots` (8), at most `RemoveObjectsPerTick` (64) objects a step; skipped on catch-up steps |
+
+These are the 64-player defaults. Before them a single step could spend 20 ms on gates, 12 ms on chips and any amount on `removed` events; a host with fewer players can raise them in the policy (the old values are in the table below).
+
 | Budget | Default | Per | Protects |
 |---|---|---|---|
 | `MaxComponentsPerPlayer` | 1000 | player | object count from one player (components that arrive past it by paste, dupe or an owner change stay inert) |
@@ -86,7 +97,9 @@ Every budget below is in the policy objects (`CircuitPolicy`, its `Components`, 
 | `MaxEvaluationsPerTick` | 4 | component | feedback loops |
 | `MaxWorkPerTick` | 4000 | server | evaluations per tick (about 90 ms at 23 µs each; the time budgets below are the real ceiling) |
 | `MaxWorkPerOwnerPerTick` | 2000 | player | one player's busy circuits starving everyone else's (owners are served in turn) |
-| `MaxWorkMsPerOwnerPerTick` / `MaxWorkMsPerTick` | 8 / 20 | player / server | host time spent evaluating gates per tick, timed as they run (chips have their own time budgets); the rest waits a tick |
+| `MaxWorkMsPerOwnerPerTick` / `MaxWorkMsPerTick` | 1 / 2 (were 8 / 20) | player / server | host time spent evaluating gates per tick, timed as they run (chips have their own time budgets); the rest waits a tick |
+| `MaxWorkMsBetweenSteps` | 8 | server | gate evaluations a player's action, a stock input or a paste sets off between two steps: they settle at once up to this, the rest wait for the step, and the time is charged to the next step's gate lane |
+| `RemovalMsPerTick` / `RemoveObjectsPerTick` / `ImmediateRoots` | 0.5 / 64 / 8 | server | destroying many holograms at once: up to `ImmediateRoots` go at once, the rest are taken (no longer counted, found or usable as targets) and destroyed in the removal lane |
 | `PruneComponentsPerTick` | 64 | server | the tidy-up sweep's cost per tick |
 | `ReadoutEveryTicks` / `MaxReadoutChars` | 5 / 256 | watcher | readout traffic: only a player aiming the inspect or wire tool at a component gets its readout |
 | `ReadoutWatchesPerSecond` | 10 | player | watch-request spam |
@@ -102,10 +115,11 @@ Every budget below is in the policy objects (`CircuitPolicy`, its `Components`, 
 | `MaxPressDistance` / `PressesPerSecond` | 200 / 10 | player | pressing other players' buttons from afar or in a loop |
 | `MaxAcceleration`, `MaxRange`, `MaxHoverSpeed`, `MaxCameraDistance` | 10000, 4096, 1000, 4096 | component | physics and reach |
 | `MaxChipsPerPlayer` | 32 | player | chips |
-| `OpsPerTick` / `SoftOpsPerTick` / `OpsBurst` | 4000 / 500 / 20000 | chip | interpreted work per tick and on average |
-| `TimePerRunMs` / `SoftTimePerTickMs` / `TimeBurstMs` | 12 / 8 / 1000 | chip | CPU time per run (no more than `ServerTimePerTickMs`, so one run can't pass the server budget by more) and on average |
-| `OwnerTimePerTickMs` | 8 | player | CPU time of all of one player's chips per tick (applied as set; chat runs, input runs, turns and pasted chips' starts all count) |
-| `ServerTimePerTickMs` | 12 | server | CPU time of every chip per tick (applied as set); chips take turns across owners, and within an owner the least recently run go first |
+| `OpsPerTick` / `SoftOpsPerTick` / `OpsBurst` | 1200 (was 4000) / 500 / 20000 | chip | interpreted work per tick and on average |
+| `TimePerRunMs` / `SoftTimePerTickMs` / `TimeBurstMs` | 5 (was 12) / 8 / 1000 | chip | CPU time per run (the one run the chip lane always admits, so a step's chip time is at most `ServerTimePerTickMs` plus this) and on average |
+| `OwnerTimePerTickMs` | 1 (was 8) | player | CPU time of all of one player's chips per tick (applied as set; chat runs, input runs, turns and pasted chips' starts all count) |
+| `ServerTimePerTickMs` | 2.5 (was 12) | server | CPU time of every chip per tick (applied as set); chips take turns across owners in a ring that starts each step with the owner after the last one served, and within an owner the least recently run go first |
+| `RemovedEventMsPerTick` | 2 | server | chips' `removed` events per step: once spent, the rest of that step's removed chips skip their event |
 | `CompilesPerSecond` | 4 | player | compiles from the tool, scripted `reset()` and chips that arrive with a program (paste, dupe, load; a cached program is free) |
 | `CompileCacheEntries` | 64 | server | recompiling the same program (pasting many copies compiles once) |
 | `ChatRunsPerSpeakerPerSecond` | 2 | speaker | chat spam running other players' chips |
@@ -115,6 +129,8 @@ Every budget below is in the policy objects (`CircuitPolicy`, its `Components`, 
 | `MaxChipMemoryCells`, `MaxTimers`, `PrintsPerSecond` | 131072, 32, 4 | chip | memory, timers and chat output |
 
 Measured in the play-mode tests (one machine, scripts interpreted): an idle tick with about 520 live gates costs 0.26 ms (1.9 ms when every component is swept every tick); 100 idle chips add almost nothing once they sleep (0.17 ms per tick including the sweep, 0.75 ms before chips slept); detaching 200 components costs about 1–2 ms; compiling a small program costs about 0.25–0.6 ms and a cache hit 0.02 ms. The integration scale test's 2000 wired gates tick idle in about 0.4 ms.
+
+With the lanes (same machine): 2000 gates all changing at once settle over 27–79 steps with no step over 2.05 ms of gate time (the largest single item 0.12–0.34 ms), where before one step took up to its old 20 ms budget; 64 chips with a costly `removed` event removed in one call cost 3.1–4.6 ms instead of 60–87 ms (2 events ran, 62 skipped); a 64-member wireless channel emptying at once makes 0 deliveries (nobody is left to reset), where each leaver used to send a reset to every remaining member (about 2000 sends).
 
 ## Known limits
 Accepted trade-offs, with the reason:
@@ -148,6 +164,12 @@ Accepted trade-offs, with the reason:
 - **No per-player ops budget.** Chips are bounded per player and server by CPU time (`OwnerTimePerTickMs`, `ServerTimePerTickMs`), which covers what ops would; a separate `OpsPerPlayerPerTick` wasn't added.
 - **A chip's holograms removed by something else count until the chip next runs.** A sleeping chip doesn't check its holograms every tick, so one deleted by cleanup keeps counting toward the caps until the chip wakes.
 - **Wire beams and screens draw only within 3000 units of your view** (`CircuitView.DrawDistance`), and never on a dedicated server, so a full map doesn't draw thousands of lines and pixels every frame.
+- **Big contraptions settle over several steps.** With the 64-player gate lane (2 ms a step) a change that reaches thousands of gates settles over many steps (2000 gates: 27–79 steps on the test machine) instead of within one; owners are served in turn, so each owner's gates move at the same pace. Hosts with fewer players can raise `MaxWorkMsPerTick`.
+- **Chips get less per step by default.** `OpsPerTick` 1200, `TimePerRunMs` 5, `OwnerTimePerTickMs` 1 and `ServerTimePerTickMs` 2.5 (were 4000, 12, 8 and 12) keep a full server smooth; a chip that did more per tick halts with "Tick quota exceeded" or runs less often. Hosts can raise them in `CircuitChipPolicy`.
+- **A chip's `removed` event may not run during a mass removal.** When many chips go in one step (a cleanup, an undo, a player leaving), the events share `RemovedEventMsPerTick` (2 ms); the rest of that step's chips are removed without their event. A chip removed on its own always runs it.
+- **Wireless resets reach members at the next step.** When a member leaves, the slots it sent go back to their defaults for the remaining members at the next step, once per slot, not at once.
+- **Many holograms are destroyed over a few steps.** A chip that clears more than `ImmediateRoots` (8) holograms at once (removed, halted, reset, or deleting in a loop) hands the rest to the removal lane: they stop counting and can't be found or targeted at once, but stay visible for a few steps. Destroy is deferred by the engine, so each step's destroy cost lands at the start of the next frame; `RemoveObjectsPerTick` bounds it.
+- **Not yet done (planned):** holograms in one networked set instead of a networked object each, budgets that adapt to the measured step time, frame-driven tests of the lanes (the tests drive steps directly), and runs with real joined clients (`-joinlocal`).
 
 ## Not automated
 These need a person with mouse and keyboard in a real game:
@@ -163,6 +185,7 @@ These need a person with mouse and keyboard in a real game:
 - Forcers, latches and sockets leaving a second player's props (and that player) alone: tested with a component nobody owns against a prop of yours, since the host has access to everything.
 - Components in play: pressing a Button with use; numpad keys, the pod controller and the camera view from a real seat (Sandbox's ControlSystem and camera events); lamps, indicators and screens drawing on clients; sound emitters being heard; forces, hoverballs, hydraulics, latches and plug welds behaving physically over time.
 - Spawn-menu entries (`.sent`/`.prefab`): the harness mounts no addon, so they're only checked as valid JSON.
+- The time lanes under real frames: the tests call the step directly and time it, so how a full server feels (frame pacing, catch-up steps, the deferred destroy cost landing next frame) needs a real 64-player session.
 - Expression Chip editor: typing in the multi-line editor, the coloured view, the problems list and jumping to a line, the sample list, Save/Delete/New in the file library (the open file's accent border and check, the red notice for a bad name or a missing file, the buttons' look), and the tool's primary/secondary/reload input with real traces and its Upload program / Place chip hint (the host halves of upload, check, copy and reset are tested).
 - Chips in play: the red error label over a halted chip; `print` reaching the owner's chat and `hint` notices; real chat messages reaching `event chat` and `hideChat` hiding them (the host path is tested with direct calls); holograms drawing on clients (the synced model and colour are tested on the host); sounds being heard; `applyForce` moving props physically over time (the capped force is tested); chip native signals in Sandbox's link tool.
 - Copying or uploading to someone else's chip (`not_yours`): the host has access to everything in a single-player test.

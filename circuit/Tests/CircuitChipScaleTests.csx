@@ -84,10 +84,10 @@ public static class CircuitChipScaleTests
 
 		Tiny( policy, 0, 0.0001f );
 		ran = state.TurnsRun;
-		var cursor = state.OwnerCursor;
+		var first = state.Ring.At( 0 );
 		rig.Run( 1, 0.02f );
 		check.Equal( 1L, state.TurnsRun - ran, "with the server's time spent after one chip, one chip runs that tick" );
-		check.True( state.OwnerCursor != cursor, "the owner who goes first rotates each tick" );
+		check.True( state.Ring.Count == 2 && state.Ring.At( 0 ) != first, "the next tick starts with the owner after the one served" );
 
 		var before = CircuitChipTestRig.Number( theirs, "N" );
 		rig.Run( 6, 0.02f );
@@ -283,6 +283,8 @@ public static class CircuitChipScaleTests
 		var policy = CircuitChipPolicy.Current();
 		var state = CircuitChipSystem.State();
 		state.ChatSpeakers.Clear();
+		policy.OwnerTimePerTickMs = 0;
+		policy.ServerTimePerTickMs = 0;
 		var listener = rig.Chip( "@persist Heard\nif (first()) { runOnChat(1) }\nif (chatClk()) { Heard++ }", new Vector3( 0, 0, 1400 ) );
 		var deaf = rig.Chip( "@persist N\nN = 1", new Vector3( 40, 0, 1400 ) );
 		check.True( CircuitChipSystem.Machine( listener ).HearsChat && !CircuitChipSystem.Machine( deaf ).HearsChat, "only chips with runOnChat or a chat event hear chat" );

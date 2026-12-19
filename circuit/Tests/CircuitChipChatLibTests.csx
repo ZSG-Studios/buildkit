@@ -28,6 +28,10 @@ public static class CircuitChipChatLibTests
 			check.True( refilled.Prints.CanTake, "the print budget refills over time" );
 			policy.Reset();
 
+			// Chat runs share the chip lanes like any run; here many runs in one tick are about what chat
+			// does, so the time lanes (covered by the fairness and turn tests) are lifted.
+			policy.OwnerTimePerTickMs = 0;
+			policy.ServerTimePerTickMs = 0;
 			var listener = rig.Chip( "@persist Heard Clk Said:string Who:entity\nif (first()) { runOnChat(1) }\nif (chatClk()) { Heard++\nClk = chatClk()\nSaid = lastSaid()\nWho = lastSpoke() }" );
 			var hidden = CircuitChipSystem.Chat( listener, Connection.Local, "hi there" );
 			check.Equal( 1.0, CircuitChipTestRig.Number( listener, "Heard" ), "runOnChat runs the chip for chat" );

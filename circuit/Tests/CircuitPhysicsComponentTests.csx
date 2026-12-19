@@ -153,10 +153,14 @@ public static class CircuitPhysicsComponentTests
 		check.Equal( 1.0, CircuitTestRig.Number( controller, "Count" ), "it finds the hydraulic on its object" );
 		check.Equal( 0.25f, hydraulic.Length, "it doesn't drive until Length is wired" );
 
+		// A new tick before each change, as rig.Feed does: evaluations between steps share MaxWorkMsPerTick.
+		CircuitSystem.Step( 0 );
 		controller.Length = 60;
 		check.Near( 0.5f, hydraulic.Length, 0.001f, "60 units is halfway from 10 to 110" );
+		CircuitSystem.Step( 0 );
 		controller.Length = 1000;
 		check.Equal( 1f, hydraulic.Length, "clamped to its maximum" );
+		CircuitSystem.Step( 0 );
 		controller.Length = float.NaN;
 		check.Equal( 0f, hydraulic.Length, "a non-finite length is its minimum" );
 
@@ -169,6 +173,7 @@ public static class CircuitPhysicsComponentTests
 		var weight = (CircuitWeight)rig.Spawn( "physics.weight", new Vector3( 0, -3000, 2000 ) );
 		var body = Body( weight.GameObject );
 
+		CircuitSystem.Step( 0 );
 		weight.BaseMass = 200;
 		check.Equal( 200f, body.MassOverride, "it sets its mass from the setting" );
 		rig.Feed( weight, "Mass", 75.0 );

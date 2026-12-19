@@ -60,14 +60,15 @@ public sealed class CircuitChipSystemState
 	public Dictionary<Guid, List<CircuitChipMachine>> Turns { get; set; } = new();
 
 	/// <summary>
-	/// The owners with chips waiting this tick, in the order they first asked.
+	/// The owners with chips waiting this tick, in turn order (filled and emptied by each pass).
 	/// </summary>
 	public List<Guid> TurnOwners { get; set; } = new();
 
 	/// <summary>
-	/// Rotates which owner gets the first turn, tick by tick.
+	/// The turn order across owners: each step starts with the owner after the last one served, so
+	/// no owner waits more than one round. An owner stays while their chips keep asking for turns.
 	/// </summary>
-	public int OwnerCursor { get; set; }
+	public CircuitOwnerRing Ring { get; set; } = new();
 
 	/// <summary>
 	/// CPU time each owner's chips used this tick, in milliseconds.
@@ -75,12 +76,29 @@ public sealed class CircuitChipSystemState
 	public Dictionary<Guid, double> OwnerSpent { get; set; } = new();
 
 	/// <summary>
-	/// CPU time all chips used this tick, in milliseconds.
+	/// The chip lane (CircuitChipPolicy.ServerTimePerTickMs): every chip run from one Circuit step to
+	/// the next (turns, input runs, chat runs, starts). Opened when a step's first chip work begins.
 	/// </summary>
-	public double ServerSpent { get; set; }
+	public CircuitTickBudget Chips { get; set; } = new CircuitTickBudget { Name = "chips" };
 
 	/// <summary>
-	/// The Circuit tick <see cref="OwnerSpent"/> and <see cref="ServerSpent"/> count.
+	/// The lane chips' 'removed' events share (CircuitChipPolicy.RemovedEventMsPerTick), opened with
+	/// <see cref="Chips"/>.
+	/// </summary>
+	public CircuitTickBudget RemovedEvents { get; set; } = new CircuitTickBudget { Name = "removed_events" };
+
+	/// <summary>
+	/// 'removed' events that ran (lifetime).
+	/// </summary>
+	public long RemovedRun { get; set; }
+
+	/// <summary>
+	/// 'removed' events skipped because <see cref="RemovedEvents"/> was spent (lifetime).
+	/// </summary>
+	public long RemovedSkipped { get; set; }
+
+	/// <summary>
+	/// The Circuit tick <see cref="OwnerSpent"/>, <see cref="Chips"/> and <see cref="RemovedEvents"/> count.
 	/// </summary>
 	public long SpentAt { get; set; } = -1;
 

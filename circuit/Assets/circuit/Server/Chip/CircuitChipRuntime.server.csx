@@ -189,9 +189,15 @@ public sealed class CircuitChipRuntime
 	public Dictionary<string, double> Timers => timers;
 
 	/// <summary>
-	/// The player who owns the chip, or null.
+	/// The player who owns the chip, or null. Only for what needs a real player (owner(), print,
+	/// access checks); per-player counts use <see cref="OwnerId"/>.
 	/// </summary>
 	public Connection Owner => Chip.IsValid() ? CircuitChipSystem.OwnerOf( Chip.GameObject ) : null;
+
+	/// <summary>
+	/// The owner id the chip is counted under (CircuitSystem.OwnerOf), Guid.Empty for nobody's.
+	/// </summary>
+	public Guid OwnerId => Chip.IsValid() ? CircuitSystem.OwnerOf( Chip ) : Guid.Empty;
 
 	/// <summary>
 	/// Spends <paramref name="ops"/> of this tick's quota; stops the chip when a hard cap is passed.

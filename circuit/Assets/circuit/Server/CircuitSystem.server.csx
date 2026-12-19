@@ -6,14 +6,18 @@
 /// Runs Circuit on the host. When an output changes, the new value goes down each of its wires;
 /// an input that really changed queues its component to evaluate. The queue is worked through
 /// at once, one component per owner in turn, so a chain of gates settles in the same tick and a
-/// busy owner can't starve the others. Each component evaluates at most
+/// busy owner can't starve the others, within the gate lane: <see cref="CircuitPolicySettings.MaxWorkMsPerTick"/>
+/// of host time per step for the evaluations and the sweeps together (time spent between steps is
+/// carried into the next one); what doesn't fit stays queued and the next step carries on with the
+/// owner whose turn was next. Each component evaluates at most
 /// <see cref="CircuitPolicySettings.MaxEvaluationsPerTick"/> times per tick and each owner at most
 /// <see cref="CircuitPolicySettings.MaxWorkPerOwnerPerTick"/> times: a feedback loop carries on next
 /// tick instead of hanging the server. Once per tick (driven by one <see cref="CircuitTickRunner"/>),
 /// thinking components run from a rotating start, a slice of components is swept for dead wires,
 /// Number/Bool outputs are re-sent to stock Sandbox inputs that are wired, and watched readouts
-/// are sent to their watchers. Per-owner counts are kept as components attach and detach, so no
-/// check walks the scene.
+/// are sent to their watchers, and the removal lane (CircuitRemoval) destroys a few queued roots.
+/// Per-owner counts are kept as components attach and detach, by the owner id CircuitOwners gives
+/// (the Ownable owner, or a test's simulated owner), so no check walks the scene.
 /// </summary>
 public static class CircuitSystem
 {
@@ -196,6 +200,13 @@ public static class CircuitSystem
 		Touched( component );
 		if ( !state.Queued.Add( component ) ) return;
 
+		// Chips have their own time lanes, so they queue apart from the gate lane.
+		if ( component is CircuitChipComponent )
+		{
+			state.ChipsDirty.Enqueue( component );
+			return;
+		}
+
 		if ( !state.Queues.TryGetValue( entry.Owner, out var queue ) )
 			state.Queues[entry.Owner] = queue = state.SpareQueues.Count > 0 ? state.SpareQueues.Pop() : new Queue<CircuitComponent>();
 		queue.Enqueue( component );
@@ -203,9 +214,13 @@ public static class CircuitSystem
 	}
 
 	/// <summary>
-	/// Evaluates queued components, one per owner in turn, until the queues are empty or the loop
-	/// guard and work budgets (counts and host time, per owner and for the server) hold the rest for
-	/// next tick. Does nothing when called from inside an evaluation.
+	/// Evaluates queued components, one per owner in turn, until the queues are empty or the budgets
+	/// stop it. When the gate lane (MaxWorkMsPerTick) or the server's count (MaxWorkPerTick) is spent,
+	/// the rest stay queued and the next flush carries on with the owner whose turn was next; a
+	/// component past the loop guard, or an owner past their own caps, waits for next tick. Inside a
+	/// step the time is charged to the gate lane's window; between steps (a wire made, a paste, a stock
+	/// Sandbox input) evaluations stop at MaxWorkMsBetweenSteps and their time is carried into the next
+	/// window, at most one full limit. Does nothing when called from inside an evaluation.
 	/// </summary>
 	public static void Flush()
 	{
@@ -215,26 +230,43 @@ public static class CircuitSystem
 		var perOwner = policy.MaxWorkPerOwnerPerTick;
 		var perTick = policy.MaxWorkPerTick;
 		var msPerOwner = policy.MaxWorkMsPerOwnerPerTick;
-		var msPerTick = policy.MaxWorkMsPerTick;
+		var gates = state.Gates;
 		state.Flushing = true;
 		try
 		{
-			while ( state.Ready.Count > 0 )
+			while ( state.Ready.Count > 0 || state.ChipsDirty.Count > 0 )
 			{
-				var owner = state.Ready.Dequeue();
-				if ( !state.Queues.TryGetValue( owner, out var queue ) || queue.Count == 0 )
-				{
-					state.ReadySet.Remove( owner );
-					DropQueue( owner );
-					continue;
-				}
+				// The server's count: stop here, so the next flush resumes with this owner.
+				if ( state.Work >= perTick ) break;
 
-				var component = queue.Dequeue();
-				if ( queue.Count > 0 ) state.Ready.Enqueue( owner );
+				CircuitComponent component;
+				Guid owner;
+				if ( state.ChipsDirty.Count > 0 )
+				{
+					// Chips first: their lanes (CircuitChipSystem.HasTime) decide whether they run now.
+					component = state.ChipsDirty.Dequeue();
+					owner = component is not null && state.Entries.TryGetValue( component, out var chipEntry ) ? chipEntry.Owner : Guid.Empty;
+				}
 				else
 				{
-					state.ReadySet.Remove( owner );
-					DropQueue( owner );
+					// The gate lane: stop here, so the next flush resumes with this owner.
+					if ( !GatesHave( policy ) ) break;
+
+					owner = state.Ready.Dequeue();
+					if ( !state.Queues.TryGetValue( owner, out var queue ) || queue.Count == 0 )
+					{
+						state.ReadySet.Remove( owner );
+						DropQueue( owner );
+						continue;
+					}
+
+					component = queue.Dequeue();
+					if ( queue.Count > 0 ) state.Ready.Enqueue( owner );
+					else
+					{
+						state.ReadySet.Remove( owner );
+						DropQueue( owner );
+					}
 				}
 
 				state.Queued.Remove( component );
@@ -243,8 +275,7 @@ public static class CircuitSystem
 				state.Evaluations.TryGetValue( component, out var count );
 				state.WorkByOwner.TryGetValue( owner, out var spent );
 				state.WorkMsByOwner.TryGetValue( owner, out var spentMs );
-				if ( count >= policy.MaxEvaluationsPerTick || state.Work >= perTick || (perOwner > 0 && spent >= perOwner)
-					|| (msPerTick > 0 && state.WorkMs >= msPerTick) || (msPerOwner > 0 && spentMs >= msPerOwner) )
+				if ( count >= policy.MaxEvaluationsPerTick || (perOwner > 0 && spent >= perOwner) || (state.Stepping && msPerOwner > 0 && spentMs >= msPerOwner) )
 				{
 					if ( state.DeferredSet.Add( component ) ) state.Deferred.Add( component );
 					continue;
@@ -255,12 +286,24 @@ public static class CircuitSystem
 				state.Work++;
 				// Chips are timed by their own budgets (CircuitChipPolicy); this is the gates' time.
 				var chip = component is CircuitChipComponent;
-				var started = chip ? 0 : state.Clock.Elapsed.TotalMilliseconds;
+				var mark = chip ? 0 : CircuitClock.Now();
 				Evaluate( component );
 				if ( chip ) continue;
 
-				var took = Math.Max( 0, state.Clock.Elapsed.TotalMilliseconds - started );
-				state.WorkMs += took;
+				double took;
+				if ( state.Stepping )
+				{
+					var before = gates.Spent;
+					gates.Charge( mark );
+					took = gates.Spent - before;
+				}
+				else
+				{
+					took = Math.Max( 0.0, CircuitClock.Now() - mark );
+					state.OutsideMs += took;
+					gates.ChargeOutside( took );
+				}
+
 				state.WorkMsByOwner[owner] = spentMs + took;
 			}
 		}
@@ -270,49 +313,106 @@ public static class CircuitSystem
 		}
 	}
 
+	// Whether the gate lane has time for another evaluation: the open window inside a step, or the
+	// time spent since the step began outside it (MaxWorkMsBetweenSteps).
+	static bool GatesHave( CircuitPolicySettings policy )
+	{
+		// The first evaluation of a step always runs, so carried time can slow the queue but never stall it.
+		if ( state.Stepping ) return state.Work == 0 || state.Gates.Has();
+
+		var limit = policy.MaxWorkMsBetweenSteps;
+		return limit <= 0 || state.OutsideMs < limit;
+	}
+
+	// Whether a sweep may go on: the gate lane has time left this step (time carried in from between
+	// steps doesn't count, so it slows evaluations but never stops the clean-up), checked once per
+	// SweepBatch items.
+	static bool SweepHas( int done ) => done % SweepBatch != 0 || StepRoom();
+
+	// Whether the gate lane has time left this step, not counting time carried in.
+	static bool StepRoom()
+	{
+		var gates = state.Gates;
+		return !gates.Skipped && (gates.LimitMs <= 0 || gates.Spent - state.Carried < gates.LimitMs);
+	}
+
+	/// <summary>
+	/// How many items a sweep (prune, departed, inert, recent) does between checks of the gate lane.
+	/// </summary>
+	public const int SweepBatch = 16;
+
 	/// <summary>
 	/// Runs one tick of <paramref name="delta"/> seconds: resets the loop guard and budgets, sweeps
 	/// a slice of components for dead wires, evaluates what was held back, runs thinking components
 	/// (from a rotating start) and the chip pass, re-sends wired native outputs and sends watched
 	/// readouts. The runner calls this once per fixed update; tests call it directly.
 	/// </summary>
-	public static void Step( float delta )
+	public static void Step( float delta ) => Step( delta, false );
+
+	/// <summary>
+	/// <see cref="Step(float)"/>, told whether this is a catch-up step (the engine running a second
+	/// step in the same frame): the removal lane does nothing then. The gate lane (MaxWorkMsPerTick)
+	/// opens every step, catch-up or not, since timers depend on the simulation going on; the sweeps
+	/// and evaluations share it, so a step spends at most that plus one item on them.
+	/// </summary>
+	public static void Step( float delta, bool catchUp )
 	{
+		var policy = CircuitPolicy.Current();
 		state.Tick++;
 		state.Work = 0;
-		state.WorkMs = 0;
+		state.OutsideMs = 0;
 		state.Evaluations.Clear();
 		state.WorkByOwner.Clear();
 		state.WorkMsByOwner.Clear();
 		state.Physics.Clear();
+		state.Gates.Begin( policy.MaxWorkMsPerTick, false );
+		state.Carried = state.Gates.Spent;
+		state.Removal.Begin( policy.RemovalMsPerTick, catchUp );
 
-		RefreshRecent( RecentChecksPerTick );
-		Sweep();
-		CheckDeparted();
-		RetryInert();
-		Requeue();
-		Flush();
+		state.Stepping = true;
+		try
+		{
+			RefreshRecent( RecentChecksPerTick );
+			Sweep();
+			CheckDeparted();
+			RetryInert();
+			CircuitBus.Step();
+			Requeue();
+			Flush();
 
-		Think( delta );
-		state.AfterThink?.Invoke( delta );
-		Flush();
+			Think( delta );
+			state.AfterThink?.Invoke( delta );
+			Flush();
 
-		EmitNative();
+			EmitNative();
 
-		var every = Math.Max( 1, CircuitPolicy.Current().ReadoutEveryTicks );
-		if ( state.Tick % every == 0 ) SendReadouts();
+			var every = Math.Max( 1, policy.ReadoutEveryTicks );
+			if ( state.Tick % every == 0 ) SendReadouts();
+
+			CircuitRemoval.Step( state.Removal, policy.RemoveObjectsPerTick );
+		}
+		finally
+		{
+			state.Stepping = false;
+		}
 	}
 
 	/// <summary>
 	/// Runs <see cref="Step"/> once per fixed update, however many callers ask.
 	/// </summary>
-	public static void TickIfDue()
+	public static void TickIfDue() => TickIfDue( false );
+
+	/// <summary>
+	/// Runs <see cref="Step(float, bool)"/> once per fixed update, however many callers ask;
+	/// <paramref name="catchUp"/> comes from CircuitTickMeter.BeginTick in the runner.
+	/// </summary>
+	public static void TickIfDue( bool catchUp )
 	{
 		var now = Time.NowDouble;
 		if ( now == state.LastTickTime ) return;
 
 		state.LastTickTime = now;
-		Step( Time.Delta );
+		Step( Time.Delta, catchUp );
 	}
 
 	/// <summary>
@@ -553,10 +653,25 @@ public static class CircuitSystem
 		var per = CircuitPolicy.Current().PruneComponentsPerTick;
 		var count = per <= 0 ? total : Math.Min( per, total );
 		var slice = state.SweepBuffer;
-		order.Slice( state.SweepCursor, count, slice );
-		state.SweepCursor = (state.SweepCursor + count) % total;
+		var start = state.SweepCursor;
+		order.Slice( start, count, slice );
 
-		for ( var i = 0; i < slice.Count; i++ ) Check( slice[i] );
+		// In the gate lane, in batches of SweepBatch: what doesn't fit carries on next tick.
+		var gates = state.Gates;
+		var done = 0;
+		var mark = gates.Mark();
+		while ( done < slice.Count && SweepHas( done ) )
+		{
+			Check( slice[done] );
+			done++;
+			if ( done % SweepBatch == 0 || done == slice.Count )
+			{
+				gates.Charge( mark );
+				mark = gates.Mark();
+			}
+		}
+
+		state.SweepCursor = (start + done) % total;
 		slice.Clear();
 	}
 
@@ -578,13 +693,27 @@ public static class CircuitSystem
 	{
 		var departed = state.Departed;
 		var checks = Math.Min( departed.Count, DepartedChecksPerTick );
-		for ( var i = 0; i < checks; i++ )
+		if ( checks == 0 ) return;
+
+		// In the gate lane, in batches of SweepBatch (DepartedChecksPerTick is the fixed cap).
+		var gates = state.Gates;
+		var mark = gates.Mark();
+		var done = 0;
+		while ( done < checks && SweepHas( done ) )
 		{
 			var component = departed.Dequeue();
-			if ( state.Entries.ContainsKey( component ) || !state.Listeners.ContainsKey( component ) ) continue;
+			done++;
+			if ( !state.Entries.ContainsKey( component ) && state.Listeners.ContainsKey( component ) )
+			{
+				if ( Gone( component ) ) DropListeners( component );
+				else departed.Enqueue( component );
+			}
 
-			if ( Gone( component ) ) DropListeners( component );
-			else departed.Enqueue( component );
+			if ( done % SweepBatch == 0 || done == checks )
+			{
+				gates.Charge( mark );
+				mark = gates.Mark();
+			}
 		}
 	}
 
@@ -622,15 +751,46 @@ public static class CircuitSystem
 			return;
 		}
 
-		Count( state.OwnedCount, entry.Owner, -1 );
-		Count( state.WiresByOwner, entry.Owner, -entry.Wires );
-		if ( entry.Chip ) Track( state.ChipsByOwner, entry.Owner, component, false );
-		if ( entry.Running ) Track( state.RunningByOwner, entry.Owner, component, false );
+		Rekey( component, owner );
+	}
+
+	/// <summary>
+	/// Counts a live component under <paramref name="owner"/> from now on: moves its counts, its
+	/// place in the evaluation queues and, for a chip, the owner its time is charged to. The sweep
+	/// does this by itself when an owner changes; tests that key a root to a simulated owner
+	/// (CircuitOwners) call it to move a component that attached before it was keyed. The sweep reads
+	/// the owner again later, so the root must stay keyed (or owned) for the move to stick.
+	/// </summary>
+	public static void Rekey( CircuitComponent component, Guid owner )
+	{
+		if ( component is null || !state.Entries.TryGetValue( component, out var entry ) || entry.Owner == owner ) return;
+
+		var old = entry.Owner;
+		Count( state.OwnedCount, old, -1 );
+		Count( state.WiresByOwner, old, -entry.Wires );
+		if ( entry.Chip ) Track( state.ChipsByOwner, old, component, false );
+		if ( entry.Running ) Track( state.RunningByOwner, old, component, false );
 		entry.Owner = owner;
 		Count( state.OwnedCount, owner, 1 );
 		Count( state.WiresByOwner, owner, entry.Wires );
 		if ( entry.Chip ) Track( state.ChipsByOwner, owner, component, true );
 		if ( entry.Running ) Track( state.RunningByOwner, owner, component, true );
+
+		// Waiting in the old owner's queue: it moves to the new owner's.
+		if ( component is not CircuitChipComponent && state.Queued.Contains( component ) && state.Queues.TryGetValue( old, out var queue ) )
+		{
+			for ( var i = queue.Count; i > 0; i-- )
+			{
+				var next = queue.Dequeue();
+				if ( next != component ) queue.Enqueue( next );
+			}
+
+			state.Queued.Remove( component );
+			MarkDirty( component );
+		}
+
+		var machine = component is CircuitChipComponent chip ? CircuitChipSystem.Machine( chip ) : null;
+		if ( machine is not null ) machine.Owner = owner;
 	}
 
 	/// <summary>
@@ -681,24 +841,41 @@ public static class CircuitSystem
 
 		var count = Math.Min( InertChecksPerTick, total );
 		var slice = state.SweepBuffer;
-		inert.Slice( state.InertCursor, count, slice );
-		state.InertCursor = (state.InertCursor + count) % total;
+		var start = state.InertCursor;
+		inert.Slice( start, count, slice );
 
-		for ( var i = 0; i < slice.Count; i++ )
+		// In the gate lane, one component at a time (attaching is the heavy part). Attaching only
+		// queues the evaluation: the step's flush runs it within the same lane.
+		var gates = state.Gates;
+		var flushing = state.Flushing;
+		var done = 0;
+		state.Flushing = true;
+		try
 		{
-			var component = slice[i];
-			if ( Gone( component ) )
+			while ( done < slice.Count && StepRoom() )
 			{
-				inert.Remove( component );
-				continue;
+				var component = slice[done];
+				done++;
+				if ( Gone( component ) )
+				{
+					inert.Remove( component );
+					continue;
+				}
+
+				if ( !component.Active || OverCap( OwnerKey( component ) ) ) continue;
+
+				var mark = gates.Mark();
+				Attach( component );
+				if ( component is CircuitChannelComponent channel ) channel.Rejoin();
+				gates.Charge( mark );
 			}
-
-			if ( !component.Active || OverCap( OwnerKey( component ) ) ) continue;
-
-			Attach( component );
-			if ( component is CircuitChannelComponent channel ) channel.Rejoin();
+		}
+		finally
+		{
+			state.Flushing = flushing;
 		}
 
+		state.InertCursor = (start + done) % total;
 		slice.Clear();
 	}
 
@@ -841,7 +1018,9 @@ public static class CircuitSystem
 
 	static bool Gone( CircuitComponent component ) => !component.IsValid() || component.GameObject is null || component.GameObject.IsDestroyed;
 
-	static Guid OwnerKey( CircuitComponent component ) => component.IsValid() ? component.Owner?.Id ?? Guid.Empty : Guid.Empty;
+	// The owner a component counts under: its Ownable owner, or the simulated owner a test keyed its
+	// root to (CircuitOwners; production never writes there).
+	static Guid OwnerKey( CircuitComponent component ) => component.IsValid() ? CircuitOwners.KeyOf( component.GameObject, component.Owner?.Id ?? Guid.Empty ) : Guid.Empty;
 
 	static void Count( Dictionary<Guid, int> counts, Guid key, int by )
 	{
@@ -857,6 +1036,8 @@ public static class CircuitSystem
 	{
 		if ( state.Runner.IsValid() && state.Runner.Scene == component.Scene ) return;
 
+		// A new scene: removals queued in the old one are forgotten.
+		CircuitRemoval.Forget( component.Scene );
 		state.Runner = CircuitTickRunner.Ensure( component.Scene );
 	}
 

@@ -81,6 +81,29 @@ public static class CircuitLimits
 	}
 
 	/// <summary>
+	/// Whether <paramref name="go"/> belongs to a root that is waiting to be removed: one in
+	/// Circuit's removal queue, or any root flagged NotSaved that isn't one of Circuit's own transient
+	/// objects (a chip's hologram) or a player. Every addon's removal queue flags the roots it takes
+	/// NotSaved at once, so this keeps tools and chips off another addon's pending roots without a
+	/// shared tag or type. The host hooks refuse such targets with 'circuit.refuse.no_target'.
+	/// </summary>
+	public static bool IsPendingRoot( GameObject go )
+	{
+		if ( !go.IsValid() ) return false;
+		if ( CircuitRemoval.IsPending( go ) ) return true;
+
+		var root = go.Root;
+		if ( !root.IsValid() || (root.Flags & GameObjectFlags.NotSaved) == 0 ) return false;
+		if ( root.Components.Get<CircuitChipHologram>( FindMode.EverythingInSelf ) is not null ) return false;
+		return root.Components.Get<Player>( FindMode.EverythingInSelfAndDescendants ) is null;
+	}
+
+	/// <summary>
+	/// <see cref="IsPendingRoot"/> for a component's object.
+	/// </summary>
+	public static bool IsPendingTarget( Component component ) => component.IsValid() && IsPendingRoot( component.GameObject );
+
+	/// <summary>
 	/// How many live Circuit components <paramref name="player"/> owns. O(1).
 	/// </summary>
 	public static int Owned( Connection player ) => player is null ? 0 : CircuitSystem.OwnedBy( player.Id );
@@ -123,6 +146,8 @@ public static class CircuitLimits
 	/// </summary>
 	public static CircuitHostResult Spawn( CircuitSpawnRequest request )
 	{
+		if ( IsPendingRoot( request?.WeldTo ) ) return CircuitHostResult.Refuse( "circuit.refuse.no_target" );
+
 		var reason = CheckSpawn( request?.Caller );
 		return reason is null ? CircuitSpawner.Spawn( request ) : CircuitHostResult.Refuse( reason );
 	}
@@ -133,6 +158,8 @@ public static class CircuitLimits
 	/// </summary>
 	public static CircuitHostResult Link( CircuitLinkRequest request )
 	{
+		if ( IsPendingTarget( request?.Source ) || IsPendingTarget( request?.Target ) ) return CircuitHostResult.Refuse( "circuit.refuse.no_target" );
+
 		var max = CircuitPolicy.Current().MaxWiresPerPlayer;
 		var adding = request?.Target is { } target && target.IsValid() && target.WireInto( request.Input ) is null;
 		if ( max > 0 && adding && request.Caller is not null && Wires( request.Caller ) >= max ) return CircuitHostResult.Refuse( "circuit.refuse.wire_limit" );
@@ -147,6 +174,7 @@ public static class CircuitLimits
 	/// </summary>
 	public static string Unlink( Connection caller, CircuitComponent target, string input )
 	{
+		if ( IsPendingTarget( target ) ) return "circuit.refuse.no_target";
 		if ( caller is not null && target.IsValid() && target.WireInto( input ) is null ) return "circuit.refuse.no_wire";
 
 		return CheckLink( caller ) ?? CircuitWiring.Unlink( caller, target, input );

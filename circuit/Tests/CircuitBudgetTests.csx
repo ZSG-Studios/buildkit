@@ -20,10 +20,15 @@ public static class CircuitBudgetTests
 			Stage( check, "WorkTime", () => WorkTime( check, rig ) );
 			Stage( check, "Queues", () => Queues( check, rig ) );
 			Stage( check, "Channel", () => Channel( check, rig ) );
+			Stage( check, "GateLane", () => GateLane( check, rig ) );
+			Stage( check, "OwnerTurns", () => OwnerTurns( check ) );
+			Stage( check, "CatchUp", () => CatchUp( check ) );
+			Stage( check, "Pending", () => Pending( check, rig ) );
 		}
 		finally
 		{
 			policy.Reset();
+			CircuitOwners.Clear();
 			rig.Dispose();
 		}
 
@@ -138,8 +143,10 @@ public static class CircuitBudgetTests
 		CircuitSystem.Prune();
 	}
 
-	// Gate evaluation stops at the time budgets: an owner past MaxWorkMsPerOwnerPerTick waits for
-	// next tick, and every owner waits once the server's MaxWorkMsPerTick is spent.
+	// Gate evaluation stops at the time budgets: inside a step an owner past MaxWorkMsPerOwnerPerTick
+	// waits for next step, and every owner waits once the gate lane (MaxWorkMsPerTick) is spent after
+	// the step's first evaluation; between steps evaluation stops at MaxWorkMsBetweenSteps and the time
+	// is carried into the next step.
 	static void WorkTime( CircuitCheck check, CircuitTestRig rig )
 	{
 		var policy = CircuitPolicy.Current();
@@ -156,15 +163,14 @@ public static class CircuitBudgetTests
 		}
 
 		rig.Run( 2, 0.02f );
-		CircuitSystem.Step( 0.02f );
 		policy.MaxWorkMsPerOwnerPerTick = 0.000001f;
-		var before = state.Work;
 		foreach ( var gate in mine.Concat( theirs ) )
 		{
 			if ( gate.Accept( "A", CircuitValue.Of( 7.0 ) ) ) CircuitSystem.MarkDirty( gate );
 		}
 
-		CircuitSystem.Flush();
+		var before = 0;
+		CircuitSystem.Step( 0.02f );
 		check.Equal( 1, mine.Count( x => CircuitTestRig.Number( x ) == 7 ), "past its owner's time, an owner's other gates wait" );
 		check.True( theirs.Count( x => CircuitTestRig.Number( x ) == 7 ) <= 1, "for every owner" );
 		check.True( state.Work - before <= 2, $"so this tick ran at most one evaluation per owner ({state.Work - before})" );
@@ -174,17 +180,21 @@ public static class CircuitBudgetTests
 		rig.Run( 2, 0.02f );
 		check.True( mine.Concat( theirs ).All( x => CircuitTestRig.Number( x ) == 7 ), "the rest evaluate on later ticks" );
 
-		CircuitSystem.Step( 0.02f );
 		policy.MaxWorkMsPerTick = 0.000001f;
-		before = state.Work;
 		foreach ( var gate in mine.Concat( theirs ) )
 		{
 			if ( gate.Accept( "A", CircuitValue.Of( 9.0 ) ) ) CircuitSystem.MarkDirty( gate );
 		}
 
+		CircuitSystem.Step( 0.02f );
+		check.Equal( 1, state.Work, "past the gate lane, a step runs only its first evaluation" );
+		policy.MaxWorkMsPerTick = new CircuitPolicySettings().MaxWorkMsPerTick;
+		policy.MaxWorkMsBetweenSteps = 0.000001f;
+		before = state.Work;
 		CircuitSystem.Flush();
-		check.True( state.Work - before <= 1, $"past the server's time, nobody's gates evaluate this tick ({state.Work - before})" );
-		check.True( state.WorkMs > 0, "the tick's evaluation time is kept" );
+		check.True( state.Work - before <= 1, $"between steps evaluation stops at MaxWorkMsBetweenSteps ({state.Work - before})" );
+		policy.MaxWorkMsBetweenSteps = new CircuitPolicySettings().MaxWorkMsBetweenSteps;
+		check.True( state.OutsideMs > 0 && state.Gates.Pending > 0, "the time spent between steps is kept and carried into the next step" );
 		policy.MaxWorkMsPerTick = new CircuitPolicySettings().MaxWorkMsPerTick;
 		rig.Run( 2, 0.02f );
 		check.True( mine.Concat( theirs ).All( x => CircuitTestRig.Number( x ) == 9 ), "and all of them later" );
@@ -236,5 +246,189 @@ public static class CircuitBudgetTests
 		foreach ( var radio in radios ) radio.GameObject.Destroy();
 		CircuitSystem.Prune();
 		check.True( !CircuitBus.State().Members.ContainsKey( name ) && CircuitBus.State().Waiting.Count == 0, "an empty channel is forgotten" );
+	}
+
+	// The gate lane: 2000 bare gates all dirty settle over several steps, and no step spends more
+	// than MaxWorkMsPerTick plus its largest item (one evaluation, or one batch of sweep checks).
+	static void GateLane( CircuitCheck check, CircuitTestRig rig )
+	{
+		var policy = CircuitPolicy.Current();
+		var state = CircuitSystem.State();
+		var holder = rig.Object( "circuit_test_gate_lane", new Vector3( 0, 0, 4000 ) );
+		var gates = new List<CircuitComponent>();
+		for ( var i = 0; i < 2000; i++ )
+		{
+			var go = new GameObject( holder, true, "circuit_test_lane_gate" );
+			var gate = CircuitCatalog.Find( "gate.add" ).Create( go );
+			gate.CatalogId = "gate.add";
+			gates.Add( gate );
+		}
+
+		check.True( state.Queued.Count > 0, $"attaching 2000 gates between steps stops evaluating at MaxWorkMsBetweenSteps ({2000 - state.Queued.Count} ran in {state.OutsideMs:0.00} ms)" );
+		var steps = Settle( check, state, 200 );
+		check.True( steps > 1, $"the attach evaluations settle over several steps ({steps})" );
+
+		foreach ( var gate in gates )
+		{
+			if ( gate.Accept( "A", CircuitValue.Of( 3.0 ) ) ) CircuitSystem.MarkDirty( gate );
+		}
+
+		check.Equal( 2000, state.Queued.Count, "every gate is queued" );
+		var worst = 0.0;
+		var largest = 0.0;
+		var settled = 0;
+		for ( var i = 0; i < 400 && (state.Queued.Count > 0 || state.Deferred.Count > 0); i++ )
+		{
+			CircuitSystem.Step( 0.02f );
+			settled++;
+			check.True( Within( state ), $"step {settled} spends at most the lane plus one item ({state.Gates.Spent:0.000} ms, largest {state.Gates.LargestItemMs:0.000})" );
+			worst = Math.Max( worst, state.Gates.Spent );
+			largest = Math.Max( largest, state.Gates.LargestItemMs );
+		}
+
+		check.True( gates.All( x => CircuitTestRig.Number( x ) == 3 ), "every gate evaluated in the end" );
+		check.True( settled > 2, $"2000 dirty gates take several steps at {policy.MaxWorkMsPerTick} ms ({settled})" );
+		check.True( largest < 1, $"an item is small ({largest:0.000} ms)" );
+		Log.Info( $"circuit: 2000 dirty gates settled in {settled} steps, worst step {worst:0.000} ms, largest item {largest:0.000} ms (lane {policy.MaxWorkMsPerTick} ms)" );
+
+		holder.DestroyImmediate();
+		CircuitSystem.Prune();
+	}
+
+	// A step's own gate time (not the time carried in from between steps) is at most the lane plus
+	// the one batch the sweeps may start and the one evaluation a step always runs.
+	static bool Within( CircuitSystemState state )
+	{
+		var gates = state.Gates;
+		return gates.Spent - state.Carried <= gates.LimitMs + 2 * gates.LargestItemMs + 0.1;
+	}
+
+	// Steps until nothing is queued or held; returns how many it took.
+	static int Settle( CircuitCheck check, CircuitSystemState state, int max )
+	{
+		var steps = 0;
+		while ( steps < max && (state.Queued.Count > 0 || state.Deferred.Count > 0) )
+		{
+			CircuitSystem.Step( 0.02f );
+			steps++;
+			check.True( Within( state ), $"settling step {steps} stays within the lane ({state.Gates.Spent:0.000} ms)" );
+		}
+
+		return steps;
+	}
+
+	// 64 simulated owners with 20 gates each, all dirty, 10 evaluations a step: the queue serves
+	// owners in turn and resumes where it stopped, so every owner is first served within
+	// ceil(64 / 10) + 1 steps and no owner gets more than one evaluation more than another.
+	static void OwnerTurns( CircuitCheck check )
+	{
+		var policy = CircuitPolicy.Current();
+		var state = CircuitSystem.State();
+		var seam = CircuitOwners.State();
+		var made = new List<GameObject>();
+		var owners = new List<Guid>();
+		var gates = new Dictionary<Guid, List<CircuitComponent>>();
+		try
+		{
+			for ( var o = 0; o < 64; o++ )
+			{
+				var owner = Guid.NewGuid();
+				owners.Add( owner );
+				seam.Simulated.Add( owner );
+				gates[owner] = new List<CircuitComponent>();
+				for ( var i = 0; i < 20; i++ )
+				{
+					// Keyed before it attaches, so it counts under its owner from the start.
+					var go = new GameObject( false, "circuit_test_turn_gate" );
+					made.Add( go );
+					seam.Keys[go] = owner;
+					var gate = CircuitCatalog.Find( "gate.add" ).Create( go );
+					gate.CatalogId = "gate.add";
+					go.Enabled = true;
+					gates[owner].Add( gate );
+				}
+			}
+
+			Settle( check, state, 400 );
+			check.True( owners.All( x => CircuitSystem.OwnedBy( x ) == 20 ), "each simulated owner counts its 20 gates" );
+
+			const int perStep = 10;
+			policy.MaxWorkPerTick = perStep;
+			policy.MaxWorkMsPerTick = 0;
+			policy.MaxWorkMsPerOwnerPerTick = 0;
+			CircuitSystem.Step( 0.02f );
+			foreach ( var owner in owners )
+			{
+				foreach ( var gate in gates[owner] )
+				{
+					if ( gate.Accept( "A", CircuitValue.Of( 5.0 ) ) ) CircuitSystem.MarkDirty( gate );
+				}
+			}
+
+			var first = new Dictionary<Guid, int>();
+			var bound = (int)Math.Ceiling( 64.0 / perStep ) + 1;
+			for ( var step = 1; step <= 40; step++ )
+			{
+				CircuitSystem.Step( 0.02f );
+				check.True( state.Work <= perStep, $"step {step} runs at most {perStep} evaluations ({state.Work})" );
+				var done = owners.Select( x => gates[x].Count( g => CircuitTestRig.Number( g ) == 5 ) ).ToList();
+				for ( var i = 0; i < owners.Count; i++ )
+				{
+					if ( done[i] > 0 && !first.ContainsKey( owners[i] ) ) first[owners[i]] = step;
+				}
+
+				check.True( done.Max() - done.Min() <= 1, $"after step {step} no owner is more than one evaluation ahead ({done.Min()}..{done.Max()})" );
+			}
+
+			check.Equal( 64, first.Count, "every owner was served" );
+			check.True( first.Values.Max() <= bound, $"each within ceil(64 / {perStep}) + 1 = {bound} steps (last first turn at step {first.Values.Max()})" );
+		}
+		finally
+		{
+			CircuitPolicy.Current().Reset();
+			foreach ( var go in made ) go.DestroyImmediate();
+			CircuitSystem.Prune();
+			CircuitOwners.Clear();
+		}
+	}
+
+	// A catch-up step (the engine running a second step in one frame) runs no removal, but the
+	// gate lane opens as usual.
+	static void CatchUp( CircuitCheck check )
+	{
+		var state = CircuitSystem.State();
+		CircuitSystem.Step( 0.02f, true );
+		check.True( state.Removal.Skipped && !state.Removal.Has(), "the removal lane is skipped on a catch-up step" );
+		check.True( !state.Gates.Skipped, "the gate lane isn't" );
+		CircuitSystem.Step( 0.02f );
+		check.True( !state.Removal.Skipped, "and runs again on the next step" );
+	}
+
+	// A root flagged NotSaved that isn't Circuit's own hologram (another addon's removal queue has
+	// it) is refused as a target: wiring, unwiring and placing on it.
+	static void Pending( CircuitCheck check, CircuitTestRig rig )
+	{
+		var source = rig.Spawn( "gate.add", new Vector3( 0, 500, 2000 ) );
+		var target = rig.Spawn( "gate.add", new Vector3( 30, 500, 2000 ) );
+		var prop = rig.Object( "circuit_test_pending_prop", new Vector3( 60, 500, 2000 ) );
+		check.True( !CircuitLimits.IsPendingRoot( prop ) && !CircuitLimits.IsPendingTarget( target ), "ordinary objects aren't pending" );
+
+		prop.Flags |= GameObjectFlags.NotSaved;
+		target.GameObject.Flags |= GameObjectFlags.NotSaved;
+		check.True( CircuitLimits.IsPendingRoot( prop ), "a NotSaved root is pending" );
+		var link = CircuitLimits.Link( new CircuitLinkRequest { Caller = Connection.Local, Source = source, Output = "Out", Target = target, Input = "A" } );
+		check.Equal( "circuit.refuse.no_target", link.Reason, "wiring into a pending root is refused" );
+		check.Equal( "circuit.refuse.no_target", CircuitLimits.Unlink( Connection.Local, target, "A" ), "and unwiring it" );
+		var spawn = CircuitLimits.Spawn( new CircuitSpawnRequest { Caller = Connection.Local, Entry = "gate.add", Surface = new Transform( prop.WorldPosition ), WeldTo = prop } );
+		check.Equal( "circuit.refuse.no_target", spawn.Reason, "placing on a pending root is refused" );
+
+		var hologram = rig.Object( "circuit_test_pending_hologram", new Vector3( 90, 500, 2000 ) );
+		hologram.Flags |= GameObjectFlags.NotSaved;
+		hologram.AddComponent<CircuitChipHologram>();
+		check.True( !CircuitLimits.IsPendingRoot( hologram ), "a chip's hologram (NotSaved by design) isn't" );
+
+		target.GameObject.Flags &= ~GameObjectFlags.NotSaved;
+		check.True( !CircuitLimits.IsPendingTarget( target ), "once the flag is gone it is a target again" );
+		CircuitLimits.Reset();
 	}
 }

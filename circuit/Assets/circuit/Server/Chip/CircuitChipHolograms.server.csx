@@ -19,6 +19,7 @@ public sealed class CircuitChipHolograms
 	readonly List<int> gone = new();
 	int createdThisTick;
 	int loadsThisTick;
+	int deletedThisTick;
 	Guid countedOwner;
 
 	/// <summary>
@@ -31,9 +32,16 @@ public sealed class CircuitChipHolograms
 	}
 
 	/// <summary>
-	/// The player who owns the chip (and its holograms).
+	/// The player who owns the chip (and its holograms), or null. Only for what needs a real player
+	/// (the holograms' Ownable); counts use <see cref="OwnerId"/>.
 	/// </summary>
 	public Connection Owner => chip.IsValid() ? CircuitChipSystem.OwnerOf( chip.GameObject ) : null;
+
+	/// <summary>
+	/// The owner id the chip is counted under (CircuitSystem.OwnerOf): the per-player hologram caps
+	/// and model loads count by it, so they hold for a player who left or a simulated owner too.
+	/// </summary>
+	public Guid OwnerId => chip.IsValid() ? CircuitSystem.OwnerOf( chip ) : Guid.Empty;
 
 	/// <summary>
 	/// How many holograms the chip has (one removed by something else counts until the next tick).
@@ -52,6 +60,7 @@ public sealed class CircuitChipHolograms
 	{
 		createdThisTick = 0;
 		loadsThisTick = 0;
+		deletedThisTick = 0;
 		if ( holograms.Count == 0 ) return;
 
 		gone.Clear();
@@ -74,7 +83,7 @@ public sealed class CircuitChipHolograms
 	{
 		if ( createdThisTick >= policy.HologramCreatesPerTick ) return "tick";
 		if ( Count >= policy.MaxHologramsPerChip ) return "chip";
-		if ( CircuitChipSystem.HologramsOf( Owner ) >= policy.MaxHologramsPerPlayer ) return "player";
+		if ( CircuitChipSystem.HologramsOf( OwnerId ) >= policy.MaxHologramsPerPlayer ) return "player";
 		if ( policy.MaxHologramsTotal > 0 && CircuitChipSystem.State().HologramsTotal >= policy.MaxHologramsTotal ) return "server";
 		return null;
 	}
@@ -85,7 +94,7 @@ public sealed class CircuitChipHolograms
 	public int Remaining()
 	{
 		var byChip = policy.MaxHologramsPerChip - Count;
-		var byPlayer = policy.MaxHologramsPerPlayer - CircuitChipSystem.HologramsOf( Owner );
+		var byPlayer = policy.MaxHologramsPerPlayer - CircuitChipSystem.HologramsOf( OwnerId );
 		var left = Math.Min( byChip, byPlayer );
 		if ( policy.MaxHologramsTotal > 0 ) left = Math.Min( left, policy.MaxHologramsTotal - CircuitChipSystem.State().HologramsTotal );
 		return Math.Max( 0, left );
@@ -222,7 +231,9 @@ public sealed class CircuitChipHolograms
 	}
 
 	/// <summary>
-	/// Removes the hologram at <paramref name="index"/>.
+	/// Removes the hologram at <paramref name="index"/>. Up to ImmediateRoots (8) a tick are destroyed
+	/// at once; past that they go to Circuit's removal queue, so a chip deleting holograms in a loop
+	/// can't flood the network with destroys.
 	/// </summary>
 	public void Delete( double index )
 	{
@@ -231,23 +242,60 @@ public sealed class CircuitChipHolograms
 
 		holograms.Remove( key.Value );
 		Changed( -1 );
-		if ( go.IsValid() ) go.Destroy();
+		if ( !go.IsValid() ) return;
+
+		deletedThisTick++;
+		var immediate = CircuitPolicy.Current().ImmediateRoots;
+		if ( immediate <= 0 || deletedThisTick <= immediate )
+		{
+			go.Destroy();
+			return;
+		}
+
+		single.Clear();
+		single.Add( go );
+		HandOver( single );
+		single.Clear();
 	}
 
 	/// <summary>
-	/// Removes every hologram.
+	/// Removes every hologram. The counts drop at once; more than ImmediateRoots (8) objects go to
+	/// Circuit's removal queue (hidden from saves and targeting at once, destroyed a few per step
+	/// within the removal lane), so a chip removed or halted with 64 holograms doesn't destroy them
+	/// all in one frame. Safe inside another removal: the queue then only takes them.
 	/// </summary>
 	public void Clear()
 	{
+		if ( holograms.Count == 0 ) return;
+
+		var batch = new List<GameObject>( holograms.Count );
 		foreach ( var go in holograms.Values )
 		{
-			if ( go.IsValid() ) go.Destroy();
+			if ( go.IsValid() && !go.IsDestroyed ) batch.Add( go );
 		}
 
 		Changed( -holograms.Count );
 		holograms.Clear();
+
+		var immediate = CircuitPolicy.Current().ImmediateRoots;
+		if ( immediate > 0 && batch.Count > immediate )
+		{
+			HandOver( batch );
+			return;
+		}
+
+		foreach ( var go in batch ) go.Destroy();
 	}
 
+	readonly List<GameObject> single = new();
+
+	// Hands holograms to Circuit's removal queue under the chip's owner, in the current window of
+	// the removal lane (the queue takes them at once and destroys what fits this step).
+	void HandOver( List<GameObject> batch )
+	{
+		var policy = CircuitPolicy.Current();
+		CircuitRemoval.Take( batch, OwnerId, CircuitSystem.State().Removal, policy.RemoveObjectsPerTick );
+	}
 
 	/// <summary>
 	/// Keeps the owner's and the server's hologram counts in step with this chip's
@@ -259,7 +307,7 @@ public sealed class CircuitChipHolograms
 		if ( by == 0 ) return;
 
 		var state = CircuitChipSystem.State();
-		if ( by > 0 && holograms.Count == by ) countedOwner = Owner?.Id ?? Guid.Empty;
+		if ( by > 0 && holograms.Count == by ) countedOwner = OwnerId;
 
 		state.HologramsTotal = Math.Max( 0, state.HologramsTotal + by );
 		state.HologramsByOwner.TryGetValue( countedOwner, out var count );
@@ -309,8 +357,7 @@ public sealed class CircuitChipHolograms
 			state.ModelLoadsAt = now;
 		}
 
-		var owner = Owner;
-		var key = owner is null ? Guid.Empty : owner.Id;
+		var key = OwnerId;
 		var server = policy.HologramModelLoadsServerPerTick;
 		if ( server > 0 && state.ModelLoadsTotal >= server ) return false;
 

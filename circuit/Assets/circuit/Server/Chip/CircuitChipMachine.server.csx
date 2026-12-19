@@ -322,13 +322,25 @@ public sealed class CircuitChipMachine
 	/// <summary>
 	/// The chip is going away (or getting a new program): runs the removed event, then removes its holograms.
 	/// </summary>
-	public void Remove( bool resetting )
+	public void Remove( bool resetting ) => Remove( resetting, true );
+
+	/// <summary>
+	/// The chip is going away (or getting a new program): runs the removed event unless
+	/// <paramref name="fire"/> is false (the server's removed-event time is spent during a mass
+	/// removal), then removes its holograms.
+	/// </summary>
+	public void Remove( bool resetting, bool fire )
 	{
-		if ( !Halted ) Fire( "removed", new object[] { resetting ? 1.0 : 0.0 } );
+		if ( fire && !Halted ) Fire( "removed", new object[] { resetting ? 1.0 : 0.0 } );
 
 		Runtime.Timers.Clear();
 		Runtime.Holograms.Clear();
 	}
+
+	/// <summary>
+	/// Whether the program has a 'removed' event.
+	/// </summary>
+	public bool HandlesRemoved => Code.Handles( "removed" );
 
 	bool Execute( System.Func<CircuitChipFrame, int> body, int slots, object[] args )
 	{

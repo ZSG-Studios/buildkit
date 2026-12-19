@@ -65,8 +65,8 @@ public static class CircuitChipMemoryTests
 			// The default budget is in force with the default policy.
 			policy.Reset();
 			check.True( policy.MaxChipMemoryCells > 0, "there is a default memory budget" );
-			var big = rig.Chip( "@persist T:table Big:array N\nif (first()) { Big[4096, number] = 1 }\nevent tick() { for (I = 1, 6) { N++\nT[N, array] = Big:clone() } }" );
-			rig.Run( 10 );
+			var big = rig.Chip( "@persist T:table Big:array N\nif (first()) { Big[4096, number] = 1 }\nevent tick() { N++\nT[N, array] = Big:clone() }" );
+			rig.Run( 40 );
 			check.True( CircuitChipTestRig.Error( big ).Contains( "Memory quota" ), "the default budget stops a clone loop: " + CircuitChipTestRig.Error( big ) );
 		}
 		finally

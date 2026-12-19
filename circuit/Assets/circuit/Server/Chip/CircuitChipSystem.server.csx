@@ -155,7 +155,7 @@ public static class CircuitChipSystem
 			state.Turns[machine.Owner] = turns;
 		}
 
-		if ( turns.Count == 0 ) state.TurnOwners.Add( machine.Owner );
+		state.Ring.Add( machine.Owner );
 		turns.Add( machine );
 	}
 
@@ -166,20 +166,42 @@ public static class CircuitChipSystem
 
 	/// <summary>
 	/// The chip pass of one tick (run by CircuitSystem.Step after the thinkers): gives the queued
-	/// chips their turns, one per owner in rotation starting from a different owner each tick, while
-	/// the owner's and the server's time lasts. Within one owner the chips that waited longest go
-	/// first, so with many busy chips each runs about every (chips / turns per tick) ticks instead
-	/// of in bursts. The rest wait for the next tick.
+	/// chips their turns, one per owner in rotation, starting with the owner after the last one
+	/// served last tick (<see cref="CircuitChipSystemState.Ring"/>), while the owner's and the
+	/// server's time lasts. Within one owner the chips that waited longest go first, so with many
+	/// busy chips each runs about every (chips / turns per tick) ticks instead of in bursts. The rest
+	/// wait for the next tick.
 	/// </summary>
 	public static void Step( float delta )
 	{
 		Roll();
+		var ring = state.Ring;
 		var owners = state.TurnOwners;
+		owners.Clear();
+
+		// The ring keeps its order across ticks; owners with no turn this tick leave it.
+		for ( var i = 0; i < ring.Count; i++ )
+		{
+			var owner = ring.At( i );
+			if ( state.Turns.TryGetValue( owner, out var list ) && list.Count > 0 ) owners.Add( owner );
+		}
+
+		if ( owners.Count < ring.Count )
+		{
+			leaving.Clear();
+			for ( var i = 0; i < ring.Count; i++ )
+			{
+				var owner = ring.At( i );
+				if ( !state.Turns.TryGetValue( owner, out var list ) || list.Count == 0 ) leaving.Add( owner );
+			}
+
+			foreach ( var owner in leaving ) ring.Remove( owner );
+			leaving.Clear();
+		}
+
 		var count = owners.Count;
 		if ( count == 0 ) return;
 
-		var start = state.OwnerCursor % count;
-		state.OwnerCursor = (state.OwnerCursor + 1) % 1000000;
 		var tick = CircuitSystem.State().Tick;
 		foreach ( var owner in owners )
 		{
@@ -192,7 +214,7 @@ public static class CircuitChipSystem
 			var any = false;
 			for ( var i = 0; i < count; i++ )
 			{
-				var owner = owners[(start + i) % count];
+				var owner = owners[i];
 				var turns = state.Turns[owner];
 				if ( round >= turns.Count ) continue;
 
@@ -210,6 +232,8 @@ public static class CircuitChipSystem
 				machine.Turn( delta );
 				Spend( owner, machine.Runtime.Quota.TickMs - before );
 				state.TurnsRun++;
+				// The next tick starts with the owner after the last one served.
+				ring.Served( owner );
 			}
 
 			if ( !any ) break;
@@ -226,6 +250,8 @@ public static class CircuitChipSystem
 		owners.Clear();
 	}
 
+	static readonly List<Guid> leaving = new();
+
 	// Least recently run first; chips that never ran (-1) before all others.
 	static readonly Comparison<CircuitChipMachine> byLastTurn = ( CircuitChipMachine a, CircuitChipMachine b ) => a.LastTurnTick.CompareTo( b.LastTurnTick );
 
@@ -239,7 +265,9 @@ public static class CircuitChipSystem
 	{
 		Roll();
 		var policy = CircuitChipPolicy.Current();
-		if ( policy.ServerTimePerTickMs > 0 && state.ServerSpent >= policy.ServerTimePerTickMs ) return false;
+		// The lane follows the policy as it is now (a host may change it between ticks).
+		state.Chips.LimitMs = policy.ServerTimePerTickMs;
+		if ( !state.Chips.Has() ) return false;
 		if ( policy.OwnerTimePerTickMs > 0 && Spent( owner ) >= policy.OwnerTimePerTickMs ) return false;
 		return true;
 	}
@@ -254,13 +282,37 @@ public static class CircuitChipSystem
 	}
 
 	/// <summary>
-	/// The chip went away: runs its removed event and removes its holograms.
+	/// The chip went away: runs its removed event and removes its holograms. The 'removed' events of
+	/// all chips share RemovedEventMsPerTick per step: once that is spent (a cleanup or an undo
+	/// removing many chips at once), the rest of that step's removed chips skip their event, so a
+	/// mass removal costs at most that plus one run (TimePerRunMs).
 	/// </summary>
 	public static void Removed( CircuitChipComponent chip )
 	{
 		if ( chip is null ) return;
 
-		Machine( chip )?.Remove( false );
+		var machine = Machine( chip );
+		if ( machine is not null )
+		{
+			Roll();
+			var lane = state.RemovedEvents;
+			lane.LimitMs = CircuitChipPolicy.Current().RemovedEventMsPerTick;
+			var fire = !machine.Runtime.Halted && machine.HandlesRemoved;
+			if ( fire && !lane.Has() )
+			{
+				fire = false;
+				state.RemovedSkipped++;
+			}
+
+			var before = machine.Runtime.Quota.TickMs;
+			machine.Remove( false, fire );
+			if ( fire )
+			{
+				Lane( lane, machine.Runtime.Quota.TickMs - before );
+				state.RemovedRun++;
+			}
+		}
+
 		Forget( chip );
 	}
 
@@ -422,8 +474,10 @@ public static class CircuitChipSystem
 	static bool OverLimit( CircuitChipComponent chip )
 	{
 		var limit = CircuitChipPolicy.Current().MaxChipsPerPlayer;
-		var owner = OwnerOf( chip.GameObject );
-		if ( owner is null || limit <= 0 || RunningOf( owner, chip ) < limit ) return false;
+		// Counted under the owner id Circuit keys the chip by, so a player who left (or a simulated
+		// owner in a test) is held to the same cap.
+		var owner = CircuitSystem.OwnerOf( chip );
+		if ( owner == Guid.Empty || limit <= 0 || CircuitSystem.RunningBy( owner, chip ) < limit ) return false;
 
 		Forget( chip );
 		state.Failed.Add( chip );
@@ -618,6 +672,11 @@ public static class CircuitChipSystem
 	public static int HologramsOf( Connection owner ) => state.HologramsByOwner.TryGetValue( owner?.Id ?? Guid.Empty, out var count ) ? count : 0;
 
 	/// <summary>
+	/// How many holograms the chips counted under owner id <paramref name="owner"/> have together. O(1).
+	/// </summary>
+	public static int HologramsOf( Guid owner ) => state.HologramsByOwner.TryGetValue( owner, out var count ) ? count : 0;
+
+	/// <summary>
 	/// How many chips <paramref name="owner"/> has running, not counting <paramref name="except"/>.
 	/// O(the owner's chips), never a walk of the server's.
 	/// </summary>
@@ -628,6 +687,8 @@ public static class CircuitChipSystem
 	/// </summary>
 	public static int ChipsOf( Connection owner ) => owner is null ? 0 : CircuitSystem.ChipsBy( owner.Id );
 
+	// Charges one run of ms (the chip's own CPU time, as its quota measured it on CircuitClock, so
+	// gates and other chips its outputs ran aren't counted twice) to its owner and to the chip lane.
 	static void Spend( Guid owner, double ms )
 	{
 		if ( !(ms > 0) ) return;
@@ -635,9 +696,22 @@ public static class CircuitChipSystem
 		Roll();
 		state.OwnerSpent.TryGetValue( owner, out var spent );
 		state.OwnerSpent[owner] = spent + ms;
-		state.ServerSpent += ms;
+		Lane( state.Chips, ms );
 	}
 
+	// Charges an item of ms already measured to a lane (what CircuitTickBudget.Charge does from a mark).
+	static void Lane( CircuitTickBudget lane, double ms )
+	{
+		if ( !(ms >= 0) ) return;
+
+		lane.Spent += ms;
+		lane.Items++;
+		if ( ms > lane.LargestItemMs ) lane.LargestItemMs = ms;
+		if ( lane.LimitMs > 0 && lane.Spent - lane.LimitMs > lane.OverMsTotal ) lane.OverMsTotal = lane.Spent - lane.LimitMs;
+	}
+
+	// A new Circuit tick: the owners' time and the chip lanes start over. A window runs from one
+	// step to the next, so chat and input runs between steps count toward the step before.
 	static void Roll()
 	{
 		var tick = CircuitSystem.State().Tick;
@@ -645,6 +719,8 @@ public static class CircuitChipSystem
 
 		state.SpentAt = tick;
 		if ( state.OwnerSpent.Count > 0 ) state.OwnerSpent.Clear();
-		state.ServerSpent = 0;
+		var policy = CircuitChipPolicy.Current();
+		state.Chips.Begin( policy.ServerTimePerTickMs, false );
+		state.RemovedEvents.Begin( policy.RemovedEventMsPerTick, false );
 	}
 }

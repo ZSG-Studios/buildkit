@@ -6,7 +6,8 @@
 /// Wireless channels on the host. A component joins one channel (a radio's channel, a numpad
 /// key) and hears every value another member sends there, slot by slot. A newcomer hears the
 /// latest value of each slot at once. When a sender leaves (removed, disabled, retuned), the slots
-/// it last sent go back to their default for everyone, so nothing stays stuck on.
+/// it last sent go back to their default: at once for newcomers, and for the remaining members at
+/// the next step, once per slot however many members left, so a channel emptying costs O(members).
 /// Channel names carry their scope ("radio:&lt;owner&gt;:5"), so players only hear their own
 /// unless a component chooses a public channel. A channel holds at most
 /// <see cref="CircuitPolicySettings.MaxMembersPerChannel"/> members, so one send reaches a bounded
@@ -41,9 +42,7 @@ public static class CircuitBus
 		var max = CircuitPolicy.Current().MaxMembersPerChannel;
 		if ( max > 0 && members.Count >= max )
 		{
-			state.WaitingFor[component] = channel;
-			if ( !state.Waiting.TryGetValue( channel, out var queue ) ) state.Waiting[channel] = queue = new List<CircuitComponent>();
-			queue.Add( component );
+			Wait( component, channel );
 			return;
 		}
 
@@ -64,20 +63,17 @@ public static class CircuitBus
 
 	/// <summary>
 	/// Takes <paramref name="component"/> off its channel (or out of a full channel's wait). The
-	/// slots it last sent go back to their default for the others, and a waiting component takes its place.
+	/// slots it last sent go back to their default (for the others at the next step), and a waiting
+	/// component takes its place. Costs O(the slots it sent), not O(the channel).
 	/// </summary>
 	public static void Leave( CircuitComponent component )
 	{
 		if ( component is null ) return;
 		if ( state.WaitingFor.TryGetValue( component, out var awaited ) )
 		{
+			// Its entry in the wait queue is dropped lazily (WaitingFor is the truth).
 			state.WaitingFor.Remove( component );
-			if ( state.Waiting.TryGetValue( awaited, out var queue ) )
-			{
-				queue.Remove( component );
-				if ( queue.Count == 0 ) state.Waiting.Remove( awaited );
-			}
-
+			Unwait( awaited );
 			if ( state.Members.TryGetValue( awaited, out var empty ) && empty.Count == 0 ) Forget( awaited );
 		}
 
@@ -86,23 +82,24 @@ public static class CircuitBus
 		state.ChannelOf.Remove( component );
 		if ( state.Members.TryGetValue( channel, out var members ) ) members.Remove( component );
 
-		if ( state.Senders.TryGetValue( channel, out var senders ) && state.Latest.TryGetValue( channel, out var latest ) )
+		if ( state.HeldSlots.TryGetValue( component, out var held ) )
 		{
-			var slots = Rent();
-			foreach ( var sent in senders )
+			state.HeldSlots.Remove( component );
+			if ( state.Senders.TryGetValue( channel, out var senders ) && state.Latest.TryGetValue( channel, out var latest ) )
 			{
-				if ( sent.Value == component ) slots.Add( sent.Key );
+				foreach ( var slot in held )
+				{
+					if ( !senders.TryGetValue( slot, out var sender ) || sender != component ) continue;
+
+					senders.Remove( slot );
+					if ( latest.TryGetValue( slot, out var value ) ) latest[slot] = CircuitValue.Default( value.Type );
+					if ( !state.ResetDue.TryGetValue( channel, out var due ) ) state.ResetDue[channel] = due = new HashSet<string>();
+					due.Add( slot );
+				}
 			}
 
-			foreach ( var slot in slots )
-			{
-				senders.Remove( slot );
-				var reset = CircuitValue.Default( latest[slot].Type );
-				latest[slot] = reset;
-				Broadcast( channel, component, slot, reset );
-			}
-
-			Return( slots );
+			held.Clear();
+			if ( state.SpareSlots.Count < 16 ) state.SpareSlots.Push( held );
 		}
 
 		Admit( channel );
@@ -121,9 +118,55 @@ public static class CircuitBus
 		if ( !state.Latest.TryGetValue( channel, out var latest ) ) state.Latest[channel] = latest = new Dictionary<string, CircuitValue>();
 		if ( !state.Senders.TryGetValue( channel, out var senders ) ) state.Senders[channel] = senders = new Dictionary<string, CircuitComponent>();
 		latest[slot] = value;
-		senders[slot] = sender;
+		if ( !senders.TryGetValue( slot, out var previous ) || previous != sender )
+		{
+			if ( previous is not null && state.HeldSlots.TryGetValue( previous, out var theirs ) ) theirs.Remove( slot );
+			if ( !state.HeldSlots.TryGetValue( sender, out var mine ) ) state.HeldSlots[sender] = mine = Rent();
+			mine.Add( slot );
+			senders[slot] = sender;
+		}
+
+		// A new value replaces a reset that was due for this slot.
+		if ( state.ResetDue.TryGetValue( channel, out var due ) ) due.Remove( slot );
 
 		Broadcast( channel, sender, slot, value );
+	}
+
+	/// <summary>
+	/// Sends the resets that came due since the last step: each slot whose sender left goes back to
+	/// its default for the remaining members, once. CircuitSystem.Step runs this every step.
+	/// </summary>
+	public static void Step()
+	{
+		if ( state.ResetDue.Count == 0 ) return;
+
+		// Copied out first: a delivery may send or leave, which changes ResetDue.
+		var channels = state.ResetChannels;
+		var slots = state.ResetSlots;
+		channels.Clear();
+		slots.Clear();
+		foreach ( var due in state.ResetDue )
+		{
+			foreach ( var slot in due.Value )
+			{
+				channels.Add( due.Key );
+				slots.Add( slot );
+			}
+		}
+
+		state.ResetDue.Clear();
+		for ( var i = 0; i < channels.Count; i++ )
+		{
+			var channel = channels[i];
+			var slot = slots[i];
+			if ( !state.Latest.TryGetValue( channel, out var latest ) || !latest.TryGetValue( slot, out var value ) ) continue;
+			if ( state.Senders.TryGetValue( channel, out var senders ) && senders.ContainsKey( slot ) ) continue;
+
+			Broadcast( channel, null, slot, value );
+		}
+
+		channels.Clear();
+		slots.Clear();
 	}
 
 	/// <summary>
@@ -140,6 +183,41 @@ public static class CircuitBus
 	/// Whether <paramref name="component"/> waits for room on a full channel.
 	/// </summary>
 	public static bool IsWaiting( CircuitComponent component ) => component is not null && state.WaitingFor.ContainsKey( component );
+
+	static void Wait( CircuitComponent component, string channel )
+	{
+		state.WaitingFor[component] = channel;
+		if ( !state.Waiting.TryGetValue( channel, out var queue ) ) state.Waiting[channel] = queue = new Queue<CircuitComponent>();
+		queue.Enqueue( component );
+		state.WaitingCount.TryGetValue( channel, out var count );
+		state.WaitingCount[channel] = ++count;
+
+		// A component that keeps retuning leaves stale entries behind; drop them before they pile up.
+		if ( queue.Count > 2 * count + 16 ) Compact( channel, queue );
+	}
+
+	// One fewer component really waits for channel; the queue goes once nobody does.
+	static void Unwait( string channel )
+	{
+		state.WaitingCount.TryGetValue( channel, out var count );
+		if ( count > 1 )
+		{
+			state.WaitingCount[channel] = count - 1;
+			return;
+		}
+
+		state.WaitingCount.Remove( channel );
+		state.Waiting.Remove( channel );
+	}
+
+	static void Compact( string channel, Queue<CircuitComponent> queue )
+	{
+		for ( var i = queue.Count; i > 0; i-- )
+		{
+			var next = queue.Dequeue();
+			if ( state.WaitingFor.TryGetValue( next, out var wanted ) && wanted == channel && !queue.Contains( next ) ) queue.Enqueue( next );
+		}
+	}
 
 	// Delivers to every other member through a reused list (a delivery may itself send, so each
 	// broadcast takes its own list from the pool).
@@ -158,7 +236,8 @@ public static class CircuitBus
 		if ( state.SpareMembers.Count < 16 ) state.SpareMembers.Push( targets );
 	}
 
-	// Lets the longest-waiting component in while the channel has room.
+	// Lets the longest-waiting component in while the channel has room. An entry that no longer
+	// waits for this channel (it left or retuned) is skipped, and so is one that is gone or inactive.
 	static void Admit( string channel )
 	{
 		if ( !state.Waiting.TryGetValue( channel, out var queue ) ) return;
@@ -167,24 +246,28 @@ public static class CircuitBus
 		var members = state.Members.TryGetValue( channel, out var found ) ? found : null;
 		while ( queue.Count > 0 && (max <= 0 || members is null || members.Count < max) )
 		{
-			var next = queue[0];
-			queue.RemoveAt( 0 );
+			var next = queue.Dequeue();
+			if ( next is null || !state.WaitingFor.TryGetValue( next, out var wanted ) || wanted != channel ) continue;
+
 			state.WaitingFor.Remove( next );
-			if ( queue.Count == 0 ) state.Waiting.Remove( channel );
-			if ( !next.IsValid() ) continue;
+			Unwait( channel );
+			if ( !next.IsValid() || !next.Active ) continue;
 
 			Join( next, channel );
 			members = state.Members.TryGetValue( channel, out found ) ? found : null;
+			if ( !state.Waiting.ContainsKey( channel ) ) break;
 		}
 	}
 
 	static void Forget( string channel )
 	{
-		if ( state.Waiting.ContainsKey( channel ) ) return;
+		if ( state.WaitingCount.ContainsKey( channel ) ) return;
 
+		state.Waiting.Remove( channel );
 		state.Members.Remove( channel );
 		state.Latest.Remove( channel );
 		state.Senders.Remove( channel );
+		state.ResetDue.Remove( channel );
 	}
 
 	static List<CircuitComponent> RentMembers() => state.SpareMembers.Count > 0 ? state.SpareMembers.Pop() : new List<CircuitComponent>();
@@ -199,6 +282,7 @@ public static class CircuitBus
 
 	static void Deliver( CircuitComponent member, string channel, string slot, CircuitValue value )
 	{
+		state.Deliveries++;
 		try
 		{
 			member.Hear( channel, slot, value );

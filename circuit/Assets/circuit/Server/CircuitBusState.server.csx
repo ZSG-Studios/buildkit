@@ -3,7 +3,8 @@
 //
 
 /// <summary>
-/// Who is on which channel, the latest value sent in each channel's slots and who sent it.
+/// Who is on which channel, the latest value sent in each channel's slots and who sent it, who
+/// waits for room, and the slot resets due at the next step.
 /// </summary>
 public sealed class CircuitBusState
 {
@@ -28,14 +29,48 @@ public sealed class CircuitBusState
 	public readonly Dictionary<string, Dictionary<string, CircuitComponent>> Senders = new();
 
 	/// <summary>
-	/// Components waiting for room on each full channel, longest-waiting first.
+	/// The slots each member last sent on its channel (the reverse of <see cref="Senders"/>), so a
+	/// member that leaves finds its slots without walking the channel's.
 	/// </summary>
-	public readonly Dictionary<string, List<CircuitComponent>> Waiting = new();
+	public readonly Dictionary<CircuitComponent, List<string>> HeldSlots = new();
+
+	/// <summary>
+	/// Components waiting for room on each full channel, longest-waiting first. Entries are dropped
+	/// lazily: one that no longer waits for that channel (<see cref="WaitingFor"/> is the truth), or
+	/// is gone or inactive, is skipped when its turn comes.
+	/// </summary>
+	public readonly Dictionary<string, Queue<CircuitComponent>> Waiting = new();
+
+	/// <summary>
+	/// How many components really wait for each channel (<see cref="Waiting"/> may hold stale entries).
+	/// </summary>
+	public readonly Dictionary<string, int> WaitingCount = new();
 
 	/// <summary>
 	/// The full channel each waiting component wants.
 	/// </summary>
 	public readonly Dictionary<CircuitComponent, string> WaitingFor = new();
+
+	/// <summary>
+	/// Slots whose sender left, by channel: reset to their default for the remaining members once, at
+	/// the next step, however many members left (a channel emptying costs O(members), not O(members²)).
+	/// </summary>
+	public readonly Dictionary<string, HashSet<string>> ResetDue = new();
+
+	/// <summary>
+	/// The due resets being sent, channel and slot side by side (reused, so a step allocates nothing).
+	/// </summary>
+	public readonly List<string> ResetChannels = new();
+
+	/// <summary>
+	/// The slots of <see cref="ResetChannels"/>.
+	/// </summary>
+	public readonly List<string> ResetSlots = new();
+
+	/// <summary>
+	/// Values handed to members (lifetime), for tests and diagnostics.
+	/// </summary>
+	public long Deliveries;
 
 	/// <summary>
 	/// Reused delivery lists (one per broadcast in progress), so sends allocate nothing.

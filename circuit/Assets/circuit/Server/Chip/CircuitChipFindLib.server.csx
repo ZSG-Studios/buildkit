@@ -98,6 +98,8 @@ public static class CircuitChipFindLib
 
 			var root = hit.Root;
 			if ( !root.IsValid() || !seen.Add( root ) || runtime.Holograms.Owns( root ) ) continue;
+			// A root waiting to be removed (by any addon's removal queue) isn't found.
+			if ( CircuitLimits.IsPendingRoot( root ) ) continue;
 
 			var distance = root.WorldPosition.DistanceSquared( center );
 			if ( best.Count >= keep && (keep == 0 || distance >= distances[best.Count - 1]) ) continue;

@@ -16,8 +16,8 @@ public sealed class CircuitPolicySettings
 
 	/// <summary>
 	/// How many evaluations all components together may run in one tick. The rest wait a tick.
-	/// At about 23 µs an evaluation, 4000 is roughly 90 ms; <see cref="MaxWorkMsPerTick"/> is the
-	/// time ceiling. 0: nothing evaluates (everything waits).
+	/// A guard behind the time lane: at about 23 µs an evaluation, 4000 is roughly 90 ms, so
+	/// <see cref="MaxWorkMsPerTick"/> is the real ceiling. 0: nothing evaluates (everything waits).
 	/// </summary>
 	public int MaxWorkPerTick { get; set; } = 4000;
 
@@ -29,17 +29,51 @@ public sealed class CircuitPolicySettings
 	public int MaxWorkPerOwnerPerTick { get; set; } = 2000;
 
 	/// <summary>
-	/// How many milliseconds of host time all components' evaluations together may take in one tick,
-	/// timed as they run (chips are left out: they have their own time budgets). Once spent, queued components evaluate next
-	/// tick, owners still served in turn. 0 or less: no time limit.
+	/// Circuit's gate lane: how many milliseconds of host time all components' evaluations (and the
+	/// tidy-up sweeps) together may take in one fixed step, timed as they run (chips are left out:
+	/// they have their own time budgets). The first evaluation of a step always runs, later ones only
+	/// while time is left, so a step spends at most this plus one evaluation (about 0.023 ms). Once
+	/// spent, queued components evaluate next step, owners still served in turn where they left off.
+	/// Evaluations between steps have their own bound (MaxWorkMsBetweenSteps) and are charged to the
+	/// next step's window, at most one full limit. Part of Buildkit's 8 ms total. 0 or less: no time limit.
 	/// </summary>
-	public float MaxWorkMsPerTick { get; set; } = 20;
+	public float MaxWorkMsPerTick { get; set; } = 2;
 
 	/// <summary>
-	/// How many milliseconds of host time one owner's evaluations may take in one tick. An owner past
-	/// it waits for next tick while the others carry on. 0 or less: no time limit per owner.
+	/// How many milliseconds of host time evaluations may take between two steps: the chain a player's
+	/// action, a stock Sandbox input or a paste sets off settles at once up to this, and the rest waits
+	/// for the next step. The time is also charged to the next step's gate lane (at most one full
+	/// MaxWorkMsPerTick), so a busy frame is followed by a lighter step. Larger than the lane so a few
+	/// slow first evaluations don't make a button press wait a step. 0 or less: no time limit.
 	/// </summary>
-	public float MaxWorkMsPerOwnerPerTick { get; set; } = 8;
+	public float MaxWorkMsBetweenSteps { get; set; } = 8;
+
+	/// <summary>
+	/// How many milliseconds of host time one owner's evaluations may take in one step. An owner past
+	/// it waits for next step while the others carry on. Between steps only MaxWorkMsBetweenSteps
+	/// applies (a player's own action settles at once). 0 or less: no time limit per owner.
+	/// </summary>
+	public float MaxWorkMsPerOwnerPerTick { get; set; } = 1;
+
+	/// <summary>
+	/// Circuit's removal lane: how many milliseconds per fixed step the removal queue may spend
+	/// destroying big batches (a chip's holograms when it halts, resets or is removed). Skipped on
+	/// catch-up steps. 0 or less: no time limit (the object cap still applies).
+	/// </summary>
+	public float RemovalMsPerTick { get; set; } = 0.5f;
+
+	/// <summary>
+	/// The most objects the removal queue destroys in one fixed step, counting descendants and
+	/// ManualLink partners (the first root of a step always goes). It bounds the network destroys the
+	/// time lane can't see: a destroy's real work lands at the start of the next frame. 0 or less: no cap.
+	/// </summary>
+	public int RemoveObjectsPerTick { get; set; } = 64;
+
+	/// <summary>
+	/// The most objects Circuit destroys in one call; a bigger batch (a chip's holograms) goes to the
+	/// removal queue instead, and so does every hologram a chip deletes past this many in one tick.
+	/// </summary>
+	public int ImmediateRoots { get; set; } = 8;
 
 	/// <summary>
 	/// How many components (wireless radios) may be tuned to one channel at once. One past it stays
@@ -122,7 +156,11 @@ public sealed class CircuitPolicySettings
 		MaxWorkPerTick = fresh.MaxWorkPerTick;
 		MaxWorkPerOwnerPerTick = fresh.MaxWorkPerOwnerPerTick;
 		MaxWorkMsPerTick = fresh.MaxWorkMsPerTick;
+		MaxWorkMsBetweenSteps = fresh.MaxWorkMsBetweenSteps;
 		MaxWorkMsPerOwnerPerTick = fresh.MaxWorkMsPerOwnerPerTick;
+		RemovalMsPerTick = fresh.RemovalMsPerTick;
+		RemoveObjectsPerTick = fresh.RemoveObjectsPerTick;
+		ImmediateRoots = fresh.ImmediateRoots;
 		MaxMembersPerChannel = fresh.MaxMembersPerChannel;
 		MaxWiresPerComponent = fresh.MaxWiresPerComponent;
 		ReadoutEveryTicks = fresh.ReadoutEveryTicks;

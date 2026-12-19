@@ -44,8 +44,8 @@ public static class CircuitChipQuotaTests
 
 			// The run time quota is per run: time spent by earlier runs in the same tick (several
 			// chat messages, a busy host) doesn't count against the next run.
-			check.True( policy.TimePerRunMs >= 10, "the default run time quota has headroom" );
-			check.True( policy.TimePerRunMs <= policy.ServerTimePerTickMs, "but one run can't pass the server's chip time by more than that budget" );
+			check.True( policy.TimePerRunMs >= 5, "the default run time quota leaves a run 5 ms" );
+			check.True( policy.ServerTimePerTickMs + policy.TimePerRunMs <= 8, "and the chip lane plus the one run it always admits stay within the 8 ms Buildkit budget" );
 			var timed = new CircuitChipQuota();
 			for ( var i = 0; i < 3; i++ )
 			{

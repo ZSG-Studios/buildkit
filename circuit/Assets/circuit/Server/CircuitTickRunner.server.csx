@@ -19,7 +19,17 @@ public sealed class CircuitTickRunner : Component, IChatEvent
 	{
 		if ( !Networking.IsHost ) return;
 
-		CircuitSystem.TickIfDue();
+		// The meter times Circuit's whole step and spots catch-up steps (the engine running a second
+		// step in the same frame), on which the removal lane does nothing.
+		var catchUp = CircuitTickMeter.BeginTick( Time.Delta * 1000 );
+		try
+		{
+			CircuitSystem.TickIfDue( catchUp );
+		}
+		finally
+		{
+			CircuitTickMeter.EndTick();
+		}
 	}
 
 	/// <summary>

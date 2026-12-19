@@ -22,6 +22,8 @@ public static class CircuitChipUploads
 	/// </summary>
 	public static CircuitChipResult Upload( CircuitChipRequest request )
 	{
+		if ( CircuitLimits.IsPendingTarget( request?.Target ) || CircuitLimits.IsPendingRoot( request?.WeldTo ) ) return CircuitChipResult.Refuse( "circuit.refuse.no_target" );
+
 		var refused = Unpack( request, out var bundle, out var code );
 		if ( refused is not null ) return refused;
 		if ( !code.Ok ) return CircuitChipResult.Refuse( "circuit.chip.refuse.errors", CircuitChipDiagnostic.Pack( code.Diagnostics ) );
@@ -67,7 +69,7 @@ public static class CircuitChipUploads
 	public static CircuitChipResult Reset( CircuitChipRequest request )
 	{
 		if ( request?.Caller is null ) return CircuitChipResult.Refuse( "circuit.refuse.unavailable" );
-		if ( !request.Target.IsValid() ) return CircuitChipResult.Refuse( "circuit.refuse.no_target" );
+		if ( !request.Target.IsValid() || CircuitLimits.IsPendingTarget( request.Target ) ) return CircuitChipResult.Refuse( "circuit.refuse.no_target" );
 		if ( !Compiles().TryUse( request.Caller.Id, Time.NowDouble, CircuitChipPolicy.Current().CompilesPerSecond ) ) return CircuitChipResult.Refuse( "circuit.refuse.too_fast" );
 
 		CircuitChipSystem.Restart( request.Target );

@@ -36,9 +36,10 @@ public sealed class CircuitChipPolicy
 	/// <summary>
 	/// The most ops one chip may spend in one tick (every run in it together). Going over halts
 	/// the chip at once. This is the main hard limit: it doesn't depend on how busy the host is.
-	/// Scripts run interpreted, about 150-200 ops per millisecond when measured.
+	/// Scripts run interpreted, about 150-260 ops per millisecond when measured, so the default 1200
+	/// is about 5 ms (it was 4000 before the 64-player budgets; a host may raise it).
 	/// </summary>
-	public int OpsPerTick { get; set; } = 4000;
+	public int OpsPerTick { get; set; } = 1200;
 
 	/// <summary>
 	/// The ops one chip may spend per tick on average. Ticks over this add to the chip's debt.
@@ -54,10 +55,11 @@ public sealed class CircuitChipPolicy
 	/// The most wall-clock time, in milliseconds, one run of a chip (its main body or one event)
 	/// may take. Going over halts it at once. A backstop for slow library calls with plenty of
 	/// headroom: the time includes garbage collection and a busy host, so it is measured per run
-	/// (several chat messages in one tick don't add up). No more than ServerTimePerTickMs by default, since the
-	/// first run of a tick always fits the time budgets and may pass them by this much.
+	/// (several chat messages in one tick don't add up). This is the bound on the one run a step
+	/// always admits: the first run of a step always fits the time budgets, so the chip lane can pass
+	/// ServerTimePerTickMs by at most this much (12 before the 64-player budgets; a host may raise it).
 	/// </summary>
-	public float TimePerRunMs { get; set; } = 12;
+	public float TimePerRunMs { get; set; } = 5;
 
 	/// <summary>
 	/// The CPU time, in milliseconds, one chip may use per tick on average (well above what
@@ -75,15 +77,26 @@ public sealed class CircuitChipPolicy
 	/// (intervals, timers, runOnTick, tick events) and input runs in one tick. Chips get turns one
 	/// per owner in rotation; once an owner's time is spent, their other chips wait for the next
 	/// tick (their timers run late, not lost), chat lines and input changes wait for their next turn.
-	/// Applied as set (not raised to SoftTimePerTickMs). 0 or less: no limit.
+	/// Applied as set (not raised to SoftTimePerTickMs). Owners take turns from where the last step
+	/// stopped. 0 or less: no limit (8 before the 64-player budgets).
 	/// </summary>
-	public float OwnerTimePerTickMs { get; set; } = 8;
+	public float OwnerTimePerTickMs { get; set; } = 1;
 
 	/// <summary>
-	/// The CPU time, in milliseconds, all chips on the server together may use in one tick, shared
-	/// out in turns across owners. Applied as set. 0 or less: no limit.
+	/// Circuit's chip lane: the CPU time, in milliseconds, all chips on the server together may use
+	/// in one fixed step (from one step to the next, so chat and input runs between steps count),
+	/// shared out in turns across owners. The first run of a step always fits, so a step spends at
+	/// most this plus one run (TimePerRunMs). Part of Buildkit's 8 ms total. Applied as set.
+	/// 0 or less: no limit (12 before the 64-player budgets).
 	/// </summary>
-	public float ServerTimePerTickMs { get; set; } = 12;
+	public float ServerTimePerTickMs { get; set; } = 2.5f;
+
+	/// <summary>
+	/// The CPU time, in milliseconds, all chips' 'removed' events together may use in one fixed step.
+	/// A mass removal (a cleanup, a Duplicator undo) runs 'removed' on chips only until this is
+	/// spent; the rest of that step's removed chips skip their event. 0 or less: no limit.
+	/// </summary>
+	public float RemovedEventMsPerTick { get; set; } = 2;
 
 	/// <summary>
 	/// How many chat lines from one speaker per second reach chips (runOnChat and chat events).
@@ -268,6 +281,7 @@ public sealed class CircuitChipPolicy
 		TimeBurstMs = fresh.TimeBurstMs;
 		OwnerTimePerTickMs = fresh.OwnerTimePerTickMs;
 		ServerTimePerTickMs = fresh.ServerTimePerTickMs;
+		RemovedEventMsPerTick = fresh.RemovedEventMsPerTick;
 		ChatRunsPerSpeakerPerSecond = fresh.ChatRunsPerSpeakerPerSecond;
 		CompileCacheEntries = fresh.CompileCacheEntries;
 		MaxHologramsTotal = fresh.MaxHologramsTotal;

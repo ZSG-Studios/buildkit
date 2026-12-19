@@ -47,6 +47,9 @@ public static class CircuitChipSampleTests
 			var gap = Angles.NormalizeAngle( (float)CircuitTestRig.Number( spinner, "Angle" ) - hologram.WorldRotation.Angles().yaw );
 			check.Near( 0f, gap, 0.5f, "the Angle output follows it" );
 
+			// Many chat runs in one tick: the time lanes (covered by the fairness and turn tests) are lifted.
+			CircuitChipPolicy.Current().OwnerTimePerTickMs = 0;
+			CircuitChipPolicy.Current().ServerTimePerTickMs = 0;
 			var chat = rig.Chip( CircuitChipSamples.Chat, origin );
 			check.True( CircuitChipSystem.Chat( chat, Connection.Local, "!on" ), "the owner's command is hidden" );
 			check.Equal( 1.0, CircuitTestRig.Number( chat, "Light" ), "!on turns the light on" );
@@ -73,6 +76,7 @@ public static class CircuitChipSampleTests
 		}
 		finally
 		{
+			CircuitChipPolicy.Current().Reset();
 			rig.Dispose();
 		}
 

@@ -33,6 +33,28 @@ public sealed class CircuitChipTestRig
 	}
 
 	/// <summary>
+	/// A new chip running <paramref name="source"/> at <paramref name="position"/>, owned by nobody but
+	/// keyed to the simulated owner <paramref name="owner"/> (CircuitOwners) before it comes alive, so
+	/// Circuit counts it under that owner. The caller empties the seam (CircuitOwners.Clear) afterwards.
+	/// </summary>
+	public CircuitChipComponent ChipFor( Guid owner, string source, Vector3 position = default )
+	{
+		var go = new GameObject( false, "circuit_test_simulated_chip" );
+		go.WorldPosition = position;
+		circuit.Keep( go );
+
+		var chip = go.AddComponent<CircuitChipComponent>();
+		chip.Source = source;
+		chip.CatalogId = "chip";
+		CircuitOwners.State().Simulated.Add( owner );
+		CircuitOwners.State().Keys[go] = owner;
+		CircuitChipSystem.State().Fresh.Add( chip );
+
+		go.Enabled = true;
+		return chip;
+	}
+
+	/// <summary>
 	/// The program state of <paramref name="chip"/> (null when it isn't running).
 	/// </summary>
 	public static CircuitChipRuntime Runtime( CircuitChipComponent chip ) => CircuitChipSystem.Runtime( chip );

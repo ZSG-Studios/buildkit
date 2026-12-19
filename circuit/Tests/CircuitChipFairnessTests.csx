@@ -209,10 +209,16 @@ public static class CircuitChipFairnessTests
 		chip.GameObject.Destroy();
 	}
 
-	// One run can pass the time budgets by at most TimePerRunMs, so it stays within the server's.
+	// The 64-player defaults: one run can pass the chip lane by at most TimePerRunMs (5 ms), the
+	// lane is 2.5 ms a step and an owner 1 ms, and a chip spends at most 1200 ops a tick.
 	static void Defaults( CircuitCheck check )
 	{
 		var policy = new CircuitChipPolicy();
-		check.True( policy.TimePerRunMs <= policy.ServerTimePerTickMs, $"TimePerRunMs ({policy.TimePerRunMs}) is no more than ServerTimePerTickMs ({policy.ServerTimePerTickMs})" );
+		check.Near( 5f, policy.TimePerRunMs, 0.001f, "TimePerRunMs bounds the one run a step always admits" );
+		check.Near( 2.5f, policy.ServerTimePerTickMs, 0.001f, "the chip lane is 2.5 ms a step" );
+		check.Near( 1f, policy.OwnerTimePerTickMs, 0.001f, "an owner's share is 1 ms" );
+		check.Equal( 1200, policy.OpsPerTick, "and a chip's ops per tick 1200" );
+		check.Near( 2f, policy.RemovedEventMsPerTick, 0.001f, "removed events share 2 ms a step" );
+		check.True( policy.SoftOpsPerTick <= policy.OpsPerTick, "the soft average stays under the hard cap" );
 	}
 }

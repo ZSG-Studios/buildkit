@@ -58,7 +58,7 @@ public static class CircuitSystemTests
 				policy.MaxWorkPerTick = 0;
 				rig.Feed( source, "B", 2.0 );
 				check.Equal( -2.0, CircuitTestRig.Number( left ), "no budget, no evaluation" );
-				check.True( state.Deferred.Contains( source ), "held for next tick" );
+				check.True( state.Queued.Contains( source ), "held for next tick" );
 				policy.MaxWorkPerTick = work;
 				CircuitSystem.Step( 0 );
 				check.Equal( -3.0, CircuitTestRig.Number( left ), "evaluated next tick" );

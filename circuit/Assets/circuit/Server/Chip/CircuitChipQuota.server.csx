@@ -10,9 +10,8 @@
 /// </summary>
 public sealed class CircuitChipQuota
 {
-	// One clock per quota that never stops: a run's time is the difference between two readings,
-	// so timing a run allocates nothing (Stopwatch.Reset isn't available to scripts).
-	readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+	// Runs are timed on Circuit's one host clock (CircuitClock): a run's time is the difference
+	// between two readings, so timing a run allocates nothing.
 	double runStart = -1;
 	double spentMs;
 	int countdown = CheckEvery;
@@ -50,7 +49,7 @@ public sealed class CircuitChipQuota
 	/// <summary>
 	/// Time taken by the current run so far, in milliseconds (0 between runs).
 	/// </summary>
-	public double RunMs => runStart < 0 ? 0 : clock.Elapsed.TotalMilliseconds - runStart;
+	public double RunMs => runStart < 0 ? 0 : CircuitClock.Now() - runStart;
 
 	/// <summary>
 	/// CPU time used so far this tick (every run together), in milliseconds.
@@ -62,7 +61,7 @@ public sealed class CircuitChipQuota
 	/// </summary>
 	public void Start()
 	{
-		runStart = clock.Elapsed.TotalMilliseconds;
+		runStart = CircuitClock.Now();
 		countdown = CheckEvery;
 	}
 
@@ -73,7 +72,7 @@ public sealed class CircuitChipQuota
 	{
 		if ( runStart < 0 ) return;
 
-		spentMs += clock.Elapsed.TotalMilliseconds - runStart;
+		spentMs += CircuitClock.Now() - runStart;
 		runStart = -1;
 	}
 
@@ -119,7 +118,7 @@ public sealed class CircuitChipQuota
 		TickOps = 0;
 		countdown = CheckEvery;
 		spentMs = 0;
-		if ( runStart >= 0 ) runStart = clock.Elapsed.TotalMilliseconds;
+		if ( runStart >= 0 ) runStart = CircuitClock.Now();
 
 		if ( OpsDebt > policy.OpsBurst ) return $"Soft quota exceeded (more than {policy.SoftOpsPerTick} ops per tick for too long)";
 		if ( TimeDebt > policy.TimeBurstMs ) return $"Soft CPU quota exceeded (more than {policy.SoftTimePerTickMs:0.##} ms per tick for too long)";

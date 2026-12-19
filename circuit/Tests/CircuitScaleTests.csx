@@ -123,7 +123,7 @@ public static class CircuitScaleTests
 		CircuitSystem.Flush();
 		check.Equal( -7.0, CircuitTestRig.Number( free ), "an owner queued last still gets a turn when the budget runs short" );
 		check.Equal( 1, busy.Count( x => CircuitTestRig.Number( x ) < 0 ), "the busy owner got one turn of the two" );
-		check.Equal( 5, busy.Count( x => state.Deferred.Contains( x ) ), "the rest wait for the next tick" );
+		check.Equal( 5, busy.Count( x => state.Queued.Contains( x ) ), "the rest stay queued for the next tick" );
 		policy.MaxWorkPerTick = new CircuitPolicySettings().MaxWorkPerTick;
 		CircuitSystem.Step( 0 );
 		check.Equal( 6, busy.Count( x => CircuitTestRig.Number( x ) < 0 ), "and run next tick" );
