@@ -49,14 +49,21 @@ public static class AlignServerHost
 		var reason = Admit( caller );
 		if ( reason is not null ) return reason;
 
-		var mark = meter.Mark( Time.NowDouble );
-		var result = AlignPicker.Pick( request );
-		var ms = meter.Charge( mark );
-		if ( request is not null && ( request.Mode == AlignPickMode.Bone || request.Mode == AlignPickMode.Attachment ) )
+		var mark = meter.Mark( Time.NowDouble, policy.RequestsMsPerTick );
+		string result;
+		try
 		{
-			if ( ms > meter.LargestModelPointMs ) meter.LargestModelPointMs = ms;
+			result = AlignPicker.Pick( request );
 		}
-		else if ( ms > meter.LargestPickMs ) meter.LargestPickMs = ms;
+		finally
+		{
+			var ms = meter.Charge( mark );
+			if ( request is not null && ( request.Mode == AlignPickMode.Bone || request.Mode == AlignPickMode.Attachment ) )
+			{
+				if ( ms > meter.LargestModelPointMs ) meter.LargestModelPointMs = ms;
+			}
+			else if ( ms > meter.LargestPickMs ) meter.LargestPickMs = ms;
+		}
 
 		return result;
 	}
@@ -69,10 +76,18 @@ public static class AlignServerHost
 		var reason = Admit( caller );
 		if ( reason is not null ) return reason;
 
-		var mark = meter.Mark( Time.NowDouble );
-		var result = AlignPicker.Average( set );
-		var ms = meter.Charge( mark );
-		if ( ms > meter.LargestAverageMs ) meter.LargestAverageMs = ms;
+		var mark = meter.Mark( Time.NowDouble, policy.RequestsMsPerTick );
+		string result;
+		try
+		{
+			result = AlignPicker.Average( set );
+		}
+		finally
+		{
+			var ms = meter.Charge( mark );
+			if ( ms > meter.LargestAverageMs ) meter.LargestAverageMs = ms;
+		}
+
 		return result;
 	}
 
@@ -90,10 +105,18 @@ public static class AlignServerHost
 		var reason = Admit( caller );
 		if ( reason is not null ) return AlignActionResult.Refuse( reason );
 
-		var mark = meter.Mark( Time.NowDouble );
-		var result = AlignActions.Act( caller, request );
-		var ms = meter.Charge( mark );
-		if ( ms > meter.LargestActMs ) meter.LargestActMs = ms;
+		var mark = meter.Mark( Time.NowDouble, policy.RequestsMsPerTick );
+		AlignActionResult result;
+		try
+		{
+			result = AlignActions.Act( caller, request );
+		}
+		finally
+		{
+			var ms = meter.Charge( mark );
+			if ( ms > meter.LargestActMs ) meter.LargestActMs = ms;
+		}
+
 		return result;
 	}
 
@@ -158,16 +181,19 @@ public static class AlignServerHost
 	/// <summary>
 	/// Whether a request from the player <paramref name="playerId"/> may run in the step stamped
 	/// <paramref name="step"/> at <paramref name="now"/> seconds: the player is under
-	/// <see cref="AlignPolicy.MaxRequestsPerSecond"/> ("rate"), then the server is under
-	/// <see cref="AlignPolicy.MaxRequestsPerTickTotal"/> this step ("server_busy"). Every request
-	/// that passes the player's limit counts toward it, even one the server then refuses or the action
-	/// refuses later. Returns null or a reason code. The hooks pass <c>Time.NowDouble</c> and
-	/// <c>Time.Now</c>; tests drive it with simulated owners.
+	/// <see cref="AlignPolicy.MaxRequestsPerSecond"/> ("rate"), then the step's request lane has time
+	/// left under <see cref="AlignPolicy.RequestsMsPerTick"/> ("server_busy"), then the server is
+	/// under <see cref="AlignPolicy.MaxRequestsPerTickTotal"/> this step ("server_busy"). Every
+	/// request that passes the player's limit counts toward it, even one the server then refuses or
+	/// the action refuses later; a request the time cap refuses takes no count slot. Returns null or
+	/// a reason code. The hooks pass <c>Time.NowDouble</c> and <c>Time.Now</c>; tests drive it with
+	/// simulated owners and the clock override.
 	/// </summary>
 	public static string Admit( Guid playerId, double step, float now )
 	{
 		if ( playerId == Guid.Empty ) return "align.refuse.unavailable";
 		if ( !rate.TryUse( playerId, now, policy.MaxRequestsPerSecond ) ) return "align.refuse.rate";
+		if ( !meter.HasTime( step, policy.RequestsMsPerTick ) ) return "align.refuse.server_busy";
 		if ( !rate.TryUseStep( step, policy.MaxRequestsPerTickTotal ) ) return "align.refuse.server_busy";
 
 		return null;

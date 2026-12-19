@@ -2,14 +2,15 @@
 /// Test helper: makes and cleans up the objects Align's play-mode tests work on. Not a test itself
 /// (the runner only calls classes whose name ends in Tests).
 /// All tests run in one frame as the local player, so while a scene is in use the request rate
-/// limits (per player and server-wide per step) are off (a test of a limit turns it back on);
-/// <see cref="Clean"/> restores them.
+/// limits (per player, server-wide per step, and the step's request time cap) are off (a test of a
+/// limit turns it back on); <see cref="Clean"/> restores them.
 /// </summary>
 public sealed class AlignTestScene
 {
 	readonly List<GameObject> made = new();
 	readonly int rateLimit;
 	readonly int stepLimit;
+	readonly double timeLimit;
 
 	public AlignTestScene()
 	{
@@ -18,6 +19,8 @@ public sealed class AlignTestScene
 		policy.MaxRequestsPerSecond = 0;
 		stepLimit = policy.MaxRequestsPerTickTotal;
 		policy.MaxRequestsPerTickTotal = 0;
+		timeLimit = policy.RequestsMsPerTick;
+		policy.RequestsMsPerTick = 0;
 		AlignServerHost.Rate().Clear();
 	}
 
@@ -104,6 +107,7 @@ public sealed class AlignTestScene
 	{
 		AlignServerHost.Policy().MaxRequestsPerSecond = rateLimit;
 		AlignServerHost.Policy().MaxRequestsPerTickTotal = stepLimit;
+		AlignServerHost.Policy().RequestsMsPerTick = timeLimit;
 		AlignServerHost.Rate().Clear();
 
 		foreach ( var go in made )

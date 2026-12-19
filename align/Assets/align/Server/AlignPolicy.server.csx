@@ -68,10 +68,20 @@ public sealed class AlignPolicy
 	/// together (0 = no limit). Requests arrive between fixed steps, so this counts the requests that
 	/// share one host time stamp (<c>Time.NowDouble</c>). 64 players at their full
 	/// <see cref="MaxRequestsPerSecond"/> could otherwise land 640 requests in one step; past this many
-	/// the rest are refused with "server busy" and the player clicks again. Align's worst step is this
-	/// many times its slowest request.
+	/// the rest are refused with "server busy" and the player clicks again. With the time cap off,
+	/// Align's worst step is this many times its slowest request.
 	/// </summary>
 	public int MaxRequestsPerTickTotal { get; set; } = 8;
+
+	/// <summary>
+	/// How much host time, in milliseconds, all the requests of one step together may spend
+	/// (0 = no limit, measure only). Requests arrive between fixed steps, so this bounds the requests
+	/// that share one host time stamp (<c>Time.NowDouble</c>) — in practice one frame. The step's
+	/// first request always runs, so the worst a step costs is this plus one request. Once the step
+	/// has spent it, the rest are refused with "server busy", like
+	/// <see cref="MaxRequestsPerTickTotal"/>.
+	/// </summary>
+	public double RequestsMsPerTick { get; set; } = 2.0;
 
 	/// <summary>
 	/// Puts every limit back to its default.
@@ -89,5 +99,6 @@ public sealed class AlignPolicy
 		MaxUndoMarkersTotal = 4096;
 		MaxRequestsPerSecond = 10;
 		MaxRequestsPerTickTotal = 8;
+		RequestsMsPerTick = 2.0;
 	}
 }
