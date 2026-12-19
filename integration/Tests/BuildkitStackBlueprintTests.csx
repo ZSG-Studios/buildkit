@@ -1,8 +1,9 @@
 /// <summary>
 /// Stack makes welded, no-collided copies of a prop; Blueprint then copies the stack from its original
 /// and pastes it. Every weld and no-collide comes back between the pasted props (never the originals),
-/// switched on, owned by the paster, with the stack's layout kept. A stack joined only by no-collides
-/// is still copied whole.
+/// switched on, owned by the paster, with the stack's layout kept. A chain stack needs no no-collide
+/// object (its welds already keep the pairs apart), so an original-weld stack with no-collide carries
+/// the filter-survival coverage. A stack joined only by no-collides is still copied whole.
 /// </summary>
 public static class BuildkitStackBlueprintTests
 {
@@ -19,7 +20,7 @@ public static class BuildkitStackBlueprintTests
 			var stack = new List<GameObject> { source };
 			stack.AddRange( copies );
 			check.Equal( 3, Welds( stack ).Count, "three chain welds" );
-			check.Equal( 3, Filters( stack ).Count, "three no-collides" );
+			check.Equal( 0, Filters( stack ).Count, "a chain stack makes no no-collide object (the welds already keep the pairs apart)" );
 
 			var text = rig.Copy( source );
 			check.True( text is not null, "Blueprint copies the stack: " + rig.LastReason );
@@ -43,10 +44,41 @@ public static class BuildkitStackBlueprintTests
 			}
 
 			var filters = Filters( roots );
-			check.Equal( 3, filters.Count, "every no-collide survives" );
-			foreach ( var filter in filters )
+			check.Equal( 0, filters.Count, "the pasted chain stack brings no no-collide object" );
+
+			// Filter survival: an original-weld stack with no-collide keeps one filter per copy, and the
+			// paste brings every weld and filter back switched on, between the pasted props.
+			var wsource = rig.Prop( new Vector3( -300f, 0f, 0f ), "bk_stack_welded" );
+			var wcopies = Stack( rig, wsource, new StackRequest { Count = 3, Weld = StackWeld.Original, NoCollide = true, Freeze = true } );
+			check.Equal( 3, wcopies.Count, "the welded stack placed three copies" );
+			var wstack = new List<GameObject> { wsource };
+			wstack.AddRange( wcopies );
+			check.Equal( 3, Welds( wstack ).Count, "three welds to the original" );
+			check.Equal( 3, Filters( wstack ).Count, "one no-collide filter per copy" );
+
+			var wtext = rig.Copy( wsource );
+			check.True( wtext is not null, "Blueprint copies the welded stack: " + rig.LastReason );
+			check.Equal( 4, rig.LastCount, "the welded stack's original and its three copies, through the welds" );
+			if ( wtext is null ) return check.Result();
+
+			var wroots = rig.Paste( new Vector3( -300f, 0f, 600f ) );
+			check.Equal( 4, wroots.Count, "the paste brings four props: " + rig.LastReason );
+			check.True( wroots.All( x => !wstack.Contains( x ) ), "the pasted welded props are new" );
+
+			var wwelds = Welds( wroots );
+			check.Equal( 3, wwelds.Count, "every weld survives" );
+			foreach ( var weld in wwelds )
 			{
-				check.True( filter.Body.IsValid() && roots.Contains( filter.Body.Root ) && !stack.Contains( filter.Body.Root ), "a pasted no-collide pairs two pasted props" );
+				check.True( weld.Body.IsValid() && wroots.Contains( weld.Body.Root ) && !wstack.Contains( weld.Body.Root ), "a pasted weld joins two pasted props" );
+				check.True( weld.GameObject.Enabled && weld.Enabled, "the pasted weld is switched on" );
+				check.True( weld.GameObject.Components.Get<Ownable>( FindMode.EverythingInSelf )?.Owner == rig.Caller, "the pasted weld is the paster's" );
+			}
+
+			var wfilters = Filters( wroots );
+			check.Equal( 3, wfilters.Count, "every no-collide survives" );
+			foreach ( var filter in wfilters )
+			{
+				check.True( filter.Body.IsValid() && wroots.Contains( filter.Body.Root ) && !wstack.Contains( filter.Body.Root ), "a pasted no-collide pairs two pasted props" );
 				check.True( filter.GameObject.Root != filter.Body.Root, "between two different props" );
 			}
 

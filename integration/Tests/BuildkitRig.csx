@@ -13,6 +13,7 @@ public sealed class BuildkitRig
 	readonly int circuitWires = CircuitPolicy.Current().MaxWiresPerComponent;
 	readonly int circuitComponents = CircuitPolicy.Current().MaxComponentsPerPlayer;
 	readonly int alignRate = AlignServerHost.Policy().MaxRequestsPerSecond;
+	readonly int alignTickTotal = AlignServerHost.Policy().MaxRequestsPerTickTotal;
 	readonly float alignMove = AlignServerHost.Policy().MaxMoveDistance;
 	readonly int alignMarkers = AlignServerHost.Policy().MaxUndoMarkers;
 
@@ -57,6 +58,7 @@ public sealed class BuildkitRig
 		StackServerHost.Policy().Reset();
 
 		AlignServerHost.Policy().MaxRequestsPerSecond = 0;
+		AlignServerHost.Policy().MaxRequestsPerTickTotal = 0;
 		AlignServerHost.Rate().Clear();
 	}
 
@@ -321,6 +323,7 @@ public sealed class BuildkitRig
 
 		var align = AlignServerHost.Policy();
 		align.MaxRequestsPerSecond = alignRate;
+		align.MaxRequestsPerTickTotal = alignTickTotal;
 		align.MaxMoveDistance = alignMove;
 		align.MaxUndoMarkers = alignMarkers;
 		AlignServerHost.Rate().Clear();
