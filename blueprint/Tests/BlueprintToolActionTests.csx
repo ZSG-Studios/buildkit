@@ -53,15 +53,29 @@ public static class BlueprintToolActionTests
 			check.Equal( text, tool.CopyText, "an upload the host accepted is held" );
 			check.Equal( 2, tool.CopyCount, "with its two roots" );
 
-			// A refused second upload keeps the first, which is what the host still has too.
-			BlueprintPolicy.Current().MaxObjects = 1;
-			check.Equal( null, tool.Use( text ), "a second upload starts" );
+			// A refused second upload, of a different blueprint, keeps the first, which is what the host
+			// still has too.
+			var c = world.Prop( new Vector3( 120f, 0f, 0f ) );
+			var origin = new Transform( a.WorldPosition );
+			var bigger = BlueprintData.Write( DuplicationData.CreateFromObjects( new[] { a, b, c }, origin ), origin );
+			check.True( bigger != text, "the second blueprint differs from the first" );
+
+			BlueprintPolicy.Current().MaxObjects = 2;
+			check.Equal( null, tool.Use( bigger ), "a second, bigger upload starts" );
 			check.Equal( text, tool.CopyText, "the refused second upload leaves the first held" );
-			check.True( BlueprintCallers.For( world.Caller ).Clip is not null, "the host also keeps the first" );
+			check.Equal( 2, tool.CopyCount, "with the first one's two roots" );
+			check.Equal( text, BlueprintCallers.For( world.Caller ).Clip?.Data?.Text, "the host also keeps the first" );
+			check.Equal( 0, tool.Clipboard.PendingCount, "the refused upload no longer waits" );
+
 			BlueprintPolicy.Current().MaxObjects = 500;
+			check.Equal( null, tool.Use( bigger ), "the bigger upload starts again under the default limit" );
+			check.Equal( bigger, tool.CopyText, "the accepted second upload replaces the first" );
+			check.Equal( 3, tool.CopyCount, "with its three roots" );
+			check.Equal( bigger, BlueprintCallers.For( world.Caller ).Clip?.Data?.Text, "the host holds the same one" );
 
 			check.Equal( "blueprint.refuse.bad_file", tool.Use( "not json" ), "bad text is refused locally" );
-			check.Equal( text, tool.CopyText, "and changes nothing" );
+			check.Equal( bigger, tool.CopyText, "and changes nothing" );
+			check.Equal( 0, tool.Clipboard.PendingCount, "nothing waits for a refusal made locally" );
 		}
 		finally
 		{

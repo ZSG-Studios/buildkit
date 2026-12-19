@@ -4,7 +4,7 @@ using Sandbox.UI;
 /// Copy, save and paste whole contraptions. Secondary copies (connected or area), primary pastes the
 /// held blueprint, reload lets it go. The browser sheet saves and loads blueprint files.
 /// Every action is decided on the host through <see cref="BlueprintHost"/>. The owner's held blueprint,
-/// download and ghost live in <see cref="BlueprintClipboard"/>.
+/// uploads, download and ghost live in its <see cref="Clipboard"/>.
 /// </summary>
 [Title( "#blueprint.tool.name" )]
 [Icon( "architecture" )]
@@ -73,20 +73,28 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	/// </summary>
 	[Sync( SyncFlags.FromHost )] public int TransferMaxChars { get; set; }
 
+	readonly BlueprintClipboard clipboard = new();
 	int undoGroup;
+	int uploadId;
 	bool uploadRefused;
+
+	/// <summary>
+	/// The owner's held blueprint, the uploads waiting for the host's answer, the download and the
+	/// ghost. Empty on every other machine.
+	/// </summary>
+	public BlueprintClipboard Clipboard => clipboard;
 
 	/// <summary>
 	/// The blueprint this player holds, as JSON, or null. Only the owner has it.
 	/// </summary>
-	public string CopyText => BlueprintClipboard.For( this ).Data?.Text;
+	public string CopyText => clipboard.Data?.Text;
 
 	/// <summary>
 	/// How many root objects the held blueprint has, 0 when none is held.
 	/// </summary>
-	public int CopyCount => BlueprintClipboard.For( this ).Data?.Count ?? 0;
+	public int CopyCount => clipboard.Data?.Count ?? 0;
 
-	bool Holding => BlueprintClipboard.For( this ).Data is not null;
+	bool Holding => clipboard.Data is not null;
 
 	protected override void OnStart()
 	{
@@ -112,7 +120,7 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 			if ( PasteTotal > 0 && PasteDone < PasteTotal )
 				return new ToolStatus( Phrase( "blueprint.status.pasting", "done", PasteDone, "total", PasteTotal ) );
 
-			var download = BlueprintClipboard.For( this ).Download;
+			var download = clipboard.Download;
 			if ( download.IsActive )
 				return new ToolStatus( Phrase( "blueprint.status.receiving", "percent", (int)(download.Progress * 100), "total", 100 ) );
 
@@ -145,7 +153,7 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 
 	bool CanPlace( SelectionPoint select )
 	{
-		var held = BlueprintClipboard.For( this ).Data;
+		var held = clipboard.Data;
 		if ( held is null ) return false;
 		return PasteAtOriginal ? held.Origin is not null : select.IsValid();
 	}
@@ -182,7 +190,6 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 		if ( AreaSelect && select.IsValid() )
 			DebugOverlay.Box( BBox.FromPositionAndSize( select.WorldPosition(), AreaSize ), BlueprintLook.Accent );
 
-		var clipboard = BlueprintClipboard.For( this );
 		var held = clipboard.Data;
 		if ( held is null ) return;
 
@@ -214,13 +221,13 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 		var maxChars = TransferMaxChars > 0 ? TransferMaxChars : BlueprintPolicy.Current().MaxChars;
 		if ( text.Length > maxChars ) return "blueprint.refuse.too_big";
 
-		BlueprintClipboard.For( this ).Pending = data;
+		var id = clipboard.BeginUpload( data );
 
 		var chunkChars = TransferChunkChars > 0 ? TransferChunkChars : BlueprintPolicy.Current().ChunkChars;
 		var chunks = BlueprintChunks.Split( text, chunkChars );
-		StartUpload( text.Length, chunks.Count );
+		StartUpload( id, text.Length, chunks.Count );
 		for ( var i = 0; i < chunks.Count; i++ )
-			SendUploadChunk( i, chunks[i] );
+			SendUploadChunk( id, i, chunks[i] );
 
 		return null;
 	}
@@ -287,17 +294,19 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	void ReceiveDownload( int index, int count, int length, string chunk )
 	{
 		var maxChars = Math.Max( TransferMaxChars, BlueprintPolicy.Current().MaxChars );
-		var refused = BlueprintClipboard.For( this ).Receive( index, count, length, chunk, maxChars );
+		var refused = clipboard.Receive( index, count, length, chunk, maxChars );
 		if ( refused is not null )
 			Notices.AddNotice( "block", BlueprintLook.Invalid, Game.Language.GetPhrase( refused ), 3 );
 	}
 
 	/// <summary>
-	/// Starts an upload of this player's blueprint to the host.
+	/// Starts upload <paramref name="id"/> of this player's blueprint to the host, replacing one still
+	/// coming in. The id only pairs the host's answer with the upload; nothing else trusts it.
 	/// </summary>
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	void StartUpload( int length, int count )
+	void StartUpload( int id, int length, int count )
 	{
+		uploadId = id;
 		uploadRefused = false;
 
 		var hook = BlueprintHost.Hooks().UploadBegin;
@@ -306,12 +315,13 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	}
 
 	/// <summary>
-	/// One chunk of an upload. The host tells the player once it's ready to paste.
+	/// One chunk of upload <paramref name="id"/>. Chunks of another upload, or of one already refused,
+	/// are dropped. The host tells the player once it's ready to paste.
 	/// </summary>
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	void SendUploadChunk( int index, string chunk )
+	void SendUploadChunk( int id, int index, string chunk )
 	{
-		if ( uploadRefused ) return;
+		if ( id != uploadId || uploadRefused ) return;
 
 		var hook = BlueprintHost.Hooks().UploadChunk;
 		var result = hook is null ? BlueprintResult.Refuse( "blueprint.refuse.unavailable" ) : hook( Rpc.Caller, index, chunk );
@@ -325,7 +335,7 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 		{
 			Notices.SendLocalizedNotice( Rpc.Caller, "upload", BlueprintLook.Accent, "#blueprint.loaded",
 				new() { { "count", result.Count.ToString() } }, 3 );
-			UploadSettled( true );
+			UploadSettled( uploadId, true );
 		}
 	}
 
@@ -334,16 +344,17 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	{
 		uploadRefused = true;
 		BlueprintRefuse.Send( caller, reason );
-		UploadSettled( false );
+		UploadSettled( uploadId, false );
 	}
 
 	/// <summary>
-	/// The host took (or refused) this player's upload: hold it, or keep what was held before.
+	/// The host took (or refused) upload <paramref name="id"/>: hold that one, or keep what was held
+	/// before. An answer to an upload the owner already let go of (cleared) changes nothing.
 	/// </summary>
 	[Rpc.Owner( NetFlags.HostOnly )]
-	void UploadSettled( bool accepted )
+	void UploadSettled( int id, bool accepted )
 	{
-		BlueprintClipboard.For( this ).Settle( accepted );
+		clipboard.Settle( id, accepted );
 	}
 
 	void OnPaste()
@@ -399,7 +410,7 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	{
 		if ( !Holding ) return;
 
-		BlueprintClipboard.For( this ).Hold( null );
+		clipboard.Clear();
 		RequestClear();
 	}
 
