@@ -7,7 +7,7 @@ using Sandbox.UI;
 /// </summary>
 public sealed class CircuitCatalogSheet : Panel
 {
-	readonly CircuitSpawnTool tool;
+	readonly CircuitPlaceTool tool;
 	readonly TextEntry search;
 	readonly Panel list;
 	string shownSearch;
@@ -16,7 +16,7 @@ public sealed class CircuitCatalogSheet : Panel
 	/// <summary>
 	/// Makes the sheet for <paramref name="tool"/>.
 	/// </summary>
-	public CircuitCatalogSheet( CircuitSpawnTool tool )
+	public CircuitCatalogSheet( CircuitPlaceTool tool )
 	{
 		this.tool = tool;
 		AddClass( "circuit-catalog" );

@@ -6,7 +6,7 @@
 [Icon( "developer_board" )]
 [ClassName( "circuit_gate" )]
 [Group( "#circuit.group" )]
-public sealed class CircuitGateTool : CircuitSpawnTool
+public sealed class CircuitGateTool : CircuitPlaceTool
 {
 	/// <summary>
 	/// The description shown in the tool picker.

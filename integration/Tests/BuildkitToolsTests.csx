@@ -30,7 +30,7 @@ public static class BuildkitToolsTests
 			{
 				check.True( made[0] is CircuitWireTool, "circuit_wire is the wire tool" );
 				check.True( made[1] is CircuitInspectTool, "circuit_inspect is the inspect tool" );
-				check.True( made[2] is CircuitSpawnTool && made[2] is not CircuitGateTool, "circuit_spawn is the component tool" );
+				check.True( made[2] is CircuitSpawnTool, "circuit_spawn is the component tool" );
 				check.True( made[3] is CircuitGateTool, "circuit_gate is the gate tool" );
 				check.True( made[4] is CircuitChipTool, "circuit_chip is the chip tool" );
 				check.True( made[5] is BlueprintTool, "blueprint is Blueprint's tool" );
@@ -39,11 +39,10 @@ public static class BuildkitToolsTests
 			}
 
 			// Sandbox's toolgun builds one of every ToolMode the type library lists (TypeDescription.IsAbstract
-			// isn't open to scripts, so the toolgun does the listing): ours appear at most once each, beside
-			// Sandbox's own. Known limit: the toolgun skips a mode when Components.Get( type ) already finds
-			// one, and that matches derived types, so when the gate tool (a CircuitSpawnTool) is built first the
-			// component tool is left out until the player picks it (SetToolMode then creates it). Whether that
-			// happens depends on the type library's order, so the component tool may or may not be there.
+			// isn't open to scripts, so the toolgun does the listing): all eight of ours appear exactly once,
+			// beside Sandbox's own. The toolgun skips a type when it already holds that type or a subclass, so
+			// the component and gate tools share a hidden base (CircuitPlaceTool) instead of deriving from
+			// each other. The base may be built too, but it is hidden from the tool menu.
 			var player = Player.FindLocalPlayer();
 			var gun = player.IsValid() ? player.GameObject.Components.Get<Toolgun>( FindMode.EverythingInSelfAndDescendants ) : null;
 			check.True( gun is not null, "the local player has a toolgun" );
@@ -55,16 +54,15 @@ public static class BuildkitToolsTests
 				{
 					modes.Count( x => x is CircuitWireTool ),
 					modes.Count( x => x is CircuitInspectTool ),
+					modes.Count( x => x is CircuitSpawnTool ),
 					modes.Count( x => x is CircuitGateTool ),
 					modes.Count( x => x is CircuitChipTool ),
 					modes.Count( x => x is BlueprintTool ),
 					modes.Count( x => x is StackTool ),
 					modes.Count( x => x is AlignTool )
 				};
-				check.True( counts.All( x => x == 1 ), "the toolgun holds the wire, inspect, gate, chip, Blueprint, Stack and Align tools once each: " + string.Join( ",", counts ) );
-				var spawnTools = modes.Count( x => x is CircuitSpawnTool && x is not CircuitGateTool );
-				check.True( spawnTools <= 1, "the component tool is there at most once" );
-				check.True( modes.Count > counts.Sum() + spawnTools, "beside Sandbox's own tools" );
+				check.True( counts.All( x => x == 1 ), "the toolgun holds all eight Buildkit tools once each: " + string.Join( ",", counts ) );
+				check.True( modes.Count > counts.Sum() + 1, "beside Sandbox's own tools" );
 			}
 
 			// Phrases each addon hands to the engine carry its own prefix.

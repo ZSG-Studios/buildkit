@@ -19,7 +19,7 @@ Add `-Filter <substring>` to `Test.ps1` to run only some test classes.
 | `BuildkitBlueprintLibraryTests` | A wired contraption (Circuit and stock wires) is copied, saved to the file library, dropped on the host, loaded from the file, uploaded and pasted. The copy's wires are remapped and it lights up by itself. |
 | `BuildkitAlignCircuitTests` | Align moves and rotates props of a wired contraption through `AlignTool.RunAction`. The Circuit wire, its link pair and a stock wire stay attached and keep carrying values. Each player undo takes back one move, newest first. |
 | `BuildkitStackBlueprintTests` | Stack makes chain-welded, no-collided copies, and Blueprint copies and pastes the stack. Every weld and no-collide comes back between the pasted props, turned on and owned by the paster, with the layout kept. A stack held together only by no-collides is still copied whole. |
-| `BuildkitToolsTests` | All eight tools (`circuit_wire`, `circuit_inspect`, `circuit_spawn`, `circuit_gate`, `circuit_chip`, `blueprint`, `stack`, `align`) resolve through Sandbox's class-name lookup to the right `ToolMode`. Sandbox's toolgun builds each one exactly once, alongside its own tools. Every phrase and refusal code an addon passes to the engine starts with that addon's own prefix. |
+| `BuildkitToolsTests` | All eight tools (`circuit_wire`, `circuit_inspect`, `circuit_spawn`, `circuit_gate`, `circuit_chip`, `blueprint`, `stack`, `align`) resolve through Sandbox's class-name lookup to the right `ToolMode`. Sandbox's toolgun builds each one exactly once, alongside its own tools (this caught the component tool going missing when the gate tool derived from it). Every phrase and refusal code an addon passes to the engine starts with that addon's own prefix. |
 | `BuildkitPolicyTests` | With all four addons loaded, each one's limits still apply: Stack's per-stack limit, Blueprint's object limit, Circuit's wire limit and Align's move distance. Each refuses with its own code, and tightening one addon leaves the others unaffected. Circuit components pasted by Blueprint count toward the owner's Circuit cap. |
 | `BuildkitUndoTests` | One player places a gate, wires two gates, stacks a prop, pastes a blueprint and moves a prop with Align, using each tool's host half. Each `Player.RunUndo` reverses exactly one of those actions, newest first, under that addon's undo name, and leaves every other action's objects alone. |
 
@@ -40,12 +40,6 @@ tests.
 - Real input, wire beams, ghosts, sheets and second clients. See each addon's README.
 
 ## Known limits
-- Sandbox's toolgun can leave out Circuit's component tool (`circuit_spawn`). `Toolgun.CreateToolComponents`
-  skips a type when `Components.Get( type )` already finds a component, and that also matches derived
-  types. `CircuitGateTool` derives from `CircuitSpawnTool`, so if the type library lists the gate tool
-  first, the component tool isn't built until the player selects it (`SetToolMode` then creates it).
-  Seen in a fresh harness editor: the toolgun had 7 of our 8 tools. `BuildkitToolsTests` accepts either
-  outcome for that tool only. The fix belongs to Circuit (see the integration report).
 - A Blueprint paste doesn't check Circuit's `MaxComponentsPerPlayer` beforehand. Like components placed
   from Sandbox's spawn menu, pasted components are limited by Sandbox's spawn rules (`ISpawnEvents`). They
   still belong to the paster and count toward the Circuit cap afterwards, so the next Circuit tool
