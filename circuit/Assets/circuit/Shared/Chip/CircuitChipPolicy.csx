@@ -4,8 +4,8 @@
 /// for every upload, every execution and every library call. Permissive by default; a host game
 /// (DarkRP Next) changes the values on <see cref="Current"/>.
 ///
-/// Work is limited twice, like Expression 2: a hard cap per tick (ops and CPU time) that halts a
-/// chip at once, and a soft average per tick whose overrun builds up a debt; a chip whose debt
+/// Work is limited twice, like Expression 2: hard caps (ops per tick, wall-clock time per run)
+/// that halt a chip at once, and a soft average per tick whose overrun builds up a debt; a chip whose debt
 /// passes the burst allowance halts too. A halted chip shows its error and stops running; the
 /// server carries on.
 /// </summary>
@@ -34,9 +34,9 @@ public sealed class CircuitChipPolicy
 	public int MaxIncludes { get; set; } = 16;
 
 	/// <summary>
-	/// The most ops one chip may spend in one tick. Going over halts the chip at once. Scripts
-	/// run interpreted (about 150-200 ops per millisecond when measured), so the CPU time quota
-	/// usually bites first.
+	/// The most ops one chip may spend in one tick (every run in it together). Going over halts
+	/// the chip at once. This is the main hard limit: it doesn't depend on how busy the host is.
+	/// Scripts run interpreted, about 150-200 ops per millisecond when measured.
 	/// </summary>
 	public int OpsPerTick { get; set; } = 4000;
 
@@ -51,19 +51,23 @@ public sealed class CircuitChipPolicy
 	public int OpsBurst { get; set; } = 20000;
 
 	/// <summary>
-	/// The most CPU time, in milliseconds, one chip may use in one tick. Going over halts it at once.
+	/// The most wall-clock time, in milliseconds, one run of a chip (its main body or one event)
+	/// may take. Going over halts it at once. A backstop for slow library calls with plenty of
+	/// headroom: the time includes garbage collection and a busy host, so it is measured per run
+	/// (several chat messages in one tick don't add up) and set well above what the ops quota allows.
 	/// </summary>
-	public float TimePerTickMs { get; set; } = 5;
+	public float TimePerRunMs { get; set; } = 50;
 
 	/// <summary>
-	/// The CPU time, in milliseconds, one chip may use per tick on average.
+	/// The CPU time, in milliseconds, one chip may use per tick on average (well above what
+	/// SoftOpsPerTick takes, so a loaded host doesn't halt well-behaved chips).
 	/// </summary>
-	public float SoftTimePerTickMs { get; set; } = 1;
+	public float SoftTimePerTickMs { get; set; } = 8;
 
 	/// <summary>
 	/// How much CPU time debt, in milliseconds, a chip may build up before it halts.
 	/// </summary>
-	public float TimeBurstMs { get; set; } = 100;
+	public float TimeBurstMs { get; set; } = 1000;
 
 	/// <summary>
 	/// How deep user function calls may nest (recursion included). The host's script call depth
@@ -153,6 +157,28 @@ public sealed class CircuitChipPolicy
 	public bool AllowAnyHologramModel { get; set; } = true;
 
 	/// <summary>
+	/// How many models one chip may load per tick for its holograms (models it already used, and
+	/// the built-in shapes, are free).
+	/// </summary>
+	public int HologramModelLoadsPerTick { get; set; } = 4;
+
+	/// <summary>
+	/// How many compiles (checks, uploads, resets) one player may ask the host for per second.
+	/// 0 or less means no limit.
+	/// </summary>
+	public int CompilesPerSecond { get; set; } = 4;
+
+	/// <summary>
+	/// How many upload chunks one player may send per second. 0 or less means no limit.
+	/// </summary>
+	public int ChunksPerSecond { get; set; } = 24;
+
+	/// <summary>
+	/// Whether a chip may hide (hideChat) the chat lines of players other than its owner.
+	/// </summary>
+	public bool HideOthersChat { get; set; }
+
+	/// <summary>
 	/// The size of one upload or download chunk, in characters.
 	/// </summary>
 	public int ChunkChars { get; set; } = 15000;
@@ -185,7 +211,7 @@ public sealed class CircuitChipPolicy
 		OpsPerTick = fresh.OpsPerTick;
 		SoftOpsPerTick = fresh.SoftOpsPerTick;
 		OpsBurst = fresh.OpsBurst;
-		TimePerTickMs = fresh.TimePerTickMs;
+		TimePerRunMs = fresh.TimePerRunMs;
 		SoftTimePerTickMs = fresh.SoftTimePerTickMs;
 		TimeBurstMs = fresh.TimeBurstMs;
 		MaxCallDepth = fresh.MaxCallDepth;
@@ -205,6 +231,10 @@ public sealed class CircuitChipPolicy
 		PrintsPerSecond = fresh.PrintsPerSecond;
 		MaxPrintLength = fresh.MaxPrintLength;
 		AllowAnyHologramModel = fresh.AllowAnyHologramModel;
+		HologramModelLoadsPerTick = fresh.HologramModelLoadsPerTick;
+		CompilesPerSecond = fresh.CompilesPerSecond;
+		ChunksPerSecond = fresh.ChunksPerSecond;
+		HideOthersChat = fresh.HideOthersChat;
 		ChunkChars = fresh.ChunkChars;
 		Allow = null;
 	}

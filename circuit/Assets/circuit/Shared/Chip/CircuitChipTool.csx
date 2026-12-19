@@ -14,6 +14,7 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 {
 	readonly List<string> upload = new();
 	int uploadCount;
+	readonly List<double> chunkTimes = new();
 	readonly List<string> download = new();
 	Model ghostModel;
 
@@ -165,6 +166,13 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	public void Part( int index, int count, string text )
 	{
 		var policy = CircuitChipPolicy.Current();
+		if ( !TakeChunk( policy.ChunksPerSecond ) )
+		{
+			upload.Clear();
+			uploadCount = -1;
+			return;
+		}
+
 		if ( index == 0 )
 		{
 			upload.Clear();
@@ -181,6 +189,22 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 		}
 
 		upload.Add( text );
+	}
+
+	/// <summary>
+	/// Records one upload chunk if it fits under <paramref name="perSecond"/> in the last second
+	/// (0 or less: no limit). A chunk over the rate spoils the upload it belongs to.
+	/// </summary>
+	bool TakeChunk( int perSecond )
+	{
+		if ( perSecond <= 0 ) return true;
+
+		var now = Time.NowDouble;
+		chunkTimes.RemoveAll( t => now - t >= 1 || t > now );
+		if ( chunkTimes.Count >= perSecond ) return false;
+
+		chunkTimes.Add( now );
+		return true;
 	}
 
 	/// <summary>

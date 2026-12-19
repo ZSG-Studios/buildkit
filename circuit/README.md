@@ -42,7 +42,7 @@ The **Expression Chip** tool (`circuit_chip`) programs chips in a language that 
 - Secondary on a chip copies its program (and its included files) into the editor.
 - Reload on a chip restarts it, clearing an error.
 
-`@inputs`/`@outputs` become ports that wire like any gate; number ports also appear as Sandbox signals. A chip that runs too long, recurses too deeply or calls `error()` halts and shows the reason in red above it; the server and other chips keep running. The language guide, every function and every limit are in [Docs/Chip.md](Docs/Chip.md).
+`@inputs`/`@outputs` become ports that wire like any gate; number ports also appear as Sandbox signals. A chip that runs too long, recurses too deeply or calls `error()` halts and shows the reason in red above it; the server and other chips keep running. Checking, uploading and resetting more than a few times a second is refused ("Slow down"). `hideChat` only hides your own chat lines. The language guide, every function and every limit are in [Docs/Chip.md](Docs/Chip.md).
 
 ## With Sandbox wires
 Number and on/off ports show up in Sandbox's own wiring, so you can drive a light, thruster or door from a gate, or feed a button into a gate, with the normal Sandbox link tool. The Circuit wire tool connects Circuit components to each other.
@@ -65,4 +65,5 @@ These need a person with mouse and keyboard in a real game:
 - Expression Chip editor: typing in the multi-line editor, the coloured view, the problems list and jumping to a line, the sample list, Save/Delete/New in the file library, and the tool's primary/secondary/reload input with real traces (the host halves of upload, check, copy and reset are tested).
 - Chips in play: the red error label over a halted chip; `print` reaching the owner's chat and `hint` notices; real chat messages reaching `event chat` and `hideChat` hiding them (the host path is tested with direct calls); holograms drawing on clients; sounds being heard; `applyForce` moving props physically over time (the capped force is tested); chip native signals in Sandbox's link tool.
 - Copying or uploading to someone else's chip (`not_yours`): the host has access to everything in a single-player test.
+- A second player's chat reaching another player's chip (and not being hidden by it): a single-player test has one connection, so this is tested with a chip owned by nobody.
 - Chips duplicated or saved through Sandbox's UI and pasted with Blueprint (cloning is tested).

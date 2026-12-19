@@ -46,6 +46,27 @@ public static class CircuitChipHologramTests
 			check.True( kept.GetComponent<ModelRenderer>().Model == Model.Cube, "a bad model keeps the old one" );
 			check.Near( origin, kept.WorldPosition, 0.01f, "a non-finite position is ignored" );
 
+			// Model paths are cleaned, and new models load at most HologramModelLoadsPerTick a tick.
+			check.True( CircuitChipHolograms.IsModelPath( "models/dev/box.vmdl" ), "a plain model path is fine" );
+			check.True( !CircuitChipHolograms.IsModelPath( "../models/box.vmdl" ), "no .." );
+			check.True( !CircuitChipHolograms.IsModelPath( "/models/box.vmdl" ), "no leading /" );
+			check.True( !CircuitChipHolograms.IsModelPath( "models\\box.vmdl" ), "no backslashes" );
+			check.True( !CircuitChipHolograms.IsModelPath( "models/box.vmdl_c" ), "only .vmdl" );
+			check.True( !CircuitChipHolograms.IsModelPath( "models/" + new string( 'a', 200 ) + ".vmdl" ), "not too long" );
+			policy.HologramModelLoadsPerTick = 1;
+			var loader = rig.Chip( "@persist Made\nif (first()) { runOnTick(1)\nMade = holoCreate(1, entity():pos(), vec(1), ang(), vec(255), \"models/dev/box.vmdl\"):isValid()\nholoCreate(2)\nholoModel(2, \"models/citizen/citizen.vmdl\")\nholoCreate(3)\nholoModel(3, \"models/dev/box.vmdl\") }\nelseif (tickClk()) { holoModel(2, \"models/citizen/citizen.vmdl\") }", origin );
+			var loaded = CircuitChipTestRig.Runtime( loader ).Holograms;
+			check.Equal( 1.0, CircuitChipTestRig.Number( loader, "Made" ), "a model path loads" );
+			check.True( loaded.Get( 1 ).GetComponent<ModelRenderer>().Model.ResourcePath == "models/dev/box.vmdl", "with that model" );
+			check.True( loaded.Get( 2 ).GetComponent<ModelRenderer>().Model == Model.Cube, "a second new model in the same tick is refused" );
+			check.True( loaded.Get( 3 ).GetComponent<ModelRenderer>().Model.ResourcePath == "models/dev/box.vmdl", "a model the chip already loaded costs nothing" );
+			rig.Run( 1, 0.02f );
+			check.True( loaded.Get( 2 ).GetComponent<ModelRenderer>().Model.ResourcePath == "models/citizen/citizen.vmdl", "the next tick it loads" );
+			policy.HologramModelLoadsPerTick = 0;
+			var none = rig.Chip( "@persist Made\nMade = holoCreate(1, vec(), vec(1), ang(), vec(255), \"models/dev/box.vmdl\"):isValid() + holoCreate(2, vec(), vec(1), ang(), vec(255), \"cube\"):isValid() * 10", origin );
+			check.Equal( 10.0, CircuitChipTestRig.Number( none, "Made" ), "with no loads allowed only the built-in shapes work" );
+			policy.Reset();
+
 			var deleter = rig.Chip( "@persist Left\nholoCreate(1)\nholoCreate(2)\nholoCreate(3)\nholoDelete(1)\nLeft = holoCount()\nholoDeleteAll()\nLeft = Left * 10 + holoCount()", origin );
 			check.Equal( 20.0, CircuitChipTestRig.Number( deleter, "Left" ), "holoDelete and holoDeleteAll" );
 

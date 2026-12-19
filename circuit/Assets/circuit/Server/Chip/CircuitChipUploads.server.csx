@@ -7,9 +7,13 @@
 /// target's ownership: place a chip or give one a new program (<see cref="Upload"/>), compile a
 /// program for the editor's error list (<see cref="Check"/>), and restart a chip
 /// (<see cref="Reset"/>). Every upload is size-checked and compiled before anything changes.
+/// Compiling is the expensive part, so each player may ask for at most CompilesPerSecond of
+/// them (checks, uploads and resets together).
 /// </summary>
 public static class CircuitChipUploads
 {
+	static readonly CircuitRateLimit compiles = new();
+
 	/// <summary>
 	/// The catalogue id chips are spawned under.
 	/// </summary>
@@ -29,7 +33,7 @@ public static class CircuitChipUploads
 			if ( !request.Target.IsValid() ) return CircuitChipResult.Refuse( "circuit.refuse.no_target" );
 
 			CircuitChipSystem.Program( request.Target, bundle, code );
-			return CircuitChipResult.Done( null );
+			return CircuitChipResult.Done( null, Halt( request.Target ) );
 		}
 
 		var policy = CircuitChipPolicy.Current();
@@ -66,10 +70,21 @@ public static class CircuitChipUploads
 	{
 		if ( request?.Caller is null ) return CircuitChipResult.Refuse( "circuit.refuse.unavailable" );
 		if ( !request.Target.IsValid() ) return CircuitChipResult.Refuse( "circuit.refuse.no_target" );
+		if ( !compiles.TryUse( request.Caller.Id, Time.NowDouble, CircuitChipPolicy.Current().CompilesPerSecond ) ) return CircuitChipResult.Refuse( "circuit.refuse.too_fast" );
 
 		CircuitChipSystem.Restart( request.Target );
-		var error = request.Target.Error ?? "";
-		return CircuitChipResult.Done( null, error.Length > 0 ? CircuitChipDiagnostic.Pack( new[] { CircuitChipDiagnostic.At( "", 0, 0, error ) } ) : "" );
+		return CircuitChipResult.Done( null, Halt( request.Target ) );
+	}
+
+	/// <summary>
+	/// The compile rate limit (checks, uploads and resets per player per second), for tests.
+	/// </summary>
+	public static CircuitRateLimit Compiles() => compiles;
+
+	static string Halt( CircuitChipComponent chip )
+	{
+		var error = chip.Error ?? "";
+		return error.Length > 0 ? CircuitChipDiagnostic.Pack( new[] { CircuitChipDiagnostic.At( "", 0, 0, error ) } ) : "";
 	}
 
 	static CircuitChipResult Unpack( CircuitChipRequest request, out CircuitChipBundle bundle, out CircuitChipCompiled code )
@@ -84,6 +99,7 @@ public static class CircuitChipUploads
 
 		var packed = request.Bundle ?? "";
 		if ( packed.Length > policy.MaxUploadChars ) return CircuitChipResult.Refuse( "circuit.chip.refuse.too_big" );
+		if ( !compiles.TryUse( request.Caller.Id, Time.NowDouble, policy.CompilesPerSecond ) ) return CircuitChipResult.Refuse( "circuit.refuse.too_fast" );
 
 		bundle = CircuitChipBundle.Unpack( packed, policy.MaxIncludes );
 		if ( bundle is null ) return CircuitChipResult.Refuse( "circuit.chip.refuse.bad_upload" );

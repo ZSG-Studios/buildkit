@@ -25,7 +25,10 @@ public static class CircuitChipToolTests
 		try
 		{
 			CircuitLimits.Reset();
+			CircuitChipUploads.Compiles().Clear();
 			circuitPolicy.SpawnsPerSecond = 0;
+			policy.CompilesPerSecond = 0;
+			policy.ChunksPerSecond = 0;
 			var surface = rig.Circuit.Object( "circuit_test_chip_surface", new Vector3( 0, 3000, 500 ) );
 			surface.Tags.Add( "world" );
 			var point = new ToolMode.SelectionPoint { GameObject = surface, LocalTransform = new Transform( Vector3.Zero, Rotation.LookAt( Vector3.Up ) ) };
@@ -131,6 +134,8 @@ public static class CircuitChipToolTests
 			check.Equal( "circuit.refuse.no_target", tool.Refusal, "nothing there" );
 
 			policy.MaxSourceChars = 10;
+			policy.CompilesPerSecond = 0;
+			policy.ChunksPerSecond = 0;
 			Send( tool, packed, 1 );
 			tool.Upload( point );
 			check.Equal( "circuit.chip.refuse.too_big", tool.Refusal, "too big" );
@@ -138,9 +143,40 @@ public static class CircuitChipToolTests
 
 			var mine = rig.Chip( "@persist R", new Vector3( 0, 3000, 600 ) );
 			policy.MaxChipsPerPlayer = CircuitChipSystem.ChipsOf( Connection.Local );
+			policy.CompilesPerSecond = 0;
+			policy.ChunksPerSecond = 0;
 			Send( tool, packed, 1 );
 			tool.Upload( point );
 			check.Equal( "circuit.chip.refuse.limit", tool.Refusal, "at the chip limit" );
+			policy.Reset();
+
+			// Compiles and chunks are rate limited per player.
+			policy.CompilesPerSecond = 2;
+			policy.ChunksPerSecond = 0;
+			CircuitChipUploads.Compiles().Clear();
+			Send( tool, packed, 1 );
+			tool.Check();
+			check.Equal( null, tool.Refusal, "the first compile in a second is fine" );
+			Send( tool, packed, 1 );
+			tool.Check();
+			check.Equal( null, tool.Refusal, "so is the second" );
+			Send( tool, packed, 1 );
+			tool.Check();
+			check.Equal( "circuit.refuse.too_fast", tool.Refusal, "a third Check in the same second is refused" );
+			Send( tool, packed, 1 );
+			tool.Upload( point );
+			check.Equal( "circuit.refuse.too_fast", tool.Refusal, "and so is an Upload" );
+			tool.Reset( new ToolMode.SelectionPoint { GameObject = mine.GameObject, LocalTransform = new Transform() } );
+			check.Equal( "circuit.refuse.too_fast", tool.Refusal, "and a Reset" );
+			check.Equal( 2, CircuitChipUploads.Compiles().Count( Connection.Local.Id ), "only the allowed compiles are on record" );
+			CircuitChipUploads.Compiles().Clear();
+			policy.CompilesPerSecond = 0;
+			policy.ChunksPerSecond = 2;
+			Send( tool, packed, 1 );
+			Send( tool, packed, 1 );
+			Send( tool, packed, 1 );
+			tool.Check();
+			check.Equal( "circuit.chip.refuse.bad_upload", tool.Refusal, "a chunk over ChunksPerSecond spoils the upload" );
 			policy.Reset();
 
 			check.Equal( posted, listener.Posted, "refusals post nothing" );
@@ -151,6 +187,7 @@ public static class CircuitChipToolTests
 			policy.Reset();
 			circuitPolicy.SpawnsPerSecond = spawnRate;
 			CircuitLimits.Reset();
+			CircuitChipUploads.Compiles().Clear();
 			holder.DestroyImmediate();
 			rig.Dispose();
 		}

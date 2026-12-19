@@ -71,12 +71,22 @@ public static class CircuitChipSystem
 	}
 
 	/// <summary>
-	/// Someone said something: lets <paramref name="chip"/> react. Returns whether it hid the message.
+	/// Someone said something: lets <paramref name="chip"/> react. Returns whether it hid the
+	/// message. Chips only hear players who have a pawn (so a speaker is never null and can't
+	/// match a pawnless owner), and hideChat only hides the chip owner's own lines unless the
+	/// policy's HideOthersChat allows more.
 	/// </summary>
 	public static bool Chat( CircuitChipComponent chip, Connection sender, string message )
 	{
 		var machine = Machine( chip );
-		return machine is not null && machine.Chat( PlayerObject( sender ), message );
+		var speaker = PlayerObject( sender );
+		if ( machine is null || speaker is null ) return false;
+
+		var hide = machine.Chat( speaker, message );
+		if ( !hide || CircuitChipPolicy.Current().HideOthersChat ) return hide;
+
+		var owner = chip.IsValid() ? OwnerOf( chip.GameObject ) : null;
+		return owner is not null && owner.Id == sender.Id;
 	}
 
 	/// <summary>
@@ -86,15 +96,7 @@ public static class CircuitChipSystem
 	/// </summary>
 	public static List<CircuitChipDiagnostic> Load( CircuitChipComponent chip )
 	{
-		var limit = CircuitChipPolicy.Current().MaxChipsPerPlayer;
-		var owner = OwnerOf( chip.GameObject );
-		if ( owner is not null && limit > 0 && RunningOf( owner, chip ) >= limit )
-		{
-			Forget( chip );
-			state.Failed.Add( chip );
-			chip.Error = $"Too many chips (at most {limit} per player)";
-			return new List<CircuitChipDiagnostic> { CircuitChipDiagnostic.At( "", 0, 0, chip.Error ) };
-		}
+		if ( OverLimit( chip ) ) return new List<CircuitChipDiagnostic> { CircuitChipDiagnostic.At( "", 0, 0, chip.Error ) };
 
 		var bundle = new CircuitChipBundle { Source = chip.Source ?? "", Includes = chip.IncludeMap() };
 		var code = Compile( bundle );
@@ -130,7 +132,25 @@ public static class CircuitChipSystem
 
 		chip.Source = bundle.Source ?? "";
 		chip.Includes = bundle.Includes.Select( x => new CircuitChipInclude { Path = x.Key, Source = x.Value } ).ToList();
+		if ( OverLimit( chip ) ) return;
+
 		Start( chip, code, false );
+	}
+
+	/// <summary>
+	/// Whether the chip's owner already runs MaxChipsPerPlayer other chips. If so the chip is
+	/// marked failed with an error saying so (and doesn't start).
+	/// </summary>
+	static bool OverLimit( CircuitChipComponent chip )
+	{
+		var limit = CircuitChipPolicy.Current().MaxChipsPerPlayer;
+		var owner = OwnerOf( chip.GameObject );
+		if ( owner is null || limit <= 0 || RunningOf( owner, chip ) < limit ) return false;
+
+		Forget( chip );
+		state.Failed.Add( chip );
+		chip.Error = $"Too many chips (at most {limit} per player)";
+		return true;
 	}
 
 	/// <summary>

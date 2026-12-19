@@ -54,10 +54,22 @@ public static class CircuitChipSampleTests
 			CircuitChipSystem.Chat( chat, Connection.Local, "!say hello world" );
 			check.Equal( "hello world", CircuitTestRig.Text( chat, "Said" ), "!say sets Said" );
 			check.True( !CircuitChipSystem.Chat( chat, Connection.Local, "just talking" ), "other messages show" );
-			CircuitChipSystem.Chat( chat, Connection.Local, "!off" );
+			check.True( CircuitChipSystem.Chat( chat, Connection.Local, "!off" ), "!off is hidden: " + CircuitChipTestRig.Error( chat ) );
 			check.Equal( 0.0, CircuitTestRig.Number( chat, "Light" ), "!off" );
-			check.True( !CircuitChipSystem.Chat( chat, null, "!on" ), "someone else's command does nothing" );
+			check.True( !CircuitChipSystem.Chat( chat, null, "!on" ), "a speaker with no player does nothing" );
 			check.Equal( 0.0, CircuitTestRig.Number( chat, "Light" ), "the light stays off" );
+
+			// Many commands in one tick (no tick between them) still all run.
+			for ( var i = 0; i < 20; i++ ) CircuitChipSystem.Chat( chat, Connection.Local, i % 2 == 0 ? "!on" : "!off" );
+			check.Equal( "", CircuitChipTestRig.Error( chat ), "twenty commands in one tick don't halt the chip" );
+			check.Equal( 0.0, CircuitTestRig.Number( chat, "Light" ), "and the last one wins" );
+
+			// Someone else's command: the sample compares the speaker with owner(); a chip owned by
+			// nobody never matches a real speaker.
+			var unowned = rig.Chip( CircuitChipSamples.Chat, origin, false );
+			check.True( !CircuitChipSystem.Chat( unowned, Connection.Local, "!on" ), "someone else's command isn't hidden" );
+			check.Equal( 0.0, CircuitTestRig.Number( unowned, "Light" ), "and does nothing" );
+			check.Equal( "", CircuitChipTestRig.Error( chat ) + CircuitChipTestRig.Error( unowned ), "no chip halted" );
 		}
 		finally
 		{

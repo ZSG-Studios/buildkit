@@ -6,14 +6,18 @@
 /// One chip's holograms: model-only objects (no collision, never saved) the program creates by
 /// index, moves, scales, colours and parents. Capped per chip, per player and per tick by the
 /// policy; positions are kept within MaxHologramDistance of the chip and scales within
-/// MaxHologramScale. They are removed with the chip, when it halts, or when it gets a new program.
+/// MaxHologramScale. Model paths are checked like sound paths, and loading models the chip hasn't
+/// used before is limited per tick (HologramModelLoadsPerTick). They are removed with the chip,
+/// when it halts, or when it gets a new program.
 /// </summary>
 public sealed class CircuitChipHolograms
 {
 	readonly CircuitChipComponent chip;
 	readonly CircuitChipPolicy policy;
 	readonly Dictionary<int, GameObject> holograms = new();
+	readonly Dictionary<string, Model> models = new( StringComparer.OrdinalIgnoreCase );
 	int createdThisTick;
+	int loadsThisTick;
 
 	/// <summary>
 	/// The holograms of <paramref name="chip"/>, under <paramref name="policy"/>.
@@ -45,6 +49,7 @@ public sealed class CircuitChipHolograms
 	public void BeginTick()
 	{
 		createdThisTick = 0;
+		loadsThisTick = 0;
 		foreach ( var index in holograms.Where( x => !x.Value.IsValid() ).Select( x => x.Key ).ToList() ) holograms.Remove( index );
 	}
 
@@ -201,10 +206,37 @@ public sealed class CircuitChipHolograms
 			case "plane": return Model.Plane;
 		}
 
-		if ( !policy.AllowAnyHologramModel || name.Length > 200 || !name.EndsWith( ".vmdl", StringComparison.OrdinalIgnoreCase ) ) return null;
+		if ( !policy.AllowAnyHologramModel || !IsModelPath( name ) ) return null;
+		if ( models.TryGetValue( name, out var known ) ) return known;
+		if ( loadsThisTick >= policy.HologramModelLoadsPerTick ) return null;
 
+		loadsThisTick++;
 		var model = Model.Load( name );
-		return model is null || model.IsError ? null : model;
+		model = model is null || model.IsError ? null : model;
+		if ( models.Count < MaxKnownModels ) models[name] = model;
+		return model;
+	}
+
+	/// <summary>
+	/// How many model paths (found or not) a chip remembers, so using them again costs no load.
+	/// </summary>
+	public const int MaxKnownModels = 64;
+
+	/// <summary>
+	/// Whether <paramref name="path"/> is an acceptable model path: a relative ".vmdl" path of at
+	/// most 200 letters, digits, '_', '-', '.' and '/', without "..".
+	/// </summary>
+	public static bool IsModelPath( string path )
+	{
+		if ( string.IsNullOrEmpty( path ) || path.Length > 200 || path.Contains( ".." ) || path.StartsWith( "/" ) ) return false;
+		if ( !path.EndsWith( ".vmdl", StringComparison.OrdinalIgnoreCase ) ) return false;
+
+		foreach ( var c in path )
+		{
+			if ( !char.IsLetterOrDigit( c ) && c != '_' && c != '-' && c != '.' && c != '/' ) return false;
+		}
+
+		return true;
 	}
 
 	static int? Key( double index )

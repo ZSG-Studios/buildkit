@@ -44,6 +44,16 @@ public static class CircuitChipChatLibTests
 			check.Equal( "open", CircuitChipTestRig.Text( events, "Text" ), "with the text" );
 			check.True( CircuitChipSystem.Chat( events, Connection.Local, "secret" ), "hideChat(1) hides the message" );
 			check.True( !CircuitChipSystem.Chat( events, Connection.Local, "after" ), "only that message" );
+			check.True( !CircuitChipSystem.Chat( events, null, "nobody" ), "a speaker with no player isn't heard" );
+			check.Equal( "after", CircuitChipTestRig.Text( events, "Text" ), "so the chip doesn't run for it" );
+
+			// hideChat only hides the chip owner's own lines (unless the policy allows more).
+			var other = rig.Chip( "@persist Text:string\nevent chat(Who:entity, Said:string, T:number) { Text = Said\nhideChat(1) }", default, false );
+			check.True( !CircuitChipSystem.Chat( other, Connection.Local, "mine" ), "a chip can't hide someone else's line" );
+			check.Equal( "mine", CircuitChipTestRig.Text( other, "Text" ), "though it still hears it" );
+			policy.HideOthersChat = true;
+			check.True( CircuitChipSystem.Chat( other, Connection.Local, "mine" ), "unless HideOthersChat allows it" );
+			policy.Reset();
 		}
 		finally
 		{

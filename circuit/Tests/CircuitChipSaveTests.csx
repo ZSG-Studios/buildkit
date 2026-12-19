@@ -46,9 +46,11 @@ public static class CircuitChipSaveTests
 			check.Equal( -6.0, CircuitTestRig.Number( reader ), "without touching the original" );
 
 			policy.MaxChipsPerPlayer = CircuitChipSystem.RunningOf( Connection.Local );
-			policy.MaxChipsPerPlayer = CircuitChipSystem.RunningOf( Connection.Local );
 			var overChip = rig.Chip( "@persist R", root.WorldPosition );
 			check.True( !overChip.Running && overChip.Error.Contains( "Too many chips" ), "a chip loaded over the owner's limit doesn't start: " + overChip.Error );
+			CircuitChipSystem.Program( overChip, new CircuitChipBundle { Source = "@persist S" }, CircuitChipCompiler.Compile( "@persist S" ) );
+			check.True( !overChip.Running && overChip.Error.Contains( "Too many chips" ), "a new program doesn't start it while still over the limit: " + overChip.Error );
+			check.Equal( "@persist S", overChip.Source, "though the program is stored" );
 			policy.Reset();
 			CircuitChipSystem.Restart( overChip );
 			check.True( overChip.Running, "under the limit it starts" );

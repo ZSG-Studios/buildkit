@@ -145,7 +145,7 @@ Events run their own block instead of the main body:
 | --- | --- |
 | `event tick() { }` | Every tick |
 | `event input(Name:string) { }` | When an input changes (after the main body) |
-| `event chat(Player:entity, Message:string, Team:number) { }` | For every chat message; `hideChat(1)` hides it |
+| `event chat(Player:entity, Message:string, Team:number) { }` | For every chat message from a player with a pawn; `hideChat(1)` hides it if the owner said it |
 | `event removed(Resetting:number) { }` | When the chip is removed, reset or reprogrammed |
 
 ## #include and files
@@ -166,12 +166,14 @@ Every limit is a field of `CircuitChipPolicy` on the host (defaults shown).
 
 | Limit | Default | When it's passed |
 | --- | --- | --- |
-| `OpsPerTick` | 4000 ops | The chip halts with "Tick quota exceeded" |
+| `OpsPerTick` | 4000 ops | Ops in one tick (every run together); the chip halts with "Tick quota exceeded" |
 | `SoftOpsPerTick` / `OpsBurst` | 500 / 20000 | Ops over the soft average build a debt; past the burst the chip halts |
-| `TimePerTickMs` | 5 ms | CPU time in one tick; the chip halts at once |
-| `SoftTimePerTickMs` / `TimeBurstMs` | 1 / 100 ms | Like the soft ops quota, for CPU time |
+| `TimePerRunMs` | 50 ms | Wall-clock time of one run (main body or one event); the chip halts with "Run time quota exceeded". A backstop with headroom, so a busy host doesn't halt normal chips |
+| `SoftTimePerTickMs` / `TimeBurstMs` | 8 / 1000 ms | Like the soft ops quota, for CPU time |
 | `MaxCallDepth` | 32 | Function calls nested deeper halt the chip |
 | `MaxSourceChars` | 65536 | Upload refused (source plus includes) |
+| `CompilesPerSecond` | 4 | Checks, uploads and resets per player per second; more are refused (`Slow down`) |
+| `ChunksPerSecond` | 24 | Upload chunks per player per second; more spoil the upload |
 | `MaxIncludes` | 16 | Compile error |
 | `MaxStringLength` | 16384 | The chip halts |
 | `MaxCollectionItems` | 4096 | Arrays and tables stop growing (the chip halts) |
@@ -179,6 +181,9 @@ Every limit is a field of `CircuitChipPolicy` on the host (defaults shown).
 | `MaxChipsPerPlayer` | 32 | Upload refused; pasted chips over it don't start |
 | `MaxHologramsPerChip` / `MaxHologramsPerPlayer` | 64 / 128 | `holoCreate` makes nothing |
 | `HologramCreatesPerTick` | 10 | `holoCreate` makes nothing until next tick |
+| `HologramModelLoadsPerTick` | 4 | Models a chip hasn't used before load at most this many a tick; others are refused until next tick (built-in shapes are free) |
+| `AllowAnyHologramModel` | true | When false only cube, sphere and plane work |
+| `HideOthersChat` | false | When false `hideChat` only hides the chip owner's own lines |
 | `MaxHologramScale` / `MaxHologramDistance` | 50 / 8192 | Clamped |
 | `MaxAcceleration` | 10000 | Forces are capped at this × mass |
 | `MaxFindRange` / `MaxFindResults` / `FindsPerSecond` | 4096 / 64 / 10 | Clamped / cut / empty result |
@@ -522,7 +527,7 @@ world only affect things the chip's owner may change.
 | `number chatClk()` | 1 when a chat message caused this run |
 | `string lastSaid()` | The last chat message |
 | `entity lastSpoke()` | Who said it |
-| `void hideChat(number)` | 1 during a chat run or chat event: hide the message |
+| `void hideChat(number)` | 1 during a chat run or chat event: hide the message (only the chip owner's own messages, unless the server allows more) |
 
 ### hologram
 
@@ -538,7 +543,7 @@ world only affect things the chip's owner may change.
 | `void holoAng(number, angle)` | Rotate hologram N |
 | `void holoScale(number, vector)` | Scale hologram N (each axis within MaxHologramScale) / read its scale |
 | `vector holoScale(number)` | Scale hologram N (each axis within MaxHologramScale) / read its scale |
-| `void holoModel(number, string)` | Model: cube, sphere, plane or a .vmdl path (when the server allows any model) |
+| `void holoModel(number, string)` | Model: cube, sphere, plane or a relative .vmdl path (letters, digits, `_ - . /`, no `..`; when the server allows any model; new models load a few per tick) |
 | `void holoColor(number, vector)` | Tint (0..255 per channel), optionally with alpha |
 | `void holoColor(number, vector, number)` | Tint (0..255 per channel), optionally with alpha |
 | `void holoAlpha(number, number)` | Alpha 0..255 |

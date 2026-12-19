@@ -35,16 +35,52 @@ public static class CircuitChipQuotaTests
 			CircuitChipSystem.Restart( endless );
 			check.True( CircuitChipTestRig.Error( endless ).Contains( "quota" ), "a reset runs it again (and it halts again)" );
 
-			// CPU time: a tiny time quota halts a heavy loop that is within the ops quota.
+			// Run time: a tiny time quota halts a heavy loop that is within the ops quota.
 			policy.OpsPerTick = 100000000;
-			policy.TimePerTickMs = 1;
+			policy.TimePerRunMs = 1;
 			var heavy = rig.Chip( "@outputs X\nfor (I = 1, 1000000) { X += I }" );
-			check.True( CircuitChipTestRig.Error( heavy ).Contains( "CPU" ), "the CPU quota halts: " + CircuitChipTestRig.Error( heavy ) );
+			check.True( CircuitChipTestRig.Error( heavy ).Contains( "Run time quota" ), "the run time quota halts: " + CircuitChipTestRig.Error( heavy ) );
 			policy.Reset();
+
+			// The run time quota is per run: time spent by earlier runs in the same tick (several
+			// chat messages, a busy host) doesn't count against the next run.
+			check.True( policy.TimePerRunMs >= 20, "the default run time quota has headroom" );
+			var timed = new CircuitChipQuota();
+			for ( var i = 0; i < 3; i++ )
+			{
+				timed.Start();
+				var wait = System.Diagnostics.Stopwatch.StartNew();
+				while ( wait.Elapsed.TotalMilliseconds < 3 ) { }
+				timed.Stop();
+			}
+
+			policy.TimePerRunMs = 5;
+			timed.Start();
+			var spent = timed.Spend( CircuitChipQuota.CheckEvery, policy );
+			timed.Stop();
+			check.Equal( null, spent, "9 ms of earlier runs don't halt a new run under a 5 ms run quota" );
+			check.True( timed.TickMs >= 9, "but they count for the tick: " + timed.TickMs );
+			timed.EndTick( policy );
+			check.True( timed.LastTickMs >= 9 && timed.TickMs == 0, "EndTick closes the tick" );
+			policy.Reset();
+
+			// Soft CPU quota: time over the soft average builds debt until the burst runs out.
+			policy.SoftTimePerTickMs = 0;
+			policy.TimeBurstMs = 0.0001f;
+			var slow = rig.Chip( "@outputs X\nevent tick() { X++ }" );
+			rig.Run( 2 );
+			check.True( CircuitChipTestRig.Error( slow ).Contains( "Soft CPU" ), "sustained CPU use halts: " + CircuitChipTestRig.Error( slow ) );
+			policy.Reset();
+
+			// Many short runs in one tick (chat) don't add up to a halt.
+			var listener = rig.Chip( "@persist N\nevent chat(Who:entity, Said:string, T:number) { for (I = 1, 10) { N++ } }" );
+			for ( var i = 0; i < 50; i++ ) CircuitChipSystem.Chat( listener, Connection.Local, "hi" );
+			check.Equal( "", CircuitChipTestRig.Error( listener ), "fifty chat runs in one tick are fine" );
+			check.Equal( 500.0, CircuitChipTestRig.Number( listener, "N" ), "and all ran" );
 
 			// Soft quota: over the soft limit every tick builds debt until the burst runs out.
 			policy.SoftOpsPerTick = 100;
-			policy.TimePerTickMs = 1000;
+			policy.TimePerRunMs = 1000;
 			policy.SoftTimePerTickMs = 1000;
 			policy.OpsBurst = 1000;
 			var busy = rig.Chip( "@outputs X\nevent tick() { for (I = 1, 200) { X++ } }" );

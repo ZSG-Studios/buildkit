@@ -3,9 +3,10 @@
 //
 
 /// <summary>
-/// One chip's work accounting, like Expression 2's: the ops and CPU time spent this tick (each
-/// with a hard cap that stops the chip at once), and the debt built up by ticks over the soft
-/// averages (which stops the chip once it passes the burst allowance).
+/// One chip's work accounting, like Expression 2's: the ops spent this tick (a hard cap that
+/// stops the chip at once), the wall-clock time of the current run (a hard cap with headroom,
+/// measured per run so a busy tick of many short runs doesn't add up), and the debt built up by
+/// ticks over the soft averages (which stops the chip once it passes the burst allowance).
 /// </summary>
 public sealed class CircuitChipQuota
 {
@@ -14,7 +15,7 @@ public sealed class CircuitChipQuota
 	int countdown = CheckEvery;
 
 	/// <summary>
-	/// How many ops pass between CPU time checks.
+	/// How many ops pass between time checks.
 	/// </summary>
 	public const int CheckEvery = 64;
 
@@ -44,17 +45,26 @@ public sealed class CircuitChipQuota
 	public double TimeDebt { get; set; }
 
 	/// <summary>
-	/// CPU time used so far this tick, in milliseconds.
+	/// Time taken by the current run so far, in milliseconds (0 between runs).
 	/// </summary>
-	public double TickMs => spentMs + (watch is null ? 0 : watch.Elapsed.TotalMilliseconds);
+	public double RunMs => watch is null ? 0 : watch.Elapsed.TotalMilliseconds;
 
 	/// <summary>
-	/// Starts timing an execution (a fresh stopwatch each time: Stopwatch.Reset isn't available to scripts).
+	/// CPU time used so far this tick (every run together), in milliseconds.
 	/// </summary>
-	public void Start() => watch = System.Diagnostics.Stopwatch.StartNew();
+	public double TickMs => spentMs + RunMs;
 
 	/// <summary>
-	/// Stops timing an execution.
+	/// Starts timing a run (a fresh stopwatch each time: Stopwatch.Reset isn't available to scripts).
+	/// </summary>
+	public void Start()
+	{
+		watch = System.Diagnostics.Stopwatch.StartNew();
+		countdown = CheckEvery;
+	}
+
+	/// <summary>
+	/// Stops timing a run, adding its time to the tick.
 	/// </summary>
 	public void Stop()
 	{
@@ -76,7 +86,7 @@ public sealed class CircuitChipQuota
 		if ( countdown > 0 ) return null;
 
 		countdown = CheckEvery;
-		return TickMs > policy.TimePerTickMs ? $"Tick CPU quota exceeded ({policy.TimePerTickMs:0.##} ms)" : null;
+		return RunMs > policy.TimePerRunMs ? $"Run time quota exceeded ({policy.TimePerRunMs:0.##} ms)" : null;
 	}
 
 	/// <summary>
