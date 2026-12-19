@@ -71,6 +71,18 @@ public sealed class BlueprintPolicy
 	public float CopyCooldown { get; set; } = 0.5f;
 
 	/// <summary>
+	/// Seconds a player waits between starting two uploads. Each accepted upload makes the host read
+	/// the whole blueprint and start installing the cloud packages it names.
+	/// </summary>
+	public float UploadCooldown { get; set; } = 1f;
+
+	/// <summary>
+	/// The most pastes, of all players together, that may run at once; 0 for no limit. Each player
+	/// runs at most one paste at a time either way.
+	/// </summary>
+	public int MaxRunningPastes { get; set; }
+
+	/// <summary>
 	/// The most cloud packages one blueprint may name. The host installs each one an uploaded
 	/// blueprint names before it can be pasted.
 	/// </summary>
@@ -108,6 +120,8 @@ public sealed class BlueprintPolicy
 		MaxScale = 100f;
 		PasteCooldown = 1f;
 		CopyCooldown = 0.5f;
+		UploadCooldown = 1f;
+		MaxRunningPastes = 0;
 		MaxPackages = 100;
 		AllowOriginalPosition = true;
 		Allow = null;

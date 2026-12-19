@@ -44,8 +44,28 @@ public sealed class BlueprintPasteDriver : Component
 		if ( !scene.IsValid() ) return;
 
 		foreach ( var runner in scene.GetAllComponents<BlueprintPasteDriver>().ToList() )
+		{
+			// Destroy waits for the end of the frame; with no job the runner is no longer Running now.
+			runner.job = null;
 			runner.GameObject.Destroy();
+		}
 	}
+
+	/// <summary>
+	/// How many pastes in <paramref name="scene"/>, of every player, are still coming in. A paste whose
+	/// player left doesn't count: it is cancelled on its next tick.
+	/// </summary>
+	public static int Running( Scene scene )
+	{
+		if ( !scene.IsValid() ) return 0;
+
+		return scene.GetAllComponents<BlueprintPasteDriver>().Count( x => x.IsRunning );
+	}
+
+	/// <summary>
+	/// True while this runner's paste is still coming in and its player is still here.
+	/// </summary>
+	public bool IsRunning => job is { IsDone: false } && Connection.Find( OwnerId ) is not null;
 
 	protected override void OnUpdate() => Tick();
 

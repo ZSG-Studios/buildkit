@@ -82,8 +82,19 @@ public static class BlueprintServerHost
 		var session = BlueprintCallers.For( caller );
 		if ( session.IsPasting ) return BlueprintResult.Refuse( "blueprint.refuse.busy" );
 
+		// Each accepted upload makes the host read a whole blueprint and start installing its packages,
+		// so uploads are rate limited like copies. A refused start drops the upload still coming in.
+		if ( RealTime.Now - session.LastUpload < policy.UploadCooldown )
+		{
+			session.Upload.Reset();
+			return BlueprintResult.Refuse( "blueprint.refuse.upload_cooldown" );
+		}
+
 		refused = session.Upload.Begin( length, count, policy.MaxChars, policy.ChunkChars );
-		return refused is null ? new BlueprintResult { Total = count } : BlueprintResult.Refuse( refused );
+		if ( refused is not null ) return BlueprintResult.Refuse( refused );
+
+		session.LastUpload = RealTime.Now;
+		return new BlueprintResult { Total = count };
 	}
 
 	/// <summary>
@@ -132,6 +143,7 @@ public static class BlueprintServerHost
 		if ( !clip.IsReady ) return BlueprintResult.Refuse( "blueprint.refuse.loading" );
 		if ( session.IsPasting ) return BlueprintResult.Refuse( "blueprint.refuse.busy" );
 		if ( RealTime.Now - session.LastPaste < policy.PasteCooldown ) return BlueprintResult.Refuse( "blueprint.refuse.cooldown" );
+		if ( policy.MaxRunningPastes > 0 && BlueprintPasteDriver.Running( Game.ActiveScene ) >= policy.MaxRunningPastes ) return BlueprintResult.Refuse( "blueprint.refuse.server_busy" );
 
 		// The limits may have tightened since the blueprint was copied or uploaded.
 		refused = ContentRefusal( clip.Data, policy ) ?? PlacementRefusal( request, clip.Data, policy );

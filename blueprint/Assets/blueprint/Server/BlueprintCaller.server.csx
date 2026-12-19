@@ -33,6 +33,11 @@ public sealed class BlueprintCaller
 	public double LastCopy { get; set; } = -1e9;
 
 	/// <summary>
+	/// When their last upload was started (RealTime.Now), or a large negative number.
+	/// </summary>
+	public double LastUpload { get; set; } = -1e9;
+
+	/// <summary>
 	/// True while one of their pastes is still coming in.
 	/// </summary>
 	public bool IsPasting => Job is { IsDone: false };
