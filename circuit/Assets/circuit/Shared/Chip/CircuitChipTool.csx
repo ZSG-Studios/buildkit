@@ -109,9 +109,9 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	{
 		base.OnStart();
 
-		RegisterAction( ToolInput.Primary, () => aimedChip ? "#circuit.chip.hint.upload" : "#circuit.chip.hint.place", OnUpload );
-		RegisterAction( ToolInput.Secondary, () => ChipHint( aimedChip, "#circuit.chip.hint.copy" ), OnCopy );
-		RegisterAction( ToolInput.Reload, () => ChipHint( aimedChip, "#circuit.chip.hint.reset" ), OnReset );
+		RegisterAction( ToolInput.Primary, () => PrimaryHint, OnUpload );
+		RegisterAction( ToolInput.Secondary, () => CopyHint, OnCopy );
+		RegisterAction( ToolInput.Reload, () => ResetHint, OnReset );
 	}
 
 	/// <summary>
@@ -119,6 +119,56 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	/// aiming at one, else none.
 	/// </summary>
 	public static string ChipHint( bool aimedChip, string phrase ) => aimedChip ? phrase : null;
+
+	/// <summary>
+	/// Whether the last <see cref="Aim"/> found a chip under the crosshair.
+	/// </summary>
+	public bool AimedChip => aimedChip;
+
+	/// <summary>
+	/// The primary hint: reprogram over a chip, else place one.
+	/// </summary>
+	public string PrimaryHint => aimedChip ? "#circuit.chip.hint.upload" : "#circuit.chip.hint.place";
+
+	/// <summary>
+	/// The secondary hint: copy, only over a chip.
+	/// </summary>
+	public string CopyHint => ChipHint( aimedChip, "#circuit.chip.hint.copy" );
+
+	/// <summary>
+	/// The reload hint: restart, only over a chip.
+	/// </summary>
+	public string ResetHint => ChipHint( aimedChip, "#circuit.chip.hint.reset" );
+
+	/// <summary>
+	/// Valid over any surface the player may build on. Draws the placement ghost where a new chip
+	/// would go (not over a chip, which primary fire reprograms instead).
+	/// </summary>
+	public override void OnControl()
+	{
+		var select = TraceSelect();
+		Aim( select );
+
+		base.OnControl();
+
+		if ( !select.IsValid() || aimedChip ) return;
+
+		ghostModel ??= CircuitPlacement.BoxModel();
+		var surface = select.WorldTransform();
+		if ( ghostModel is null || !CircuitPlacement.IsFinite( surface.Position ) ) return;
+
+		DebugOverlay.Model( ghostModel, color: CircuitLook.Ghost( IsValidState ), transform: CircuitPlacement.Place( surface, ghostModel ), castShadows: false );
+	}
+
+	/// <summary>
+	/// Takes in what the crosshair is on: sets <see cref="ToolMode.IsValidState"/> (a surface the local
+	/// player may build on) and whether it is a chip, which the hints read.
+	/// </summary>
+	public void Aim( SelectionPoint select )
+	{
+		IsValidState = select.IsValid() && OwnableExtensions.HasAccess( select.GameObject, Connection.Local );
+		aimedChip = select.IsValid() && select.GameObject.GetComponentInParent<CircuitChipComponent>() is not null;
+	}
 
 	protected override void OnUpdate()
 	{

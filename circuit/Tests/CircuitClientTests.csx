@@ -64,6 +64,17 @@ public static class CircuitClientTests
 		check.Equal( null, CircuitChipTool.ChipHint( false, "#circuit.chip.hint.copy" ), "chip: no Copy hint without a chip aimed" );
 		check.Equal( "#circuit.chip.hint.copy", CircuitChipTool.ChipHint( true, "#circuit.chip.hint.copy" ), "Copy over a chip" );
 
+		// The chip tool's own hints follow what it is aimed at (Aim runs from its OnControl).
+		var chipRig = new CircuitChipTestRig();
+		try
+		{
+			AimChipTool( check, rig, chipRig.Chip( "@outputs Out\nOut = 1" ).GameObject );
+		}
+		finally
+		{
+			chipRig.Dispose();
+		}
+
 		var input = gate.Ports.FindInput( "A" );
 		var output = gate.Ports.FindOutput( "Out" );
 		check.Equal( "#circuit.hint.clear", CircuitWireTool.ReloadHint( 1, gate, input ), "wire: Clear while something is picked" );
@@ -79,6 +90,24 @@ public static class CircuitClientTests
 		check.Equal( "#circuit.hint.reset_settings", place.ResetHint, "Reset settings once copied" );
 		place.ResetSettings();
 		check.True( place.Settings is null && place.ResetHint is null, "reload drops them" );
+	}
+
+	static void AimChipTool( CircuitCheck check, CircuitTestRig rig, GameObject chipGo )
+	{
+		var surface = rig.Object( "circuit_test_hint_surface" );
+		var chipTool = rig.Object( "circuit_test_hint_chip_tool" ).AddComponent<CircuitChipTool>( false );
+		chipTool.Aim( new ToolMode.SelectionPoint { GameObject = chipGo, LocalTransform = new Transform() } );
+		check.True( chipTool.AimedChip, "chip tool: sees the chip it is aimed at" );
+		check.Equal( "#circuit.chip.hint.upload", chipTool.PrimaryHint, "primary reprograms a chip" );
+		check.Equal( "#circuit.chip.hint.copy", chipTool.CopyHint, "Copy hint over a chip" );
+		check.Equal( "#circuit.chip.hint.reset", chipTool.ResetHint, "Restart hint over a chip" );
+		chipTool.Aim( new ToolMode.SelectionPoint { GameObject = surface, LocalTransform = new Transform() } );
+		check.True( !chipTool.AimedChip, "a plain surface is no chip" );
+		check.Equal( "#circuit.chip.hint.place", chipTool.PrimaryHint, "primary places over a surface" );
+		check.Equal( null, chipTool.CopyHint, "no Copy hint off a chip" );
+		check.Equal( null, chipTool.ResetHint, "no Restart hint off a chip" );
+		chipTool.Aim( default );
+		check.True( !chipTool.IsValidState, "nothing aimed is not a valid place" );
 	}
 
 	static void Search( CircuitCheck check )
