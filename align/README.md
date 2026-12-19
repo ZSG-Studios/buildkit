@@ -26,13 +26,15 @@ Pick **Align** from the toolgun's tool list.
 Every action is one undo entry: undo puts the prop back exactly where it was.
 
 ## Limits (host)
-`AlignPolicy` sets the most constructs per player (32), how far a pick may be (4608 units), the largest move per action, offset and grid sizes. Ownership comes from the host game: you can only move props you're allowed to.
+`AlignPolicy` sets the most constructs per player (32), how far a pick may be (4608 units), the largest move per action, offset and grid sizes, and how many picks and actions a player may send per second (10; more shows "Slow down a little"). Ownership comes from the host game: you can only move props you're allowed to.
 
 ## Not automated
 These need a real mouse and keyboard; check them by hand in the Sandbox gamemode:
-- Secondary fire picks on the object under the crosshair and the world drawing (crosses, arrows, plane squares) appears, with the source/target in the accent colour.
-- The settings sheet: construct list rows, From/To/remove buttons, Average and Clear, and the property rows below it render with Sandbox's theme, and selecting a row doesn't resize it.
+- Secondary fire picks on the object under the crosshair and the world drawing (crosses, arrows, plane squares) appears on screen, with the source/target in the accent colour. (Which lines are drawn, and their colours, is tested; that the overlay shows them is not.)
+- During a multi-click pick (midpoint, line through 2 points, plane through 3 points) the secondary-fire hint changes after each click: "Pick 2nd point", then "Pick 3rd point" for planes, then back to "Pick point" / "Pick line" / "Pick plane" once the construct is made. Switching *Secondary picks* mid-way starts over.
+- The settings sheet: construct list rows, From/To/remove buttons, Average and Clear, and the property rows below it render with Sandbox's theme (the heading in its uppercase section style, rows as tall as a control, light and dark themes both readable), and selecting a row doesn't resize it.
 - Primary fire runs the chosen action, the toolgun effect plays, and the crosshair turns red over the map.
 - The Undo key (and the undo history menu) puts the prop back, with the "Align …" title.
-- Refusal toasts: aiming at another player's prop in a multiplayer game shows "That isn't yours" (needs a second client).
+- Refusal toasts: aiming at another player's prop in a multiplayer game shows "That isn't yours" (needs a second client; the host also re-checks the networked object that actually moves, which a host-run test can't refuse because the host may move anything).
+- The rate limit as a player feels it: clicking normally is never refused, while holding a macro on the toolgun shows "Slow down a little".
 - A second client sees the prop move; the owner's construct copy arrives over the network (`ReceiveConstructs`).
