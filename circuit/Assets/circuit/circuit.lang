@@ -183,5 +183,10 @@
   "setting.players": { "en": "Find players" },
   "setting.props": { "en": "Find props" },
   "setting.weld": { "en": "Weld when connected" },
-  "setting.fov": { "en": "Field of view" }
+  "setting.fov": { "en": "Field of view" },
+  "setting.brightness": { "en": "Brightness" },
+  "setting.width": { "en": "Width" },
+  "setting.volume": { "en": "Volume" },
+  "setting.pitch": { "en": "Pitch" },
+  "setting.mass": { "en": "Mass (kg)" }
 }

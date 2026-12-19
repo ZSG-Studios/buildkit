@@ -1,0 +1,97 @@
+/// <summary>
+/// Input: build it into a contraption with a seat. While someone sits there it outputs which
+/// movement and action keys they hold, where they look and who they are. Driving and the keys are
+/// also Sandbox signal outputs. Everything turns off when they get up.
+/// </summary>
+[Title( "#circuit.component.pod" ), Icon( "sports_esports" )]
+public sealed class CircuitPodController : CircuitComponent, IPlayerControllable
+{
+	/// <summary>
+	/// The keys it reports, as output ids.
+	/// </summary>
+	public static readonly string[] Keys = { "Forward", "Backward", "Left", "Right", "Jump", "Duck", "Run", "Walk", "Attack1", "Attack2", "Reload", "Use" };
+
+	/// <summary>
+	/// The Sandbox input action each of <see cref="Keys"/> reads, in the same order.
+	/// </summary>
+	public static readonly string[] Actions = { "Forward", "Backward", "Left", "Right", "Jump", "Duck", "Run", "Walk", "attack1", "attack2", "Reload", "Use" };
+
+	/// <summary>
+	/// Whether someone is driving, as a stock Sandbox signal output.
+	/// </summary>
+	[Property, Sync( SyncFlags.FromHost ), Hide, SignalOutput.Bool]
+	public SignalOutput Driving { get; set; } = new();
+
+	[Property, Sync( SyncFlags.FromHost ), Hide, SignalOutput.Bool] public SignalOutput Forward { get; set; } = new();
+	[Property, Sync( SyncFlags.FromHost ), Hide, SignalOutput.Bool] public SignalOutput Backward { get; set; } = new();
+	[Property, Sync( SyncFlags.FromHost ), Hide, SignalOutput.Bool] public SignalOutput Left { get; set; } = new();
+	[Property, Sync( SyncFlags.FromHost ), Hide, SignalOutput.Bool] public SignalOutput Right { get; set; } = new();
+	[Property, Sync( SyncFlags.FromHost ), Hide, SignalOutput.Bool] public SignalOutput Jump { get; set; } = new();
+	[Property, Sync( SyncFlags.FromHost ), Hide, SignalOutput.Bool] public SignalOutput Duck { get; set; } = new();
+	[Property, Sync( SyncFlags.FromHost ), Hide, SignalOutput.Bool] public SignalOutput Run { get; set; } = new();
+	[Property, Sync( SyncFlags.FromHost ), Hide, SignalOutput.Bool] public SignalOutput Walk { get; set; } = new();
+	[Property, Sync( SyncFlags.FromHost ), Hide, SignalOutput.Bool] public SignalOutput Attack1 { get; set; } = new();
+	[Property, Sync( SyncFlags.FromHost ), Hide, SignalOutput.Bool] public SignalOutput Attack2 { get; set; } = new();
+	[Property, Sync( SyncFlags.FromHost ), Hide, SignalOutput.Bool] public SignalOutput Reload { get; set; } = new();
+	[Property, Sync( SyncFlags.FromHost ), Hide, SignalOutput.Bool] public SignalOutput Use { get; set; } = new();
+
+	protected override void DefinePorts( CircuitPorts ports )
+	{
+		ports.Output( "Driving", CircuitType.Bool, native: true );
+		foreach ( var key in Keys ) ports.Output( key, CircuitType.Bool, native: true );
+		ports.Output( "Aim", CircuitType.Angle );
+		ports.Output( "Driver", CircuitType.Entity );
+	}
+
+	protected override SignalOutput NativeOutput( string id )
+	{
+		switch ( id )
+		{
+			case "Driving": return Driving;
+			case "Forward": return Forward;
+			case "Backward": return Backward;
+			case "Left": return Left;
+			case "Right": return Right;
+			case "Jump": return Jump;
+			case "Duck": return Duck;
+			case "Run": return Run;
+			case "Walk": return Walk;
+			case "Attack1": return Attack1;
+			case "Attack2": return Attack2;
+			case "Reload": return Reload;
+			case "Use": return Use;
+			default: return null;
+		}
+	}
+
+	/// <summary>
+	/// The host's control tick: reads the seated player (nobody once they get up).
+	/// </summary>
+	public void OnControl()
+	{
+		var player = ControlContext.Player;
+		var connection = player.IsValid() ? player.Network.Owner : null;
+		if ( connection is null )
+		{
+			Drive( null, null, Angles.Zero );
+			return;
+		}
+
+		Drive( player.GameObject, ( string action ) => connection.Down( action ), player.EyeTransform.Rotation.Angles() );
+	}
+
+	/// <summary>
+	/// Sets the outputs for <paramref name="driver"/> (null: nobody), whose keys
+	/// <paramref name="down"/> reports, looking along <paramref name="aim"/>. Host only.
+	/// </summary>
+	public void Drive( GameObject driver, System.Func<string, bool> down, Angles aim )
+	{
+		if ( !Networking.IsHost ) return;
+
+		var active = driver.IsValid() && down is not null;
+		Set( "Driving", active );
+		for ( var i = 0; i < Keys.Length; i++ ) Set( Keys[i], active && down( Actions[i] ) );
+		Set( "Aim", active ? aim : Angles.Zero );
+		Set( "Driver", CircuitValue.Of( (GameObject)(active ? driver : null) ) );
+	}
+}

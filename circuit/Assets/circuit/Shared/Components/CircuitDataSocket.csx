@@ -1,0 +1,173 @@
+/// <summary>
+/// Comms: the fixed end of a data connection. Every tick without a plug it takes the nearest free
+/// data plug within its Range, welding the plug's prop to its own if Weld is set; once plugged, its
+/// A–D inputs come out of the plug's OutA–OutD and the plug's come out of its own. It lets go when
+/// Eject turns on, or when the plug is pulled beyond twice its Range. Eject and Connected are also
+/// Sandbox signal ports.
+/// </summary>
+[Title( "#circuit.component.socket" ), Icon( "electrical_services" )]
+public sealed class CircuitDataSocket : CircuitComponent
+{
+	float range = 16;
+	bool weld = true;
+	bool wasEject;
+
+	/// <summary>
+	/// How close a plug must come to plug in, in units (1–128).
+	/// </summary>
+	[Property, ClientEditable, Title( "#circuit.setting.range" ), Range( 1, 128 )]
+	public float Range
+	{
+		get => range;
+		set => range = Clean( value, 1, 128, 16 );
+	}
+
+	/// <summary>
+	/// Whether a plug that plugs in is welded in place.
+	/// </summary>
+	[Property, ClientEditable, Title( "#circuit.setting.weld" )]
+	public bool Weld
+	{
+		get => weld;
+		set => weld = value;
+	}
+
+	/// <summary>
+	/// Lets the plug go when it turns on, as a stock Sandbox signal input.
+	/// </summary>
+	[SignalInput]
+	public bool Eject { get => Bool( "Eject" ); set => Receive( "Eject", value ); }
+
+	/// <summary>
+	/// Whether a plug is in, as a stock Sandbox signal output.
+	/// </summary>
+	[Property, Sync( SyncFlags.FromHost ), Hide, SignalOutput.Bool]
+	public SignalOutput Connected { get; set; } = new();
+
+	[Property, Sync( SyncFlags.FromHost ), Hide, SignalOutput.Analog] public SignalOutput OutA { get; set; } = new();
+	[Property, Sync( SyncFlags.FromHost ), Hide, SignalOutput.Analog] public SignalOutput OutB { get; set; } = new();
+	[Property, Sync( SyncFlags.FromHost ), Hide, SignalOutput.Analog] public SignalOutput OutC { get; set; } = new();
+	[Property, Sync( SyncFlags.FromHost ), Hide, SignalOutput.Analog] public SignalOutput OutD { get; set; } = new();
+
+	/// <summary>
+	/// The plug in it, or null. Host only.
+	/// </summary>
+	public CircuitDataPlug Plug { get; set; }
+
+	/// <summary>
+	/// The weld holding the plug, or null. Host only.
+	/// </summary>
+	public GameObject Hold { get; set; }
+
+	public override bool Thinks => true;
+
+	protected override void DefinePorts( CircuitPorts ports )
+	{
+		CircuitDataPlug.DefineSlots( ports );
+		ports.Input( "Eject", CircuitType.Bool );
+	}
+
+	protected override SignalOutput NativeOutput( string id )
+	{
+		switch ( id )
+		{
+			case "OutA": return OutA;
+			case "OutB": return OutB;
+			case "OutC": return OutC;
+			case "OutD": return OutD;
+			case "Connected": return Connected;
+			default: return null;
+		}
+	}
+
+	protected override void Evaluate()
+	{
+		var eject = Bool( "Eject" );
+		if ( eject && !wasEject ) Release();
+		wasEject = eject;
+		Exchange();
+	}
+
+	protected override void Think( float delta )
+	{
+		if ( Plug is not null && (!Plug.IsValid() || !Plug.Active || Plug.WorldPosition.Distance( WorldPosition ) > Range * 2) ) Release();
+		if ( !Plug.IsValid() && !Bool( "Eject" ) ) Connect( Nearest() );
+		Exchange();
+	}
+
+	/// <summary>
+	/// The nearest free plug within Range, or null.
+	/// </summary>
+	public CircuitDataPlug Nearest()
+	{
+		CircuitDataPlug best = null;
+		var bestDistance = Range;
+
+		foreach ( var plug in Scene.GetAllComponents<CircuitDataPlug>() )
+		{
+			if ( !plug.IsValid() || !plug.Active || plug.Socket.IsValid() || plug.GameObject.Root == GameObject.Root ) continue;
+
+			var distance = plug.WorldPosition.Distance( WorldPosition );
+			if ( distance > bestDistance ) continue;
+
+			bestDistance = distance;
+			best = plug;
+		}
+
+		return best;
+	}
+
+	/// <summary>
+	/// Plugs <paramref name="plug"/> in, if it's free and nothing is plugged in yet. Host only.
+	/// </summary>
+	public bool Connect( CircuitDataPlug plug )
+	{
+		if ( !Networking.IsHost || Plug.IsValid() || !plug.IsValid() || plug.Socket.IsValid() ) return false;
+
+		Plug = plug;
+		plug.Socket = this;
+
+		var body = CircuitPhysics.Body( plug );
+		if ( Weld && body.IsValid() ) Hold = CircuitPhysics.Join( CircuitPhysics.Body( this )?.GameObject ?? GameObject, body.GameObject, true );
+
+		Exchange();
+		return true;
+	}
+
+	/// <summary>
+	/// Lets the plug go. Host only.
+	/// </summary>
+	public void Release()
+	{
+		Hold = CircuitPhysics.Drop( Hold );
+		var plug = Plug;
+		Plug = null;
+
+		if ( plug.IsValid() )
+		{
+			plug.Socket = null;
+			plug.Carry( null );
+		}
+
+		Exchange();
+	}
+
+	/// <summary>
+	/// Copies both ends' inputs to the other's outputs.
+	/// </summary>
+	void Exchange()
+	{
+		if ( !Networking.IsHost ) return;
+
+		var plug = Plug.IsValid() ? Plug : null;
+		foreach ( var slot in CircuitDataPlug.Slots ) Set( "Out" + slot, plug is null ? 0.0 : plug.Input( slot )?.Number ?? 0 );
+		Set( "Connected", plug is not null );
+		plug?.Carry( this );
+	}
+
+	protected override void OnDisabled()
+	{
+		Release();
+		base.OnDisabled();
+	}
+}

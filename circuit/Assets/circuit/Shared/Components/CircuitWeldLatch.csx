@@ -1,0 +1,131 @@
+/// <summary>
+/// Physics: joins the prop it's welded to (or itself) to whatever prop its short beam (straight out
+/// of its face, up to its Range) touches. While Weld is on the two are welded; while NoCollide is
+/// on they pass through each other. Turning an input off undoes it. The joins are rebuilt from the
+/// inputs, so they aren't saved or duplicated themselves. Weld and NoCollide are also Sandbox
+/// signal ports.
+/// </summary>
+[Title( "#circuit.component.latch" ), Icon( "link" )]
+public sealed class CircuitWeldLatch : CircuitComponent
+{
+	/// <summary>
+	/// The longest beam allowed.
+	/// </summary>
+	public const float MaxReach = 256;
+
+	float range = 32;
+
+	/// <summary>
+	/// How far its beam reaches, in units (1–256).
+	/// </summary>
+	[Property, ClientEditable, Title( "#circuit.setting.range" ), Range( 1, 256 )]
+	public float Range
+	{
+		get => range;
+		set => range = Clean( value, 1, MaxReach, 32 );
+	}
+
+	/// <summary>
+	/// Welds while on, as a stock Sandbox signal input.
+	/// </summary>
+	[SignalInput]
+	public bool Weld { get => Bool( "Weld" ); set => Receive( "Weld", value ); }
+
+	/// <summary>
+	/// Stops collisions while on, as a stock Sandbox signal input.
+	/// </summary>
+	[SignalInput]
+	public bool NoCollide { get => Bool( "NoCollide" ); set => Receive( "NoCollide", value ); }
+
+	/// <summary>
+	/// Whether it's welding something now, as a stock Sandbox signal output.
+	/// </summary>
+	[Property, Sync( SyncFlags.FromHost ), Hide, SignalOutput.Bool]
+	public SignalOutput Welded { get; set; } = new();
+
+	/// <summary>
+	/// The object holding the weld it made, or null. Host only.
+	/// </summary>
+	public GameObject WeldJoint { get; set; }
+
+	/// <summary>
+	/// The object holding the no-collide it made, or null. Host only.
+	/// </summary>
+	public GameObject FilterJoint { get; set; }
+
+	protected override void DefinePorts( CircuitPorts ports )
+	{
+		ports.Input( "Weld", CircuitType.Bool );
+		ports.Input( "NoCollide", CircuitType.Bool );
+		ports.Output( "Welded", CircuitType.Bool, native: true );
+		ports.Output( "NoCollided", CircuitType.Bool );
+		ports.Output( "Target", CircuitType.Entity );
+	}
+
+	public override bool Thinks => true;
+
+	protected override SignalOutput NativeOutput( string id ) => id == "Welded" ? Welded : null;
+
+	/// <summary>
+	/// Keeps trying while an input is on but nothing was in reach, and notices a join that broke.
+	/// </summary>
+	protected override void Think( float delta )
+	{
+		var waiting = (Bool( "Weld" ) && !WeldJoint.IsValid()) || (Bool( "NoCollide" ) && !FilterJoint.IsValid());
+		var broken = Output( "Welded" ).IsOn != WeldJoint.IsValid() || Output( "NoCollided" ).IsOn != FilterJoint.IsValid();
+		if ( waiting || broken ) Evaluate();
+	}
+
+	/// <summary>
+	/// The prop its beam touches now, or null.
+	/// </summary>
+	public GameObject Find()
+	{
+		var trace = CircuitPhysics.Beam( this, Range );
+		var hit = trace.Hit ? trace.GameObject : null;
+		if ( !hit.IsValid() || ToolMode.IsWorldObject( hit ) ) return null;
+
+		var body = hit.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndAncestors );
+		if ( body is null || body.GameObject.Root == Anchor().Root ) return null;
+
+		return body.GameObject;
+	}
+
+	/// <summary>
+	/// What it joins from: the prop it's welded to, else itself.
+	/// </summary>
+	public GameObject Anchor() => CircuitPhysics.Welded( this ) ?? GameObject;
+
+	protected override void Evaluate()
+	{
+		var weld = Bool( "Weld" );
+		var noCollide = Bool( "NoCollide" );
+		var target = (weld && !WeldJoint.IsValid()) || (noCollide && !FilterJoint.IsValid()) ? Find() : null;
+
+		if ( !weld ) WeldJoint = CircuitPhysics.Drop( WeldJoint );
+		else if ( !WeldJoint.IsValid() && target.IsValid() ) WeldJoint = CircuitPhysics.Join( Anchor(), target, true );
+
+		if ( !noCollide ) FilterJoint = CircuitPhysics.Drop( FilterJoint );
+		else if ( !FilterJoint.IsValid() && target.IsValid() ) FilterJoint = CircuitPhysics.Join( Anchor(), target, false );
+
+		Set( "Welded", WeldJoint.IsValid() );
+		Set( "NoCollided", FilterJoint.IsValid() );
+		Set( "Target", CircuitValue.Of( Joined() ) );
+	}
+
+	/// <summary>
+	/// What it's joined to now, or null.
+	/// </summary>
+	public GameObject Joined()
+	{
+		var weld = WeldJoint.IsValid() ? WeldJoint.Components.Get<FixedJoint>( FindMode.EverythingInSelf )?.Body : null;
+		return weld ?? (FilterJoint.IsValid() ? FilterJoint.Components.Get<PhysicsFilter>( FindMode.EverythingInSelf )?.Body : null);
+	}
+
+	protected override void OnDestroy()
+	{
+		CircuitPhysics.Drop( WeldJoint );
+		CircuitPhysics.Drop( FilterJoint );
+		base.OnDestroy();
+	}
+}
