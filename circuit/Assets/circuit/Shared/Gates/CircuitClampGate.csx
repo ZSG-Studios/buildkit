@@ -34,7 +34,13 @@ public sealed class CircuitClampGate : CircuitComponent
 		ports.Input( "Value", CircuitType.Number );
 		ports.Input( "Min", CircuitType.Number );
 		ports.Input( "Max", CircuitType.Number );
-		ports.Output( "Out", CircuitType.Number, () => Out );
+		ports.Output( "Out", CircuitType.Number, native: true );
+	}
+
+	protected override SignalOutput NativeOutput( string id )
+	{
+		if ( id == "Out" ) return Out;
+		return null;
 	}
 
 	protected override void Evaluate()

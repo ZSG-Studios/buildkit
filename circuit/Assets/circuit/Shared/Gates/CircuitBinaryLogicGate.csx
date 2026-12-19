@@ -27,7 +27,13 @@ public class CircuitBinaryLogicGate : CircuitComponent
 	{
 		ports.Input( "A", CircuitType.Bool );
 		ports.Input( "B", CircuitType.Bool );
-		ports.Output( "Out", CircuitType.Bool, () => Out );
+		ports.Output( "Out", CircuitType.Bool, native: true );
+	}
+
+	protected override SignalOutput NativeOutput( string id )
+	{
+		if ( id == "Out" ) return Out;
+		return null;
 	}
 
 	protected override void Evaluate() => Set( "Out", Combine( Bool( "A" ), Bool( "B" ) ) );

@@ -31,7 +31,7 @@ public static class CircuitSpawner
 		var transform = request.Surface;
 		var weldTo = request.WeldTo;
 		if ( entry is null ) return CircuitHostResult.Refuse( "circuit.refuse.unknown_component" );
-		if ( !transform.Position.IsValid() ) return CircuitHostResult.Refuse( "circuit.refuse.no_target" );
+		if ( !IsFinite( transform.Position ) ) return CircuitHostResult.Refuse( "circuit.refuse.no_target" );
 
 		var model = Model.Load( ModelPath );
 		var half = (model?.Bounds.Size.x ?? 50) * Scale * 0.5f;
@@ -68,4 +68,6 @@ public static class CircuitSpawner
 
 		return CircuitHostResult.Done( go );
 	}
+
+	static bool IsFinite( Vector3 v ) => float.IsFinite( v.x ) && float.IsFinite( v.y ) && float.IsFinite( v.z );
 }

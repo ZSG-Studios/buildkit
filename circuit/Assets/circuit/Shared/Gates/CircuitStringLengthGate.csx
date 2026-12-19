@@ -13,7 +13,13 @@ public sealed class CircuitStringLengthGate : CircuitComponent
 	protected override void DefinePorts( CircuitPorts ports )
 	{
 		ports.Input( "A", CircuitType.String );
-		ports.Output( "Out", CircuitType.Number, () => Out );
+		ports.Output( "Out", CircuitType.Number, native: true );
+	}
+
+	protected override SignalOutput NativeOutput( string id )
+	{
+		if ( id == "Out" ) return Out;
+		return null;
 	}
 
 	protected override void Evaluate() => Set( "Out", (double)Text( "A" ).Length );

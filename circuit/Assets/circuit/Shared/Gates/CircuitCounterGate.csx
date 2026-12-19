@@ -48,7 +48,13 @@ public sealed class CircuitCounterGate : CircuitComponent
 		ports.Input( "Increment", CircuitType.Bool );
 		ports.Input( "Decrement", CircuitType.Bool );
 		ports.Input( "Reset", CircuitType.Bool );
-		ports.Output( "Count", CircuitType.Number, () => Count );
+		ports.Output( "Count", CircuitType.Number, native: true );
+	}
+
+	protected override SignalOutput NativeOutput( string id )
+	{
+		if ( id == "Count" ) return Count;
+		return null;
 	}
 
 	protected override void Evaluate()

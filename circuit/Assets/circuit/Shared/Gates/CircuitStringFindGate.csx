@@ -15,7 +15,13 @@ public sealed class CircuitStringFindGate : CircuitComponent
 	{
 		ports.Input( "Text", CircuitType.String );
 		ports.Input( "Search", CircuitType.String );
-		ports.Output( "Out", CircuitType.Number, () => Out );
+		ports.Output( "Out", CircuitType.Number, native: true );
+	}
+
+	protected override SignalOutput NativeOutput( string id )
+	{
+		if ( id == "Out" ) return Out;
+		return null;
 	}
 
 	protected override void Evaluate()

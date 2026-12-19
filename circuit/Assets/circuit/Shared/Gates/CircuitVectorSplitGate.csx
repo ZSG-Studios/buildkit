@@ -25,9 +25,17 @@ public sealed class CircuitVectorSplitGate : CircuitComponent
 	protected override void DefinePorts( CircuitPorts ports )
 	{
 		ports.Input( "In", CircuitType.Vector );
-		ports.Output( "X", CircuitType.Number, () => X );
-		ports.Output( "Y", CircuitType.Number, () => Y );
-		ports.Output( "Z", CircuitType.Number, () => Z );
+		ports.Output( "X", CircuitType.Number, native: true );
+		ports.Output( "Y", CircuitType.Number, native: true );
+		ports.Output( "Z", CircuitType.Number, native: true );
+	}
+
+	protected override SignalOutput NativeOutput( string id )
+	{
+		if ( id == "X" ) return X;
+		if ( id == "Y" ) return Y;
+		if ( id == "Z" ) return Z;
+		return null;
 	}
 
 	protected override void Evaluate()

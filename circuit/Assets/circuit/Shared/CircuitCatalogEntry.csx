@@ -52,17 +52,15 @@ public sealed class CircuitCatalogEntry
 	public bool IsGate => Id.StartsWith( "gate.", StringComparison.Ordinal );
 
 	/// <summary>
-	/// Whether the entry's name or category contains <paramref name="search"/>, in the player's language. Empty matches all.
+	/// Whether the entry's name or category phrase key contains <paramref name="search"/> (spaces match
+	/// underscores). Scripts can't read translated phrases, so this searches the English keys. Empty matches all.
 	/// </summary>
 	public bool Matches( string search )
 	{
 		if ( string.IsNullOrWhiteSpace( search ) ) return true;
 
-		search = search.Trim();
-		return Phrase( Title ).Contains( search, StringComparison.OrdinalIgnoreCase )
-			|| Phrase( Category ).Contains( search, StringComparison.OrdinalIgnoreCase )
-			|| Id.Contains( search, StringComparison.OrdinalIgnoreCase );
+		search = search.Trim().Replace( ' ', '_' );
+		return title.Contains( search, StringComparison.OrdinalIgnoreCase )
+			|| category.Contains( search, StringComparison.OrdinalIgnoreCase );
 	}
-
-	static string Phrase( string token ) => Game.Language.GetPhrase( token.TrimStart( '#' ) ) ?? token;
 }

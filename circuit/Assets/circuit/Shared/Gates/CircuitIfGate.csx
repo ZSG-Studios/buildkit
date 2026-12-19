@@ -33,7 +33,13 @@ public sealed class CircuitIfGate : CircuitComponent
 		ports.Input( "Condition", CircuitType.Bool );
 		ports.Input( "Then", CircuitType.Number );
 		ports.Input( "Else", CircuitType.Number );
-		ports.Output( "Out", CircuitType.Number, () => Out );
+		ports.Output( "Out", CircuitType.Number, native: true );
+	}
+
+	protected override SignalOutput NativeOutput( string id )
+	{
+		if ( id == "Out" ) return Out;
+		return null;
 	}
 
 	protected override void Evaluate() => Set( "Out", Bool( "Condition" ) ? Number( "Then" ) : Number( "Else" ) );

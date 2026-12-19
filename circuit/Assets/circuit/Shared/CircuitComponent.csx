@@ -6,7 +6,8 @@
 ///
 /// Number and Bool ports are also real Sandbox signal ports: declare a <c>[SignalInput.Analog]</c>
 /// float property whose setter calls <see cref="Receive(string, float)"/>, and a
-/// <c>[SignalOutput.Analog]</c> SignalOutput property passed to <see cref="CircuitPorts.Output"/>.
+/// <c>[SignalOutput.Analog]</c> SignalOutput property, declare its port with native: true and
+/// return the property from <see cref="NativeOutput"/>.
 /// </summary>
 [Icon( "memory" )]
 public class CircuitComponent : Component
@@ -220,11 +221,18 @@ public class CircuitComponent : Component
 		if ( Accept( id, value ) ) CircuitHost.Hooks().InputChanged?.Invoke( this );
 	}
 
+	/// <summary>
+	/// The Sandbox signal output mirroring the native output <paramref name="id"/>. Components with
+	/// native outputs override this. It's a method, not a stored delegate, because the script host
+	/// won't run a component's lambda from another script file.
+	/// </summary>
+	protected virtual SignalOutput NativeOutput( string id ) => null;
+
 	void Emit( CircuitPort port )
 	{
-		if ( !Networking.IsHost || port.Native is null ) return;
+		if ( !Networking.IsHost || !port.Native ) return;
 
-		var output = port.Native();
+		var output = NativeOutput( port.Id );
 		if ( output is null ) return;
 
 		if ( port.Type == CircuitType.Bool ) output.Emit( this, port.Value.IsOn );

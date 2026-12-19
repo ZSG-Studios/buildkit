@@ -29,10 +29,10 @@ public static class CircuitSystem
 		state.Live.Add( component );
 		foreach ( var wire in component.Wires.ToArray() )
 		{
-			if ( wire is null || !wire.IsLive ) continue;
+			if ( wire is null || !wire.IsLive || wire.Source is not CircuitComponent source ) continue;
 
-			Listen( wire.Source, component );
-			var value = wire.Source.Output( wire.Output );
+			Listen( source, component );
+			var value = source.Output( wire.Output );
 			if ( value is not null ) component.Accept( wire.Input, value );
 		}
 

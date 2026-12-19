@@ -47,7 +47,13 @@ public sealed class CircuitSelectGate : CircuitComponent
 	{
 		ports.Input( "Index", CircuitType.Number );
 		foreach ( var choice in choices ) ports.Input( choice, CircuitType.Number );
-		ports.Output( "Out", CircuitType.Number, () => Out );
+		ports.Output( "Out", CircuitType.Number, native: true );
+	}
+
+	protected override SignalOutput NativeOutput( string id )
+	{
+		if ( id == "Out" ) return Out;
+		return null;
 	}
 
 	protected override void Evaluate()

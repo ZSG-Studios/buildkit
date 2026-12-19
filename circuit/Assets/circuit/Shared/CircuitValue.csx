@@ -203,7 +203,7 @@ public sealed class CircuitValue
 	/// </summary>
 	public bool Same( CircuitValue other )
 	{
-		if ( ReferenceEquals( this, other ) ) return true;
+		if ( this == other ) return true;
 		if ( other is null || other.Type != Type ) return false;
 
 		switch ( Type )

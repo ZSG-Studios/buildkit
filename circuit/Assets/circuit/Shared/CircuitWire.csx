@@ -13,10 +13,12 @@ public sealed class CircuitWire
 	public string Input { get; set; }
 
 	/// <summary>
-	/// The component whose output drives the wire.
+	/// The component whose output drives the wire (a <see cref="CircuitComponent"/>). Typed as
+	/// Component so this file and CircuitComponent don't depend on each other: the script host
+	/// can't unload two files that do.
 	/// </summary>
 	[Property]
-	public CircuitComponent Source { get; set; }
+	public Component Source { get; set; }
 
 	/// <summary>
 	/// The id of the source's output.

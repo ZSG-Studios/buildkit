@@ -20,8 +20,15 @@ public sealed class CircuitStringToNumberGate : CircuitComponent
 	protected override void DefinePorts( CircuitPorts ports )
 	{
 		ports.Input( "A", CircuitType.String );
-		ports.Output( "Out", CircuitType.Number, () => Out );
-		ports.Output( "Valid", CircuitType.Bool, () => Valid );
+		ports.Output( "Out", CircuitType.Number, native: true );
+		ports.Output( "Valid", CircuitType.Bool, native: true );
+	}
+
+	protected override SignalOutput NativeOutput( string id )
+	{
+		if ( id == "Out" ) return Out;
+		if ( id == "Valid" ) return Valid;
+		return null;
 	}
 
 	protected override void Evaluate()

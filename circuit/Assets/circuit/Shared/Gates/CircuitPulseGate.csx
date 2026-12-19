@@ -40,7 +40,13 @@ public sealed class CircuitPulseGate : CircuitComponent
 	protected override void DefinePorts( CircuitPorts ports )
 	{
 		ports.Input( "Run", CircuitType.Bool );
-		ports.Output( "Out", CircuitType.Bool, () => Out );
+		ports.Output( "Out", CircuitType.Bool, native: true );
+	}
+
+	protected override SignalOutput NativeOutput( string id )
+	{
+		if ( id == "Out" ) return Out;
+		return null;
 	}
 
 	protected override void Think( float delta )

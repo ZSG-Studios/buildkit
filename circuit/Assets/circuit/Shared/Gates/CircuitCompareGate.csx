@@ -27,7 +27,13 @@ public class CircuitCompareGate : CircuitComponent
 	{
 		ports.Input( "A", CircuitType.Number );
 		ports.Input( "B", CircuitType.Number );
-		ports.Output( "Out", CircuitType.Bool, () => Out );
+		ports.Output( "Out", CircuitType.Bool, native: true );
+	}
+
+	protected override SignalOutput NativeOutput( string id )
+	{
+		if ( id == "Out" ) return Out;
+		return null;
 	}
 
 	protected override void Evaluate() => Set( "Out", Compare( Number( "A" ), Number( "B" ) ) );

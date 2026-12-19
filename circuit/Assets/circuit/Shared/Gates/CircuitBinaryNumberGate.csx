@@ -27,7 +27,13 @@ public class CircuitBinaryNumberGate : CircuitComponent
 	{
 		ports.Input( "A", CircuitType.Number );
 		ports.Input( "B", CircuitType.Number );
-		ports.Output( "Out", CircuitType.Number, () => Out );
+		ports.Output( "Out", CircuitType.Number, native: true );
+	}
+
+	protected override SignalOutput NativeOutput( string id )
+	{
+		if ( id == "Out" ) return Out;
+		return null;
 	}
 
 	protected override void Evaluate() => Set( "Out", Compute( Number( "A" ), Number( "B" ) ) );

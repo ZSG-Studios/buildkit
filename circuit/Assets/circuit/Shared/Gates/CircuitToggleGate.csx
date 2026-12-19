@@ -29,7 +29,13 @@ public sealed class CircuitToggleGate : CircuitComponent
 	{
 		ports.Input( "In", CircuitType.Bool );
 		ports.Input( "Reset", CircuitType.Bool );
-		ports.Output( "Out", CircuitType.Bool, () => Out );
+		ports.Output( "Out", CircuitType.Bool, native: true );
+	}
+
+	protected override SignalOutput NativeOutput( string id )
+	{
+		if ( id == "Out" ) return Out;
+		return null;
 	}
 
 	protected override void Evaluate()

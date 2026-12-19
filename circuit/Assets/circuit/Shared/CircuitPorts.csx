@@ -22,16 +22,17 @@ public sealed class CircuitPorts
 	/// </summary>
 	public CircuitPort Input( string id, CircuitType type )
 	{
-		var port = new CircuitPort( id, type, true, null );
+		var port = new CircuitPort( id, type, true, false );
 		inputs.Add( port );
 		return port;
 	}
 
 	/// <summary>
-	/// Declares an output. For Number and Bool outputs pass <paramref name="native"/>, which reads
-	/// the component's matching <c>[SignalOutput]</c> property, so stock Sandbox inputs can be wired to it too.
+	/// Declares an output. Pass <paramref name="native"/> for a Number or Bool output that the
+	/// component mirrors as a <c>[SignalOutput]</c> property (returned from its <c>NativeOutput</c>),
+	/// so stock Sandbox inputs can be wired to it too.
 	/// </summary>
-	public CircuitPort Output( string id, CircuitType type, System.Func<SignalOutput> native = null )
+	public CircuitPort Output( string id, CircuitType type, bool native = false )
 	{
 		var port = new CircuitPort( id, type, false, native );
 		outputs.Add( port );

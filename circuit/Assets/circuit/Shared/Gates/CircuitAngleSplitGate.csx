@@ -25,9 +25,17 @@ public sealed class CircuitAngleSplitGate : CircuitComponent
 	protected override void DefinePorts( CircuitPorts ports )
 	{
 		ports.Input( "In", CircuitType.Angle );
-		ports.Output( "Pitch", CircuitType.Number, () => Pitch );
-		ports.Output( "Yaw", CircuitType.Number, () => Yaw );
-		ports.Output( "Roll", CircuitType.Number, () => Roll );
+		ports.Output( "Pitch", CircuitType.Number, native: true );
+		ports.Output( "Yaw", CircuitType.Number, native: true );
+		ports.Output( "Roll", CircuitType.Number, native: true );
+	}
+
+	protected override SignalOutput NativeOutput( string id )
+	{
+		if ( id == "Pitch" ) return Pitch;
+		if ( id == "Yaw" ) return Yaw;
+		if ( id == "Roll" ) return Roll;
+		return null;
 	}
 
 	protected override void Evaluate()

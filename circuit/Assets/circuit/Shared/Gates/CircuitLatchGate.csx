@@ -36,7 +36,13 @@ public sealed class CircuitLatchGate : CircuitComponent
 		ports.Input( "Data", CircuitType.Number );
 		ports.Input( "Store", CircuitType.Bool );
 		ports.Input( "Reset", CircuitType.Bool );
-		ports.Output( "Out", CircuitType.Number, () => Out );
+		ports.Output( "Out", CircuitType.Number, native: true );
+	}
+
+	protected override SignalOutput NativeOutput( string id )
+	{
+		if ( id == "Out" ) return Out;
+		return null;
 	}
 
 	protected override void Evaluate()

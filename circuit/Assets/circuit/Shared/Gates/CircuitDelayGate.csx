@@ -14,6 +14,7 @@ public sealed class CircuitDelayGate : CircuitComponent
 	readonly Queue<double> values = new();
 	float seconds = 1;
 	double clock;
+	double latest;
 
 	/// <summary>
 	/// How long each change waits (0…60 seconds).
@@ -47,14 +48,25 @@ public sealed class CircuitDelayGate : CircuitComponent
 	protected override void DefinePorts( CircuitPorts ports )
 	{
 		ports.Input( "In", CircuitType.Number );
-		ports.Output( "Out", CircuitType.Number, () => Out );
+		ports.Output( "Out", CircuitType.Number, native: true );
+	}
+
+	protected override SignalOutput NativeOutput( string id )
+	{
+		if ( id == "Out" ) return Out;
+		return null;
 	}
 
 	protected override void Evaluate()
 	{
+		// Only real changes wait in line, so evaluating again with the same input adds nothing.
+		var value = Number( "In" );
+		if ( value == latest ) return;
+
+		latest = value;
 		if ( Seconds <= 0 && values.Count == 0 )
 		{
-			Set( "Out", Number( "In" ) );
+			Set( "Out", value );
 			return;
 		}
 
@@ -65,7 +77,7 @@ public sealed class CircuitDelayGate : CircuitComponent
 		}
 
 		dueTimes.Enqueue( clock + Seconds );
-		values.Enqueue( Number( "In" ) );
+		values.Enqueue( value );
 	}
 
 	protected override void Think( float delta )

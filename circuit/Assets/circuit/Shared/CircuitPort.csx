@@ -8,12 +8,12 @@ public sealed class CircuitPort
 	readonly string id;
 	readonly CircuitType type;
 	readonly bool isInput;
-	readonly System.Func<SignalOutput> native;
+	readonly bool native;
 
 	/// <summary>
 	/// Makes a port. Components declare ports through <see cref="CircuitPorts"/>, not this.
 	/// </summary>
-	public CircuitPort( string id, CircuitType type, bool isInput, System.Func<SignalOutput> native )
+	public CircuitPort( string id, CircuitType type, bool isInput, bool native )
 	{
 		this.id = id;
 		this.type = type;
@@ -38,10 +38,10 @@ public sealed class CircuitPort
 	public bool IsInput => isInput;
 
 	/// <summary>
-	/// Outputs only: reads the Sandbox signal output that mirrors this port, so stock inputs
-	/// can be wired to it. Null when the port isn't mirrored.
+	/// Outputs only: whether a Sandbox signal output mirrors this port, so stock inputs can be
+	/// wired to it. The component returns that output from <c>NativeOutput</c>.
 	/// </summary>
-	public System.Func<SignalOutput> Native => native;
+	public bool Native => native;
 
 	/// <summary>
 	/// The value the port holds now. Always of <see cref="Type"/>.
@@ -51,5 +51,5 @@ public sealed class CircuitPort
 	/// <summary>
 	/// "Id (Kind)", for hints.
 	/// </summary>
-	public string Label => $"{Id} ({Game.Language.GetPhrase( CircuitTypes.Phrase( Type ).TrimStart( '#' ) )})";
+	public string Label => $"{Id} ({Type})";
 }

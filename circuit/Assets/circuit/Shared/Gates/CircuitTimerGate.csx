@@ -31,7 +31,13 @@ public sealed class CircuitTimerGate : CircuitComponent
 	{
 		ports.Input( "Run", CircuitType.Bool );
 		ports.Input( "Reset", CircuitType.Bool );
-		ports.Output( "Elapsed", CircuitType.Number, () => Elapsed );
+		ports.Output( "Elapsed", CircuitType.Number, native: true );
+	}
+
+	protected override SignalOutput NativeOutput( string id )
+	{
+		if ( id == "Elapsed" ) return Elapsed;
+		return null;
 	}
 
 	protected override void Evaluate()
