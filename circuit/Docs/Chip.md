@@ -170,9 +170,12 @@ Every limit is a field of `CircuitChipPolicy` on the host (defaults shown).
 | `SoftOpsPerTick` / `OpsBurst` | 500 / 20000 | Ops over the soft average build a debt; past the burst the chip halts |
 | `TimePerRunMs` | 50 ms | Wall-clock time of one run (main body or one event); the chip halts with "Run time quota exceeded". A backstop with headroom, so a busy host doesn't halt normal chips |
 | `SoftTimePerTickMs` / `TimeBurstMs` | 8 / 1000 ms | Like the soft ops quota, for CPU time |
+| `OwnerTimePerTickMs` | 8 ms | CPU time all of one player's chips may use for tick work and input runs in one tick (never less than `SoftTimePerTickMs`). Past it their other chips wait for a later tick: timers and intervals run late, not lost, and an input change is handled on the chip's next turn |
+| `ServerTimePerTickMs` | 12 ms | The same for every chip on the server (never less than `SoftTimePerTickMs`); turns go one chip per player in rotation, so no player's chips always go first |
 | `MaxCallDepth` | 32 | Function calls nested deeper halt the chip |
 | `MaxSourceChars` | 65536 | Upload refused (source plus includes) |
-| `CompilesPerSecond` | 4 | Checks, uploads and resets per player per second; more are refused (`Slow down a little`) |
+| `CompilesPerSecond` | 4 | Checks, uploads and resets per player per second; more are refused (`Slow down a little`). `reset()` from a program counts too: past it the restart waits for a later tick. A scripted restart keeps the soft quota debts; the tool's reset clears them |
+| `CompileCacheEntries` | 64 | Programs the host keeps compiled by their exact source and includes, so many copies of one chip compile once |
 | `ChunksPerSecond` | 24 | Upload chunks and copies (secondary fire) per player per second; more spoil the upload, or refuse the copy |
 | `MaxIncludes` | 16 | Compile error |
 | `MaxStringLength` | 16384 | The chip halts |
@@ -180,16 +183,18 @@ Every limit is a field of `CircuitChipPolicy` on the host (defaults shown).
 | `MaxChipMemoryCells` | 131072 | Data the chip keeps between runs (globals, `$X` and `changed()` values): one cell per array or table entry, one per string plus one per 16 characters (an array or table stored many times counts once; a string counts each time it is stored, because scripts can't tell one string object from an equal copy). Over it the chip halts with "Memory quota exceeded" |
 | `MaxTimers` | 32 | The chip halts |
 | `MaxChipsPerPlayer` | 32 | Upload refused; pasted chips over it don't start |
-| `MaxHologramsPerChip` / `MaxHologramsPerPlayer` | 64 / 128 | `holoCreate` makes nothing |
+| `MaxHologramsPerChip` / `MaxHologramsPerPlayer` / `MaxHologramsTotal` | 64 / 128 / 4096 | `holoCreate` makes nothing (the total is for every chip on the server) |
 | `HologramCreatesPerTick` | 10 | `holoCreate` makes nothing until next tick |
 | `HologramModelLoadsPerTick` | 4 | Models a chip hasn't used before load at most this many a tick; others are refused until next tick (built-in shapes are free) |
 | `HologramModelLoadsPerPlayerPerTick` | 8 | The same, for all of one player's chips together |
+| `HologramModelLoadsServerPerTick` | 32 | The same, for every chip on the server |
 | `AllowAnyHologramModel` | true | When false only cube, sphere and plane work |
 | `HideOthersChat` | false | When false `hideChat` only hides the chip owner's own lines |
+| `ChatRunsPerSpeakerPerSecond` | 2 | Chat lines from one player that reach chips per second; later lines reach no chip |
 | `MaxHologramScale` / `MaxHologramDistance` | 50 / 8192 | Clamped |
 | `MaxAcceleration` | 10000 | Forces are capped at this × mass |
-| `MaxFindRange` / `MaxFindResults` / `FindsPerSecond` | 4096 / 64 / 10 | Clamped / cut / empty result |
-| `SoundsPerSecond`, `PrintsPerSecond` | 4, 4 | Extra calls do nothing |
+| `MaxFindRange` / `MaxFindResults` / `FindsPerSecond` | 4096 / 64 / 10 | Clamped / cut / empty result. `findInSphere` and `findInBox` also count against the owner's and server's physics queries per tick (`PhysicsQueriesPerOwnerPerTick`, `PhysicsQueriesPerTick` in `CircuitPolicy`); over them they return an empty array and `findCanQuery()` reads 0. A find costs one op per 16 objects it touched, plus one per result |
+| `SoundsPerSecond`, `PrintsPerSecond` | 4, 4 | Extra calls do nothing. `soundPlay` also shares the owner's and server's sound windows with sound emitters (`SoundsPerPlayerPerSecond`, `SoundsPerSecondTotal`) |
 | `MaxPrintLength` | 256 | Text is cut |
 
 Building data costs ops in proportion to its size, on top of the call's own cost: array and
@@ -203,6 +208,10 @@ A chip that halts shows its error in red above it and stops running until it is 
 reprogrammed; other chips and the server keep running. Programs are also limited in how deeply
 expressions and blocks may nest (the host's own call depth), which only matters for very
 unusual code: "The program is nested too deeply".
+
+A chip with nothing to do (no interval, timer, `runOnTick` or tick event, nothing spent lately)
+costs the host nothing per tick until an input, a chat line or a reset wakes it. The inspect and
+wire tools show a chip's ops and CPU time for its last tick at the start of its readout.
 
 ## Samples
 

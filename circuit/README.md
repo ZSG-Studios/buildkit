@@ -72,8 +72,46 @@ The **Expression Chip** tool programs chips in a language that follows Wiremod's
 ## With Sandbox wires
 Number and on/off ports show up in Sandbox's own wiring, so you can drive a light, thruster or door from a gate, or feed a button into a gate, with the normal Sandbox link tool. The Circuit wire tool connects Circuit components to each other.
 
-## Limits
-Each component evaluates at most a few times per tick: a gate wired into itself carries on next tick instead of freezing the server. Each player can own at most 1000 Circuit components and place 10 a second and wire (or unwire) 30 a second through the Circuit tools; physics components push with at most 10000 units/s² × mass, beams reach at most 4096 units, a sound emitter plays at most 4 sounds a second and all of one player's emitters together at most 20, and a target finder looks 10 times a second. Forcers, weld latches and data sockets only act on what their owner may touch: their own props, props nobody owns, never another player. Servers can change all of these (`CircuitPolicy`).
+## Performance and limits
+Circuit is built for busy servers (64 players and more, each with wired contraptions and chips). Every component evaluates at most a few times per tick, so a gate wired into itself carries on next tick instead of freezing the server, and each per-tick pass costs only what is active: idle gates, unlinked outputs and idle chips cost nothing per tick. Forcers, weld latches and data sockets only act on what their owner may touch: their own props, props nobody owns, never another player.
+
+Every budget below is in the policy objects (`CircuitPolicy`, its `Components`, and `CircuitChipPolicy`), so a server (DarkRP Next, for example) can tune it; 0 turns a budget off where noted.
+
+| Budget | Default | Per | Protects |
+|---|---|---|---|
+| `MaxComponentsPerPlayer` | 1000 | player | object count from one player |
+| `MaxComponentsTotal` | 0 (off) | server | object count on the server |
+| `SpawnsPerSecond` / `LinksPerSecond` | 10 / 30 | player | spawn and wire spam |
+| `MaxWiresPerComponent` / `MaxWiresPerPlayer` | 64 / 2000 | component / player | network objects (each wire is 2) and the joiner snapshot |
+| `MaxEvaluationsPerTick` | 4 | component | feedback loops |
+| `MaxWorkPerTick` | 20000 | server | evaluations per tick |
+| `MaxWorkPerOwnerPerTick` | 2000 | player | one player's busy circuits starving everyone else's (owners are served in turn) |
+| `PruneComponentsPerTick` | 64 | server | the tidy-up sweep's cost per tick |
+| `ReadoutEveryTicks` / `MaxReadoutChars` | 5 / 256 | watcher | readout traffic: only a player aiming the inspect or wire tool at a component gets its readout |
+| `ReadoutWatchesPerSecond` | 10 | player | watch-request spam |
+| `PhysicsQueriesPerOwnerPerTick` / `PhysicsQueriesPerTick` | 64 / 512 | player / server | traces and sphere queries (rangers, forcers, finders, chip finds) |
+| `RangerTracesPerSecond` | 20 | ranger | traces from one ranger |
+| `FinderScansPerSecond` / `FinderMaxRange` | 10 / 2048 | finder | sphere queries and how much they touch |
+| `SocketScansPerSecond` | 4 | socket | plug searches |
+| `SoundsPerSecond` / `SoundsPerPlayerPerSecond` / `SoundsPerSecondTotal` | 4 / 20 / 200 | emitter / player / server | sound broadcasts (chip sounds share the player's and server's windows) |
+| `ScreenUpdatesPerSecond` | 8 | screen | screen traffic: changes in between are batched |
+| `DisplayCharsPerPlayerPerSecond` | 32768 | player | text and picture traffic from all of one player's screens |
+| `MaxPressDistance` / `PressesPerSecond` | 200 / 10 | player | pressing other players' buttons from afar or in a loop |
+| `MaxAcceleration`, `MaxRange`, `MaxHoverSpeed`, `MaxCameraDistance` | 10000, 4096, 1000, 4096 | component | physics and reach |
+| `MaxChipsPerPlayer` | 32 | player | chips |
+| `OpsPerTick` / `SoftOpsPerTick` / `OpsBurst` | 4000 / 500 / 20000 | chip | interpreted work per tick and on average |
+| `TimePerRunMs` / `SoftTimePerTickMs` / `TimeBurstMs` | 50 / 8 / 1000 | chip | CPU time per run and on average |
+| `OwnerTimePerTickMs` | 8 | player | CPU time of all of one player's chips per tick (at least `SoftTimePerTickMs`) |
+| `ServerTimePerTickMs` | 12 | server | CPU time of every chip per tick (at least `SoftTimePerTickMs`); chips take turns across owners |
+| `CompilesPerSecond` | 4 | player | compiles from the tool and from scripted `reset()` |
+| `CompileCacheEntries` | 64 | server | recompiling the same program (pasting many copies compiles once) |
+| `ChatRunsPerSpeakerPerSecond` | 2 | speaker | chat spam running other players' chips |
+| `MaxHologramsPerChip` / `MaxHologramsPerPlayer` / `MaxHologramsTotal` | 64 / 128 / 4096 | chip / player / server | networked hologram objects |
+| `HologramModelLoadsPerTick` / `HologramModelLoadsPerPlayerPerTick` / `HologramModelLoadsServerPerTick` | 4 / 8 / 32 | chip / player / server | model loads |
+| `FindsPerSecond`, `MaxFindRange`, `MaxFindResults` | 10, 4096, 64 | chip | find queries (they also use the physics query budget) |
+| `MaxChipMemoryCells`, `MaxTimers`, `PrintsPerSecond` | 131072, 32, 4 | chip | memory, timers and chat output |
+
+Measured in the play-mode tests (one machine, scripts interpreted): an idle tick with about 520 live gates costs 0.26 ms (1.9 ms when every component is swept every tick); 100 idle chips add almost nothing once they sleep (0.17 ms per tick including the sweep, 0.75 ms before chips slept); detaching 200 components costs about 1–2 ms; compiling a small program costs about 0.25–0.6 ms and a cache hit 0.02 ms. The integration scale test's 2000 wired gates tick idle in about 0.4 ms.
 
 ## Known limits
 Accepted trade-offs, with the reason:
@@ -91,6 +129,17 @@ Accepted trade-offs, with the reason:
 - **Components nobody owns share one sound rate.** Sound emitters whose owner has left (or that were never owned) count together as one player for `SoundsPerPlayerPerSecond`, so between them they start at most 20 sounds a second. Giving each one its own window would let orphaned emitters escape the per-owner limit.
 - **The chip memory walk's time isn't asserted by tests.** The walk after each run is timed into the tick's CPU time, so the soft time quota covers it, but how long it takes depends on the host; the tests check only that its timer is stopped afterwards.
 - **Unused chip editor phrases.** `circuit.chip.editor.saved` and `circuit.chip.editor.deleted` are no longer shown (saving and deleting are silent) but stay in the phrase files, because released phrase keys stay stable.
+- **Readouts are cut and per watcher.** The inspect and wire tools show at most `MaxReadoutChars` (256) characters of a component's ports, ending in "…", and only for what you aim at or pinned; a chip's readout starts with its ops and CPU µs. Syncing every readout to everyone cost megabytes a second on a full server.
+- **A screen shows its newest content at most 8 times a second.** Faster changes in between are skipped, not queued; a player whose screens send more than `DisplayCharsPerPlayerPerSecond` characters in a second sees updates wait for the next second. Same-colour pixel runs aren't merged into one draw (the look can't be checked by the automated tests).
+- **Busy circuits run a tick late under load.** When an owner passes `MaxWorkPerOwnerPerTick` (or the server `MaxWorkPerTick`), the rest of their components evaluate next tick; when chips pass `OwnerTimePerTickMs` or `ServerTimePerTickMs`, their timers and intervals run on a later tick (late, not lost) and input changes are handled on the chip's next turn. A chip's own soft time allowance is never cut by the group budgets.
+- **Sensors keep their last reading when the physics budget is spent.** A ranger, forcer or finder over its owner's or the server's queries this tick keeps its outputs; a chip's find returns an empty array and `findCanQuery()` reads 0. A ranger traces at most 20 times a second, a forcer with Force 0 doesn't trace (its Hit output reads off), a socket looks for plugs 4 times a second, and a finder looks no further than 2048 units.
+- **Ownership changes are picked up by the sweep.** Per-owner counts (components, wires, chips) follow an owner given right after placing at once, but a later ownership transfer is noticed when the sweep reaches the component (at most a few seconds on a large server).
+- **New Sandbox links on a Circuit output start repeating when the sweep finds them.** A changed value is sent down a new stock Sandbox link at once; repeating an unchanged value every tick (for thrusters) starts when the sweep reaches the component, at most a few seconds on a large server.
+- **Wires pasted with Blueprint count toward `MaxWiresPerPlayer` but aren't refused.** The cap is checked when a player wires; a paste brings its wires as they were.
+- **Chip sounds reach every client.** They share the owner's and server's sound windows, but aren't filtered by distance (scripts can't pick connections by position cheaply).
+- **No per-player ops budget.** Chips are bounded per player and server by CPU time (`OwnerTimePerTickMs`, `ServerTimePerTickMs`), which covers what ops would; a separate `OpsPerPlayerPerTick` wasn't added.
+- **A chip's holograms removed by something else count until the chip next runs.** A sleeping chip doesn't check its holograms every tick, so one deleted by cleanup keeps counting toward the caps until the chip wakes.
+- **Wire beams and screens draw only within 3000 units of your view** (`CircuitView.DrawDistance`), and never on a dedicated server, so a full map doesn't draw thousands of lines and pixels every frame.
 
 ## Not automated
 These need a person with mouse and keyboard in a real game:
@@ -111,3 +160,6 @@ These need a person with mouse and keyboard in a real game:
 - Copying or uploading to someone else's chip (`not_yours`): the host has access to everything in a single-player test.
 - A second player's chat reaching another player's chip (and not being hidden by it): a single-player test has one connection, so this is tested with a chip owned by nobody.
 - Chips duplicated or saved through Sandbox's UI and pasted with Blueprint (cloning is tested).
+- Readouts over the network: the inspect and wire tools ask the host to watch what they aim at, and the status line fills in on a client (the tests check the host side and the per-watcher filter, not a second machine).
+- Screens and the camera on a client: text, console and digital screens update at most 8 times a second and stop drawing past 3000 units; the camera controller's view reaches only the seated player.
+- Pressing a button from across the map does nothing; pressing it by hand works.
