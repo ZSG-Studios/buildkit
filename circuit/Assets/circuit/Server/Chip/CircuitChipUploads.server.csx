@@ -12,8 +12,6 @@
 /// </summary>
 public static class CircuitChipUploads
 {
-	static readonly CircuitRateLimit compiles = new();
-
 	/// <summary>
 	/// The catalogue id chips are spawned under.
 	/// </summary>
@@ -70,7 +68,7 @@ public static class CircuitChipUploads
 	{
 		if ( request?.Caller is null ) return CircuitChipResult.Refuse( "circuit.refuse.unavailable" );
 		if ( !request.Target.IsValid() ) return CircuitChipResult.Refuse( "circuit.refuse.no_target" );
-		if ( !compiles.TryUse( request.Caller.Id, Time.NowDouble, CircuitChipPolicy.Current().CompilesPerSecond ) ) return CircuitChipResult.Refuse( "circuit.refuse.too_fast" );
+		if ( !Compiles().TryUse( request.Caller.Id, Time.NowDouble, CircuitChipPolicy.Current().CompilesPerSecond ) ) return CircuitChipResult.Refuse( "circuit.refuse.too_fast" );
 
 		CircuitChipSystem.Restart( request.Target );
 		return CircuitChipResult.Done( null, Halt( request.Target ) );
@@ -79,7 +77,7 @@ public static class CircuitChipUploads
 	/// <summary>
 	/// The compile rate limit (checks, uploads and resets per player per second), for tests.
 	/// </summary>
-	public static CircuitRateLimit Compiles() => compiles;
+	public static CircuitRateLimit Compiles() => CircuitLimits.Compiles();
 
 	static string Halt( CircuitChipComponent chip )
 	{
@@ -99,7 +97,7 @@ public static class CircuitChipUploads
 
 		var packed = request.Bundle ?? "";
 		if ( packed.Length > policy.MaxUploadChars ) return CircuitChipResult.Refuse( "circuit.chip.refuse.too_big" );
-		if ( !compiles.TryUse( request.Caller.Id, Time.NowDouble, policy.CompilesPerSecond ) ) return CircuitChipResult.Refuse( "circuit.refuse.too_fast" );
+		if ( !Compiles().TryUse( request.Caller.Id, Time.NowDouble, policy.CompilesPerSecond ) ) return CircuitChipResult.Refuse( "circuit.refuse.too_fast" );
 
 		bundle = CircuitChipBundle.Unpack( packed, policy.MaxIncludes );
 		if ( bundle is null ) return CircuitChipResult.Refuse( "circuit.chip.refuse.bad_upload" );

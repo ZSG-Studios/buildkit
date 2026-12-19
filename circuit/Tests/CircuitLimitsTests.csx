@@ -28,6 +28,24 @@ public static class CircuitLimitsTests
 			rate.Clear();
 			check.Equal( 0, rate.Count( who ), "clear forgets" );
 
+			// Players whose actions have all left the window are forgotten.
+			var gone = Guid.NewGuid();
+			rate.TryUse( gone, 20, 5 );
+			rate.TryUse( who, 20.5, 5 );
+			check.Equal( 2, rate.Players, "two players on record" );
+			rate.TryUse( who, 21.2, 5 );
+			check.Equal( 1, rate.Players, "a player whose actions all expired is forgotten a window later" );
+			check.Equal( 2, rate.Count( who ), "while the others keep theirs" );
+			check.Equal( 1, rate.Prune( 30 ), "pruning later forgets the rest" );
+			check.Equal( 0, rate.Players, "so nobody is left" );
+
+			// One reset clears every Circuit rate, the chip compiles included.
+			check.True( CircuitChipUploads.Compiles() == CircuitLimits.Compiles(), "the chip tool uses Circuit's compile window" );
+			CircuitLimits.Compiles().TryUse( who, 40, 5 );
+			CircuitLimits.Sounds().TryUse( who, 40, 5 );
+			CircuitLimits.Reset();
+			check.Equal( 0, CircuitLimits.Compiles().Players + CircuitLimits.Sounds().Players, "reset clears compiles and sounds" );
+
 			// Owned components.
 			var owned = CircuitLimits.Owned( Connection.Local );
 			var mine = rig.Spawn( "gate.add" );

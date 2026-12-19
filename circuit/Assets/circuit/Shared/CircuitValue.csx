@@ -115,14 +115,16 @@ public sealed class CircuitValue
 	}
 
 	/// <summary>
-	/// A Vector value.
+	/// A Vector value. Infinite and NaN axes become 0, like numbers.
 	/// </summary>
-	public static CircuitValue Of( Vector3 vector ) => new CircuitValue( CircuitType.Vector ) { vector = vector };
+	public static CircuitValue Of( Vector3 vector ) => new CircuitValue( CircuitType.Vector ) { vector = new Vector3( Finite( vector.x ), Finite( vector.y ), Finite( vector.z ) ) };
 
 	/// <summary>
-	/// An Angle value.
+	/// An Angle value. Infinite and NaN axes become 0, like numbers.
 	/// </summary>
-	public static CircuitValue Of( Angles angle ) => new CircuitValue( CircuitType.Angle ) { angle = angle };
+	public static CircuitValue Of( Angles angle ) => new CircuitValue( CircuitType.Angle ) { angle = new Angles( Finite( angle.pitch ), Finite( angle.yaw ), Finite( angle.roll ) ) };
+
+	static float Finite( float value ) => float.IsFinite( value ) ? value : 0;
 
 	/// <summary>
 	/// An Entity value. A destroyed object reads as no object.

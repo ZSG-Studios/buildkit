@@ -11,6 +11,9 @@ public static class CircuitValueTests
 		check.Equal( 2.5, CircuitValue.Of( 2.5 ).Number, "number kept" );
 		check.Equal( 0.0, CircuitValue.Of( double.NaN ).Number, "NaN becomes 0" );
 		check.Equal( 0.0, CircuitValue.Of( double.PositiveInfinity ).Number, "infinity becomes 0" );
+		check.True( CircuitValue.Of( new Vector3( float.NaN, 1, float.PositiveInfinity ) ).Vector == new Vector3( 0, 1, 0 ), "NaN and infinite vector axes become 0" );
+		check.True( CircuitValue.Of( new Vector3( float.NaN, 0, 0 ) ).Same( CircuitValue.Of( Vector3.Zero ) ), "so a NaN vector is the zero vector, as a NaN number is 0" );
+		check.True( CircuitValue.Of( new Angles( float.NaN, 90, float.NegativeInfinity ) ).Angle == new Angles( 0, 90, 0 ), "and angle axes too" );
 		check.Equal( CircuitType.Bool, CircuitValue.Of( true ).Type, "Of(bool) is a Bool" );
 		check.Equal( 1.0, CircuitValue.Of( true ).Number, "true reads 1" );
 		check.Equal( "hi", CircuitValue.Of( "hi" ).Text, "text kept" );

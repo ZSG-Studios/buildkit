@@ -1,7 +1,8 @@
 /// <summary>
 /// Display: plays its sound from where it is each time Play turns on, and stops it when Play
 /// turns off. Volume (0–1) and Pitch (0.5–2) inputs override its settings while above 0.
-/// The host plays at most the policy's SoundsPerSecond per emitter. Play is also a Sandbox signal input.
+/// The host plays at most the policy's SoundsPerSecond per emitter and SoundsPerPlayerPerSecond for
+/// all of its owner's emitters together. Play is also a Sandbox signal input.
 /// </summary>
 [Title( "#circuit.component.sound_emitter" ), Icon( "volume_up" )]
 public sealed class CircuitSoundEmitter : CircuitComponent
@@ -94,6 +95,9 @@ public sealed class CircuitSoundEmitter : CircuitComponent
 
 		recent.RemoveAll( t => now - t >= 1 || t > now );
 		if ( recent.Count >= CircuitHost.Limits().SoundsPerSecond ) return false;
+
+		var perOwner = CircuitHost.Hooks().Sound;
+		if ( perOwner is null || !perOwner( this, now ) ) return false;
 
 		recent.Add( now );
 		Played++;

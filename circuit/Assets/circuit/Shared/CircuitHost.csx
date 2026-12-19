@@ -71,6 +71,12 @@ public sealed class CircuitHostHooks
 	/// have joined that channel.
 	/// </summary>
 	public System.Action<CircuitComponent, CircuitMessage> Send { get; set; }
+
+	/// <summary>
+	/// Whether a sound emitter may start a sound at a time (in Time.NowDouble seconds) under its
+	/// owner's sound rate (all of one player's emitters together). Counts the sound when it's allowed.
+	/// </summary>
+	public System.Func<CircuitComponent, double, bool> Sound { get; set; }
 }
 
 /// <summary>

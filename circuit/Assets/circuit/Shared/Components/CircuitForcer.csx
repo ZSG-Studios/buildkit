@@ -2,7 +2,8 @@
 /// Physics: pushes whatever its beam (straight out of its face) touches, every tick, along the
 /// beam: Force is the push as an acceleration in units per second squared (negative pulls). The
 /// Length input overrides its beam length while above 0. The push stays within the policy's
-/// MaxAcceleration and the beam within MaxRange. Force and Hit are also Sandbox signal ports.
+/// MaxAcceleration and the beam within MaxRange. It leaves alone what its owner has no access to
+/// (another player's props, another player). Force and Hit are also Sandbox signal ports.
 /// </summary>
 [Title( "#circuit.component.forcer" ), Icon( "keyboard_double_arrow_right" )]
 public sealed class CircuitForcer : CircuitComponent
@@ -66,6 +67,7 @@ public sealed class CircuitForcer : CircuitComponent
 	{
 		var trace = CircuitPhysics.Beam( this, Reach );
 		var body = trace.Hit && trace.GameObject.IsValid() ? trace.GameObject.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndAncestors ) : null;
+		if ( body is not null && !CircuitPhysics.MayTouch( this, body.GameObject ) ) body = null;
 
 		Set( "Hit", body is not null );
 		LastTarget = body?.GameObject;

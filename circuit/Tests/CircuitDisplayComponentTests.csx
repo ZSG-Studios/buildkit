@@ -167,6 +167,25 @@ public static class CircuitDisplayComponentTests
 		check.Equal( rate, played, "the host plays at most SoundsPerSecond a second" );
 		check.True( emitter.Start( 1001 ), "and more a second later" );
 
+		// All of one owner's emitters share SoundsPerPlayerPerSecond.
+		var limits = CircuitHost.Limits();
+		var perPlayer = limits.SoundsPerPlayerPerSecond;
+		try
+		{
+			CircuitLimits.Reset();
+			limits.SoundsPerPlayerPerSecond = 3;
+			var other = (CircuitSoundEmitter)rig.Spawn( "display.sound_emitter" );
+			var first = emitter.Start( 2000 ) && emitter.Start( 2000 ) && other.Start( 2000 );
+			check.True( first, "three sounds from two emitters fit" );
+			check.True( !other.Start( 2000 ) && !emitter.Start( 2000 ), "a fourth from either doesn't" );
+			check.True( other.Start( 2001 ), "a second later it does" );
+		}
+		finally
+		{
+			limits.SoundsPerPlayerPerSecond = perPlayer;
+			CircuitLimits.Reset();
+		}
+
 		var count = emitter.Played;
 		rig.Feed( emitter, "Play", true );
 		check.Equal( count + 1, emitter.Played, "Play turning on plays it" );

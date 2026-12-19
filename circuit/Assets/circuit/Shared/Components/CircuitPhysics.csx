@@ -107,15 +107,22 @@ public static class CircuitPhysics
 	}
 
 	/// <summary>
-	/// Whether <paramref name="component"/> may weld or no-collide <paramref name="target"/>: it
-	/// belongs to nobody, or the component's owner has access to it (so a latch can't grab
-	/// another player's props).
+	/// Whether <paramref name="component"/> may act on <paramref name="target"/> (weld, no-collide,
+	/// push or plug into it): it belongs to nobody and isn't a player, or the component's owner has
+	/// access to it. So a latch can't grab, a forcer can't push and a socket can't take another
+	/// player's props, or another player.
 	/// </summary>
-	public static bool MayJoin( CircuitComponent component, GameObject target )
+	public static bool MayTouch( CircuitComponent component, GameObject target )
 	{
 		if ( !component.IsValid() || !target.IsValid() ) return false;
 
 		var ownable = target.Components.Get<Ownable>( FindMode.EverythingInSelfAndAncestors );
-		return !ownable.IsValid() || OwnableExtensions.HasAccess( target, component.Owner );
+		var player = OwnableExtensions.FindPlayer( target );
+		return (!ownable.IsValid() && player is null) || OwnableExtensions.HasAccess( target, component.Owner );
 	}
+
+	/// <summary>
+	/// Whether <paramref name="component"/> may weld or no-collide <paramref name="target"/> (see <see cref="MayTouch"/>).
+	/// </summary>
+	public static bool MayJoin( CircuitComponent component, GameObject target ) => MayTouch( component, target );
 }

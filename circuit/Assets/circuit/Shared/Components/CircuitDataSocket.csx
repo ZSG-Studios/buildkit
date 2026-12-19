@@ -1,6 +1,7 @@
 /// <summary>
 /// Comms: the fixed end of a data connection. Every tick without a plug it takes the nearest free
-/// data plug within its Range, welding the plug's prop to its own if Weld is set and its owner has
+/// data plug within its Range whose owner its own owner has access to (a plug nobody owns is free
+/// to take), welding the plug's prop to its own if Weld is set and its owner has
 /// access to that prop. Once plugged, its A–D inputs come out of the plug's OutA–OutD and the
 /// plug's come out of its own. It lets go when Eject turns on, or when the plug is pulled beyond
 /// twice its Range. Eject and Connected are also Sandbox signal ports.
@@ -96,7 +97,7 @@ public sealed class CircuitDataSocket : CircuitComponent
 	}
 
 	/// <summary>
-	/// The nearest free plug within Range, or null.
+	/// The nearest free plug within Range that its owner has access to, or null.
 	/// </summary>
 	public CircuitDataPlug Nearest()
 	{
@@ -106,6 +107,7 @@ public sealed class CircuitDataSocket : CircuitComponent
 		foreach ( var plug in Scene.GetAllComponents<CircuitDataPlug>() )
 		{
 			if ( !plug.IsValid() || !plug.Active || plug.Socket.IsValid() || plug.GameObject.Root == GameObject.Root ) continue;
+			if ( !CircuitPhysics.MayTouch( this, plug.GameObject ) ) continue;
 
 			var distance = plug.WorldPosition.Distance( WorldPosition );
 			if ( distance > bestDistance ) continue;
@@ -122,7 +124,7 @@ public sealed class CircuitDataSocket : CircuitComponent
 	/// </summary>
 	public bool Connect( CircuitDataPlug plug )
 	{
-		if ( !Networking.IsHost || Plug.IsValid() || !plug.IsValid() || plug.Socket.IsValid() ) return false;
+		if ( !Networking.IsHost || Plug.IsValid() || !plug.IsValid() || plug.Socket.IsValid() || !CircuitPhysics.MayTouch( this, plug.GameObject ) ) return false;
 
 		Plug = plug;
 		plug.Socket = this;

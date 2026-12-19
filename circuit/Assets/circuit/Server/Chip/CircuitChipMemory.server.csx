@@ -6,7 +6,9 @@
 /// Measures how much a chip's program keeps alive between runs, in cells: every array entry and
 /// table entry is one cell, and every string one cell plus one per 16 characters (table keys
 /// too). Everything reachable from the chip's globals, $X snapshots and changed() values counts;
-/// an array or table reached twice counts once, a string stored twice counts twice. A chip over
+/// an array or table reached twice counts once, a string stored twice counts twice (scripts can't
+/// tell string objects apart: <c>==</c> on objects compares text, and ReferenceEqualityComparer and
+/// RuntimeHelpers are unavailable; counting equal text once would let a chip keep many real copies). A chip over
 /// the policy's MaxChipMemoryCells halts.
 ///
 /// Measuring walks the values, so it isn't done after every run: only once the ops spent since

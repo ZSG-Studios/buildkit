@@ -35,6 +35,13 @@ public static class CircuitChipStringLibTests
 			check.Equal( "", rig.Str( "\"ab\":repeat(-1)" ), "repeat negative" );
 			check.Equal( 3.0, rig.Num( "\"a,b,c\":explode(\",\"):count()" ), "explode count" );
 			check.Equal( "b", rig.Str( "\"a,b,c\":explode(\",\")[2, string]" ), "explode parts" );
+			check.Equal( 5.0, rig.Num( "\"hello\":explode(\"\"):count()" ), "explode with no separator gives characters" );
+			policy.MaxCollectionItems = 3;
+			check.Equal( 3.0, rig.Num( "\"abcdef\":explode(\"\"):count()" ), "explode into characters stops at MaxCollectionItems" );
+			check.Equal( 3.0, rig.Num( "\"a,b,c,d,e\":explode(\",\"):count()" ), "and so does splitting" );
+			check.Equal( "c", rig.Str( "\"a,b,c,d,e\":explode(\",\")[3, string]" ), "keeping the first parts whole" );
+			check.Equal( "c", rig.Str( "\"a,b,c\":explode(\",\")[3, string]" ), "exactly the cap keeps the last part" );
+			policy.Reset();
 			check.Equal( 1.0, rig.Num( "\"hello\":startsWith(\"he\")" ), "startsWith" );
 			check.Equal( 0.0, rig.Num( "\"hello\":endsWith(\"he\")" ), "endsWith" );
 			check.Equal( 12.5, rig.Num( "\"12.5\":toNumber()" ), "toNumber" );

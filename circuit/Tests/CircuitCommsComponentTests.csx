@@ -148,5 +148,11 @@ public static class CircuitCommsComponentTests
 		check.True( socket.Plug == welded && socket.Hold.IsValid(), "with Weld set, the plug's prop is welded in" );
 		rig.Feed( socket, "Eject", true );
 		check.True( socket.Hold is null, "and let go on eject" );
+
+		// Only plugs its owner has access to.
+		Ownable.Set( body, Connection.Local );
+		check.True( socket.Nearest() is null && !socket.Connect( welded ), "an owned plug isn't taken by a socket nobody owns" );
+		Ownable.Set( socket.GameObject, Connection.Local );
+		check.True( socket.Nearest() == welded, "but is by its owner's socket" );
 	}
 }

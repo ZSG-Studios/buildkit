@@ -137,5 +137,23 @@ public static class CircuitSensorComponentTests
 		check.True( !finder.Wants( finder.GameObject ), "it never targets itself" );
 		finder.Props = true;
 		check.True( finder.Wants( near ), "a prop is wanted" );
+
+		// How often it looks.
+		var limits = CircuitHost.Limits();
+		var scans = limits.FinderScansPerSecond;
+		try
+		{
+			limits.FinderScansPerSecond = 10;
+			check.True( finder.Due( 5000 ), "the first look is due" );
+			check.True( !finder.Due( 5000.05 ), "not again within a tenth of a second" );
+			check.True( finder.Due( 5000.2 ), "but after it" );
+			check.True( finder.Due( 100 ), "a clock that went back (a map change) looks at once" );
+			limits.FinderScansPerSecond = 0;
+			check.True( finder.Due( 100 ) && finder.Due( 100 ), "0 looks every tick" );
+		}
+		finally
+		{
+			limits.FinderScansPerSecond = scans;
+		}
 	}
 }

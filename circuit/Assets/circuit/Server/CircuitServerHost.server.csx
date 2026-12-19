@@ -9,7 +9,8 @@ CircuitHost.Hooks().OutputChanged = ( CircuitComponent source, CircuitPort port 
 CircuitHost.Hooks().InputChanged = ( CircuitComponent component ) => CircuitSystem.InputChanged( component );
 CircuitHost.Hooks().Tick = () => CircuitSystem.TickIfDue();
 CircuitHost.Hooks().Link = ( CircuitLinkRequest request ) => CircuitLimits.Link( request );
-CircuitHost.Hooks().Unlink = ( Connection caller, CircuitComponent target, string input ) => CircuitWiring.Unlink( caller, target, input );
+CircuitHost.Hooks().Unlink = ( Connection caller, CircuitComponent target, string input ) => CircuitLimits.Unlink( caller, target, input );
+CircuitHost.Hooks().Sound = ( CircuitComponent component, double now ) => CircuitLimits.CheckSound( component, now );
 CircuitHost.Hooks().Spawn = ( CircuitSpawnRequest request ) => CircuitLimits.Spawn( request );
 CircuitHost.Hooks().Limits = () => CircuitPolicy.Current().Components;
 CircuitHost.Hooks().Join = ( CircuitComponent component, string channel ) => CircuitBus.Join( component, channel );

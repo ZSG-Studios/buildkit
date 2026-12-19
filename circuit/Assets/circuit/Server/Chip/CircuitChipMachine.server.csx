@@ -244,7 +244,10 @@ public sealed class CircuitChipMachine
 			if ( global.Kind == CircuitChipGlobalKind.Plain && !Code.Program.Strict ) r.Globals[global.Slot] = CircuitChipValues.Default( global.Type );
 		}
 
+		// The measure is timed into the tick's CPU time, so the soft time quota covers it too.
+		r.Quota.Start();
 		var memory = CircuitChipMemory.Check( r );
+		r.Quota.Stop();
 		if ( memory is not null )
 		{
 			r.Halt( memory );

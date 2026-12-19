@@ -4,7 +4,8 @@
 
 /// <summary>
 /// A one-second sliding window of one kind of action per player, so a modified client can't make
-/// the host spawn or wire every frame.
+/// the host spawn or wire every frame. A player whose actions have all left the window is
+/// forgotten (at most once per window), so players who left don't stay on record.
 /// </summary>
 public sealed class CircuitRateLimit
 {
@@ -14,6 +15,7 @@ public sealed class CircuitRateLimit
 	public const double Window = 1;
 
 	readonly Dictionary<Guid, List<double>> times = new();
+	double prunedAt = double.NegativeInfinity;
 
 	/// <summary>
 	/// Drops this player's times older than the window (or from a later clock, after a map change),
@@ -22,6 +24,7 @@ public sealed class CircuitRateLimit
 	/// </summary>
 	public bool TryUse( Guid player, double now, int perSecond )
 	{
+		if ( now - prunedAt >= Window || now < prunedAt ) Prune( now );
 		if ( perSecond <= 0 ) return true;
 
 		if ( !times.TryGetValue( player, out var recent ) )
@@ -30,11 +33,30 @@ public sealed class CircuitRateLimit
 			times[player] = recent;
 		}
 
-		recent.RemoveAll( t => now - t >= Window || t > now );
+		recent.RemoveAll( t => Stale( t, now ) );
 		if ( recent.Count >= perSecond ) return false;
 
 		recent.Add( now );
 		return true;
+	}
+
+	/// <summary>
+	/// Forgets every player whose actions have all left the window at <paramref name="now"/>.
+	/// Returns how many were forgotten.
+	/// </summary>
+	public int Prune( double now )
+	{
+		prunedAt = now;
+
+		var gone = new List<Guid>();
+		foreach ( var entry in times )
+		{
+			entry.Value.RemoveAll( t => Stale( t, now ) );
+			if ( entry.Value.Count == 0 ) gone.Add( entry.Key );
+		}
+
+		foreach ( var player in gone ) times.Remove( player );
+		return gone.Count;
 	}
 
 	/// <summary>
@@ -43,7 +65,18 @@ public sealed class CircuitRateLimit
 	public int Count( Guid player ) => times.TryGetValue( player, out var recent ) ? recent.Count : 0;
 
 	/// <summary>
+	/// How many players are on record.
+	/// </summary>
+	public int Players => times.Count;
+
+	/// <summary>
 	/// Forgets every player's actions.
 	/// </summary>
-	public void Clear() => times.Clear();
+	public void Clear()
+	{
+		times.Clear();
+		prunedAt = double.NegativeInfinity;
+	}
+
+	static bool Stale( double time, double now ) => now - time >= Window || time > now;
 }

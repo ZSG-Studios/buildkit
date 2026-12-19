@@ -107,19 +107,31 @@ public static class CircuitChipStringLib
 		return string.Concat( Enumerable.Repeat( text, (int)count ) );
 	}
 
+	/// <summary>
+	/// <paramref name="text"/> split at every <paramref name="separator"/> (into characters when it's
+	/// empty), at most MaxCollectionItems parts. Paid for before anything is built, and no part past
+	/// the cap is built.
+	/// </summary>
 	static object Explode( CircuitChipRuntime runtime, string text, string separator )
 	{
-		var array = new CircuitChipArray();
-		var parts = separator.Length == 0 ? text.Select( x => x.ToString() ).ToArray() : text.Split( separator );
-		runtime.Spend( parts.Length / 4 );
+		var max = Math.Clamp( runtime.Policy.MaxCollectionItems, 0, int.MaxValue - 1 );
 		runtime.SpendText( text.Length );
 
-		foreach ( var part in parts )
+		var array = new CircuitChipArray();
+		if ( max == 0 ) return array;
+
+		if ( separator.Length == 0 )
 		{
-			if ( array.Count >= runtime.Policy.MaxCollectionItems ) break;
-			array.Items.Add( part );
+			var count = Math.Min( text.Length, max );
+			runtime.Spend( count / 4 );
+			for ( var i = 0; i < count; i++ ) array.Items.Add( text[i].ToString() );
+			return array;
 		}
 
+		// One more part than kept: the last holds the unsplit rest, which is dropped.
+		var parts = text.Split( separator, max + 1, StringSplitOptions.None );
+		runtime.Spend( parts.Length / 4 );
+		for ( var i = 0; i < parts.Length && i < max; i++ ) array.Items.Add( parts[i] );
 		return array;
 	}
 

@@ -63,6 +63,18 @@ public static class CircuitPhysicsComponentTests
 		rig.Feed( forcer, "Force", double.NaN );
 		forcer.Push();
 		check.True( forcer.LastForce == Vector3.Zero, "a non-finite force pushes nothing" );
+
+		// Only what its owner has access to.
+		rig.Feed( forcer, "Force", 100.0 );
+		Ownable.Set( box, Connection.Local );
+		forcer.Push();
+		check.True( forcer.LastForce == Vector3.Zero && !CircuitTestRig.Bool( forcer, "Hit" ), "an owned prop isn't pushed by a forcer nobody owns" );
+		var me = Player.FindLocalPlayer();
+		check.True( me is null || !CircuitPhysics.MayTouch( forcer, me.GameObject ), "nor is a player" );
+		Ownable.Set( forcer.GameObject, Connection.Local );
+		forcer.Push();
+		check.True( forcer.LastTarget == box && forcer.LastForce != Vector3.Zero, "but is by its owner's forcer" );
+		check.True( !CircuitPhysics.MayTouch( null, box ), "nothing touches without a component" );
 	}
 
 	static void VectorThruster( CircuitCheck check, CircuitTestRig rig )

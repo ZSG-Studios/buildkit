@@ -2,7 +2,8 @@
 /// The wire tool's host RPCs run the whole action chain for the local player. Link: a cancelled
 /// action wires nothing; a wire's link pair gets its owner before it's spawned, is enabled,
 /// tracked and undone by the player's undo; refusals (not a component, kinds that don't match,
-/// the wire rate) wire and post nothing. Unlink: cancelled keeps the wire, otherwise it goes;
+/// the wire rate) wire and post nothing. Unlink: cancelled keeps the wire, otherwise it goes
+/// (within the wire rate);
 /// an unwired input posts nothing.
 /// </summary>
 public static class CircuitWireToolActionTests
@@ -82,6 +83,14 @@ public static class CircuitWireToolActionTests
 			check.Equal( posted + 1, listener.Posted, "unwiring an unwired input posts nothing" );
 			tool.Unlink( listener, "A" );
 			check.Equal( posted + 1, listener.Posted, "nor does unwiring something that isn't Circuit's" );
+
+			CircuitLimits.Reset();
+			policy.LinksPerSecond = 1;
+			check.True( rig.Wire( a, "Out", c, "A" ) is null && rig.Wire( a, "Out", d, "A" ) is null, "two wires to take off" );
+			tool.Unlink( c, "A" );
+			tool.Unlink( d, "A" );
+			check.True( c.WireInto( "A" ) is null && d.WireInto( "A" ) is not null, "unwiring counts against the wire rate" );
+			policy.LinksPerSecond = 0;
 		}
 		finally
 		{

@@ -172,12 +172,12 @@ Every limit is a field of `CircuitChipPolicy` on the host (defaults shown).
 | `SoftTimePerTickMs` / `TimeBurstMs` | 8 / 1000 ms | Like the soft ops quota, for CPU time |
 | `MaxCallDepth` | 32 | Function calls nested deeper halt the chip |
 | `MaxSourceChars` | 65536 | Upload refused (source plus includes) |
-| `CompilesPerSecond` | 4 | Checks, uploads and resets per player per second; more are refused (`Slow down`) |
-| `ChunksPerSecond` | 24 | Upload chunks per player per second; more spoil the upload |
+| `CompilesPerSecond` | 4 | Checks, uploads and resets per player per second; more are refused (`Slow down a little`) |
+| `ChunksPerSecond` | 24 | Upload chunks and copies (secondary fire) per player per second; more spoil the upload, or refuse the copy |
 | `MaxIncludes` | 16 | Compile error |
 | `MaxStringLength` | 16384 | The chip halts |
 | `MaxCollectionItems` | 4096 | Arrays and tables stop growing (the chip halts) |
-| `MaxChipMemoryCells` | 131072 | Data the chip keeps between runs (globals, `$X` and `changed()` values): one cell per array or table entry, one per string plus one per 16 characters (an array stored twice counts once, a string stored twice counts twice). Over it the chip halts with "Memory quota exceeded" |
+| `MaxChipMemoryCells` | 131072 | Data the chip keeps between runs (globals, `$X` and `changed()` values): one cell per array or table entry, one per string plus one per 16 characters (an array or table stored many times counts once; a string counts each time it is stored, because scripts can't tell one string object from an equal copy). Over it the chip halts with "Memory quota exceeded" |
 | `MaxTimers` | 32 | The chip halts |
 | `MaxChipsPerPlayer` | 32 | Upload refused; pasted chips over it don't start |
 | `MaxHologramsPerChip` / `MaxHologramsPerPlayer` | 64 / 128 | `holoCreate` makes nothing |

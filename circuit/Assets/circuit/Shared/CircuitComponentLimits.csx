@@ -41,4 +41,16 @@ public sealed class CircuitComponentLimits
 	/// How many sounds one sound emitter may start per second.
 	/// </summary>
 	public int SoundsPerSecond { get; set; } = 4;
+
+	/// <summary>
+	/// How many sounds all of one player's sound emitters together may start per second.
+	/// 0 or less: no limit.
+	/// </summary>
+	public int SoundsPerPlayerPerSecond { get; set; } = 20;
+
+	/// <summary>
+	/// How many times per second a target finder looks for targets (each look is a physics query
+	/// over its whole range). 0 or less: every tick.
+	/// </summary>
+	public int FinderScansPerSecond { get; set; } = 10;
 }

@@ -1,6 +1,7 @@
 /// <summary>
-/// Sensor: finds the nearest player or prop within its range every tick (each kind can be turned
-/// off) and reports it, where it is, how far, and how many there are. Its own contraption is never
+/// Sensor: finds the nearest player or prop within its range (each kind can be turned
+/// off) and reports it, where it is, how far, and how many there are. It looks the policy's
+/// FinderScansPerSecond times a second and keeps its outputs in between. Its own contraption is never
 /// a target. Found, Distance and Count are also Sandbox signal outputs.
 /// </summary>
 [Title( "#circuit.component.target_finder" ), Icon( "gps_fixed" )]
@@ -9,6 +10,8 @@ public sealed class CircuitTargetFinder : CircuitComponent
 	float range = 512;
 	bool players = true;
 	bool props = true;
+	double scannedAt = double.NegativeInfinity;
+	readonly HashSet<GameObject> seen = new();
 
 	/// <summary>
 	/// How far it looks, in units (within the policy's MaxRange).
@@ -80,7 +83,23 @@ public sealed class CircuitTargetFinder : CircuitComponent
 		}
 	}
 
-	protected override void Think( float delta ) => Search();
+	protected override void Think( float delta )
+	{
+		if ( Due( Time.NowDouble ) ) Search();
+	}
+
+	/// <summary>
+	/// Whether a tick at <paramref name="now"/> should look again: the policy's FinderScansPerSecond
+	/// allows one look per 1/rate seconds (0 or less: every tick). Records the look when it's due.
+	/// </summary>
+	public bool Due( double now )
+	{
+		var rate = CircuitHost.Limits().FinderScansPerSecond;
+		if ( rate > 0 && now - scannedAt < 1.0 / rate && now >= scannedAt ) return false;
+
+		scannedAt = now;
+		return true;
+	}
 
 	/// <summary>
 	/// Whether <paramref name="root"/> counts as a target with the current settings.
@@ -106,7 +125,7 @@ public sealed class CircuitTargetFinder : CircuitComponent
 		GameObject nearest = null;
 		var best = float.MaxValue;
 		var count = 0;
-		var seen = new HashSet<GameObject>();
+		seen.Clear();
 
 		foreach ( var found in Scene.FindInPhysics( new Sphere( origin, reach ) ) )
 		{

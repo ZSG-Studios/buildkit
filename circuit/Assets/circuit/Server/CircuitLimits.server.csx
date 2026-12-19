@@ -11,6 +11,8 @@ public static class CircuitLimits
 {
 	static readonly CircuitRateLimit spawns = new();
 	static readonly CircuitRateLimit links = new();
+	static readonly CircuitRateLimit sounds = new();
+	static readonly CircuitRateLimit compiles = new();
 
 	/// <summary>
 	/// The spawn rate window, for tests and diagnostics.
@@ -23,12 +25,24 @@ public static class CircuitLimits
 	public static CircuitRateLimit Links() => links;
 
 	/// <summary>
-	/// Forgets every player's recent spawns and wires.
+	/// The per-owner sound rate window, for tests and diagnostics.
+	/// </summary>
+	public static CircuitRateLimit Sounds() => sounds;
+
+	/// <summary>
+	/// The chip compile window (checks, uploads and resets), which the chip tool's host actions use.
+	/// </summary>
+	public static CircuitRateLimit Compiles() => compiles;
+
+	/// <summary>
+	/// Forgets every player's recent spawns, wires, sounds and chip compiles.
 	/// </summary>
 	public static void Reset()
 	{
 		spawns.Clear();
 		links.Clear();
+		sounds.Clear();
+		compiles.Clear();
 	}
 
 	/// <summary>
@@ -91,5 +105,26 @@ public static class CircuitLimits
 	{
 		var reason = CheckLink( request?.Caller );
 		return reason is null ? CircuitWiring.Link( request ) : CircuitHostResult.Refuse( reason );
+	}
+
+	/// <summary>
+	/// The Unlink hook: the player's wire rate (unwiring counts as wiring), then <see cref="CircuitWiring.Unlink"/>.
+	/// </summary>
+	public static string Unlink( Connection caller, CircuitComponent target, string input )
+	{
+		return CheckLink( caller ) ?? CircuitWiring.Unlink( caller, target, input );
+	}
+
+	/// <summary>
+	/// Whether <paramref name="component"/> may start a sound at <paramref name="now"/> under its owner's sound rate
+	/// (the policy's SoundsPerPlayerPerSecond, for all of one player's emitters together; components
+	/// nobody owns share one window). Counts the sound when it's allowed.
+	/// </summary>
+	public static bool CheckSound( CircuitComponent component, double now )
+	{
+		if ( !component.IsValid() ) return false;
+
+		var owner = component.Owner?.Id ?? Guid.Empty;
+		return sounds.TryUse( owner, now, CircuitPolicy.Current().Components.SoundsPerPlayerPerSecond );
 	}
 }
