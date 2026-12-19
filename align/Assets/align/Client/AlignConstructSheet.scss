@@ -1,0 +1,82 @@
+@import "/UI/Theme.scss";
+
+// The Align construct list. Colours and sizes come from Sandbox's theme.
+.align-sheet
+{
+	flex-direction: column;
+	width: 100%;
+	font-size: $ui-settings-font;
+	color: $ui-text;
+
+	.align-header
+	{
+		flex-direction: row;
+		align-items: center;
+		gap: $hud-radius-sm;
+		margin-bottom: $hud-radius-sm;
+
+		.align-title
+		{
+			flex-grow: 1;
+			color: $ui-text-strong;
+		}
+	}
+
+	.align-list
+	{
+		flex-direction: column;
+		gap: 2px;
+		margin-bottom: $ui-section-gap;
+	}
+
+	.align-empty
+	{
+		color: $ui-text-muted;
+	}
+
+	.align-row
+	{
+		flex-direction: row;
+		align-items: center;
+		gap: $hud-radius-sm;
+		padding: 2px $hud-radius-sm;
+		border-radius: $hud-radius-sm;
+		border: 1px solid transparent;
+		background-color: $ui-row-alt;
+
+		// Selection never resizes a row: only the border colour changes.
+		&.source, &.target
+		{
+			border-color: $color-accent;
+		}
+
+		&.gone
+		{
+			color: $ui-text-disabled;
+		}
+
+		.align-slot
+		{
+			min-width: 20px;
+			color: $ui-text-muted;
+		}
+
+		.align-kind
+		{
+			min-width: 40px;
+			color: $ui-text-strong;
+		}
+
+		.align-source
+		{
+			flex-grow: 1;
+			color: $ui-text-label;
+		}
+
+		.button.active
+		{
+			color: $ui-selected-text;
+			background-color: $ui-selected-bg;
+		}
+	}
+}

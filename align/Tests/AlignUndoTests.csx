@@ -1,0 +1,66 @@
+/// <summary>
+/// Undo markers put moved objects back, only for their own undo, once, and old ones are trimmed.
+/// </summary>
+public static class AlignUndoTests
+{
+	public static string Run()
+	{
+		var check = new AlignCheck();
+		var scene = new AlignTestScene();
+		var policy = AlignServerHost.Policy();
+		var maxMarkers = policy.MaxUndoMarkers;
+		try
+		{
+			var box = scene.Box( new Vector3( 5, 6, 7 ), Rotation.FromYaw( 20 ) );
+			var start = box.WorldTransform;
+			var moved = new Transform( new Vector3( 50, 60, 70 ), Rotation.FromPitch( 45 ) );
+
+			var marker = AlignMover.Move( Connection.Local, box, moved );
+			check.True( marker.IsValid(), "marker made" );
+			check.Equal( 1, marker.Count, "records one object" );
+			AlignTestAsserts.Same( check, moved, box.WorldTransform, "object moved" );
+			check.True( marker.GameObject.Flags.HasFlag( GameObjectFlags.NotSaved ), "markers aren't saved" );
+			check.True( marker.GameObject.Tags.Has( "align_undo" ), "markers are tagged" );
+
+			// An undo of something else leaves it alone.
+			Global.IUndoEvents events = marker;
+			events.OnUndone( new UndoEvent { Objects = new List<GameObject> { box } } );
+			check.True( !marker.Restored, "another entry's undo is ignored" );
+			AlignTestAsserts.Same( check, moved, box.WorldTransform, "still moved" );
+
+			// Its own undo puts the object back, once.
+			events.OnUndone( new UndoEvent { Objects = new List<GameObject> { marker.GameObject } } );
+			check.True( marker.Restored, "restored" );
+			AlignTestAsserts.Same( check, start, box.WorldTransform, "back where it was" );
+
+			box.WorldPosition = Vector3.Zero;
+			marker.Restore();
+			check.Near( Vector3.Zero, box.WorldPosition, 0.0001f, "restoring twice does nothing" );
+
+			// A marker whose object is gone does nothing.
+			var gone = scene.Box( Vector3.One );
+			var goneMarker = AlignMover.Move( Connection.Local, gone, new Transform( Vector3.Up ) );
+			gone.DestroyImmediate();
+			goneMarker.Restore();
+			check.True( goneMarker.Restored, "restoring with nothing left is fine" );
+
+			// Old markers beyond the policy's count are trimmed, oldest first.
+			scene.Clean();
+			policy.MaxUndoMarkers = 3;
+			var trimBox = scene.Box( Vector3.Zero );
+			var first = AlignMover.Move( Connection.Local, trimBox, new Transform( Vector3.Up ) );
+			first.Age = 100;
+			for ( int i = 0; i < 3; i++ ) AlignMover.Move( Connection.Local, trimBox, new Transform( Vector3.Up * i ) );
+			var live = Game.ActiveScene.GetAll<AlignUndoMarker>().Count( x => x.IsValid() && !x.GameObject.IsDestroyed );
+			check.Equal( 3, live, "only the newest three are kept" );
+			check.True( first.GameObject.IsDestroyed || !first.IsValid(), "the oldest went first" );
+		}
+		finally
+		{
+			policy.MaxUndoMarkers = maxMarkers;
+			scene.Clean();
+		}
+
+		return check.Result();
+	}
+}

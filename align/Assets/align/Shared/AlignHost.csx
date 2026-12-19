@@ -1,15 +1,25 @@
 /// <summary>
-/// The host side of Align, as hooks. The tools are shared, but the work and the rules run only on
+/// The host side of Align, as hooks. The tool is shared, but the work and the rules run only on
 /// the host, in Server/AlignServerHost.server.csx, which fills these in when it loads. Clients never
 /// have that file, so on a client every hook is null.
 /// </summary>
 public sealed class AlignHostHooks
 {
 	/// <summary>
-	/// Checks whether a player may use Align on an object. Returns null when they may, or a
-	/// refusal reason code (a phrase key) when they may not.
+	/// Turns a click into a construct (or a pending click) and adds it to the request's set.
+	/// Returns null on success, or a refusal reason code (a phrase key).
 	/// </summary>
-	public System.Func<Connection, GameObject, string> Probe { get; set; }
+	public System.Func<Connection, AlignPickRequest, string> Pick { get; set; }
+
+	/// <summary>
+	/// Adds a point at the average of every point in the set. Returns null or a refusal reason code.
+	/// </summary>
+	public System.Func<Connection, AlignConstructSet, string> Average { get; set; }
+
+	/// <summary>
+	/// Performs an action on the request's target. Never returns null.
+	/// </summary>
+	public System.Func<Connection, AlignActionRequest, AlignActionResult> Act { get; set; }
 }
 
 /// <summary>
