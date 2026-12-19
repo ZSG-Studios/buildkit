@@ -21,8 +21,10 @@ public static class AlignTickMeterTests
 		try
 		{
 			check.True( !AlignTickMeter.BeginTick( 20 ), "the first step is never a catch-up" );
+			check.True( meter.InTick, "a tick is open between BeginTick and EndTick" );
 			now[0] += 5;
 			AlignTickMeter.EndTick();
+			check.True( !meter.InTick, "and closed at EndTick" );
 			check.Equal( 5.0, meter.LastMs, "a 5 ms tick" );
 
 			now[0] = 120;
@@ -78,7 +80,7 @@ public static class AlignTickMeterTests
 			clock.Override = null;
 			AlignTickMeter.Clear();
 		}
-		check.True( clock.Override is null && meter.Ticks == 0 && meter.LastStepAt == 0, "the meter and clock are back to normal" );
+		check.True( clock.Override is null && meter.Ticks == 0 && meter.LastStepAt == 0 && !meter.InTick, "the meter and clock are back to normal" );
 		return check.Result();
 	}
 }

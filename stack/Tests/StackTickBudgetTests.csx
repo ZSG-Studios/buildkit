@@ -4,9 +4,10 @@
 //
 
 /// <summary>
-/// StackTickBudget on a driven clock: the first item of a window always runs, later items only
-/// while time is left, so a window never spends more than its limit plus its largest item; work done
-/// between ticks carries into the next window (at most one limit); a catch-up window runs nothing;
+/// StackTickBudget on a driven clock: the first item of a window always runs, even one that
+/// carry-over filled, and later items only while time is left, so a window never spends more than its
+/// limit plus its largest item; work done between ticks carries into the next window (at most one
+/// limit); an item with known milliseconds charges through ChargeMs; a catch-up window runs nothing;
 /// 0 means no limit.
 /// </summary>
 public static class StackTickBudgetTests
@@ -58,11 +59,18 @@ public static class StackTickBudgetTests
 			check.Equal( 0.0, budget.Pending, "the carry is used up" );
 			check.True( budget.Has(), "time is left" );
 
-			// At most one full limit carries, and a window that starts full admits nothing.
+			// At most one full limit carries. A window it filled still admits its first item, so a lane
+			// that carries time over never stalls; after that item nothing runs.
 			budget.ChargeOutside( 10 );
 			check.Equal( 2.0, budget.Pending, "the carry is capped at one limit" );
 			budget.Begin( 2, false );
-			check.True( !budget.Has(), "a window filled by carry-over admits nothing" );
+			check.True( budget.Has(), "a window filled by carry-over still admits its first item" );
+			var carried = budget.Mark();
+			now[0] += 0.5;
+			budget.Charge( carried );
+			check.True( !budget.Has(), "and nothing after it" );
+			check.Equal( 2.5, budget.Spent, "the carry plus the first item" );
+			check.True( budget.Within( 0 ), "still within the limit plus the largest item" );
 			budget.Begin( 2, false );
 			check.True( budget.Has(), "the window after it is fresh" );
 			budget.ChargeOutside( -3 );
@@ -84,6 +92,22 @@ public static class StackTickBudgetTests
 			check.True( budget.Within( 0 ), "and Within holds" );
 			budget.ChargeOutside( 4 );
 			check.Equal( 0.0, budget.Pending, "nothing carries without a limit" );
+
+			// An item whose milliseconds are already known charges the same, without reading the clock.
+			var known = new StackTickBudget { Name = "known" };
+			known.Begin( 2, false );
+			known.ChargeMs( 1.5 );
+			check.Equal( 1.5, known.Spent, "ChargeMs adds the known milliseconds" );
+			check.Equal( 1, known.Items, "counts the item" );
+			check.Equal( 1.5, known.LargestItemMs, "and keeps the largest" );
+			known.ChargeMs( -1 );
+			check.Equal( 1.5, known.Spent, "a negative charge adds nothing" );
+			check.Equal( 2, known.Items, "but still counts" );
+			known.ChargeMs( 2.5 );
+			check.Equal( 4.0, known.Spent, "past the limit" );
+			check.Equal( 2.5, known.LargestItemMs, "the largest grew" );
+			check.Equal( 2.0, known.OverMsTotal, "and the overshoot is recorded" );
+			check.True( known.Within( 0 ), "within the limit plus the largest item" );
 
 			// The clock never runs backwards into a negative charge.
 			budget.Begin( 2, false );

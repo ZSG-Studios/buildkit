@@ -5,9 +5,13 @@
 
 /// <summary>
 /// {{Prefix}}RemovalQueue: roots handed over are NotSaved and frozen at once and hidden from targeting;
-/// they go newest first, owner by owner, within the budget and the per-step object cap (which counts
-/// descendants and ManualLink partners); a catch-up step removes nothing; a Take made while the queue
-/// drains only queues; Flush empties everything. Also records whether serializing leaves NotSaved out.
+/// they go newest first, owner by owner, within the budget and the per-step object cap. The cap holds
+/// per fixed step (one lane window): the Take bursts and Step calls of one window together destroy at
+/// most the cap, counting descendants and ManualLink partners; the next window starts fresh; a burst
+/// outside any step spends what is left of the running window and carries its time into the next one;
+/// the walk of a root the cap refuses is charged too. A catch-up step removes nothing; a Take made
+/// while the queue drains only queues; Flush empties everything. Also records whether serializing
+/// leaves NotSaved out.
 /// </summary>
 public static class {{Prefix}}RemovalTests
 {
@@ -42,9 +46,11 @@ public static class {{Prefix}}RemovalTests
 			check.Equal( 0, queue.Step( skip, 64 ), "a skipped window removes nothing" );
 
 			// Newest first; the cap counts descendants (each root has one child: 2 objects).
+			free.Begin( 0, false );
 			check.Equal( 2, queue.Step( free, 1 ), "the first root of a step always goes, whole" );
 			check.True( c.IsDestroyed && !b.IsDestroyed && !a.IsDestroyed, "the newest goes first" );
 			check.True( !queue.IsPending( c ), "and leaves the pending set" );
+			free.Begin( 0, false );
 			check.Equal( 4, queue.Step( free, 4 ), "two roots of 2 fit a cap of 4" );
 			check.True( a.IsDestroyed && b.IsDestroyed, "the rest" );
 			check.Equal( 0, queue.PendingCount, "nothing pending" );
@@ -57,9 +63,40 @@ public static class {{Prefix}}RemovalTests
 			var r2 = Root( spawned, "r2", 3 );
 			var r3 = Root( spawned, "r3", 0 );
 			queue.Take( new[] { r1, r2, r3 }, owner, skip, 5 );
+			free.Begin( 0, false );
 			check.Equal( 5, queue.Step( free, 5 ), "1 + 4 objects fit a cap of 5" );
 			check.True( r3.IsDestroyed && r2.IsDestroyed && !r1.IsDestroyed, "the oldest waits" );
+			free.Begin( 0, false );
 			check.Equal( 4, queue.Step( free, 5 ), "and goes next step" );
+
+			// One step, many Take calls: together they destroy at most the step's cap; the next step
+			// starts fresh, everything is gone within the predicted steps, and the queue ends empty.
+			var lane = new {{Prefix}}TickBudget { Name = "removal" };
+			lane.Begin( 0, false );
+			var wbatch = new List<GameObject>();
+			for ( var i = 0; i < 7; i++ ) wbatch.Add( Root( spawned, "w" + i, 0 ) );
+			var windowFrom = queue.ObjectsDestroyed;
+			var taken = 0;
+			foreach ( var root in wbatch )
+			{
+				taken += queue.Take( new[] { root }, owner, lane, 3 );
+			}
+			check.Equal( 7, taken, "seven Take calls queue all seven roots" );
+			check.Equal( 3L, queue.ObjectsDestroyed - windowFrom, "the bursts of one step destroy at most the cap of 3 together" );
+			var left = queue.PendingCount;
+			var predicted = ( left + 2 ) / 3 + 2;
+			var steps = 0;
+			while ( queue.PendingCount > 0 && steps < predicted + 5 )
+			{
+				lane.Begin( 0, false );
+				var before = queue.ObjectsDestroyed;
+				queue.Step( lane, 3 );
+				steps++;
+				check.True( queue.ObjectsDestroyed - before <= 3, $"step {steps} keeps the cap of 3" );
+			}
+			check.True( steps <= predicted, $"all gone in {steps} steps, within the predicted {predicted}" );
+			check.Equal( 0, queue.PendingCount, "the queue ends empty" );
+			check.Equal( 0, queue.OwnerCount, "and the ring too" );
 
 			// A ManualLink under a root counts its partner, which dies the frame after.
 			var partner = new GameObject( true, "{{Folder}}_removal_test_partner" );
@@ -68,6 +105,7 @@ public static class {{Prefix}}RemovalTests
 			var link = new GameObject( linked, false, "link" );
 			link.AddComponent<ManualLink>().Body = partner;
 			queue.Take( new[] { linked }, owner, skip, 64 );
+			free.Begin( 0, false );
 			check.Equal( 3, queue.Step( free, 64 ), "root + link object + link partner" );
 
 			// Owner by owner, each owner's newest first.
@@ -78,10 +116,70 @@ public static class {{Prefix}}RemovalTests
 			queue.Take( new[] { o1, o2 }, owner, skip, 64 );
 			queue.Take( new[] { p1, p2 }, other, skip, 64 );
 			check.Equal( 2, queue.OwnerCount, "two owners waiting" );
+			free.Begin( 0, false );
 			queue.Step( free, 2 );
 			check.True( o2.IsDestroyed && p2.IsDestroyed && !o1.IsDestroyed && !p1.IsDestroyed, "one turn each, newest first" );
+			free.Begin( 0, false );
 			queue.Step( free, 2 );
 			check.True( o1.IsDestroyed && p1.IsDestroyed, "then the next of each" );
+
+			// A burst between steps charges its time to the lane's next window; a burst inside a fixed
+			// step charges only the window it ran in.
+			var carry = new {{Prefix}}TickBudget { Name = "removal" };
+			carry.Begin( 2, false );
+			var cq = Root( spawned, "cq", 0 );
+			queue.Take( new[] { cq }, owner, carry, 1 );
+			check.Equal( 1, carry.Items, "the burst is charged to the window" );
+			check.True( carry.Pending > 0, "and carried to the next window (the burst ran outside any step)" );
+			carry.Begin( 2, false );
+			check.True( carry.Spent > 0, "the next window starts with the burst's time" );
+
+			var meter = {{Prefix}}TickMeter.State();
+			var savedDetect = meter.DetectCatchUp;
+			var savedLastStepAt = meter.LastStepAt;
+			meter.DetectCatchUp = false;
+			try
+			{
+				{{Prefix}}TickMeter.BeginTick( 20 );
+				var inside = new {{Prefix}}TickBudget { Name = "removal" };
+				inside.Begin( 2, false );
+				var iq = Root( spawned, "iq", 0 );
+				queue.Take( new[] { iq }, owner, inside, 1 );
+				check.Equal( 1, inside.Items, "a burst inside a step is charged to the window" );
+				check.Equal( 0.0, inside.Pending, "and not carried" );
+				{{Prefix}}TickMeter.EndTick();
+			}
+			finally
+			{
+				meter.DetectCatchUp = savedDetect;
+				meter.LastStepAt = savedLastStepAt;
+			}
+
+			// A root the cap refuses still costs the walk that counted its objects, and the lane stays
+			// within its limit plus its largest item.
+			var now = new double[] { 5000 };
+			var clock = {{Prefix}}Clock.State();
+			clock.Override = () => now[0] += 0.1;
+			try
+			{
+				var timed = new {{Prefix}}TickBudget { Name = "removal" };
+				timed.Begin( 0.3, false );
+				var big1 = Root( spawned, "wbig1", 3 );
+				var big2 = Root( spawned, "wbig2", 3 );
+				var walkFrom = queue.ObjectsDestroyed;
+				queue.Take( new[] { big1, big2 }, owner, timed, 5 );
+				check.Equal( 4L, queue.ObjectsDestroyed - walkFrom, "the window's first root goes whole" );
+				check.Equal( 2, timed.Items, "the refused root's walk is charged too" );
+				check.True( big2.IsDestroyed && big1.IsValid() && !big1.IsDestroyed, "the newest went first, the older one waits" );
+				check.True( timed.Within( 0.1 ), "within the limit plus the largest item" );
+				timed.Begin( 0.3, false );
+				queue.Step( timed, 5 );
+				check.True( big1.IsDestroyed, "the next step takes it whole" );
+			}
+			finally
+			{
+				clock.Override = null;
+			}
 
 			// Take with a budget runs one step at once (the burst), inside the window.
 			var burst = new {{Prefix}}TickBudget { Name = "removal" };
@@ -112,6 +210,7 @@ public static class {{Prefix}}RemovalTests
 			gone.Destroy();
 			queue.Forget( kept.Scene );
 			check.True( queue.IsPending( kept ) && !queue.IsPending( gone ) && queue.PendingCount == 1, "Forget keeps this scene's roots" );
+			free.Begin( 0, false );
 			queue.Step( free, 64 );
 			check.True( kept.IsDestroyed && queue.PendingCount == 0 && queue.OwnerCount == 0, "and they are still removed" );
 

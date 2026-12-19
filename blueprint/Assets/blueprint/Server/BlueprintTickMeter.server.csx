@@ -79,6 +79,12 @@ public sealed class BlueprintTickMeterState
 	/// When the current tick started.
 	/// </summary>
 	public double TickStart { get; set; }
+
+	/// <summary>
+	/// True between <see cref="BlueprintTickMeter.BeginTick"/> and <see cref="BlueprintTickMeter.EndTick"/>,
+	/// so work that starts on its own (an undo burst) can tell whether a fixed step's window is open.
+	/// </summary>
+	public bool InTick { get; set; }
 }
 
 /// <summary>
@@ -108,6 +114,7 @@ public static class BlueprintTickMeter
 		state.LastStepAt = now;
 		state.IntervalMs = intervalMs;
 		state.TickStart = now;
+		state.InTick = true;
 		return catchUp;
 	}
 
@@ -116,6 +123,7 @@ public static class BlueprintTickMeter
 	/// </summary>
 	public static void EndTick()
 	{
+		state.InTick = false;
 		var ms = Math.Max( 0.0, BlueprintClock.Now() - state.TickStart );
 		state.Ring[state.Head] = ms;
 		state.Head = ( state.Head + 1 ) % state.Ring.Length;
@@ -161,5 +169,6 @@ public static class BlueprintTickMeter
 		state.DetectCatchUp = true;
 		state.CatchUps = 0;
 		state.TickStart = 0;
+		state.InTick = false;
 	}
 }

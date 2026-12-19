@@ -9,9 +9,10 @@
 /// <see cref="Has"/> before each item and times the item with <see cref="Mark"/> and
 /// <see cref="Charge"/>.
 /// <para>
-/// The rule: the first item of a window always runs (unless work done between ticks already filled
-/// it), later items run only while <see cref="Spent"/> is under <see cref="LimitMs"/>. So the worst
-/// window is the limit plus one item, and each item kind has its own hard size cap.
+/// The rule: the first item of a window always runs, even when work done between ticks already
+/// filled it (so a lane that carries time over never stalls); later items run only while
+/// <see cref="Spent"/> is under <see cref="LimitMs"/>. So the worst window is the limit plus one
+/// item, and each item kind has its own hard size cap.
 /// </para>
 /// <example><code>
 /// budget.Begin( policy.CopyMsPerTick, catchUp );
@@ -88,9 +89,10 @@ public sealed class StackTickBudget
 
 	/// <summary>
 	/// Whether the next item may run: never on a skipped window, always without a limit, otherwise
-	/// while the window isn't spent. The first item is admitted unless carry-over already filled it.
+	/// while the window isn't spent. The first item of a window is always admitted, even when
+	/// carry-over already filled it; later items need time left.
 	/// </summary>
-	public bool Has() => !Skipped && ( LimitMs <= 0 || Spent < LimitMs );
+	public bool Has() => !Skipped && ( LimitMs <= 0 || Items == 0 || Spent < LimitMs );
 
 	/// <summary>
 	/// The time an item starts, for <see cref="Charge"/>.
@@ -100,9 +102,16 @@ public sealed class StackTickBudget
 	/// <summary>
 	/// Charges the item that started at <paramref name="markedAt"/> to this window.
 	/// </summary>
-	public void Charge( double markedAt )
+	public void Charge( double markedAt ) => ChargeMs( StackClock.Now() - markedAt );
+
+	/// <summary>
+	/// Charges an item whose milliseconds are already known (quota-measured work, a nested run timed
+	/// by its own meter) to this window: the same bookkeeping as the marked overload, without reading
+	/// the clock.
+	/// </summary>
+	public void ChargeMs( double ms )
 	{
-		var ms = Math.Max( 0.0, StackClock.Now() - markedAt );
+		if ( ms < 0 ) ms = 0;
 		Spent += ms;
 		Items++;
 		if ( ms > LargestItemMs ) LargestItemMs = ms;

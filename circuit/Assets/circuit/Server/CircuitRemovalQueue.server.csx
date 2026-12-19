@@ -9,6 +9,17 @@
 /// from everything at once (NotSaved, bodies frozen) and <see cref="Step"/> destroys them, newest
 /// first, owner by owner, inside the addon's Removal lane and its per-step object cap.
 /// <para>
+/// The object cap holds per fixed step, not per call. The queue counts what it destroyed in the
+/// removal lane's current window (since the budget's last <see cref="CircuitTickBudget.Begin"/>,
+/// which the addon's fixed update opens once per step), so several <see cref="Take"/> bursts and
+/// <see cref="Step"/> calls inside one step together destroy at most <c>maxObjects</c>, counting
+/// descendants and ManualLink partners. A root that would pass the cap waits for the next step,
+/// unless it is the window's first. The next Begin starts a fresh cap, and a burst between steps
+/// spends what is left of the running window instead of getting a new one. A burst outside any fixed
+/// step (an undo handler, an RPC) also carries its time into the lane's next window through
+/// <see cref="CircuitTickBudget.ChargeOutside"/>, because that Begin would otherwise drop it.
+/// </para>
+/// <para>
 /// Whole roots are destroyed with <c>Destroy()</c>: the engine's docs don't say DestroyImmediate
 /// networks the destroy the same way, so the queue doesn't use it. Destroy marks the root at once
 /// (IsDestroyed is true) and does the real work at the start of the next frame, untimed; the
@@ -27,6 +38,11 @@ public sealed class CircuitRemovalQueue
 	readonly CircuitOwnerRing ring = new();
 	// Reused by the descendant walk.
 	readonly List<GameObject> walk = new();
+	// The step's object window: what this queue destroyed since the lane budget's last Begin. The
+	// addon's next fixed step (a new Begin) starts a fresh cap.
+	CircuitTickBudget windowBudget;
+	long windowWindows = -1;
+	int windowObjects;
 
 	/// <summary>
 	/// True while <see cref="Step"/> or <see cref="Flush"/> runs. A <see cref="Take"/> made then
@@ -63,8 +79,9 @@ public sealed class CircuitRemovalQueue
 	/// Hands <paramref name="roots"/> (in creation order) to the queue for <paramref name="owner"/>:
 	/// each valid root not already pending is marked NotSaved, its bodies are frozen, and it is
 	/// queued. Then, unless the queue is draining, one <see cref="Step"/> runs at once inside the
-	/// current window as the burst. Returns how many roots were taken; at 32 or more the caller
-	/// sends its 'removing' notice with that count.
+	/// current window as the burst; outside a fixed step (between BeginTick and EndTick) its time is
+	/// also carried into the lane's next window. Returns how many roots were taken; at 32 or more the
+	/// caller sends its 'removing' notice with that count.
 	/// </summary>
 	public int Take( IEnumerable<GameObject> roots, Guid owner, CircuitTickBudget budget, int maxObjects )
 	{
@@ -91,24 +108,39 @@ public sealed class CircuitRemovalQueue
 			}
 		}
 		Taken += taken;
-		if ( !Draining && budget is not null ) Step( budget, maxObjects );
+		if ( !Draining && budget is not null )
+		{
+			var mark = CircuitClock.Now();
+			Step( budget, maxObjects );
+			// Between fixed steps the burst's time would vanish with the window it ran in (the next
+			// Begin overwrites the spend), so carry it into the lane's next window.
+			if ( !CircuitTickMeter.State().InTick ) budget.ChargeOutside( CircuitClock.Now() - mark );
+		}
 		return taken;
 	}
 
 	/// <summary>
-	/// Destroys queued roots while <paramref name="budget"/> has time and fewer than
-	/// <paramref name="maxObjects"/> objects (0 or less: no cap) went this step, one root per owner
-	/// turn, each owner's newest first. A root that would pass the cap waits for the next step,
-	/// unless it is the step's first. Returns the objects destroyed.
+	/// Destroys queued roots while <paramref name="budget"/> has time and the step's object window
+	/// (what this queue destroyed since the budget's last Begin) is under
+	/// <paramref name="maxObjects"/> (0 or less: no cap), one root per owner turn, each owner's
+	/// newest first. A root that would pass the cap waits for the next step, unless it is the
+	/// window's first; the walk that counts a refused root's objects is charged to the lane too.
+	/// Returns the objects destroyed.
 	/// </summary>
 	public int Step( CircuitTickBudget budget, int maxObjects )
 	{
 		if ( Draining || budget is null ) return 0;
+		if ( windowBudget != budget || windowWindows != budget.Windows )
+		{
+			windowBudget = budget;
+			windowWindows = budget.Windows;
+			windowObjects = 0;
+		}
 		var objects = 0;
 		Draining = true;
 		try
 		{
-			while ( ring.Count > 0 && budget.Has() && ( maxObjects <= 0 || objects < maxObjects ) )
+			while ( ring.Count > 0 && budget.Has() && ( maxObjects <= 0 || windowObjects < maxObjects ) )
 			{
 				var owner = ring.At( 0 );
 				if ( !byOwner.TryGetValue( owner, out var list ) || list.Count == 0 )
@@ -126,17 +158,19 @@ public sealed class CircuitRemovalQueue
 				}
 				else
 				{
+					var mark = budget.Mark();
 					var n = Count( root );
-					if ( maxObjects > 0 && objects > 0 && objects + n > maxObjects )
+					if ( maxObjects > 0 && windowObjects > 0 && windowObjects + n > maxObjects )
 					{
 						list.Add( root );
+						budget.Charge( mark );
 						break;
 					}
 
-					var mark = budget.Mark();
 					root.Destroy();
 					budget.Charge( mark );
 					pending.Remove( root );
+					windowObjects += n;
 					objects += n;
 					Destroyed++;
 					ObjectsDestroyed += n;
@@ -223,6 +257,9 @@ public sealed class CircuitRemovalQueue
 		Taken = 0;
 		Destroyed = 0;
 		ObjectsDestroyed = 0;
+		windowBudget = null;
+		windowWindows = -1;
+		windowObjects = 0;
 	}
 
 	// The objects destroying root takes with it: itself, every descendant (an iterative walk), and
