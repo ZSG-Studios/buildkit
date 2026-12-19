@@ -31,9 +31,12 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	public string Source { get; set; } = CircuitChipSamples.Counter;
 
 	/// <summary>
-	/// The library path the editor saves to and loads from ("" for none).
+	/// The library path the editor saves to and loads from ("" for none). Not [Hide]: Sandbox's
+	/// Tools tab builds a tool's settings sheet only when the tool has a visible [Property] row
+	/// or a [Button] method (ToolsTab.HasSettings), and this is the Chip tool's one. The editor
+	/// replaces the property rows (ICustomSettingsSheet), so it still never shows as a row there.
 	/// </summary>
-	[Property, Hide]
+	[Property, Title( "#circuit.chip.editor.name" )]
 	public string FileName { get; set; } = "";
 
 	/// <summary>

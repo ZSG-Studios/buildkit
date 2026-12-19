@@ -4,6 +4,9 @@ Wire gates, sensors, screens, controls and physics components together so they d
 
 Part of [Buildkit](../README.md). Status: Phase 5 (core, tools, gates and the component catalogue) and Phase 4 (the Expression Chip; see [Docs/Plan.md](../Docs/Plan.md)).
 
+## Where to find it
+Circuit is an addon for Sandbox: it loads only in a Sandbox game that has the addon. The tools are in the spawn menu (**Q**), **Tools** tab, **Circuit** group: Wire, Gate, Inspect, Component and Chip. Locally, `tools/Open-Play.ps1` from the repository opens Buildkit Play with all four addons. On a server, the server must run the addon. Wire and Inspect have no settings panel by design; the other three show their panels in the tool settings.
+
 ## Tools
 All of them are in the toolgun's **Circuit** group.
 
