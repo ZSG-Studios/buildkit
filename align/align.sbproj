@@ -1,0 +1,17 @@
+{
+  "Title": "Align",
+  "Type": "addon",
+  "Org": "local",
+  "Ident": "align",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": "align/*\nalign/*/*\n*.csx\n*.lang\n*.sent\n*.scss",
+  "PackageReferences": [],
+  "EditorReferences": null,
+  "Mounts": null,
+  "IsStandaloneOnly": false,
+  "Metadata": {
+    "StartupScene": "scenes/testing_scene.scene",
+    "ParentPackage": "facepunch.sandbox"
+  }
+}

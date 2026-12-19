@@ -1,0 +1,10 @@
+{
+  "@prefix": "align",
+  "tool.name": { "en": "Align" },
+  "tool.description": { "en": "Move, rotate and mirror props precisely using points, lines and planes." },
+  "hint.probe": { "en": "Check object" },
+  "ready": { "en": "Align can work on {name}" },
+  "refuse.not_yours": { "en": "That isn't yours" },
+  "refuse.no_target": { "en": "Aim at an object" },
+  "refuse.unavailable": { "en": "Align isn't running on this server" }
+}

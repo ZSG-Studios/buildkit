@@ -1,0 +1,17 @@
+{
+  "Title": "Circuit",
+  "Type": "addon",
+  "Org": "local",
+  "Ident": "circuit",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": "circuit/*\ncircuit/*/*\n*.csx\n*.lang\n*.sent\n*.scss",
+  "PackageReferences": [],
+  "EditorReferences": null,
+  "Mounts": null,
+  "IsStandaloneOnly": false,
+  "Metadata": {
+    "StartupScene": "scenes/testing_scene.scene",
+    "ParentPackage": "facepunch.sandbox"
+  }
+}

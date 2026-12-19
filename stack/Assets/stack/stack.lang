@@ -1,0 +1,10 @@
+{
+  "@prefix": "stack",
+  "tool.name": { "en": "Stack" },
+  "tool.description": { "en": "Place copies of a prop in a row, in any direction." },
+  "hint.probe": { "en": "Check object" },
+  "ready": { "en": "Stack can work on {name}" },
+  "refuse.not_yours": { "en": "That isn't yours" },
+  "refuse.no_target": { "en": "Aim at an object" },
+  "refuse.unavailable": { "en": "Stack isn't running on this server" }
+}

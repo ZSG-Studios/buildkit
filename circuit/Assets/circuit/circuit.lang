@@ -1,0 +1,11 @@
+{
+  "@prefix": "circuit",
+  "group": { "en": "Circuit" },
+  "tool.name": { "en": "Circuit" },
+  "tool.description": { "en": "Wire components together so they can drive each other." },
+  "hint.probe": { "en": "Check object" },
+  "ready": { "en": "Circuit can work on {name}" },
+  "refuse.not_yours": { "en": "That isn't yours" },
+  "refuse.no_target": { "en": "Aim at an object" },
+  "refuse.unavailable": { "en": "Circuit isn't running on this server" }
+}
