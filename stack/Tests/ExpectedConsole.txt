@@ -1,2 +1,4 @@
-# StackQueueFailureTests throws on purpose inside a stack job to check that the host stops it and says so.
-^\[Generic\] Warn: Stack: a stack failed and was stopped: stack test failure$
+# StackQueueFailureTests throws on purpose inside two stack jobs to check that the host stops them and says so (so the line may repeat).
+^\[Generic\] Warn: Stack: a stack failed and was stopped: stack test failure( \(x\d+\))?$
+# StackQueueFailureTests also makes a stack's end throw on purpose, to check that stopping it never throws and the queue carries on.
+^\[Generic\] Warn: Stack: a stack could not finish cleanly: stack test finish failure( \(x\d+\))?$

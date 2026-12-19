@@ -75,11 +75,14 @@ public static class StackFixture
 		=> new StackJob( Connection.Local, source, request, StackServerHost.Placements( source, request ), events );
 
 	/// <summary>
-	/// Puts the host's Stack state back to a clean slate: no jobs, no player state, default policy.
+	/// Puts the host's Stack state back to a clean slate: no jobs, no player state, default policy, no
+	/// test overrides.
 	/// </summary>
 	public static void ResetHost()
 	{
 		StackServerHost.Clear( Game.ActiveScene );
 		StackServerHost.Policy().Reset();
+		StackServerHost.State().SandboxLimitsApply = null;
+		StackServerHost.State().CountOrphans = null;
 	}
 }

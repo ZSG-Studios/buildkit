@@ -19,6 +19,18 @@ public sealed class StackServerState
 	public Dictionary<Guid, StackPlayerState> Players { get; set; } = new();
 
 	/// <summary>
+	/// Replaces the rule for whether Sandbox's limits apply to a caller (null: Sandbox's own rule,
+	/// multiplayer and not the host). Lets the tests limit the host, which Sandbox never does.
+	/// </summary>
+	public Func<Connection, bool> SandboxLimitsApply { get; set; }
+
+	/// <summary>
+	/// Replaces how copies whose tool went away are counted toward Sandbox's limits (null: Sandbox's
+	/// LimitsSystem counts them). Lets the tests see the call.
+	/// </summary>
+	public Action<Connection, List<GameObject>> CountOrphans { get; set; }
+
+	/// <summary>
 	/// The state for <paramref name="player"/>, created on first use.
 	/// </summary>
 	public StackPlayerState For( Connection player )

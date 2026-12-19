@@ -77,11 +77,22 @@ public sealed class StackJob
 	}
 
 	/// <summary>
-	/// Ends the job now, keeping the copies placed so far.
+	/// Ends the job now, keeping the copies placed so far. Never throws: the job is done even when its
+	/// end callbacks fail (that is logged), so stopping one job can't stop the host from stopping others.
 	/// </summary>
 	public void Stop()
 	{
-		if ( !Done ) Finish();
+		if ( Done ) return;
+
+		try
+		{
+			Finish();
+		}
+		catch ( Exception e )
+		{
+			Done = true;
+			Log.Warning( $"Stack: a stack could not finish cleanly: {e.Message}" );
+		}
 	}
 
 	bool CanContinue()

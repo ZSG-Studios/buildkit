@@ -99,6 +99,12 @@ public sealed class StackTool : ToolMode
 	[Sync( SyncFlags.FromHost )]
 	public int Pending { get; set; }
 
+	/// <summary>
+	/// How many copies the running stack places in all, set by the host with <see cref="Pending"/>.
+	/// </summary>
+	[Sync( SyncFlags.FromHost )]
+	public int PendingTotal { get; set; }
+
 	int undoGroup;
 
 	/// <summary>
@@ -106,8 +112,20 @@ public sealed class StackTool : ToolMode
 	/// </summary>
 	public override string Description => "#stack.tool.description";
 
-	// No Status: scripts can't translate text, and Sandbox shows status text as is. The hints carry
-	// the direction and whether a stack is still being placed instead.
+	/// <summary>
+	/// The progress of a running stack as numbers ("12/40"), which need no translation (Sandbox shows
+	/// status text as is). Nothing otherwise: the hints carry the direction.
+	/// </summary>
+	public override ToolStatus? Status
+	{
+		get
+		{
+			var progress = StackToolText.Progress( Pending, PendingTotal );
+			if ( progress is null ) return null;
+			return new ToolStatus( progress );
+		}
+	}
+
 	protected override void OnStart()
 	{
 		base.OnStart();
@@ -141,15 +159,15 @@ public sealed class StackTool : ToolMode
 	};
 
 	/// <summary>
-	/// The crosshair is valid over a prop when the count is within the host's limit. The ghost shows
-	/// where the copies will go.
+	/// The crosshair is valid over a prop the player may use when the count is within the host's limit
+	/// (the host refuses the rest). The ghost shows where the copies will go.
 	/// </summary>
 	public override void OnControl()
 	{
 		var select = TraceSelect();
 		var source = select.IsValid() ? StackSource.Find( select.GameObject ) : null;
 		var withinLimit = HostMaxPerStack <= 0 || Count <= HostMaxPerStack;
-		IsValidState = source is not null && Count >= 1 && withinLimit;
+		IsValidState = source is not null && Count >= 1 && withinLimit && OwnableExtensions.HasAccess( source, Connection.Local );
 
 		if ( source is not null ) DrawGhosts( source );
 
@@ -231,7 +249,11 @@ public sealed class StackTool : ToolMode
 		};
 
 		var refusal = start( new StackStart { Caller = caller, Target = target, Request = request, Events = events } );
-		if ( refusal is null ) Pending = request.Count;
+		if ( refusal is null )
+		{
+			Pending = request.Count;
+			PendingTotal = request.Count;
+		}
 		return refusal;
 	}
 
@@ -260,6 +282,7 @@ public sealed class StackTool : ToolMode
 		if ( !this.IsValid() ) return;
 
 		Pending = 0;
+		PendingTotal = 0;
 		if ( !Player.IsValid() || copies.Count == 0 ) return;
 
 		Track( copies.ToArray() );

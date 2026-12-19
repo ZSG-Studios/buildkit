@@ -72,6 +72,26 @@ public static class StackSandboxLimitsTests
 			welded.NoCollide = false;
 			check.Equal( null, StackSandboxLimits.Fits( data, prop, welded ), "three do" );
 
+			// The host's whole check refuses a caller Sandbox limits (the host stands in for a client here).
+			StackServerHost.State().SandboxLimitsApply = ( Connection caller ) => true;
+			check.True( StackSandboxLimits.Applies( me ), "the override limits the host" );
+			LimitsSystem.MaxPropsPerPlayer = usedProps + 2;
+			var whole = StackServerHost.Check( me, prop, StackFixture.Request( 3 ), 1000f );
+			check.Equal( "stack.refuse.server_limit", whole?.Reason, "the host's check refuses a stack past Sandbox's prop limit" );
+			check.Equal( "2", whole?.Tokens?["left"], "naming the room left" );
+			check.Equal( null, StackServerHost.Check( me, prop, StackFixture.Request( 2 ), 1000f ), "and allows one that fits" );
+			check.True( StackServerHost.Begin( me, prop, StackFixture.Request( 3 ), null, out var refused ) is null
+				&& refused?.Reason == "stack.refuse.server_limit", "a refused stack isn't queued" );
+			StackServerHost.State().SandboxLimitsApply = null;
+
+			// Counting copies straight into Sandbox (a stack whose tool went away) reaches its LimitsSystem.
+			// Sandbox only counts in multiplayer, so here this proves the call binds and runs.
+			check.True( prop.Scene.GetSystem<LimitsSystem>() is not null, "Sandbox's limits system is found from a script" );
+			var orphan = StackFixture.Prop( StackFixture.Origin + Vector3.Up * 200, Rotation.Identity );
+			StackSandboxLimits.Track( me, new List<GameObject> { orphan } );
+			StackSandboxLimits.Track( me, new List<GameObject>() );
+			StackFixture.Destroy( orphan );
+
 			LimitsSystem.MaxPropsPerPlayer = 100;
 			check.Equal( "0", StackSandboxLimits.Fits( null, prop, StackFixture.Request( 1 ) )?.Tokens?["left"], "a player Sandbox has no data for has no room" );
 		}

@@ -28,6 +28,12 @@ public static class StackToolTextTests
 		check.Equal( "#stack.hint.stack", StackToolText.StackHint( 0 ), "stack when nothing is pending" );
 		check.Equal( "#stack.hint.stacking", StackToolText.StackHint( 3 ), "wait while a stack is placed" );
 
+		check.Equal( "12/40", StackToolText.Progress( 28, 40 ), "progress is placed out of the whole stack" );
+		check.Equal( "0/3", StackToolText.Progress( 3, 3 ), "nothing placed yet" );
+		check.Equal( null, StackToolText.Progress( 0, 40 ), "no readout once nothing is pending" );
+		check.Equal( null, StackToolText.Progress( 5, 0 ), "no readout without a total" );
+		check.Equal( "0/3", StackToolText.Progress( 9, 3 ), "never a negative count" );
+
 		return check.Result();
 	}
 }

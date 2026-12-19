@@ -99,7 +99,14 @@ public static class StackServerHost
 				player.Copies.Add( copy );
 				events?.Spawned?.Invoke( copy, remaining );
 			},
-			Finished = events?.Finished
+			Finished = ( List<GameObject> placed ) =>
+			{
+				// The tool counts the copies toward Sandbox's limits with its post tool action, but only
+				// while it and its player are there (Alive). Otherwise count them here, for the owner.
+				var toolGone = events?.Alive is not null && !events.Alive();
+				if ( toolGone ) StackSandboxLimits.Count( caller, placed );
+				events?.Finished?.Invoke( placed );
+			}
 		} );
 
 		StackRate.Record( player.Starts, now );

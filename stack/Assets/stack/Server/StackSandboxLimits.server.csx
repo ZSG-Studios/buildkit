@@ -32,7 +32,47 @@ public static class StackSandboxLimits
 	/// Whether Sandbox's limits apply to <paramref name="caller"/>: a multiplayer game and not the host.
 	/// </summary>
 	public static bool Applies( Connection caller )
-		=> caller is not null && !caller.IsHost && Networking.IsActive && Networking.MaxPlayers > 1;
+	{
+		if ( caller is null ) return false;
+
+		var rule = StackServerHost.State().SandboxLimitsApply;
+		if ( rule is not null ) return rule( caller );
+
+		return !caller.IsHost && Networking.IsActive && Networking.MaxPlayers > 1;
+	}
+
+	/// <summary>
+	/// Counts <paramref name="copies"/> toward <paramref name="owner"/>'s Sandbox limits directly, for a
+	/// stack whose tool went away before it could fire its post tool action (which is how Sandbox
+	/// normally hears about them). Sandbox ignores this outside multiplayer, as it does for every count.
+	/// </summary>
+	public static void Count( Connection owner, List<GameObject> copies )
+	{
+		if ( owner is null || copies is null || copies.Count == 0 ) return;
+
+		var counter = StackServerHost.State().CountOrphans;
+		if ( counter is not null )
+		{
+			counter( owner, copies );
+			return;
+		}
+
+		Track( owner, copies );
+	}
+
+	/// <summary>
+	/// Hands <paramref name="copies"/> to Sandbox's LimitsSystem as <paramref name="owner"/>'s spawns (what its
+	/// post tool action listener does). Kept apart from <see cref="Count"/> so the tests' override never
+	/// binds Sandbox's internal system: scripts can't read <c>LimitsSystem.Current</c>, but can find it with
+	/// <c>GetSystem</c>.
+	/// </summary>
+	public static void Track( Connection owner, List<GameObject> copies )
+	{
+		if ( owner is null || copies is null || copies.Count == 0 ) return;
+
+		var scene = copies[0].IsValid() ? copies[0].Scene : Game.ActiveScene;
+		scene?.GetSystem<LimitsSystem>()?.TrackNow( owner, copies );
+	}
 
 	/// <summary>
 	/// Null when <paramref name="caller"/> has room under Sandbox's limits for every object the stack of

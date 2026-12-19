@@ -1,6 +1,7 @@
 /// <summary>
 /// Small helpers for how the Stack tool shows and cycles its direction. Scripts can't fill in phrase
-/// tokens, so the tool's live state goes into its input hints, one whole phrase per state.
+/// tokens, so the tool's direction goes into its input hints, one whole phrase per state, and a running
+/// stack's progress is a number-only status.
 /// </summary>
 public static class StackToolText
 {
@@ -8,6 +9,16 @@ public static class StackToolText
 	/// The primary-fire hint: stack, or wait while <paramref name="pending"/> copies are still to come.
 	/// </summary>
 	public static string StackHint( int pending ) => pending > 0 ? "#stack.hint.stacking" : "#stack.hint.stack";
+
+	/// <summary>
+	/// The status readout of a running stack: copies placed out of the whole stack ("12/40"), or null
+	/// when no stack is running.
+	/// </summary>
+	public static string Progress( int pending, int total )
+	{
+		if ( pending <= 0 || total <= 0 ) return null;
+		return $"{Math.Max( 0, total - pending )}/{total}";
+	}
 
 	/// <summary>
 	/// The secondary-fire hint, naming the current direction.

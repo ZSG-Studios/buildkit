@@ -1,6 +1,7 @@
 /// <summary>
 /// A stack whose tool goes away while it is being placed stops, keeps what it placed, and its end
-/// doesn't touch the removed tool: no undo, no tracking and no post tool action.
+/// doesn't touch the removed tool: no undo, no tracking and no post tool action. The host counts the
+/// copies toward the owner's Sandbox limits itself instead.
 /// </summary>
 public static class StackToolGoneTests
 {
@@ -22,6 +23,14 @@ public static class StackToolGoneTests
 
 		try
 		{
+			Connection countedFor = null;
+			var counted = new List<GameObject>();
+			StackServerHost.State().CountOrphans = ( Connection owner, List<GameObject> copies ) =>
+			{
+				countedFor = owner;
+				counted.AddRange( copies );
+			};
+
 			check.Equal( null, tool.Act( me, prop, StackFixture.Request( 3 ) ), "the stack is queued" );
 			job = StackServerHost.State().For( me ).Active;
 			check.True( job is not null, "the job is there" );
@@ -37,6 +46,9 @@ public static class StackToolGoneTests
 			check.Equal( 1, job.Copies().Count, "it places nothing more" );
 			check.True( job.Copies()[0].IsValid(), "and keeps what it placed" );
 			check.Equal( 0, listener.Posted, "no post tool action from a removed tool" );
+			check.True( countedFor == me, "the host counts the copies toward the owner's Sandbox limits itself" );
+			check.Equal( 1, counted.Count, "every copy placed" );
+			check.True( counted.Count == 1 && counted[0] == job.Copies()[0], "and only those" );
 		}
 		finally
 		{
