@@ -1,6 +1,20 @@
 # Blueprint changelog
 
 ## Unreleased
+- Hostile-server pass (every new limit is a `BlueprintPolicy` field, reset by `Reset()`):
+  - Pastes are read a few objects per tick: roots that refer to each other are found once per held blueprint (`BlueprintClusters`, kept on the clip, walked within the read budget) and read as whole groups, each in its own batch, so references between them still resolve. Only a single group bigger than the budget is read at once. `PrepareObjectsPerTick` is now 16, and the paste request reads only the first budget: the 500-prop integration benchmark went from a 334-357 ms request to 40 ms, with paste ticks of 11 ms at most.
+  - `ReadObjectsPerMinute` (4000, per player; `cooldown`) and `ServerReadObjectsPerSecond` (400, saving up to `MaxTotalObjects`) bound how often anyone can make the host read, and `MaxTotalObjects` is now 2000. A player can no longer stall the host by pasting and undoing a huge blueprint every second.
+  - The read budget resets only at the runner's fixed tick, not whenever the frame time changes, so paste requests between two ticks share one budget and a second big request queues.
+  - `CopyObjectsPerSecondTotal` (1000; `server_busy`) counts the objects copies serialize server-wide, not just the copies, and a copy builds its data from the JSON it wrote instead of parsing its own text again. Connected copies share one joint index on the runner, rebuilt when the joint count changes or after a second, instead of each walking every joint in the scene.
+  - The scene-id snapshot holds `Guid`s, lives up to 2 seconds across ticks, re-walks at most once per tick only for an id it hasn't seen, and remembers ids found absent, so dangling references in uploaded blueprints no longer force a scene walk every tick. Reading ids from the JSON no longer allocates a string per value.
+  - One undo listener per scene (`BlueprintUndoListener`, on a hidden root) looks undone objects up in a bundle index, instead of every bundle hearing every undo.
+  - A scene change or `StopAll` cancels every paste, and a player's paste whose runner is gone is cancelled the next time they act, so nobody stays "busy" until they reconnect.
+  - A queued paste whose tool or player is gone when it is read is dropped ("Paste dropped: keep the toolgun out until it starts") instead of landing with no undo entry; `BlueprintPasteRequest.OnUndo` returns whether it added the entry.
+  - Roots linked to another root (Circuit wires and other `ManualLink` pairs) are re-sent once after the whole paste is in, so clients already connected see wires between roots sent on different ticks.
+  - The ghost and crosshair turn red while your paste runs, and at the original position when the server turned it off (`HostAllowsOriginal`).
+  - The browser's Delete takes two clicks ("Click again to delete", three seconds), and with no blueprint selected it deletes the open folder if it is empty.
+  - README: measured read costs (0.55-0.7 ms per object, the integration numbers), the worst stall per paste, and Known limits for groups read at once, the shared snapshot and joint index, and dropped queued pastes.
+  - Tests: sliced reads (groups, linked roots, ledger per tick, allowances, 500 props within a tick budget), safety (orphaned and stopped pastes, dropped undo, ghost state), copy rate and shared joint index, browser two-step delete, the undo index with 50 bundles, and the shared scene-id snapshot.
 - Scale pass (many players building at once; every new limit is a `BlueprintPolicy` field, reset by `Reset()`, listed in the README's new Performance and limits section):
   - One paste runner per scene (`BlueprintPasteDriver`, in `OnFixedUpdate`) instead of one driver per paste. It steps running pastes round-robin from a rotating start: `PasteObjectsPerTick` (64, children counted) per paste and `ServerPasteObjectsPerTick` (256) for all, with the first paste visited always getting one root so nothing starves.
   - `MaxRunningPastes` defaults to 8, and pastes beyond it wait in line ("Paste queued: n ahead of it") instead of being refused.

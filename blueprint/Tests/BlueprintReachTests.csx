@@ -77,7 +77,7 @@ public static class BlueprintReachTests
 			policy.MaxTotalObjects = 3;
 			check.Equal( "blueprint.refuse.too_many", world.Copy( a ), "a copy over the total limit is refused" );
 			check.Equal( "blueprint.refuse.too_many", world.Upload( text, policy.ChunkChars ), "an upload over the total limit is refused" );
-			policy.MaxTotalObjects = 5000;
+			policy.MaxTotalObjects = 2000;
 			check.Equal( null, world.Upload( text, policy.ChunkChars ), "it uploads under the default limit" );
 			policy.MaxTotalObjects = 3;
 			check.Equal( "blueprint.refuse.too_many", world.Paste( new Vector3( 0f, 0f, 300f ) ), "a paste over a lowered total limit is refused" );

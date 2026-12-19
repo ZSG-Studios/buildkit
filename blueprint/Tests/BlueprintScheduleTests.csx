@@ -104,6 +104,10 @@ public static class BlueprintScheduleTests
 			policy.CopiesPerSecondTotal = 0;
 			policy.PrepareObjectsPerTick = 3;
 			check.Equal( null, world.Copy( a ), "the linked pair copies" );
+
+			// Walked for its groups beforehand (a held blueprint keeps them), so the paste below only reads.
+			var held = BlueprintCallers.For( world.Caller ).Clip;
+			check.True( held.Clusters.Step( held.Data.Objects, null ), "the blueprint is walked for its groups" );
 			driver.NewTick();
 			check.Equal( null, world.Paste( new Vector3( 0f, 0f, 1200f ) ), "a paste bigger than the read budget" );
 			var session = BlueprintCallers.For( world.Caller );

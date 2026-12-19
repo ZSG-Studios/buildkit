@@ -79,6 +79,12 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	/// </summary>
 	[Sync( SyncFlags.FromHost )] public int TransferRate { get; set; }
 
+	/// <summary>
+	/// Whether the host allows pasting at the original position (its policy's AllowOriginalPosition),
+	/// so the ghost and crosshair show a refusal before the player asks. Set by the host.
+	/// </summary>
+	[Sync( SyncFlags.FromHost )] public bool HostAllowsOriginal { get; set; } = true;
+
 	readonly BlueprintClipboard clipboard = new();
 	readonly BlueprintPacer pacer = new();
 	bool inPaste;
@@ -164,11 +170,17 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 		return AreaSelect || (!select.IsWorld && !select.IsPlayer && OwnableExtensions.HasAccess( select.GameObject, Connection.Local ));
 	}
 
-	bool CanPlace( SelectionPoint select )
+	/// <summary>
+	/// Whether a paste at <paramref name="select"/> (or at the original position, with that setting on)
+	/// would be taken, as far as the owner can tell: a blueprint is held, no paste is running (the host
+	/// refuses "busy"), and the host allows the original position when it is asked for.
+	/// </summary>
+	public bool CanPlace( SelectionPoint select )
 	{
 		var held = clipboard.Data;
-		if ( held is null ) return false;
-		return PasteAtOriginal ? held.Origin is not null : select.IsValid();
+		if ( held is null || IsPasting ) return false;
+		if ( PasteAtOriginal ) return HostAllowsOriginal && held.Origin is not null;
+		return select.IsValid();
 	}
 
 	protected override void OnUpdate()
@@ -182,13 +194,18 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 		DrawPreview();
 	}
 
-	void ShareHostState()
+	/// <summary>
+	/// Host only: mirrors the host's limits and the owner's paste progress onto the synced properties.
+	/// Runs every frame on the host.
+	/// </summary>
+	public void ShareHostState()
 	{
 		var policy = BlueprintPolicy.Current();
 		if ( TransferChunkChars != policy.ChunkChars ) TransferChunkChars = policy.ChunkChars;
 		if ( TransferMaxChars != policy.MaxChars ) TransferMaxChars = policy.MaxChars;
 		var rate = policy.TransferCharsPerSecond > 0 ? policy.TransferCharsPerSecond : -1;
 		if ( TransferRate != rate ) TransferRate = rate;
+		if ( HostAllowsOriginal != policy.AllowOriginalPosition ) HostAllowsOriginal = policy.AllowOriginalPosition;
 
 		var progress = BlueprintHost.Hooks().Progress;
 		var owner = Network.Owner ?? Connection.Local;
@@ -211,7 +228,7 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 
 		if ( PasteAtOriginal )
 		{
-			if ( held.Origin is { } origin ) clipboard.Ghost.Draw( DebugOverlay, origin, BlueprintLook.Ghost( true ) );
+			if ( held.Origin is { } origin ) clipboard.Ghost.Draw( DebugOverlay, origin, BlueprintLook.Ghost( IsValidState ) );
 			return;
 		}
 
@@ -467,12 +484,15 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	}
 
 	// One undo entry, and so one undo-history update to the owner, per paste: the host hands over the
-	// root itself or a bundle that removes every root.
-	void AddPasteUndo( GameObject undo )
+	// root itself or a bundle that removes every root. False when there's no player to hold the entry
+	// any more (a paste that waited in line, read after its player died or put the toolgun away): the
+	// host then drops the paste rather than leave objects nobody can undo.
+	bool AddPasteUndo( GameObject undo )
 	{
-		if ( !this.IsValid() || !Player.IsValid() || !undo.IsValid() ) return;
+		if ( !this.IsValid() || !Player.IsValid() || !undo.IsValid() ) return false;
 
 		AddUndoObject( undo, "#blueprint.undo.paste" );
+		return true;
 	}
 
 	void OnClear()

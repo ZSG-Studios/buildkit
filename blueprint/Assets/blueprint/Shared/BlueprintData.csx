@@ -76,11 +76,17 @@ public sealed class BlueprintData
 	/// <summary>
 	/// Writes a Duplicator copy as blueprint JSON, remembering <paramref name="origin"/>.
 	/// </summary>
-	public static string Write( DuplicationData dupe, Transform origin )
+	public static string Write( DuplicationData dupe, Transform origin ) => WriteNode( dupe, origin ).ToJsonString();
+
+	/// <summary>
+	/// Writes a Duplicator copy as a blueprint JSON tree, remembering <paramref name="origin"/>. Its text
+	/// is <c>ToJsonString()</c>; <see cref="From"/> makes it a blueprint without parsing that text again.
+	/// </summary>
+	public static JsonObject WriteNode( DuplicationData dupe, Transform origin )
 	{
 		var root = JsonNode.Parse( Json.Serialize( dupe ) ).AsObject();
 		root[OriginKey] = Json.ToNode( origin );
-		return root.ToJsonString();
+		return root;
 	}
 
 	/// <summary>
@@ -93,7 +99,25 @@ public sealed class BlueprintData
 
 		try
 		{
-			if ( JsonNode.Parse( text ) is not JsonObject root ) return null;
+			return JsonNode.Parse( text ) is JsonObject root ? From( root, text ) : null;
+		}
+		catch ( Exception )
+		{
+			return null;
+		}
+	}
+
+	/// <summary>
+	/// The blueprint in <paramref name="root"/>, a parsed or freshly written blueprint tree whose text is
+	/// <paramref name="text"/>, or null when it isn't one or its bounds or origin aren't real numbers.
+	/// The blueprint keeps the tree: don't change it afterwards.
+	/// </summary>
+	public static BlueprintData From( JsonObject root, string text )
+	{
+		if ( root is null ) return null;
+
+		try
+		{
 			if ( root["Objects"] is not JsonArray objects ) return null;
 
 			var data = new BlueprintData { Objects = objects, Text = text };

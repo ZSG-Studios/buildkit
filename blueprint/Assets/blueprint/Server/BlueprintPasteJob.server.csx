@@ -1,10 +1,13 @@
 //
-// Host only. One paste, in stages. Prepare reads every object switched off and off the network, in one
-// batch so references between them resolve (as in Sandbox's Duplicator), checks them against the
-// blocklist, strips constraints or freezes bodies if asked, and sets the owner. Step then brings roots
-// onto the network within a budget of objects per tick. Constraints wait until every body is in, then
-// switch on together, and the roots holding them are re-sent to clients a few per tick.
-// BlueprintPasteDriver decides when each stage runs; Step( n ) and RunToEnd run a paste by hand.
+// Host only. One paste, in stages. PrepareStep reads objects switched off and off the network, a group
+// of roots at a time within the runner's read budget: roots that refer to each other are one group
+// (BlueprintClusters) and are read in one batch, so references between them resolve (as in Sandbox's
+// Duplicator). Each group is checked against the blocklist, has its constraints stripped or bodies
+// frozen if asked, and gets its owner as it comes in. Once the last group is in, the host's checks run
+// (OnPrepared). Step then brings roots onto the network within a budget of objects per tick.
+// Constraints wait until every body is in, then switch on together, and the roots holding them, and
+// the roots linked or wired to another root, are re-sent to clients a few per tick.
+// BlueprintPasteDriver decides when each stage runs; Prepare, Step( n ) and RunToEnd run a paste by hand.
 //
 
 using System.Text.Json.Nodes;
@@ -25,11 +28,17 @@ public sealed class BlueprintPasteJob
 	readonly List<Component> deferredComponents = new();
 	readonly List<int> sizes = new();
 	readonly List<GameObject> refresh = new();
+	readonly List<GameObject> linked = new();
 	int refreshed;
 	bool releasing;
+	Dictionary<string, Guid> idMap;
+	GameObject[] byIndex;
+	int nextGroup;
+	bool started;
 
 	/// <summary>
-	/// Every root the paste creates, in blueprint order. Empty until the paste is read.
+	/// Every root the paste creates, in blueprint order once it is read. While it is being read, the
+	/// roots read so far, in the order they were read.
 	/// </summary>
 	public List<GameObject> Roots { get; private set; } = new();
 
@@ -80,9 +89,47 @@ public sealed class BlueprintPasteJob
 
 	/// <summary>
 	/// The object ids the blueprint holds (see <see cref="BlueprintSanitizer.CollectIds"/>), kept with
-	/// the held blueprint so each paste doesn't collect them again; null to collect them in Prepare.
+	/// the held blueprint so each paste doesn't collect them again; null to take them from <see cref="Clusters"/>.
 	/// </summary>
 	public List<string> Ids { get; set; }
+
+	/// <summary>
+	/// The groups of roots read together, kept with the held blueprint so each paste doesn't find them
+	/// again; null to find them on the first read.
+	/// </summary>
+	public BlueprintClusters Clusters { get; set; }
+
+	/// <summary>
+	/// How many objects, children included, have been read so far.
+	/// </summary>
+	public int ReadObjects { get; private set; }
+
+	/// <summary>
+	/// True once reading has begun (walking the blueprint for its groups, or reading them) but isn't done.
+	/// </summary>
+	public bool IsReading => started && !IsPrepared && !IsDone;
+
+	/// <summary>
+	/// The roots re-sent to clients once the paste is in: those holding constraints, and those linked or
+	/// wired to another root. Filled when the last root comes in.
+	/// </summary>
+	public IReadOnlyList<GameObject> RefreshTargets => refresh;
+
+	/// <summary>
+	/// True when the paste can no longer finish because its runner is gone: the scene closed, or the
+	/// runner was removed or no longer holds it. An unfinished paste in that state is cancelled by
+	/// <see cref="BlueprintCaller.IsPasting"/>, so its player isn't left waiting for it forever.
+	/// </summary>
+	public bool IsOrphaned
+	{
+		get
+		{
+			if ( !scene.IsValid() ) return true;
+
+			var driver = BlueprintPasteDriver.Find( scene );
+			return driver is null || !driver.Holds( this );
+		}
+	}
 
 	/// <summary>
 	/// What the host does once the paste is read: its checks, undo and spawn events. Returns null, or a
@@ -112,76 +159,139 @@ public sealed class BlueprintPasteJob
 	}
 
 	/// <summary>
-	/// Reads every object, switched off, in one batch, then runs <see cref="OnPrepared"/>. Returns
-	/// null, or a refusal reason code after removing whatever it read.
+	/// Reads every object that isn't read yet, switched off, a group of roots per batch, then runs
+	/// <see cref="OnPrepared"/>. Returns null, or a refusal reason code after removing whatever it read.
 	/// </summary>
-	public string Prepare()
+	public string Prepare() => PrepareStep( null );
+
+	/// <summary>
+	/// Reads the next groups of roots, switched off, each in one batch, while <paramref name="driver"/>'s
+	/// read budget takes them (<see cref="BlueprintPasteDriver.TryReserve"/>; null reads everything).
+	/// After the last group it runs <see cref="OnPrepared"/>. Returns null (see <see cref="IsPrepared"/>
+	/// for whether it is all in), or a refusal reason code after removing whatever it read.
+	/// </summary>
+	public string PrepareStep( BlueprintPasteDriver driver )
 	{
 		if ( IsDone ) return Refusal ?? "blueprint.refuse.empty";
 		if ( IsPrepared ) return null;
 		if ( source is null || source.Count == 0 ) return Refuse( "blueprint.refuse.empty" );
-		if ( !scene.IsValid() ) return Refuse( "blueprint.refuse.unavailable" );
+		if ( !scene.IsValid() )
+		{
+			Discard();
+			return Refuse( "blueprint.refuse.unavailable" );
+		}
 
-		var ids = BlueprintSanitizer.FreshIds( Ids ?? BlueprintSanitizer.CollectIds( source ) );
+		// The first paste of a held blueprint walks it for its groups first, within the same budget.
+		started = true;
+		Clusters ??= new BlueprintClusters();
+		if ( !Clusters.Step( source, driver ) ) return null;
 
-		// References outside the paste are checked against the tick's shared snapshot of the scene's ids.
-		var sceneIds = BlueprintPasteDriver.Find( scene )?.SceneIds ?? new BlueprintSceneIds( scene );
+		if ( idMap is null )
+		{
+			idMap = BlueprintSanitizer.FreshIds( Ids ?? Clusters.Ids );
+			byIndex = new GameObject[source.Count];
+		}
 
+		// References outside the paste are checked against the runner's shared snapshot of the scene's ids.
+		var sceneIds = (driver ?? BlueprintPasteDriver.Find( scene ))?.SceneIds ?? new BlueprintSceneIds( scene );
+
+		var groups = Clusters.Groups;
+		while ( nextGroup < groups.Count )
+		{
+			var group = groups[nextGroup];
+			var cost = 0;
+			foreach ( var index in group ) cost += Clusters.Sizes[index];
+			if ( driver is not null && !driver.TryReserve( cost ) ) return null;
+
+			var refused = ReadGroup( group, sceneIds );
+			if ( refused is not null )
+			{
+				Discard();
+				return Refuse( refused );
+			}
+
+			nextGroup++;
+			ReadObjects += cost;
+		}
+
+		// Every group is in: the roots go back into blueprint order.
+		Roots.Clear();
+		sizes.Clear();
+		for ( var i = 0; i < byIndex.Length; i++ )
+		{
+			var go = byIndex[i];
+			if ( !go.IsValid() ) continue;
+
+			Roots.Add( go );
+			sizes.Add( Clusters.Sizes[i] );
+		}
+
+		byIndex = new GameObject[0];
+		if ( Roots.Count == 0 ) return Refuse( "blueprint.refuse.empty" );
+
+		IsPrepared = true;
+		var refusal = OnPrepared?.Invoke( this );
+		if ( refusal is not null )
+		{
+			Discard();
+			return Refuse( refusal );
+		}
+
+		return null;
+	}
+
+	// Reads one group of roots in one batch, so references between them resolve, then checks and readies
+	// them. Null, or a refusal; whatever was read is in Roots, so the caller discards it.
+	string ReadGroup( List<int> group, BlueprintSceneIds sceneIds )
+	{
+		var read = new List<GameObject>();
 		using ( scene.BatchGroup() )
 		{
-			foreach ( var entry in source )
+			foreach ( var index in group )
 			{
-				if ( entry is not JsonObject original ) continue;
+				if ( source[index] is not JsonObject original ) continue;
 
 				// Each root is copied and rewritten on its own: the held blueprint stays as it is.
 				var obj = original.DeepClone().AsObject();
-				BlueprintSanitizer.Rewrite( obj, ids, sceneIds );
+				BlueprintSanitizer.Rewrite( obj, idMap, sceneIds );
 
+				// An object the engine wouldn't read (a NaN or infinite transform throws): not a blueprint.
 				var go = Read( obj );
-				if ( go is null )
-				{
-					// An object the engine wouldn't read (a NaN or infinite transform throws): not a blueprint.
-					Discard();
-					return Refuse( "blueprint.refuse.bad_file" );
-				}
+				if ( go is null ) return "blueprint.refuse.bad_file";
 
 				Roots.Add( go );
-				sizes.Add( CountObjects( obj ) );
+				sizes.Add( Clusters.Sizes[index] );
+				byIndex[index] = go;
+				read.Add( go );
 			}
 		}
 
-		for ( var i = Roots.Count - 1; i >= 0; i-- )
-		{
-			if ( Roots[i].IsValid() ) continue;
-			Roots.RemoveAt( i );
-			sizes.RemoveAt( i );
-		}
+		read.RemoveAll( x => !x.IsValid() );
+		if ( BlueprintBlocklist.FindBlocked( read ) is not null ) return "blueprint.refuse.blocked";
 
-		if ( BlueprintBlocklist.FindBlocked( Roots ) is not null )
-		{
-			Discard();
-			return Refuse( "blueprint.refuse.blocked" );
-		}
-
-		foreach ( var root in Roots )
+		foreach ( var root in read )
 		{
 			if ( !keepConstraints ) BlueprintConstraints.Strip( root );
 			if ( frozen ) BlueprintConstraints.Freeze( root );
 			BlueprintConstraints.Defer( root, deferredObjects, deferredComponents );
 			SetOwner( root );
-		}
-
-		if ( Roots.Count == 0 ) return Refuse( "blueprint.refuse.empty" );
-
-		IsPrepared = true;
-		var refused = OnPrepared?.Invoke( this );
-		if ( refused is not null )
-		{
-			Discard();
-			return Refuse( refused );
+			if ( LinksOut( root ) ) linked.Add( root );
 		}
 
 		return null;
+	}
+
+	// A root with a link or wire (ManualLink) to another root. Roots come onto the network a few per
+	// tick, so clients that are already connected may get this one before the root its link points at,
+	// and see the link to nothing; it is re-sent once every root is in.
+	static bool LinksOut( GameObject root )
+	{
+		foreach ( var link in root.GetComponentsInChildren<ManualLink>( true, true ) )
+		{
+			if ( link.Body.IsValid() && link.Body.Root != root ) return true;
+		}
+
+		return false;
 	}
 
 	string Refuse( string reason )
@@ -190,20 +300,6 @@ public sealed class BlueprintPasteJob
 		IsCancelled = true;
 		IsDone = true;
 		return reason;
-	}
-
-	// One root entry and every child under it.
-	static int CountObjects( JsonObject obj )
-	{
-		var count = 1;
-		if ( obj["Children"] is not JsonArray children ) return count;
-
-		foreach ( var child in children )
-		{
-			if ( child is JsonObject childObject ) count += CountObjects( childObject );
-		}
-
-		return count;
 	}
 
 	GameObject Read( JsonObject obj )
@@ -299,6 +395,16 @@ public sealed class BlueprintPasteJob
 			if ( Spawned < Roots.Count ) return false;
 
 			BlueprintConstraints.Enable( deferredObjects, deferredComponents, refresh );
+
+			// Roots linked or wired to another root are re-sent too, each once, so clients that got a link
+			// before the root it points at see it whole.
+			var seen = new HashSet<GameObject>( refresh );
+			foreach ( var root in linked )
+			{
+				if ( root.IsValid() && !root.IsDestroyed && seen.Add( root ) ) refresh.Add( root );
+			}
+
+			linked.Clear();
 			releasing = true;
 		}
 

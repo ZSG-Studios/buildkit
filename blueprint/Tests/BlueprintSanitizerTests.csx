@@ -58,8 +58,26 @@ public static class BlueprintSanitizerTests
 			}
 
 			check.Equal( 1, shared.Walks, "three such pastes in a tick walk the scene once" );
+
+			// The snapshot outlives the tick: pastes in the next ticks referring to live objects walk nothing more.
 			driver.NewTick();
-			check.True( shared != driver.SceneIds, "a new tick takes a new snapshot" );
+			check.True( shared == driver.SceneIds, "the next tick keeps the snapshot" );
+			var next = DuplicationData.CreateFromObjects( new[] { b }, origin ).Objects;
+			BlueprintSanitizer.Rewrite( next, BlueprintSanitizer.FreshIds( BlueprintSanitizer.CollectIds( next ) ), driver.SceneIds );
+			check.True( !next.ToJsonString().Contains( outsider.Id.ToString() ), "its reference to a live object is still cleared" );
+			check.Equal( 1, shared.Walks, "pastes in consecutive ticks walk the scene once" );
+
+			// An id an older snapshot doesn't know may be an object made since: it walks again, once per tick.
+			var made = new GameObject( true, "blueprint_test_sanitizer_late" );
+			check.True( shared.Contains( made.Id.ToString() ), "an object made after the snapshot is still found" );
+			check.Equal( 2, shared.Walks, "by one more walk" );
+			var unknown = Guid.NewGuid().ToString();
+			check.True( !shared.Contains( unknown ), "an unknown id in the same tick" );
+			check.Equal( 2, shared.Walks, "walks no more" );
+			driver.NewTick();
+			check.True( !driver.SceneIds.Contains( unknown ), "in a later tick an id found absent before" );
+			check.Equal( 2, shared.Walks, "walks nothing: ids that are never objects (an owner's connection) cost one walk in all" );
+			made.DestroyImmediate();
 			var ids = BlueprintSanitizer.CollectIds( DuplicationData.CreateFromObjects( new[] { a, b }, origin ).Objects );
 			check.True( ids.Contains( a.Id.ToString() ) && ids.Contains( b.Id.ToString() ) && ids.Contains( inside.Id.ToString() ), "collecting ids finds objects and components" );
 			check.Equal( ids.Count, ids.Distinct().Count(), "each id once" );

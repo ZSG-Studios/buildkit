@@ -79,6 +79,39 @@ public static class BlueprintUndoTests
 			while ( swept.IsValid() && !swept.GameObject.IsDestroyed && sweeps++ < 100 ) BlueprintUndoBundle.Sweep( 4 );
 			check.True( !swept.IsValid() || swept.GameObject.IsDestroyed, "a bundle whose roots are gone removes itself" );
 			check.True( sweeps >= 3, "over several budgeted sweeps (" + sweeps + ")" );
+
+			// One listener for every bundle, and an undo finds the bundles it removed by lookup.
+			var many = new List<BlueprintUndoBundle>();
+			var roots = new List<GameObject>();
+			for ( var i = 0; i < 50; i++ )
+			{
+				var root = new GameObject( true, "blueprint_test_bundle_member" );
+				roots.Add( root );
+				many.Add( BlueprintUndoBundle.Create( Game.ActiveScene, new[] { root } ) );
+			}
+
+			check.Equal( 1, Game.ActiveScene.GetAllComponents<BlueprintUndoListener>().Count( x => !x.GameObject.IsDestroyed ), "fifty bundles share one undo listener" );
+			check.True( many.All( x => x.GameObject.Parent == BlueprintUndoBundle.Root( Game.ActiveScene ) ), "hanging under the scene's hidden undo root" );
+			check.True( many.All( x => BlueprintUndoBundle.Find( x.GameObject ) == x ), "each bundle is found by its object" );
+			check.Equal( 0, BlueprintUndoBundle.Undone( new UndoEvent { Objects = new List<GameObject> { roots[0] } } ), "an undo of other objects finds no bundle" );
+			check.Equal( 1, BlueprintUndoBundle.Undone( new UndoEvent { Objects = new List<GameObject> { many[7].GameObject } } ), "an undo of one bundle finds it" );
+			check.True( !roots[7].IsValid() || roots[7].IsDestroyed, "and removes its root" );
+			var others = new List<GameObject>( roots );
+			others.RemoveAt( 7 );
+			check.True( others.All( x => x.IsValid() && !x.IsDestroyed ), "and no other bundle's" );
+
+			var indexed = BlueprintUndoBundle.Indexed();
+			many[3].GameObject.DestroyImmediate();
+			check.Equal( indexed - 1, BlueprintUndoBundle.Indexed(), "a removed bundle leaves the lookup" );
+			foreach ( var root in roots )
+			{
+				if ( root.IsValid() ) root.DestroyImmediate();
+			}
+
+			foreach ( var each in many )
+			{
+				if ( each.IsValid() ) each.GameObject.DestroyImmediate();
+			}
 		}
 		finally
 		{

@@ -2,13 +2,22 @@ using Sandbox.UI;
 
 /// <summary>
 /// The blueprint browser sheet: the player's library (folders and files), saving the held blueprint,
-/// loading, renaming and deleting, exporting a blueprint's text to the clipboard and importing text
+/// loading, renaming and deleting (in two clicks: the first arms Delete, a second within a few seconds
+/// deletes), exporting a blueprint's text to the clipboard and importing text
 /// pasted in. Presentation only: files live on this machine, and loading hands the blueprint to the
 /// tool, which uploads it to the host.
 /// </summary>
 public sealed class BlueprintBrowser : Panel
 {
-	readonly BlueprintLibrary library = new();
+	/// <summary>
+	/// Seconds an armed Delete waits for its second click.
+	/// </summary>
+	public const double ConfirmSeconds = 3.0;
+
+	BlueprintLibrary library;
+	UIButton deleteButton;
+	string pendingDelete;
+	double pendingSince = -1e9;
 	BlueprintTool tool;
 	string folder = "";
 	string selected;
@@ -23,10 +32,17 @@ public sealed class BlueprintBrowser : Panel
 	/// <summary>
 	/// Adds a browser for <paramref name="tool"/> to a settings sheet body, and returns it.
 	/// </summary>
-	public static BlueprintBrowser Build( Panel body, BlueprintTool tool )
+	public static BlueprintBrowser Build( Panel body, BlueprintTool tool ) => Build( body, tool, "blueprint" );
+
+	/// <summary>
+	/// Adds a browser for <paramref name="tool"/> over the library in <paramref name="root"/> (under
+	/// FileSystem.Data) to a settings sheet body, and returns it. Tests use their own root.
+	/// </summary>
+	public static BlueprintBrowser Build( Panel body, BlueprintTool tool, string root )
 	{
 		var browser = body.AddChild<BlueprintBrowser>( "blueprint-browser" );
 		browser.StyleSheet.Load( "/blueprint/Client/BlueprintBrowser.scss" );
+		browser.library = new BlueprintLibrary( root );
 		browser.Bind( tool );
 		return browser;
 	}
@@ -59,7 +75,7 @@ public sealed class BlueprintBrowser : Panel
 		var fileRow = AddChild<Panel>( "row" );
 		AddButton( fileRow, "upload", "blueprint.browser.load", Load );
 		AddButton( fileRow, "edit", "blueprint.browser.rename", Rename );
-		AddButton( fileRow, "delete", "blueprint.browser.delete", Delete );
+		deleteButton = AddButton( fileRow, "delete", "blueprint.browser.delete", Delete );
 		AddButton( fileRow, "content_copy", "blueprint.browser.export", Export );
 
 		AddChild<Label>( "heading" ).Text = "#blueprint.browser.import_heading";
@@ -80,7 +96,7 @@ public sealed class BlueprintBrowser : Panel
 	/// </summary>
 	public UISheet SettingsSheet { get; set; }
 
-	static void AddButton( Panel row, string icon, string phrase, System.Action action )
+	static UIButton AddButton( Panel row, string icon, string phrase, System.Action action )
 	{
 		var button = row.AddChild<UIButton>();
 		button.Text = "#" + phrase;
@@ -90,12 +106,17 @@ public sealed class BlueprintBrowser : Panel
 			action();
 			e.StopPropagation();
 		} );
+
+		return button;
 	}
 
 	public override void Tick()
 	{
 		base.Tick();
 		ShowHolding();
+
+		// An armed Delete that wasn't clicked again in time goes back to plain Delete.
+		if ( pendingDelete is not null && !ConfirmingDelete ) CancelDelete();
 	}
 
 	/// <summary>
@@ -144,8 +165,12 @@ public sealed class BlueprintBrowser : Panel
 		} );
 	}
 
-	void Open( string child )
+	/// <summary>
+	/// Opens folder <paramref name="child"/> (a path under the library's root), selecting nothing.
+	/// </summary>
+	public void Open( string child )
 	{
+		CancelDelete();
 		folder = child;
 		selected = null;
 		Refresh();
@@ -153,8 +178,12 @@ public sealed class BlueprintBrowser : Panel
 
 	void Up() => Open( BlueprintLibrary.Parent( folder ) );
 
-	void Select( string name )
+	/// <summary>
+	/// Selects the blueprint <paramref name="name"/> in the open folder.
+	/// </summary>
+	public void Select( string name )
 	{
+		if ( name != selected ) CancelDelete();
 		selected = name;
 		nameEntry.Text = name;
 		Refresh();
@@ -164,6 +193,7 @@ public sealed class BlueprintBrowser : Panel
 
 	void Save()
 	{
+		CancelDelete();
 		if ( tool?.CopyText is not { } text )
 		{
 			Tell( "blueprint.refuse.no_copy" );
@@ -174,10 +204,15 @@ public sealed class BlueprintBrowser : Panel
 		Done( library.Save( folder, name, text, name == selected ), name );
 	}
 
-	void NewFolder() => Done( library.CreateFolder( folder, TypedName() ), selected );
+	void NewFolder()
+	{
+		CancelDelete();
+		Done( library.CreateFolder( folder, TypedName() ), selected );
+	}
 
 	void Load()
 	{
+		CancelDelete();
 		if ( selected is null ) return;
 
 		var text = library.Load( folder, selected );
@@ -186,22 +221,85 @@ public sealed class BlueprintBrowser : Panel
 
 	void Rename()
 	{
+		CancelDelete();
 		if ( selected is null ) return;
 
 		var name = TypedName();
 		Done( library.Rename( folder, selected, name ), name );
 	}
 
-	void Delete()
-	{
-		if ( selected is null ) return;
+	/// <summary>
+	/// The open folder, a path under the library's root ("" at the top).
+	/// </summary>
+	public string Folder => folder;
 
-		Done( library.Delete( folder, selected ), null );
+	/// <summary>
+	/// The selected blueprint in the open folder, or null.
+	/// </summary>
+	public string Selected => selected;
+
+	/// <summary>
+	/// True while Delete is armed and waits for its second click.
+	/// </summary>
+	public bool ConfirmingDelete => pendingDelete is not null && RealTime.Now - pendingSince <= ConfirmSeconds;
+
+	/// <summary>
+	/// Deletes the selected blueprint or, with none selected, the open folder (only when it is empty),
+	/// in two clicks: the first arms Delete (the button reads "Click again to delete"), a second within
+	/// <see cref="ConfirmSeconds"/> on the same selection deletes. Any other action, or choosing
+	/// something else, disarms it.
+	/// </summary>
+	public void Delete()
+	{
+		var target = selected is not null ? "file:" + folder + "/" + selected : folder != "" ? "folder:" + folder : null;
+		if ( target is null ) return;
+
+		if ( !ConfirmingDelete || pendingDelete != target )
+		{
+			pendingDelete = target;
+			pendingSince = RealTime.Now;
+			ShowDeleteLabel( true );
+			return;
+		}
+
+		CancelDelete();
+		if ( selected is not null )
+		{
+			Done( library.Delete( folder, selected ), null );
+			return;
+		}
+
+		var reason = library.DeleteFolder( folder );
+		if ( reason is not null )
+		{
+			Tell( reason );
+			return;
+		}
+
+		Up();
+	}
+
+	/// <summary>
+	/// Disarms an armed Delete.
+	/// </summary>
+	public void CancelDelete()
+	{
+		if ( pendingDelete is null ) return;
+
+		pendingDelete = null;
+		ShowDeleteLabel( false );
+	}
+
+	void ShowDeleteLabel( bool confirm )
+	{
+		if ( deleteButton is null ) return;
+		deleteButton.Text = confirm ? "#blueprint.browser.confirm_delete" : "#blueprint.browser.delete";
 	}
 
 	// The selected blueprint's text goes to the system clipboard, to share outside the game.
 	void Export()
 	{
+		CancelDelete();
 		if ( selected is null ) return;
 
 		var text = library.Load( folder, selected );
@@ -218,6 +316,7 @@ public sealed class BlueprintBrowser : Panel
 	// Blueprint text pasted into the import field is saved under the typed name.
 	void Import()
 	{
+		CancelDelete();
 		var name = TypedName();
 		var reason = library.Save( folder, name, importEntry.Text ?? "", false );
 		if ( reason is null ) importEntry.Text = "";

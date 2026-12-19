@@ -20,7 +20,7 @@ public sealed class BlueprintPolicy
 	/// <summary>
 	/// The most objects in all, every root and every child under one, one blueprint may hold.
 	/// </summary>
-	public int MaxTotalObjects { get; set; } = 5000;
+	public int MaxTotalObjects { get; set; } = 2000;
 
 	/// <summary>
 	/// How far from the copying player an area selection may be centred, in world units.
@@ -56,10 +56,34 @@ public sealed class BlueprintPolicy
 
 	/// <summary>
 	/// The most objects, children included, the host reads (deserializes) for pastes per tick, for all
-	/// players together; 0 for no cap. A paste is read in one go, so references between its objects
-	/// resolve: one bigger than this is read alone in its tick, and later pastes wait for the next.
+	/// players together; 0 for no cap. A paste is read a group of roots at a time: roots that refer to
+	/// each other (welds, links, wires) are one group and are read together, so their references
+	/// resolve. A group bigger than this is read alone in its tick, and later reads wait for the next.
 	/// </summary>
-	public int PrepareObjectsPerTick { get; set; } = 100;
+	public int PrepareObjectsPerTick { get; set; } = 16;
+
+	/// <summary>
+	/// The most objects, children included, one player's pastes may make the host read in a minute;
+	/// 0 for no limit. It refills steadily and a full allowance holds one minute's worth, so a player
+	/// may paste that much at once and then waits. A paste over what is left is refused ("cooldown").
+	/// A blueprint bigger than the whole allowance still pastes once the allowance is full.
+	/// </summary>
+	public int ReadObjectsPerMinute { get; set; } = 4000;
+
+	/// <summary>
+	/// The most objects, children included, the host reads for pastes per second, for all players
+	/// together; 0 for no limit. Reads wait, oldest first, while it is spent. It saves up to
+	/// <see cref="MaxTotalObjects"/> (or one second's worth, if more), so the largest group a blueprint
+	/// may hold can always be read.
+	/// </summary>
+	public int ServerReadObjectsPerSecond { get; set; } = 400;
+
+	/// <summary>
+	/// The most root objects the host copies (serializes) per second, for all players together; 0 for
+	/// no limit. It saves up to <see cref="MaxObjects"/> (or one second's worth, if more), so the largest
+	/// copy can always be made. A copy over what is left is refused ("server busy").
+	/// </summary>
+	public int CopyObjectsPerSecondTotal { get; set; } = 1000;
 
 	/// <summary>
 	/// How many roots a finished paste re-sends to clients per tick after switching its constraints on;
@@ -165,14 +189,17 @@ public sealed class BlueprintPolicy
 	public void Reset()
 	{
 		MaxObjects = 500;
-		MaxTotalObjects = 5000;
+		MaxTotalObjects = 2000;
 		MaxCopyDistance = 8192f;
 		MaxChars = 8_000_000;
 		ChunkChars = 16_000;
 		PastePerTick = 4;
 		PasteObjectsPerTick = 64;
 		ServerPasteObjectsPerTick = 256;
-		PrepareObjectsPerTick = 100;
+		PrepareObjectsPerTick = 16;
+		ReadObjectsPerMinute = 4000;
+		ServerReadObjectsPerSecond = 400;
+		CopyObjectsPerSecondTotal = 1000;
 		ReleaseRootsPerTick = 8;
 		TransferCharsPerSecond = 262_144;
 		ServerTransferCharsPerSecond = 4_194_304;

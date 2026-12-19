@@ -30,6 +30,10 @@ public static class BlueprintPolicyTests
 			policy.PasteObjectsPerTick = 1;
 			policy.ServerPasteObjectsPerTick = 0;
 			policy.PrepareObjectsPerTick = 0;
+			policy.MaxTotalObjects = 1;
+			policy.ReadObjectsPerMinute = 0;
+			policy.ServerReadObjectsPerSecond = 0;
+			policy.CopyObjectsPerSecondTotal = 0;
 			policy.ReleaseRootsPerTick = 0;
 			policy.TransferCharsPerSecond = 0;
 			policy.ServerTransferCharsPerSecond = 0;
@@ -46,7 +50,11 @@ public static class BlueprintPolicyTests
 			check.Equal( 8, policy.MaxRunningPastes, "Reset restores the cap of eight pastes running at once" );
 			check.Equal( 64, policy.PasteObjectsPerTick, "Reset restores 64 objects per paste per tick" );
 			check.Equal( 256, policy.ServerPasteObjectsPerTick, "Reset restores 256 objects per tick for all pastes" );
-			check.Equal( 100, policy.PrepareObjectsPerTick, "Reset restores 100 objects read per tick" );
+			check.Equal( 16, policy.PrepareObjectsPerTick, "Reset restores 16 objects read per tick" );
+			check.Equal( 2000, policy.MaxTotalObjects, "Reset restores 2000 objects in all per blueprint" );
+			check.Equal( 4000, policy.ReadObjectsPerMinute, "Reset restores 4000 objects read per player per minute" );
+			check.Equal( 400, policy.ServerReadObjectsPerSecond, "Reset restores 400 objects read per second for the server" );
+			check.Equal( 1000, policy.CopyObjectsPerSecondTotal, "Reset restores 1000 objects copied per second for the server" );
 			check.Equal( 8, policy.ReleaseRootsPerTick, "Reset restores 8 roots re-sent per tick" );
 			check.Equal( 262_144, policy.TransferCharsPerSecond, "Reset restores the per-player transfer rate" );
 			check.Equal( 4_194_304, policy.ServerTransferCharsPerSecond, "Reset restores the server transfer rate" );

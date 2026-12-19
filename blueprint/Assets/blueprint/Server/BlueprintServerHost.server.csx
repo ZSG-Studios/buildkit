@@ -58,22 +58,30 @@ public static class BlueprintServerHost
 		// The selection stops growing once it is over the limit: a copy too big is refused without
 		// walking the rest of it.
 		var cap = Math.Max( 0, policy.MaxObjects ) + 1;
+		// Connected copies share one index of the scene's joints, built at most once a second.
+		var links = driver?.JointLinks();
 		var objects = request.Area
-			? BlueprintSelector.Area( Game.ActiveScene, BlueprintSelector.AreaBox( request.Point, request.AreaSize, policy.MaxAreaSize ), request.AreaConnected, canAccess, cap )
-			: BlueprintSelector.Connected( request.Target, canAccess, cap );
+			? BlueprintSelector.Area( Game.ActiveScene, BlueprintSelector.AreaBox( request.Point, request.AreaSize, policy.MaxAreaSize ), request.AreaConnected, canAccess, cap, links )
+			: BlueprintSelector.Connected( request.Target, canAccess, cap, links );
 
 		if ( objects.Count == 0 ) return BlueprintResult.Refuse( "blueprint.refuse.nothing_selected" );
 		if ( objects.Count > policy.MaxObjects ) return BlueprintResult.Refuse( "blueprint.refuse.too_many" );
 
+		// Serializing costs the host by the object: all players' copies together serialize only so many
+		// objects a second.
+		if ( driver is not null && !driver.TakeCopyObjects( RealTime.Now, objects.Count ) ) return BlueprintResult.Refuse( "blueprint.refuse.server_busy" );
+
 		var origin = BlueprintPlacement.Origin( request.Point, request.Yaw );
-		var text = BlueprintData.Write( DuplicationData.CreateFromObjects( objects, origin ), origin );
+		var written = BlueprintData.WriteNode( DuplicationData.CreateFromObjects( objects, origin ), origin );
+		var text = written.ToJsonString();
 		if ( text.Length > policy.MaxChars ) return BlueprintResult.Refuse( "blueprint.refuse.too_big" );
 
 		// The caller's old blueprint goes when this one is held, so it doesn't count.
 		refused = CopyRoom( session, text.Length, policy );
 		if ( refused is not null ) return BlueprintResult.Refuse( refused );
 
-		var data = BlueprintData.Read( text );
+		// The tree just written is the blueprint: no need to parse its text again.
+		var data = BlueprintData.From( written, text );
 		if ( data is null ) return BlueprintResult.Refuse( "blueprint.refuse.bad_file" );
 		refused = ContentRefusal( data, policy );
 		if ( refused is not null ) return BlueprintResult.Refuse( refused );
@@ -202,8 +210,10 @@ public static class BlueprintServerHost
 
 	/// <summary>
 	/// Starts a paste of the caller's blueprint. Reach, scale and real numbers are checked on the
-	/// blueprint's own transforms first. Then it is read at once when a run slot is free and this tick's
-	/// read budget allows, otherwise it waits in line and is read on a later tick (Count 0 of Total).
+	/// blueprint's own transforms first, and the objects it would make the host read are taken from the
+	/// caller's read allowance. Then it starts at once when nothing waits ahead of it, a run slot is free
+	/// and this tick may still read: what the tick's read budget allows is read in the request, the rest on
+	/// later ticks. Otherwise it waits in line and is read on later ticks (Count 0 of Total).
 	/// </summary>
 	public static BlueprintResult Paste( BlueprintPasteRequest request )
 	{
@@ -242,17 +252,21 @@ public static class BlueprintServerHost
 		var driver = BlueprintPasteDriver.For( scene );
 		if ( driver is null ) return BlueprintResult.Refuse( "blueprint.refuse.unavailable" );
 
-		var job = new BlueprintPasteJob( scene, caller, clip.Data, placement, request.Frozen, request.KeepConstraints ) { Ids = clip.Ids };
+		// Reading is the costly part of a paste, and the file decides how big it is: each player's pastes
+		// may make the host read only so many objects a minute.
+		if ( !session.TakeReads( RealTime.Now, clip.Data.TotalObjects ) ) return BlueprintResult.Refuse( "blueprint.refuse.cooldown" );
+
+		var job = new BlueprintPasteJob( scene, caller, clip.Data, placement, request.Frozen, request.KeepConstraints ) { Clusters = clip.Clusters };
 		job.OnPrepared = ( BlueprintPasteJob read ) => Accept( read, request, spawner, placement, from );
 
 		if ( driver.TryStartNow( job ) )
 		{
-			refused = job.Prepare();
+			driver.Run( job );
+			refused = job.PrepareStep( driver );
 			if ( refused is not null ) return BlueprintResult.Refuse( refused );
 
 			session.Job = job;
 			session.LastPaste = RealTime.Now;
-			driver.Run( job );
 			return new BlueprintResult { Count = 0, Total = job.Total };
 		}
 
@@ -265,7 +279,9 @@ public static class BlueprintServerHost
 	}
 
 	// A paste that was just read: the checks on what the engine really made, then undo and spawn events.
-	// Reach is measured from where the player stood when they asked, also for a paste read later.
+	// Reach is measured from where the player stood when they asked, also for a paste read later. A paste
+	// whose undo entry can't be made (its player died or put the toolgun away before it was read) is
+	// dropped: nothing may reach the world that its player can't undo.
 	static string Accept( BlueprintPasteJob job, BlueprintPasteRequest request, DuplicatorSpawner spawner, Transform placement, Vector3 from )
 	{
 		var policy = BlueprintPolicy.Current();
@@ -278,16 +294,20 @@ public static class BlueprintServerHost
 		if ( !(job.LargestScale() <= policy.MaxScale) ) return "blueprint.refuse.too_large";
 
 		var scene = Game.ActiveScene;
-		job.Warmup = Warmup( scene, spawner );
-
-		request.OnCreated?.Invoke( job.Roots.ToList() );
 		if ( request.OnUndo is not null )
 		{
 			// One object in the undo history per paste: the root itself, or a bundle of every root.
-			var undo = job.Roots.Count == 1 ? job.Roots[0] : BlueprintUndoBundle.Create( scene, job.Roots ).GameObject;
-			request.OnUndo( undo );
+			var bundle = job.Roots.Count == 1 ? null : BlueprintUndoBundle.Create( scene, job.Roots );
+			var undo = bundle is null ? job.Roots[0] : bundle.GameObject;
+			if ( !request.OnUndo( undo ) )
+			{
+				bundle?.GameObject.DestroyImmediate();
+				return "blueprint.refuse.dropped";
+			}
 		}
 
+		job.Warmup = Warmup( scene, spawner );
+		request.OnCreated?.Invoke( job.Roots.ToList() );
 		BlueprintSpawnEvents.Spawned( scene, spawner, placement, request.Caller, job.Roots );
 		return null;
 	}

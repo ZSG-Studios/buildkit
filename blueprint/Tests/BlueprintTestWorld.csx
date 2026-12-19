@@ -26,8 +26,9 @@ public sealed class BlueprintTestWorld
 
 	/// <summary>
 	/// A clean lane: a fresh paste runner, no Blueprint state for the caller, and the default policy
-	/// without the paste, copy and upload cooldowns or the server-wide copy rate (the tests copy many
-	/// times within one frame).
+	/// without the paste, copy and upload cooldowns, the server-wide copy rates or the read allowances
+	/// (the tests copy and paste many times within one frame), and with a paste read whole in its request
+	/// (tests of the read budget set PrepareObjectsPerTick themselves).
 	/// </summary>
 	public BlueprintTestWorld( int lane )
 	{
@@ -42,6 +43,20 @@ public sealed class BlueprintTestWorld
 		BlueprintPolicy.Current().CopyCooldown = 0f;
 		BlueprintPolicy.Current().UploadCooldown = 0f;
 		BlueprintPolicy.Current().CopiesPerSecondTotal = 0;
+		Unlimited();
+	}
+
+	/// <summary>
+	/// Switches off the read budget, the read allowances and the copy object rate, so a synchronous test
+	/// reads each paste whole in its request and copies as often as it likes.
+	/// </summary>
+	public static void Unlimited()
+	{
+		var policy = BlueprintPolicy.Current();
+		policy.PrepareObjectsPerTick = 0;
+		policy.ReadObjectsPerMinute = 0;
+		policy.ServerReadObjectsPerSecond = 0;
+		policy.CopyObjectsPerSecondTotal = 0;
 	}
 
 	/// <summary>

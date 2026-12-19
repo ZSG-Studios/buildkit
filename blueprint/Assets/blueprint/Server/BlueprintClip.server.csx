@@ -8,7 +8,7 @@
 public sealed class BlueprintClip
 {
 	BlueprintShape shape;
-	List<string> ids;
+	BlueprintClusters clusters;
 
 	/// <summary>
 	/// The blueprint itself.
@@ -37,9 +37,10 @@ public sealed class BlueprintClip
 	public BlueprintShape Shape => shape ??= BlueprintShape.Read( Data.Objects );
 
 	/// <summary>
-	/// Every object and component id in the blueprint, collected on the first paste and kept for the next.
+	/// The groups of roots a paste reads together, and every id the blueprint holds: walked by the first
+	/// paste, a few roots per tick (<see cref="BlueprintClusters.Step"/>), and kept for the next.
 	/// </summary>
-	public List<string> Ids => ids ??= BlueprintSanitizer.CollectIds( Data.Objects );
+	public BlueprintClusters Clusters => clusters ??= new BlueprintClusters();
 
 	/// <summary>
 	/// Holds <paramref name="data"/>, and starts installing its packages.

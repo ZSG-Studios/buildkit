@@ -62,7 +62,7 @@ public static class BlueprintCopyLimitsTests
 			var total = BlueprintData.Read( world.LastText ).TotalObjects;
 			policy.MaxTotalObjects = total - 1;
 			check.Equal( "blueprint.refuse.too_many", world.Paste( new Vector3( 0f, 0f, 600f ) ), "a paste over a total limit lowered since the copy is refused" );
-			policy.MaxTotalObjects = 5000;
+			policy.MaxTotalObjects = 2000;
 			policy.MaxObjects = 1;
 			check.Equal( "blueprint.refuse.too_many", world.Paste( new Vector3( 0f, 0f, 600f ) ), "a paste over a root limit lowered since the copy is refused" );
 			policy.MaxObjects = 500;

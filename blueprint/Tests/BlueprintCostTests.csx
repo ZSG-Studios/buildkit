@@ -59,7 +59,7 @@ public static class BlueprintCostTests
 			var pasteMs = watch.Elapsed.TotalMilliseconds;
 			check.Equal( null, paste, "the paste starts" );
 			var job = BlueprintCallers.For( world.Caller ).Job;
-			check.True( job is { IsPrepared: true }, "it is read in its request: the first read of a tick always goes ahead" );
+			check.True( job is { IsPrepared: true }, "with no read budget it is read whole in its request" );
 			numbers.Add( $"paste_request_{count}_ms={pasteMs:0.##}" );
 			if ( job is null ) return check.Result();
 

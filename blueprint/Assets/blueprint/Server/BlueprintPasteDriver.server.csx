@@ -3,12 +3,14 @@
 // or saved. Every fixed tick it:
 // - drops the state of players who left (once a second),
 // - sends queued copy downloads, round-robin, within each player's and the server's transfer rate,
-// - starts queued pastes, oldest first, while a run slot is free and the tick's read budget allows,
+// - goes on reading the pastes being read, oldest first, then starts queued pastes, oldest first,
+//   while a run slot is free and the tick's read budget and the server's read rate allow,
 // - steps the running pastes round-robin from a rotating start, within each paste's and the server's
 //   object budget (the first paste visited always brings in one root, so a huge root still comes in),
 // - sweeps a few undo bundles.
 // A paste whose player left is cancelled between steps, as Sandbox's Duplicator stops a paste whose
-// spawn context went away.
+// spawn context went away. The read budget starts over only at a fixed tick (NewTick), never with the
+// frame, so paste requests arriving in several frames of one tick share one budget.
 //
 
 using Sandbox.UI;
@@ -18,17 +20,26 @@ using Sandbox.UI;
 /// </summary>
 public sealed class BlueprintPasteDriver : Component
 {
+	/// <summary>
+	/// Seconds one index of the scene's joints is shared by every connected copy before it is built again.
+	/// </summary>
+	public const double JointLinksMaxAge = 1.0;
+
 	readonly List<BlueprintPasteJob> waiting = new();
 	readonly List<BlueprintPasteJob> running = new();
 	readonly List<BlueprintCaller> downloads = new();
 	readonly BlueprintRate serverSend = new();
+	readonly BlueprintRate serverRead = new();
+	readonly BlueprintRate copyObjects = new();
 	readonly Queue<double> copies = new();
 	int cursor;
 	int downloadCursor;
 	double lastPrune = -1e9;
-	float ledgerTime = float.NaN;
 	int prepared;
 	BlueprintSceneIds sceneIds;
+	Dictionary<GameObject, List<GameObject>> jointLinks;
+	double jointLinksAt = -1e9;
+	int jointCount = -1;
 
 	/// <summary>
 	/// The runner of <paramref name="scene"/>, or null when it has none.
@@ -58,8 +69,8 @@ public sealed class BlueprintPasteDriver : Component
 	}
 
 	/// <summary>
-	/// Removes the runner of <paramref name="scene"/> without finishing, cancelling or notifying any of
-	/// its pastes. Their players' state still holds them (see <see cref="BlueprintCallers.Forget"/>).
+	/// Removes the runner of <paramref name="scene"/>, cancelling every paste it holds, queued or running
+	/// (what they made is removed), without notifying anyone. Their players are free to paste again.
 	/// </summary>
 	public static void StopAll( Scene scene )
 	{
@@ -67,6 +78,9 @@ public sealed class BlueprintPasteDriver : Component
 
 		foreach ( var runner in scene.GetAllComponents<BlueprintPasteDriver>().ToList() )
 		{
+			foreach ( var job in runner.waiting ) job.Cancel();
+			foreach ( var job in runner.running ) job.Cancel();
+
 			// Destroy waits for the end of the frame; emptied now, the runner runs nothing more.
 			runner.waiting.Clear();
 			runner.running.Clear();
@@ -96,28 +110,54 @@ public sealed class BlueprintPasteDriver : Component
 	public int QueuedCount => waiting.Count( x => !x.IsDone );
 
 	/// <summary>
-	/// The objects read for pastes so far this tick.
+	/// True while <paramref name="job"/> is queued or running here.
 	/// </summary>
-	public int PreparedThisTick
-	{
-		get
-		{
-			Ledger();
-			return prepared;
-		}
-	}
+	public bool Holds( BlueprintPasteJob job ) => job is not null && (running.Contains( job ) || waiting.Contains( job ));
 
 	/// <summary>
-	/// This tick's snapshot of the scene's ids, shared by every paste read in the tick and gathered only
-	/// if one of them refers outside itself.
+	/// The objects read for pastes so far this tick.
+	/// </summary>
+	public int PreparedThisTick => prepared;
+
+	/// <summary>
+	/// The snapshot of the scene's ids shared by every paste this runner reads, gathered only if one of
+	/// them refers outside itself, and taken again once it is <see cref="BlueprintSceneIds.MaxAge"/> old
+	/// (or, at most once per tick, when a paste refers to an id it doesn't know).
 	/// </summary>
 	public BlueprintSceneIds SceneIds
 	{
 		get
 		{
-			Ledger();
-			return sceneIds ??= new BlueprintSceneIds( Scene );
+			if ( sceneIds is null || (sceneIds.Walks > 0 && RealTime.Now - sceneIds.GatheredAt > BlueprintSceneIds.MaxAge) )
+				sceneIds = new BlueprintSceneIds( Scene );
+
+			return sceneIds;
 		}
+	}
+
+	/// <summary>
+	/// How many times this runner indexed the scene's joints: tests use it to check copies share one index.
+	/// </summary>
+	public int JointLinkBuilds { get; private set; }
+
+	/// <summary>
+	/// The scene's joint index (<see cref="BlueprintSelector.JointLinks"/>), shared by every connected
+	/// copy. It is built again once it is <see cref="JointLinksMaxAge"/> seconds old, or sooner when the
+	/// scene's joint count changed (counting allocates nothing). Live joints are also found through their
+	/// physics bodies, so the index only has to catch joints too new for that.
+	/// </summary>
+	public Dictionary<GameObject, List<GameObject>> JointLinks()
+	{
+		var count = Scene.GetAllComponents<Joint>().Count();
+		if ( jointLinks is null || count != jointCount || RealTime.Now - jointLinksAt >= JointLinksMaxAge )
+		{
+			jointLinks = BlueprintSelector.JointLinks( Scene );
+			jointLinksAt = RealTime.Now;
+			jointCount = count;
+			JointLinkBuilds++;
+		}
+
+		return jointLinks;
 	}
 
 	/// <summary>
@@ -125,38 +165,50 @@ public sealed class BlueprintPasteDriver : Component
 	/// </summary>
 	public int Position( BlueprintPasteJob job ) => waiting.IndexOf( job ) + 1;
 
-	// The read budget is per tick: a new tick (or game time) starts it over.
-	void Ledger()
-	{
-		if ( Time.Now == ledgerTime ) return;
-
-		ledgerTime = Time.Now;
-		prepared = 0;
-		sceneIds = null;
-	}
-
 	/// <summary>
-	/// Starts a new tick's read budget.
+	/// Starts a new tick's read budget. The runner calls it each fixed tick, and only then: frames in
+	/// between don't start it over.
 	/// </summary>
 	public void NewTick()
 	{
-		ledgerTime = Time.Now;
 		prepared = 0;
-		sceneIds = null;
+		sceneIds?.NewTick();
 	}
 
 	/// <summary>
-	/// Takes <paramref name="objects"/> from this tick's read budget if it allows them: always for the
-	/// first read of a tick, otherwise only within <see cref="BlueprintPolicy.PrepareObjectsPerTick"/>.
+	/// Takes <paramref name="objects"/> from this tick's read budget if it allows them (always for the
+	/// first read of a tick, otherwise only within <see cref="BlueprintPolicy.PrepareObjectsPerTick"/>)
+	/// and the server's read rate has them (<see cref="BlueprintPolicy.ServerReadObjectsPerSecond"/>).
 	/// </summary>
 	public bool TryReserve( int objects )
 	{
-		Ledger();
-		var budget = BlueprintPolicy.Current().PrepareObjectsPerTick;
+		var policy = BlueprintPolicy.Current();
+		var budget = policy.PrepareObjectsPerTick;
 		if ( budget > 0 && prepared > 0 && prepared + objects > budget ) return false;
+
+		var rate = policy.ServerReadObjectsPerSecond;
+		if ( rate > 0 )
+		{
+			var capacity = Math.Max( rate, policy.MaxTotalObjects );
+			serverRead.Refill( RealTime.Now, rate, capacity );
+			if ( !serverRead.TrySpend( Math.Min( Math.Max( 1, objects ), capacity ) ) ) return false;
+		}
 
 		prepared += Math.Max( 1, objects );
 		return true;
+	}
+
+	/// <summary>
+	/// The objects the server's read rate has left now.
+	/// </summary>
+	public double ReadAllowance()
+	{
+		var policy = BlueprintPolicy.Current();
+		var rate = policy.ServerReadObjectsPerSecond;
+		if ( rate <= 0 ) return double.PositiveInfinity;
+
+		serverRead.Refill( RealTime.Now, rate, Math.Max( rate, policy.MaxTotalObjects ) );
+		return serverRead.Tokens;
 	}
 
 	/// <summary>
@@ -173,24 +225,51 @@ public sealed class BlueprintPasteDriver : Component
 		return true;
 	}
 
+	/// <summary>
+	/// Takes <paramref name="objects"/> root objects from the server-wide copy rate
+	/// (<see cref="BlueprintPolicy.CopyObjectsPerSecondTotal"/>) at <paramref name="now"/>, if it has them.
+	/// </summary>
+	public bool TakeCopyObjects( double now, int objects )
+	{
+		var policy = BlueprintPolicy.Current();
+		var rate = policy.CopyObjectsPerSecondTotal;
+		if ( rate <= 0 ) return true;
+
+		var capacity = Math.Max( rate, policy.MaxObjects );
+		copyObjects.Refill( now, rate, capacity );
+		return copyObjects.TrySpend( Math.Min( Math.Max( 1, objects ), capacity ) );
+	}
+
 	bool HasSlot()
 	{
 		var max = BlueprintPolicy.Current().MaxRunningPastes;
 		return max <= 0 || RunningCount < max;
 	}
 
+	// Whether this tick may still read anything: the tick's budget isn't spent and the server's rate has some left.
+	bool CanRead()
+	{
+		var budget = BlueprintPolicy.Current().PrepareObjectsPerTick;
+		if ( budget > 0 && prepared >= budget ) return false;
+		return ReadAllowance() >= 1;
+	}
+
+	// A paste that started reading and hasn't finished: it reads before anything new starts.
+	bool AnyReading() => running.Any( x => x.IsReading );
+
 	/// <summary>
-	/// Whether <paramref name="job"/> may be read right now, in the request: nothing waits ahead of it,
-	/// a run slot is free and this tick's read budget allows it (which takes it from the budget).
+	/// Whether <paramref name="job"/> may start right now, in the request: nothing waits ahead of it or is
+	/// still being read, a run slot is free and this tick may still read. The caller then hands it to
+	/// <see cref="Run"/> and reads what the budget allows with <see cref="BlueprintPasteJob.PrepareStep"/>.
 	/// </summary>
 	public bool TryStartNow( BlueprintPasteJob job )
 	{
-		if ( QueuedCount > 0 || !HasSlot() ) return false;
-		return TryReserve( job.TotalObjects );
+		if ( job is null || QueuedCount > 0 || AnyReading() || !HasSlot() ) return false;
+		return CanRead();
 	}
 
 	/// <summary>
-	/// Adds a paste that was read in its request to the running pastes.
+	/// Adds a paste, read or being read, to the running pastes.
 	/// </summary>
 	public void Run( BlueprintPasteJob job )
 	{
@@ -198,7 +277,7 @@ public sealed class BlueprintPasteDriver : Component
 	}
 
 	/// <summary>
-	/// Puts an unread paste in line. It is read on a later tick, when a run slot is free and the read
+	/// Puts an unread paste in line. It is read on later ticks, when a run slot is free and the read
 	/// budget allows; a refusal then is sent to its player.
 	/// </summary>
 	public void Enqueue( BlueprintPasteJob job )
@@ -228,7 +307,7 @@ public sealed class BlueprintPasteDriver : Component
 	}
 
 	/// <summary>
-	/// Starts and steps pastes for one tick. Returns how many objects came onto the network.
+	/// Reads, starts and steps pastes for one tick. Returns how many objects came onto the network.
 	/// </summary>
 	public int StepPastes()
 	{
@@ -236,23 +315,28 @@ public sealed class BlueprintPasteDriver : Component
 		Drop( waiting );
 		Drop( running );
 
-		// Oldest first: a paste waits for the one ahead of it, so a big one isn't overtaken forever.
-		while ( waiting.Count > 0 && HasSlot() )
+		// Oldest first: pastes being read go on before queued ones start, and a read that doesn't fit stops
+		// reading for the tick, so a big group isn't overtaken by small ones forever.
+		var blocked = false;
+		foreach ( var job in running.ToList() )
 		{
-			var job = waiting[0];
-			if ( !TryReserve( job.TotalObjects ) ) break;
-
-			waiting.RemoveAt( 0 );
-			var refused = job.Prepare();
-			if ( refused is not null )
+			if ( !job.IsReading ) continue;
+			if ( !ReadMore( job ) )
 			{
-				BlueprintRefuse.Send( job.Owner, refused );
-				continue;
+				blocked = true;
+				break;
 			}
-
-			running.Add( job );
 		}
 
+		while ( !blocked && waiting.Count > 0 && HasSlot() && CanRead() )
+		{
+			var job = waiting[0];
+			waiting.RemoveAt( 0 );
+			running.Add( job );
+			if ( !ReadMore( job ) ) blocked = true;
+		}
+
+		running.RemoveAll( x => x.IsDone && x.IsCancelled );
 		if ( running.Count == 0 ) return 0;
 
 		var server = policy.ServerPasteObjectsPerTick <= 0 ? int.MaxValue : policy.ServerPasteObjectsPerTick;
@@ -291,6 +375,20 @@ public sealed class BlueprintPasteDriver : Component
 		}
 
 		return spent;
+	}
+
+	// Reads what this tick allows of a paste. True when it is all read or was refused (the refusal goes to
+	// its player), false when it has to wait for the next tick.
+	bool ReadMore( BlueprintPasteJob job )
+	{
+		var refused = job.PrepareStep( this );
+		if ( refused is not null )
+		{
+			BlueprintRefuse.Send( job.Owner, refused );
+			return true;
+		}
+
+		return job.IsPrepared;
 	}
 
 	// Removes finished pastes and cancels those whose player left.

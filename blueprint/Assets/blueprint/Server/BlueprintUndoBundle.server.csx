@@ -2,6 +2,8 @@
 // Host only. Sandbox's undo sends its owner the whole undo history each time an object joins an entry,
 // and a tool can only add one object at a time. So a paste of many roots puts one small hidden object
 // in the history instead: undoing it removes every root of the paste. One entry, one history update.
+// Bundles hang under one hidden root per scene whose single listener (BlueprintUndoListener) looks each
+// undone object up, so an undo costs the same however many bundles the server holds.
 // Bundles whose roots are all gone remove themselves (checked a budget of roots per tick), so Sandbox
 // drops their entry from the history as it does for any entry with nothing left.
 //
@@ -9,7 +11,7 @@
 /// <summary>
 /// The undo entry of one multi-root paste.
 /// </summary>
-public sealed class BlueprintUndoBundle : Component, Global.IUndoEvents
+public sealed class BlueprintUndoBundle : Component
 {
 	/// <summary>
 	/// How many bundled roots are checked per tick, for all bundles together.
@@ -19,6 +21,7 @@ public sealed class BlueprintUndoBundle : Component, Global.IUndoEvents
 	static readonly BlueprintUndoSweep sweep = new();
 
 	readonly List<GameObject> members = new();
+	GameObject holder;
 	int cursor;
 
 	/// <summary>
@@ -27,16 +30,23 @@ public sealed class BlueprintUndoBundle : Component, Global.IUndoEvents
 	public IReadOnlyList<GameObject> Members => members;
 
 	/// <summary>
-	/// A new bundle in <paramref name="scene"/>, never networked or saved, holding <paramref name="roots"/>.
+	/// The object this bundle sits on: the one in the undo history.
+	/// </summary>
+	public GameObject Holder => holder;
+
+	/// <summary>
+	/// A new bundle in <paramref name="scene"/>, never networked or saved, holding <paramref name="roots"/>,
+	/// under the scene's hidden undo root.
 	/// </summary>
 	public static BlueprintUndoBundle Create( Scene scene, IEnumerable<GameObject> roots )
 	{
-		var go = new GameObject( scene, true, "blueprint undo" );
+		var go = new GameObject( sweep.Root( scene ), true, "blueprint undo" );
 		go.Flags |= GameObjectFlags.NotNetworked | GameObjectFlags.NotSaved;
 		go.NetworkMode = NetworkMode.Never;
 		go.Tags.Add( "blueprint_undo" );
 
 		var bundle = go.AddComponent<BlueprintUndoBundle>();
+		bundle.holder = go;
 		foreach ( var root in roots )
 		{
 			if ( root.IsValid() ) bundle.members.Add( root );
@@ -45,6 +55,36 @@ public sealed class BlueprintUndoBundle : Component, Global.IUndoEvents
 		sweep.Add( bundle );
 		return bundle;
 	}
+
+	/// <summary>
+	/// The live bundle whose object is <paramref name="go"/>, or null: one lookup, whatever the number of bundles.
+	/// </summary>
+	public static BlueprintUndoBundle Find( GameObject go ) => sweep.Find( go );
+
+	/// <summary>
+	/// An undo has run: every bundle it removed removes its roots. Returns how many bundles it found.
+	/// </summary>
+	public static int Undone( UndoEvent e )
+	{
+		if ( e?.Objects is null ) return 0;
+
+		var found = 0;
+		foreach ( var go in e.Objects )
+		{
+			var bundle = sweep.Find( go );
+			if ( bundle is null ) continue;
+
+			bundle.RemoveMembers();
+			found++;
+		}
+
+		return found;
+	}
+
+	/// <summary>
+	/// The hidden object every bundle in <paramref name="scene"/> hangs under, with the one undo listener.
+	/// </summary>
+	public static GameObject Root( Scene scene ) => sweep.Root( scene );
 
 	/// <summary>
 	/// Checks up to <paramref name="budget"/> bundled roots, of every bundle in turn, forgetting the
@@ -56,6 +96,11 @@ public sealed class BlueprintUndoBundle : Component, Global.IUndoEvents
 	/// How many bundles are being watched.
 	/// </summary>
 	public static int Watched() => sweep.Count;
+
+	/// <summary>
+	/// How many bundles an undo can find by their object.
+	/// </summary>
+	public static int Indexed() => sweep.Indexed;
 
 	/// <summary>
 	/// Checks up to <paramref name="budget"/> of this bundle's roots, from where the last check stopped,
@@ -96,16 +141,9 @@ public sealed class BlueprintUndoBundle : Component, Global.IUndoEvents
 		members.Clear();
 	}
 
-	/// <summary>
-	/// An undo has run: if it removed this bundle, remove its roots. Returns whether it did.
-	/// </summary>
-	public bool Undone( UndoEvent e )
+	protected override void OnDestroy()
 	{
-		if ( e?.Objects is null || !e.Objects.Contains( GameObject ) ) return false;
-
-		RemoveMembers();
-		return true;
+		sweep.Forget( this );
+		base.OnDestroy();
 	}
-
-	void Global.IUndoEvents.OnUndone( UndoEvent e ) => Undone( e );
 }

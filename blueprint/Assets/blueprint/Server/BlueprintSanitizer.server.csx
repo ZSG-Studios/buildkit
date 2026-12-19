@@ -3,8 +3,9 @@
 // version is internal): every object gets fresh ids, references between the pasted objects follow
 // them, and references to anything else in the scene are cleared. The ids a blueprint holds are
 // collected once per held blueprint; each paste maps them to fresh ones and rewrites one root at a
-// time. References to the rest of the scene are checked against a snapshot of its ids taken at most once
-// per tick and only when a paste holds an id from outside itself (BlueprintSceneIds).
+// time. References to the rest of the scene are checked against a snapshot of its ids, shared across
+// ticks and taken again at most once per tick, only when a paste holds an id from outside itself that
+// an older snapshot doesn't know (BlueprintSceneIds).
 //
 
 using System.Text.Json.Nodes;
@@ -14,7 +15,10 @@ using System.Text.Json.Nodes;
 /// </summary>
 public static class BlueprintSanitizer
 {
-	const string IdKey = "__guid";
+	/// <summary>
+	/// The JSON key an object or component keeps its own id under.
+	/// </summary>
+	public const string IdKey = "__guid";
 	const string Empty = "00000000-0000-0000-0000-000000000000";
 
 	/// <summary>
@@ -121,16 +125,29 @@ public static class BlueprintSanitizer
 		return null;
 	}
 
-	// A non-empty id written as a JSON string, in lower case, or null. Reads the JSON text rather than
-	// the value: a tree made in memory holds Guid values, a parsed one holds strings.
-	static string ReadGuid( JsonNode node )
+	/// <summary>
+	/// A non-empty id written as a JSON string, in lower case, or null. Anything but a string is passed
+	/// over without allocating; a parsed string is read as it is, and only a value made in memory (a tree
+	/// made in memory holds Guid values, a parsed one holds strings) is read through its JSON text.
+	/// </summary>
+	public static string ReadGuid( JsonNode node )
 	{
-		if ( node is not JsonValue ) return null;
+		if ( node is not JsonValue value ) return null;
+		if ( value.GetValueKind() != System.Text.Json.JsonValueKind.String ) return null;
 
-		var json = node.ToJsonString();
-		if ( json.Length != 38 || json[0] != '"' || json[37] != '"' ) return null;
+		string text;
+		if ( value.TryGetValue<string>( out var raw ) )
+		{
+			if ( raw is null || raw.Length != 36 ) return null;
+			text = raw.ToLowerInvariant();
+		}
+		else
+		{
+			var json = node.ToJsonString();
+			if ( json.Length != 38 || json[0] != '"' || json[37] != '"' ) return null;
+			text = json.Substring( 1, 36 ).ToLowerInvariant();
+		}
 
-		var text = json.Substring( 1, 36 ).ToLowerInvariant();
 		return LooksLikeGuid( text ) && text != Empty ? text : null;
 	}
 

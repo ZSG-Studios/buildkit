@@ -26,6 +26,7 @@
   "browser.load": { "en": "Load" },
   "browser.rename": { "en": "Rename" },
   "browser.delete": { "en": "Delete" },
+  "browser.confirm_delete": { "en": "Click again to delete" },
   "browser.export": { "en": "Copy text" },
   "browser.exported": { "en": "Blueprint text copied to the clipboard" },
   "browser.import_heading": { "en": "Import" },
@@ -62,5 +63,6 @@
   "refuse.bad_name": { "en": "Use letters, numbers, spaces, - and _" },
   "refuse.exists": { "en": "That name is taken" },
   "refuse.missing": { "en": "That file is gone" },
-  "refuse.not_empty": { "en": "Empty the folder first" }
+  "refuse.not_empty": { "en": "Empty the folder first" },
+  "refuse.dropped": { "en": "Paste dropped: keep the toolgun out until it starts" }
 }

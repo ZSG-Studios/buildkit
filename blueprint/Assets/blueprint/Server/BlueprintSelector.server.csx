@@ -13,22 +13,24 @@ public static class BlueprintSelector
 	/// <summary>
 	/// The root of <paramref name="target"/> and every root joined, linked or wired to it that
 	/// <paramref name="canAccess"/> allows. Stops growing once it holds more than <paramref name="cap"/>
-	/// objects (0 for no cap), so the caller can refuse it as too many.
+	/// objects (0 for no cap), so the caller can refuse it as too many. <paramref name="links"/> is a shared
+	/// joint index (<see cref="JointLinks"/>), or null to build one.
 	/// </summary>
-	public static List<GameObject> Connected( GameObject target, System.Func<GameObject, bool> canAccess, int cap = 0 )
+	public static List<GameObject> Connected( GameObject target, System.Func<GameObject, bool> canAccess, int cap = 0, Dictionary<GameObject, List<GameObject>> links = null )
 	{
 		var builder = new LinkedGameObjectBuilder { RejectPlayers = true };
 		builder.AddConnected( target );
-		if ( !Over( builder, cap ) ) FollowJoints( target.IsValid() ? target.Scene : null, builder, cap );
+		if ( !Over( builder, cap ) ) FollowJoints( target.IsValid() ? target.Scene : null, builder, cap, links );
 		return Filter( builder.Objects, canAccess );
 	}
 
 	/// <summary>
 	/// Every spawned root object (one with an owner record) whose origin is inside <paramref name="box"/>,
 	/// and with <paramref name="connected"/> also everything joined, linked or wired to those. Stops
-	/// growing once it holds more than <paramref name="cap"/> objects (0 for no cap).
+	/// growing once it holds more than <paramref name="cap"/> objects (0 for no cap). <paramref name="links"/>
+	/// is a shared joint index, or null to build one.
 	/// </summary>
-	public static List<GameObject> Area( Scene scene, BBox box, bool connected, System.Func<GameObject, bool> canAccess, int cap = 0 )
+	public static List<GameObject> Area( Scene scene, BBox box, bool connected, System.Func<GameObject, bool> canAccess, int cap = 0, Dictionary<GameObject, List<GameObject>> links = null )
 	{
 		var builder = new LinkedGameObjectBuilder { RejectPlayers = true };
 		if ( !scene.IsValid() ) return new List<GameObject>();
@@ -45,7 +47,7 @@ public static class BlueprintSelector
 			if ( Over( builder, cap ) ) break;
 		}
 
-		if ( connected && !Over( builder, cap ) ) FollowJoints( scene, builder, cap );
+		if ( connected && !Over( builder, cap ) ) FollowJoints( scene, builder, cap, links );
 
 		return Filter( builder.Objects, canAccess );
 	}
@@ -101,11 +103,11 @@ public static class BlueprintSelector
 	// themselves, so follow those too, from either end: one pass over the scene's joints builds the
 	// links, then a walk from the selection follows them, handing every newly reached root to the
 	// builder (which may add more through physics, links and wires).
-	static void FollowJoints( Scene scene, LinkedGameObjectBuilder builder, int cap )
+	static void FollowJoints( Scene scene, LinkedGameObjectBuilder builder, int cap, Dictionary<GameObject, List<GameObject>> shared )
 	{
 		if ( !scene.IsValid() || builder.Objects.Count == 0 ) return;
 
-		var links = JointLinks( scene );
+		var links = shared ?? JointLinks( scene );
 		if ( links.Count == 0 ) return;
 
 		var seen = new HashSet<GameObject>();
@@ -122,7 +124,8 @@ public static class BlueprintSelector
 
 			foreach ( var next in linked )
 			{
-				if ( seen.Contains( next ) ) continue;
+				// A shared index may be up to a second old: an object removed since is passed over.
+				if ( seen.Contains( next ) || !next.IsValid() || next.IsDestroyed ) continue;
 
 				var before = builder.Objects.Count;
 				builder.AddConnected( next );

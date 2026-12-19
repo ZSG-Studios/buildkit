@@ -48,9 +48,40 @@ public sealed class BlueprintCaller
 	public double LastUpload { get; set; } = -1e9;
 
 	/// <summary>
-	/// True while one of their pastes is queued or still coming in.
+	/// How many objects their pastes may still make the host read: refilled at the policy's
+	/// <see cref="BlueprintPolicy.ReadObjectsPerMinute"/>.
 	/// </summary>
-	public bool IsPasting => Job is { IsDone: false };
+	public BlueprintRate ReadRate { get; private set; } = new();
+
+	/// <summary>
+	/// True while one of their pastes is queued or still coming in. A paste whose runner is gone (the
+	/// scene changed, or the runner was removed) can never finish: it is cancelled here, and they are free.
+	/// </summary>
+	public bool IsPasting
+	{
+		get
+		{
+			if ( Job is not { IsDone: false } ) return false;
+			if ( !Job.IsOrphaned ) return true;
+
+			Job.Cancel();
+			return false;
+		}
+	}
+
+	/// <summary>
+	/// Takes <paramref name="objects"/> from what their pastes may make the host read at
+	/// <paramref name="now"/> (<see cref="BlueprintPolicy.ReadObjectsPerMinute"/>, 0 for no limit). A
+	/// blueprint bigger than the whole allowance takes it all once it is full. Returns whether it did.
+	/// </summary>
+	public bool TakeReads( double now, int objects )
+	{
+		var perMinute = BlueprintPolicy.Current().ReadObjectsPerMinute;
+		if ( perMinute <= 0 ) return true;
+
+		ReadRate.Refill( now, perMinute / 60.0, perMinute );
+		return ReadRate.TrySpend( Math.Min( Math.Max( 1, objects ), perMinute ) );
+	}
 
 	/// <summary>
 	/// The blueprint characters the host keeps for them: the held blueprint and the upload coming in.

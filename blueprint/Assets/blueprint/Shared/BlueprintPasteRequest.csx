@@ -39,16 +39,19 @@ public sealed class BlueprintPasteRequest
 	public bool KeepConstraints { get; set; } = true;
 
 	/// <summary>
-	/// Called once with every root the paste will create, before the first one appears. For a paste
-	/// read at once this runs inside the request, so the tool can report the roots as created by its
-	/// action. A paste that waits in line is read on a later tick, and this runs then.
+	/// Called once, right after <see cref="OnUndo"/> took the paste, with every root the paste will
+	/// create, before the first one appears. For a paste read in its request this runs inside the
+	/// request, so the tool can report the roots as created by its action. A paste that waits in line,
+	/// or takes several ticks to read, is read on a later tick, and this runs then.
 	/// </summary>
 	public System.Action<List<GameObject>> OnCreated { get; set; }
 
 	/// <summary>
-	/// Called once, right after <see cref="OnCreated"/>, with the one object to put in the player's
-	/// undo history for the whole paste: the root itself for a single root, otherwise a host-only
-	/// bundle that removes every root when undone. One undo entry, one history update.
+	/// Called once, when the paste is read, with the one object to put in the player's undo history for
+	/// the whole paste: the root itself for a single root, otherwise a host-only bundle that removes
+	/// every root when undone. One undo entry, one history update. Returns whether the entry was made;
+	/// false (the player died or put the toolgun away before a paste that waited was read) drops the
+	/// paste, so nothing reaches the world that its player can't undo.
 	/// </summary>
-	public System.Action<GameObject> OnUndo { get; set; }
+	public System.Func<GameObject, bool> OnUndo { get; set; }
 }
