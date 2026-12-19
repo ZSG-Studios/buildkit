@@ -102,13 +102,21 @@ public static class BuildkitUndoTests
 			check.True( stackSource.IsValid() && !stackSource.IsDestroyed, "the stacked prop stays" );
 			check.True( BuildkitRig.AllThere( placed.Concat( wireObjects ) ), "the Circuit actions stay" );
 
-			// Undo the wire: its link pair goes, the gates stay, the wire is dead.
+			// Undo the wire: its link pair goes, the gates stay, the wire is dead. The entry holds only the
+			// target end; the source end goes because the pair is tied both ways (the target end's
+			// ManualLink.OnDestroy takes it). Check the tie before the undo, while both ends are whole.
+			var sourceEnd = wireObjects.FirstOrDefault( x => x != wireLink );
+			var targetPair = wireLink.Components.Get<ManualLink>( FindMode.EverythingInSelf );
+			var sourcePair = sourceEnd?.Components.Get<ManualLink>( FindMode.EverythingInSelf );
+			check.True( sourceEnd is not null && sourceEnd.Root == a.GameObject, "the wire's other end is the source gate's own link" );
+			check.True( targetPair?.Body == sourceEnd && sourcePair?.Body == wireLink, "the two ends are tied to each other" );
 			Player.RunUndo( me );
 			check.Equal( "#circuit.undo.wire", listener.UndoName, "the next is Circuit's wire" );
 			// The undo destroys the target end; the source end goes with it when the frame ends
 			// (ManualLink.OnDestroy), which a test running in one frame can't wait for.
 			check.True( listener.Undone.Count == 1 && listener.Undone[0] == wireLink, "the entry held exactly the wire's link" );
 			check.True( wireLink.IsDestroyed, "the wire's link is removed" );
+			check.True( !listener.Undone.Contains( sourceEnd ), "the source end isn't in the entry; it goes through the tie" );
 			check.True( a.IsValid() && b.IsValid(), "the wired gates stay" );
 			check.True( BuildkitRig.AllThere( placed ), "the placed gate stays" );
 

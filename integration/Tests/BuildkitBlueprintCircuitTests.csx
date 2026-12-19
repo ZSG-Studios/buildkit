@@ -57,6 +57,15 @@ public static class BuildkitBlueprintCircuitTests
 			check.True( copyButton is not null && copyAnd is not null && copyConstant is not null && copyLamp is not null && copyLight is not null, "every part is pasted" );
 			if ( copyButton is null || copyAnd is null || copyConstant is null || copyLamp is null || copyLight is null ) return check.Result();
 
+			// Ownership: every pasted root carries its own Ownable and belongs to the paster, and Circuit
+			// reads that owner for the pasted components (what its per-player cap counts).
+			foreach ( var root in roots )
+			{
+				var ownable = root.Components.Get<Ownable>( FindMode.EverythingInSelf );
+				check.True( ownable.IsValid() && ownable.Owner == rig.Caller, "the pasted root " + root.Name + " belongs to the paster" );
+			}
+			check.True( copyAnd.Owner == rig.Caller && copyConstant.Owner == rig.Caller && copyLamp.Owner == rig.Caller, "the pasted Circuit components report the paster as owner" );
+
 			// Circuit wires: remapped to the copies, each with its own link pair inside the copy.
 			var lampWire = copyLamp.WireInto( "On" );
 			check.True( lampWire is not null && lampWire.Source == copyAnd, "the lamp's wire reads the pasted AND, not the original" );
