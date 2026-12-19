@@ -120,28 +120,58 @@ public sealed class CircuitChipHolograms
 		var loaded = LoadModel( model );
 		if ( loaded is null ) return null;
 
-		if ( existing is null )
+		var spawn = existing is null;
+		if ( spawn )
 		{
 			existing = new GameObject( true, "circuit_chip_hologram" );
 			existing.Flags |= GameObjectFlags.NotSaved;
 			existing.AddComponent<ModelRenderer>();
+			existing.AddComponent<CircuitChipHologram>();
 			var owner = Owner;
 			if ( owner is not null ) Ownable.Set( existing, owner );
 			existing.WorldTransform = new Transform( chip.WorldPosition );
-			existing.NetworkSpawn();
 			var had = holograms.ContainsKey( key.Value );
 			holograms[key.Value] = existing;
 			if ( !had ) Changed( 1 );
 			createdThisTick++;
 		}
 
-		var renderer = existing.GetComponent<ModelRenderer>();
-		renderer.Model = loaded;
-		renderer.Tint = color;
+		// Model, colour and placement first, then the network spawn, so the first snapshot clients
+		// get already shows them; later changes go through the synced look.
+		Look( existing, model, loaded, color );
 		SetPosition( existing, position );
 		SetAngles( existing, angles );
 		SetScale( existing, scale );
+		if ( spawn ) existing.NetworkSpawn();
 		return existing;
+	}
+
+	/// <summary>
+	/// Sets a hologram's model (by the name the chip gave) and colour, on the host's renderer and in
+	/// its synced look, so every client shows the same. Unchanged values send nothing.
+	/// </summary>
+	public static void Look( GameObject hologram, string name, Model loaded, Color color )
+	{
+		if ( !hologram.IsValid() ) return;
+
+		var renderer = hologram.GetComponent<ModelRenderer>();
+		if ( renderer is not null && loaded is not null && renderer.Model != loaded ) renderer.Model = loaded;
+		if ( renderer is not null && renderer.Tint != color ) renderer.Tint = color;
+
+		var look = hologram.GetComponent<CircuitChipHologram>() ?? hologram.AddComponent<CircuitChipHologram>();
+		var shape = string.IsNullOrEmpty( name ) ? "cube" : name;
+		if ( loaded is not null && look.ModelName != shape ) look.ModelName = shape;
+		if ( look.Tint != color ) look.Tint = color;
+	}
+
+	/// <summary>
+	/// Sets a hologram's colour (alpha included), on the host and for every client.
+	/// </summary>
+	public static void Colour( GameObject hologram, Color color )
+	{
+		if ( !hologram.IsValid() ) return;
+
+		Look( hologram, null, null, color );
 	}
 
 	/// <summary>
@@ -186,7 +216,8 @@ public sealed class CircuitChipHolograms
 		var loaded = LoadModel( model );
 		if ( !hologram.IsValid() || loaded is null ) return false;
 
-		hologram.GetComponent<ModelRenderer>().Model = loaded;
+		var renderer = hologram.GetComponent<ModelRenderer>();
+		Look( hologram, model, loaded, renderer?.Tint ?? Color.White );
 		return true;
 	}
 

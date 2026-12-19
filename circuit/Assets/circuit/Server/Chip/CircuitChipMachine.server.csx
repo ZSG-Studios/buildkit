@@ -125,10 +125,28 @@ public sealed class CircuitChipMachine
 	public bool InputsPending { get; set; }
 
 	/// <summary>
-	/// Whether the program has tick work this tick: a pending input change, a running interval or
-	/// timer, runOnTick, or a tick event. A chip without any costs only its quota bookkeeping per tick.
+	/// A chat line that arrived while the owner's or server's chip time was spent (the newest one
+	/// wins), handled on the chip's next turn. It can no longer be hidden then.
 	/// </summary>
-	public bool WantsTurn => !Halted && (InputsPending || Runtime.IntervalLeft >= 0 || Runtime.Timers.Count > 0 || Runtime.RunOnTick || handlesTick);
+	public string PendingSaid { get; set; }
+
+	/// <summary>
+	/// Who said <see cref="PendingSaid"/>.
+	/// </summary>
+	public GameObject PendingSpeaker { get; set; }
+
+	/// <summary>
+	/// The Circuit tick of this machine's last turn (-1: none yet). The chip host gives the chips
+	/// that waited longest their turns first.
+	/// </summary>
+	public long LastTurnTick { get; set; } = -1;
+
+	/// <summary>
+	/// Whether the program has tick work this tick: a pending input change or chat line, a running
+	/// interval or timer, runOnTick, or a tick event. A chip without any costs only its quota
+	/// bookkeeping per tick.
+	/// </summary>
+	public bool WantsTurn => !Halted && (InputsPending || PendingSaid is not null || Runtime.IntervalLeft >= 0 || Runtime.Timers.Count > 0 || Runtime.RunOnTick || handlesTick);
 
 	/// <summary>
 	/// Whether the program reacts to chat (runOnChat or a chat event).
@@ -193,6 +211,15 @@ public sealed class CircuitChipMachine
 		{
 			InputsPending = false;
 			InputsChanged();
+		}
+
+		if ( PendingSaid is not null && !Halted )
+		{
+			var said = PendingSaid;
+			var speaker = PendingSpeaker;
+			PendingSaid = null;
+			PendingSpeaker = null;
+			if ( speaker.IsValid() ) Chat( speaker, said );
 		}
 
 		if ( r.IntervalLeft >= 0 && !Halted )

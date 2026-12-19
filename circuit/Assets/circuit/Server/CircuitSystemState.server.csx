@@ -95,6 +95,35 @@ public sealed class CircuitSystemState
 	public readonly Dictionary<Guid, int> WorkByOwner = new();
 
 	/// <summary>
+	/// Host time each owner's evaluations took this tick, in milliseconds.
+	/// </summary>
+	public readonly Dictionary<Guid, double> WorkMsByOwner = new();
+
+	/// <summary>
+	/// A clock that never stops: an evaluation's time is the difference between two readings, so
+	/// timing one allocates nothing.
+	/// </summary>
+	public readonly System.Diagnostics.Stopwatch Clock = System.Diagnostics.Stopwatch.StartNew();
+
+	/// <summary>
+	/// Emptied evaluation queues kept for reuse, so an owner's queue can be dropped when it empties
+	/// (a player who leaves leaves nothing behind) without allocating a new one each time.
+	/// </summary>
+	public readonly Stack<Queue<CircuitComponent>> SpareQueues = new();
+
+	/// <summary>
+	/// Components that came alive while their owner (or the server) was at its component cap, from a
+	/// paste, a dupe or a save. They stay inert: no evaluation, no think, no native re-send. A few are
+	/// looked at every tick and attached once there is room.
+	/// </summary>
+	public readonly CircuitComponentRing Inert = new();
+
+	/// <summary>
+	/// Where the inert components' retry carries on next tick.
+	/// </summary>
+	public int InertCursor;
+
+	/// <summary>
 	/// How many live components each owner has.
 	/// </summary>
 	public readonly Dictionary<Guid, int> OwnedCount = new();
@@ -181,6 +210,11 @@ public sealed class CircuitSystemState
 	/// Evaluations run this tick, across all components.
 	/// </summary>
 	public int Work;
+
+	/// <summary>
+	/// Host time all evaluations took this tick, in milliseconds.
+	/// </summary>
+	public double WorkMs;
 
 	/// <summary>
 	/// When the last real-time tick ran, so many callers of Tick run it once.

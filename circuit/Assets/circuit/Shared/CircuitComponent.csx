@@ -117,6 +117,41 @@ public class CircuitComponent : Component
 	public CircuitValue Output( string id ) => Ports.FindOutput( id )?.Value;
 
 	/// <summary>
+	/// The ids of the wired inputs, comma separated (",A,B,"), set by the host whenever wires change.
+	/// <see cref="Wires"/> isn't synced after spawn, so clients ask this instead (<see cref="IsWired"/>).
+	/// </summary>
+	[Sync( SyncFlags.FromHost )]
+	public string WiredInputs { get; set; } = "";
+
+	/// <summary>
+	/// Whether input <paramref name="inputId"/> has a wire: from <see cref="Wires"/> on the host,
+	/// from the synced <see cref="WiredInputs"/> on clients.
+	/// </summary>
+	public bool IsWired( string inputId )
+	{
+		if ( string.IsNullOrEmpty( inputId ) ) return false;
+		if ( Networking.IsHost ) return WireInto( inputId ) is not null;
+
+		return (WiredInputs ?? "").Contains( "," + inputId + ",", StringComparison.OrdinalIgnoreCase );
+	}
+
+	/// <summary>
+	/// The <see cref="WiredInputs"/> text for the current <see cref="Wires"/>.
+	/// </summary>
+	public string ListWiredInputs()
+	{
+		if ( Wires.Count == 0 ) return "";
+
+		var ids = new List<string>();
+		foreach ( var wire in Wires )
+		{
+			if ( wire is not null && !string.IsNullOrEmpty( wire.Input ) && !ids.Contains( wire.Input ) ) ids.Add( wire.Input );
+		}
+
+		return ids.Count == 0 ? "" : "," + string.Join( ",", ids ) + ",";
+	}
+
+	/// <summary>
 	/// The wire feeding an input, or null.
 	/// </summary>
 	public CircuitWire WireInto( string inputId )

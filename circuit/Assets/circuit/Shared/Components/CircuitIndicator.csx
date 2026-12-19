@@ -10,6 +10,8 @@ public sealed class CircuitIndicator : CircuitComponent
 	Color offColor = new Color( 0.9f, 0.2f, 0.15f );
 	Color onColor = new Color( 0.2f, 0.9f, 0.3f );
 	Color shown;
+	float pending = -1;
+	readonly CircuitSendBucket sends = new();
 
 	/// <summary>
 	/// The value shown fully in the "off" colour.
@@ -85,7 +87,53 @@ public sealed class CircuitIndicator : CircuitComponent
 	{
 		var span = (double)OnValue - OffValue;
 		var level = span == 0 ? (Number( "A" ) >= OnValue ? 1 : 0) : (Number( "A" ) - OffValue) / span;
-		Level = (float)Math.Clamp( level, 0, 1 );
+		Offer( Quantise( (float)Math.Clamp( level, 0, 1 ) ) );
+	}
+
+	/// <summary>
+	/// How many times the host has sent a new level to clients.
+	/// </summary>
+	public int Sends { get; set; }
+
+	/// <summary>
+	/// The level that will be shown once the send rate allows, or <see cref="Level"/> when none waits.
+	/// </summary>
+	public float Showing => pending >= 0 ? pending : Level;
+
+	/// <summary>
+	/// A level rounded to 1/255, the steps a colour can show, so tiny changes send nothing.
+	/// </summary>
+	public static float Quantise( float level ) => float.IsFinite( level ) ? MathF.Round( Math.Clamp( level, 0, 1 ) * 255 ) / 255 : 0;
+
+	public override bool Thinks => true;
+
+	void Offer( float level )
+	{
+		pending = level == Level ? -1 : level;
+		if ( !Send( Time.NowDouble ) && pending >= 0 ) CircuitHost.Hooks().Thinking?.Invoke( this, true );
+	}
+
+	/// <summary>
+	/// Sends the waiting level if the indicator is under IndicatorUpdatesPerSecond at
+	/// <paramref name="now"/> and its owner under the display allowance. Host only. Returns whether it sent.
+	/// </summary>
+	public bool Send( double now )
+	{
+		if ( pending < 0 || !Networking.IsHost ) return false;
+		if ( !sends.Take( now, CircuitHost.Limits().IndicatorUpdatesPerSecond ) ) return false;
+		if ( !(CircuitHost.Hooks().Display?.Invoke( this, 4 ) ?? true) ) return false;
+
+		Level = pending;
+		pending = -1;
+		Sends++;
+		return true;
+	}
+
+	// Thinks only while a level waits for the send rate, then sleeps.
+	protected override void Think( float delta )
+	{
+		Send( Time.NowDouble );
+		if ( pending < 0 ) CircuitHost.Hooks().Thinking?.Invoke( this, false );
 	}
 
 	protected override void OnUpdate() => Show();

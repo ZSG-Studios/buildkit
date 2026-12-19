@@ -14,7 +14,7 @@ public static class CircuitSpawnerTests
 			check.Equal( "circuit.refuse.unavailable", Spawn( null, "gate.add", surface, null ).Reason, "needs a caller" );
 			check.Equal( "circuit.refuse.unknown_component", Spawn( Connection.Local, "gate.nope", surface, null ).Reason, "unknown entry" );
 			var nowhere = new Transform( new Vector3( float.NaN, 0, 0 ) );
-			check.Equal( "circuit.refuse.no_target", Spawn( Connection.Local, "gate.add", nowhere, null ).Reason, "needs a real position" );
+			check.Equal( "circuit.refuse.no_surface", Spawn( Connection.Local, "gate.add", nowhere, null ).Reason, "needs a real position" );
 
 			var frozen = Spawn( Connection.Local, "gate.add", surface, null );
 			check.True( frozen.Ok, "spawns" );

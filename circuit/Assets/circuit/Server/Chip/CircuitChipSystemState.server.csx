@@ -113,4 +113,42 @@ public sealed class CircuitChipSystemState
 	/// Compiles that ran (not served from the cache), for tests and diagnostics.
 	/// </summary>
 	public long Compiles { get; set; }
+
+	/// <summary>
+	/// Chips that came alive (pasted, duplicated or loaded) whose program waits to compile and start:
+	/// their owner's compile rate (CompilesPerSecond) or chip time was spent. Retried on later ticks.
+	/// </summary>
+	public HashSet<CircuitChipComponent> Loads { get; set; } = new();
+
+	/// <summary>
+	/// Each connection's pawn object, read once per Circuit tick (<see cref="PlayersAt"/>) so owner()
+	/// and chat lookups don't walk every player each call.
+	/// </summary>
+	public Dictionary<Guid, GameObject> Players { get; set; } = new();
+
+	/// <summary>
+	/// The Circuit tick <see cref="Players"/> was read in.
+	/// </summary>
+	public long PlayersAt { get; set; } = -1;
+
+	/// <summary>
+	/// The scene <see cref="Players"/> was read from.
+	/// </summary>
+	public Scene PlayersScene { get; set; }
+
+	/// <summary>
+	/// How many times the player list was read, for tests and diagnostics.
+	/// </summary>
+	public long PlayerScans { get; set; }
+
+	/// <summary>
+	/// Emptied turn lists kept for reuse, so an owner's list can be dropped every tick (a player who
+	/// leaves leaves nothing behind) without allocating.
+	/// </summary>
+	public Stack<List<CircuitChipMachine>> SpareTurns { get; set; } = new();
+
+	/// <summary>
+	/// Chat lines held for a chip's next turn because its owner's or the server's chip time was spent.
+	/// </summary>
+	public long ChatsHeld { get; set; }
 }

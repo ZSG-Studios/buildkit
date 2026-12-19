@@ -52,15 +52,30 @@ public sealed class CircuitCatalogEntry
 	public bool IsGate => Id.StartsWith( "gate.", StringComparison.Ordinal );
 
 	/// <summary>
-	/// Whether the entry's name or category phrase key contains <paramref name="search"/> (spaces match
-	/// underscores). Scripts can't read translated phrases, so this searches the English keys. Empty matches all.
+	/// Whether <paramref name="search"/> appears in the entry's search words (its English name and
+	/// synonyms, see <see cref="CircuitCatalog.Words"/>), its category's, or the last part of its name
+	/// or category phrase key (spaces match underscores). Scripts can't read translated phrases, so the
+	/// words are kept in English. Empty matches all.
 	/// </summary>
 	public bool Matches( string search )
 	{
 		if ( string.IsNullOrWhiteSpace( search ) ) return true;
 
-		search = search.Trim().Replace( ' ', '_' );
-		return title.Contains( search, StringComparison.OrdinalIgnoreCase )
-			|| category.Contains( search, StringComparison.OrdinalIgnoreCase );
+		var text = search.Trim();
+		var keyed = text.Replace( ' ', '_' );
+		return CircuitCatalog.Words( id ).Contains( text, StringComparison.OrdinalIgnoreCase )
+			|| CircuitCatalog.Words( category ).Contains( text, StringComparison.OrdinalIgnoreCase )
+			|| KeyName( title ).Contains( keyed, StringComparison.OrdinalIgnoreCase )
+			|| KeyName( category ).Contains( keyed, StringComparison.OrdinalIgnoreCase );
+	}
+
+	// "#circuit.gate.string_concat" → "string_concat": the part of a phrase key after its prefix.
+	static string KeyName( string phrase )
+	{
+		if ( string.IsNullOrEmpty( phrase ) ) return "";
+
+		var dot = phrase.LastIndexOf( '.' );
+		var name = dot >= 0 ? phrase.Substring( dot + 1 ) : phrase;
+		return name == "title" ? "" : name;
 	}
 }

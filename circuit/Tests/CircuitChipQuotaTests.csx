@@ -44,7 +44,8 @@ public static class CircuitChipQuotaTests
 
 			// The run time quota is per run: time spent by earlier runs in the same tick (several
 			// chat messages, a busy host) doesn't count against the next run.
-			check.True( policy.TimePerRunMs >= 20, "the default run time quota has headroom" );
+			check.True( policy.TimePerRunMs >= 10, "the default run time quota has headroom" );
+			check.True( policy.TimePerRunMs <= policy.ServerTimePerTickMs, "but one run can't pass the server's chip time by more than that budget" );
 			var timed = new CircuitChipQuota();
 			for ( var i = 0; i < 3; i++ )
 			{
@@ -74,9 +75,16 @@ public static class CircuitChipQuotaTests
 
 			// Many short runs in one tick (chat) don't add up to a halt.
 			var listener = rig.Chip( "@persist N\nevent chat(Who:entity, Said:string, T:number) { for (I = 1, 10) { N++ } }" );
+			rig.Run( 1 );
 			for ( var i = 0; i < 50; i++ ) CircuitChipSystem.Chat( listener, Connection.Local, "hi" );
 			check.Equal( "", CircuitChipTestRig.Error( listener ), "fifty chat runs in one tick are fine" );
-			check.Equal( 500.0, CircuitChipTestRig.Number( listener, "N" ), "and all ran" );
+			// They run while the owner's chip time lasts; past it the latest line waits for a turn.
+			var ran = CircuitChipTestRig.Number( listener, "N" );
+			check.True( ran >= 10 && ran <= 500, "they ran until the owner's chip time was spent: " + ran );
+			var held = CircuitChipSystem.Machine( listener ).PendingSaid is not null;
+			check.True( ran == 500 || held, "a line past the budget is held, not lost" );
+			rig.Run( 2 );
+			check.Equal( ran + (held ? 10 : 0), CircuitChipTestRig.Number( listener, "N" ), "and runs on its next turn" );
 
 			// Soft quota: over the soft limit every tick builds debt until the burst runs out.
 			policy.SoftOpsPerTick = 100;

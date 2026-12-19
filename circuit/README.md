@@ -79,13 +79,14 @@ Every budget below is in the policy objects (`CircuitPolicy`, its `Components`, 
 
 | Budget | Default | Per | Protects |
 |---|---|---|---|
-| `MaxComponentsPerPlayer` | 1000 | player | object count from one player |
-| `MaxComponentsTotal` | 0 (off) | server | object count on the server |
+| `MaxComponentsPerPlayer` | 1000 | player | object count from one player (components that arrive past it by paste, dupe or an owner change stay inert) |
+| `MaxComponentsTotal` | 0 (off) | server | object count on the server (the same: newcomers past it stay inert) |
 | `SpawnsPerSecond` / `LinksPerSecond` | 10 / 30 | player | spawn and wire spam |
 | `MaxWiresPerComponent` / `MaxWiresPerPlayer` | 64 / 2000 | component / player | network objects (each wire is 2) and the joiner snapshot |
 | `MaxEvaluationsPerTick` | 4 | component | feedback loops |
-| `MaxWorkPerTick` | 20000 | server | evaluations per tick |
+| `MaxWorkPerTick` | 4000 | server | evaluations per tick (about 90 ms at 23 µs each; the time budgets below are the real ceiling) |
 | `MaxWorkPerOwnerPerTick` | 2000 | player | one player's busy circuits starving everyone else's (owners are served in turn) |
+| `MaxWorkMsPerOwnerPerTick` / `MaxWorkMsPerTick` | 8 / 20 | player / server | host time spent evaluating gates per tick, timed as they run (chips have their own time budgets); the rest waits a tick |
 | `PruneComponentsPerTick` | 64 | server | the tidy-up sweep's cost per tick |
 | `ReadoutEveryTicks` / `MaxReadoutChars` | 5 / 256 | watcher | readout traffic: only a player aiming the inspect or wire tool at a component gets its readout |
 | `ReadoutWatchesPerSecond` | 10 | player | watch-request spam |
@@ -95,15 +96,17 @@ Every budget below is in the policy objects (`CircuitPolicy`, its `Components`, 
 | `SocketScansPerSecond` | 4 | socket | plug searches |
 | `SoundsPerSecond` / `SoundsPerPlayerPerSecond` / `SoundsPerSecondTotal` | 4 / 20 / 200 | emitter / player / server | sound broadcasts (chip sounds share the player's and server's windows) |
 | `ScreenUpdatesPerSecond` | 8 | screen | screen traffic: changes in between are batched |
+| `IndicatorUpdatesPerSecond` | 10 | lamp / indicator | look traffic: level and colour are rounded to 8 bits and sent at most this often on average, with a burst of as many (they share the screens' `DisplayCharsPerPlayerPerSecond`, 4 a send) |
+| `MaxMembersPerChannel` | 64 | channel | wireless fan-out: one send reaches at most this many components; more radios wait, silent, until a member leaves |
 | `DisplayCharsPerPlayerPerSecond` | 32768 | player | text and picture traffic from all of one player's screens |
 | `MaxPressDistance` / `PressesPerSecond` | 200 / 10 | player | pressing other players' buttons from afar or in a loop |
 | `MaxAcceleration`, `MaxRange`, `MaxHoverSpeed`, `MaxCameraDistance` | 10000, 4096, 1000, 4096 | component | physics and reach |
 | `MaxChipsPerPlayer` | 32 | player | chips |
 | `OpsPerTick` / `SoftOpsPerTick` / `OpsBurst` | 4000 / 500 / 20000 | chip | interpreted work per tick and on average |
-| `TimePerRunMs` / `SoftTimePerTickMs` / `TimeBurstMs` | 50 / 8 / 1000 | chip | CPU time per run and on average |
-| `OwnerTimePerTickMs` | 8 | player | CPU time of all of one player's chips per tick (at least `SoftTimePerTickMs`) |
-| `ServerTimePerTickMs` | 12 | server | CPU time of every chip per tick (at least `SoftTimePerTickMs`); chips take turns across owners |
-| `CompilesPerSecond` | 4 | player | compiles from the tool and from scripted `reset()` |
+| `TimePerRunMs` / `SoftTimePerTickMs` / `TimeBurstMs` | 12 / 8 / 1000 | chip | CPU time per run (no more than `ServerTimePerTickMs`, so one run can't pass the server budget by more) and on average |
+| `OwnerTimePerTickMs` | 8 | player | CPU time of all of one player's chips per tick (applied as set; chat runs, input runs, turns and pasted chips' starts all count) |
+| `ServerTimePerTickMs` | 12 | server | CPU time of every chip per tick (applied as set); chips take turns across owners, and within an owner the least recently run go first |
+| `CompilesPerSecond` | 4 | player | compiles from the tool, scripted `reset()` and chips that arrive with a program (paste, dupe, load; a cached program is free) |
 | `CompileCacheEntries` | 64 | server | recompiling the same program (pasting many copies compiles once) |
 | `ChatRunsPerSpeakerPerSecond` | 2 | speaker | chat spam running other players' chips |
 | `MaxHologramsPerChip` / `MaxHologramsPerPlayer` / `MaxHologramsTotal` | 64 / 128 / 4096 | chip / player / server | networked hologram objects |
@@ -121,7 +124,7 @@ Accepted trade-offs, with the reason:
 - **Wire beams are plain lines** in the accent colour (a debug line), not wirebox's `wire.vpcf` rope: that effect uses the legacy particle system, which wirebox itself marks as broken. They may not show in every view mode.
 - **The Circuit wire tool wires Circuit to Circuit only.** Scripts can't find stock components' signal ports (attribute reflection is blocked), so use Sandbox's own link tool between Circuit and stock entities; it works because Circuit's number and on/off ports are real signal ports.
 - **Port values aren't saved.** After a duplicate, a save or a Blueprint paste, unwired inputs start at their defaults and wired inputs are pulled fresh from their sources.
-- **Catalogue search matches English names.** Scripts can't translate text, so the search compares against the entries' phrase keys (spaces match underscores), not the translated titles.
+- **Catalogue search matches English names.** Scripts can't translate text, so the search compares against English search words kept with each entry (its shown name and common synonyms, such as "join" or "concat" for Join text) and the last part of its phrase key, not the translated titles. A player searching in another language finds entries only by those English words.
 - **Components placed from Sandbox's spawn menu** are owned and limited by Sandbox's own entity limits, not Circuit's per-player cap and spawn rate, which only the Circuit tools apply.
 - **Secondary (copy settings) isn't rate limited.** It changes only your own tool, on your machine; nothing reaches the server until you place.
 - **Chip memory counts a string each time it is stored.** Scripts can't tell one string object from an equal copy, so an array holding the same long string many times counts it many times; counting equal text once would let a chip keep many real copies. A legal chip that keeps one long string in thousands of slots can therefore reach `MaxChipMemoryCells`; server owners can raise that budget in `CircuitChipPolicy`. Data built and thrown away within one tick isn't counted by the memory budget (the size-based op costs and the per-tick ops quota limit it instead).
@@ -131,7 +134,12 @@ Accepted trade-offs, with the reason:
 - **Unused chip editor phrases.** `circuit.chip.editor.saved` and `circuit.chip.editor.deleted` are no longer shown (saving and deleting are silent) but stay in the phrase files, because released phrase keys stay stable.
 - **Readouts are cut and per watcher.** The inspect and wire tools show at most `MaxReadoutChars` (256) characters of a component's ports, ending in "…", and only for what you aim at or pinned; a chip's readout starts with its ops and CPU µs. Syncing every readout to everyone cost megabytes a second on a full server.
 - **A screen shows its newest content at most 8 times a second.** Faster changes in between are skipped, not queued; a player whose screens send more than `DisplayCharsPerPlayerPerSecond` characters in a second sees updates wait for the next second. Same-colour pixel runs aren't merged into one draw (the look can't be checked by the automated tests).
-- **Busy circuits run a tick late under load.** When an owner passes `MaxWorkPerOwnerPerTick` (or the server `MaxWorkPerTick`), the rest of their components evaluate next tick; when chips pass `OwnerTimePerTickMs` or `ServerTimePerTickMs`, their timers and intervals run on a later tick (late, not lost) and input changes are handled on the chip's next turn. A chip's own soft time allowance is never cut by the group budgets.
+- **Busy circuits run a tick late under load.** When an owner passes `MaxWorkPerOwnerPerTick` or `MaxWorkMsPerOwnerPerTick` (or the server `MaxWorkPerTick` or `MaxWorkMsPerTick`), the rest of their components evaluate next tick; when chips pass `OwnerTimePerTickMs` or `ServerTimePerTickMs`, their timers and intervals run on a later tick (late, not lost), and input changes and chat lines are handled on the chip's next turn. Within one owner the chips that waited longest go first, so with many busy chips each runs about every (chips / turns per tick) ticks. The time budgets are measured, so how much fits in a tick depends on the host's speed.
+- **Components past a component cap stay inert.** One that arrives past `MaxComponentsPerPlayer` or `MaxComponentsTotal` (a Blueprint or Duplicator paste, a save, an owner given afterwards) keeps its place but doesn't evaluate, think, send or count; its readout says "Too many components". It comes alive within a few seconds once there is room. The place tools refuse instead.
+- **A held chat line can't be hidden, and only the latest waits.** When a chip's owner has no chip time left, a chat line is held for the chip's next turn; by then the message was already shown, so `hideChat` doesn't apply, and a newer line replaces a held one.
+- **Pasted chips may start a few seconds late.** A chip that arrives with a program compiles within its owner's `CompilesPerSecond` and chip time (copies of a program already compiled start at once); the rest wait a tick or more.
+- **A full wireless channel leaves radios silent.** Past `MaxMembersPerChannel` a radio or numpad neither hears nor sends on that channel until a member leaves; it gives no error.
+- **Lamps and indicators show their newest look at most 10 times a second on average.** A few quick changes show at once (up to 10 in a burst); faster changes after that are skipped, and the level and colour are rounded to 8-bit steps.
 - **Sensors keep their last reading when the physics budget is spent.** A ranger, forcer or finder over its owner's or the server's queries this tick keeps its outputs; a chip's find returns an empty array and `findCanQuery()` reads 0. A ranger traces at most 20 times a second, a forcer with Force 0 doesn't trace (its Hit output reads off), a socket looks for plugs 4 times a second, and a finder looks no further than 2048 units.
 - **Ownership changes are picked up by the sweep.** Per-owner counts (components, wires, chips) follow an owner given right after placing at once, but a later ownership transfer is noticed when the sweep reaches the component (at most a few seconds on a large server).
 - **New Sandbox links on a Circuit output start repeating when the sweep finds them.** A changed value is sent down a new stock Sandbox link at once; repeating an unchanged value every tick (for thrusters) starts when the sweep reaches the component, at most a few seconds on a large server.
@@ -156,8 +164,11 @@ These need a person with mouse and keyboard in a real game:
 - Components in play: pressing a Button with use; numpad keys, the pod controller and the camera view from a real seat (Sandbox's ControlSystem and camera events); lamps, indicators and screens drawing on clients; sound emitters being heard; forces, hoverballs, hydraulics, latches and plug welds behaving physically over time.
 - Spawn-menu entries (`.sent`/`.prefab`): the harness mounts no addon, so they're only checked as valid JSON.
 - Expression Chip editor: typing in the multi-line editor, the coloured view, the problems list and jumping to a line, the sample list, Save/Delete/New in the file library (the open file's accent border and check, the red notice for a bad name or a missing file, the buttons' look), and the tool's primary/secondary/reload input with real traces and its Upload program / Place chip hint (the host halves of upload, check, copy and reset are tested).
-- Chips in play: the red error label over a halted chip; `print` reaching the owner's chat and `hint` notices; real chat messages reaching `event chat` and `hideChat` hiding them (the host path is tested with direct calls); holograms drawing on clients; sounds being heard; `applyForce` moving props physically over time (the capped force is tested); chip native signals in Sandbox's link tool.
+- Chips in play: the red error label over a halted chip; `print` reaching the owner's chat and `hint` notices; real chat messages reaching `event chat` and `hideChat` hiding them (the host path is tested with direct calls); holograms drawing on clients (the synced model and colour are tested on the host); sounds being heard; `applyForce` moving props physically over time (the capped force is tested); chip native signals in Sandbox's link tool.
 - Copying or uploading to someone else's chip (`not_yours`): the host has access to everything in a single-player test.
+- Owner RPCs refusing other clients: the chip tool's `Answer` and `Receive` are `[Rpc.Owner( NetFlags.HostOnly )]`, so another player can't swap your program or fake results; a single-player test has no second client to try.
+- Chip editor confirmations: New, opening a file or sample, copying a chip over unsaved changes, and Delete need a second click within 3 seconds (the guard's logic is tested; the notice and clicks aren't).
+- Unwiring from a client: reload reads the host's synced list of wired inputs (`WiredInputs`, tested on the host) instead of the unsynced wire list.
 - A second player's chat reaching another player's chip (and not being hidden by it): a single-player test has one connection, so this is tested with a chip owned by nobody.
 - Chips duplicated or saved through Sandbox's UI and pasted with Blueprint (cloning is tested).
 - Readouts over the network: the inspect and wire tools ask the host to watch what they aim at, and the status line fills in on a client (the tests check the host side and the per-watcher filter, not a second machine).

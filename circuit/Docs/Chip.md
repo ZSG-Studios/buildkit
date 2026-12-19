@@ -168,14 +168,15 @@ Every limit is a field of `CircuitChipPolicy` on the host (defaults shown).
 | --- | --- | --- |
 | `OpsPerTick` | 4000 ops | Ops in one tick (every run together); the chip halts with "Tick quota exceeded" |
 | `SoftOpsPerTick` / `OpsBurst` | 500 / 20000 | Ops over the soft average build a debt; past the burst the chip halts |
-| `TimePerRunMs` | 50 ms | Wall-clock time of one run (main body or one event); the chip halts with "Run time quota exceeded". A backstop with headroom, so a busy host doesn't halt normal chips |
+| `TimePerRunMs` | 12 ms | Wall-clock time of one run (main body or one event); the chip halts with "Run time quota exceeded". A backstop with headroom, so a busy host doesn't halt normal chips, and no more than `ServerTimePerTickMs`, so one run can't pass the server's chip time by more than that |
 | `SoftTimePerTickMs` / `TimeBurstMs` | 8 / 1000 ms | Like the soft ops quota, for CPU time |
-| `OwnerTimePerTickMs` | 8 ms | CPU time all of one player's chips may use for tick work and input runs in one tick (never less than `SoftTimePerTickMs`). Past it their other chips wait for a later tick: timers and intervals run late, not lost, and an input change is handled on the chip's next turn |
-| `ServerTimePerTickMs` | 12 ms | The same for every chip on the server (never less than `SoftTimePerTickMs`); turns go one chip per player in rotation, so no player's chips always go first |
+| `OwnerTimePerTickMs` | 8 ms | CPU time all of one player's chips may use for tick work, input runs, chat runs and starts in one tick (applied as set: a larger `SoftTimePerTickMs` doesn't raise it). Past it their other chips wait for a later tick: timers and intervals run late, not lost, and an input change or the latest chat line is handled on the chip's next turn |
+| `ServerTimePerTickMs` | 12 ms | The same for every chip on the server (applied as set); turns go one chip per player in rotation, so no player's chips always go first, and within a player the chips that waited longest go first, so each busy chip runs about every (chips / turns per tick) ticks |
 | `MaxCallDepth` | 32 | Function calls nested deeper halt the chip |
 | `MaxSourceChars` | 65536 | Upload refused (source plus includes) |
-| `CompilesPerSecond` | 4 | Checks, uploads and resets per player per second; more are refused (`Slow down a little`). `reset()` from a program counts too: past it the restart waits for a later tick. A scripted restart keeps the soft quota debts; the tool's reset clears them |
+| `CompilesPerSecond` | 4 | Checks, uploads and resets per player per second; more are refused (`Slow down a little`). `reset()` from a program counts too: past it the restart waits for a later tick, and so does a chip that arrives with a program (pasted, duplicated, loaded) unless its program is already cached. A scripted restart keeps the soft quota debts; the tool's reset clears them |
 | `CompileCacheEntries` | 64 | Programs the host keeps compiled by their exact source and includes, so many copies of one chip compile once |
+| `ChunkChars` | 15000 | Characters in one upload or copy chunk. The host shares its value (and `ChunksPerSecond` and the chunk count) with each player's tool, so clients cut and pace uploads to the host's limits |
 | `ChunksPerSecond` | 24 | Upload chunks and copies (secondary fire) per player per second; more spoil the upload, or refuse the copy |
 | `MaxIncludes` | 16 | Compile error |
 | `MaxStringLength` | 16384 | The chip halts |

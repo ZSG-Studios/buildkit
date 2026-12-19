@@ -11,8 +11,11 @@ public static class CircuitDisplayComponentTests
 		var limits = CircuitHost.Limits();
 		try
 		{
+			// Lamp and indicator contents with their send rate off; the rate itself is in CircuitDisplayRateTests.
+			limits.IndicatorUpdatesPerSecond = 0;
 			Lamp( check, rig );
 			Indicator( check, rig );
+			limits.IndicatorUpdatesPerSecond = new CircuitComponentLimits().IndicatorUpdatesPerSecond;
 
 			// The contents first, with the screens' update rate off; then the rate itself.
 			limits.ScreenUpdatesPerSecond = 0;
@@ -125,8 +128,8 @@ public static class CircuitDisplayComponentTests
 		indicator.OnColor = Color.White;
 
 		rig.Feed( indicator, "A", 5.0 );
-		check.Near( 0.5f, indicator.Level, 0.001f, "halfway between the values" );
-		check.Near( 0.5f, indicator.Current.r, 0.001f, "is halfway between the colours" );
+		check.Near( 0.5f, indicator.Level, 0.003f, "halfway between the values (in 1/255 steps)" );
+		check.Near( 0.5f, indicator.Current.r, 0.003f, "is halfway between the colours" );
 		rig.Feed( indicator, "A", 50.0 );
 		check.Equal( 1f, indicator.Level, "beyond the on value is fully on" );
 		rig.Feed( indicator, "A", -50.0 );

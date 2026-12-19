@@ -20,13 +20,17 @@ public sealed class CircuitWatcher
 
 	/// <summary>
 	/// Whether to tell the host that <paramref name="shown"/> is watched now, at <paramref name="now"/>.
-	/// Records it when so.
+	/// Records it when so, and forgets the readouts of the old and new component on this machine:
+	/// the host sends a fresh one for the new watch, and until then the tools show nothing rather
+	/// than values from an earlier watch.
 	/// </summary>
 	public bool Due( CircuitComponent shown, double now )
 	{
 		if ( !shown.IsValid() ) shown = null;
 		if ( shown == Watching || (now - sentAt < Interval && now >= sentAt) ) return false;
 
+		if ( Watching.IsValid() ) Watching.Readout = null;
+		if ( shown is not null ) shown.Readout = null;
 		Watching = shown;
 		sentAt = now;
 		return true;

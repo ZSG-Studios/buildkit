@@ -54,9 +54,10 @@ public sealed class CircuitChipPolicy
 	/// The most wall-clock time, in milliseconds, one run of a chip (its main body or one event)
 	/// may take. Going over halts it at once. A backstop for slow library calls with plenty of
 	/// headroom: the time includes garbage collection and a busy host, so it is measured per run
-	/// (several chat messages in one tick don't add up) and set well above what the ops quota allows.
+	/// (several chat messages in one tick don't add up). No more than ServerTimePerTickMs by default, since the
+	/// first run of a tick always fits the time budgets and may pass them by this much.
 	/// </summary>
-	public float TimePerRunMs { get; set; } = 50;
+	public float TimePerRunMs { get; set; } = 12;
 
 	/// <summary>
 	/// The CPU time, in milliseconds, one chip may use per tick on average (well above what
@@ -73,14 +74,14 @@ public sealed class CircuitChipPolicy
 	/// The CPU time, in milliseconds, all of one owner's chips together may use for their tick work
 	/// (intervals, timers, runOnTick, tick events) and input runs in one tick. Chips get turns one
 	/// per owner in rotation; once an owner's time is spent, their other chips wait for the next
-	/// tick (their timers run late, not lost). Never less than SoftTimePerTickMs, so one chip can
-	/// always use its own soft allowance. 0 or less: no limit.
+	/// tick (their timers run late, not lost), chat lines and input changes wait for their next turn.
+	/// Applied as set (not raised to SoftTimePerTickMs). 0 or less: no limit.
 	/// </summary>
 	public float OwnerTimePerTickMs { get; set; } = 8;
 
 	/// <summary>
 	/// The CPU time, in milliseconds, all chips on the server together may use in one tick, shared
-	/// out in turns across owners. Never less than SoftTimePerTickMs. 0 or less: no limit.
+	/// out in turns across owners. Applied as set. 0 or less: no limit.
 	/// </summary>
 	public float ServerTimePerTickMs { get; set; } = 12;
 

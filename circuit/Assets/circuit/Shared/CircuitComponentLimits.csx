@@ -114,6 +114,14 @@ public sealed class CircuitComponentLimits
 	public int PressesPerSecond { get; set; } = 10;
 
 	/// <summary>
+	/// How many times per second a lamp or indicator sends its look (lit, colour, level) to clients,
+	/// on average: up to this many quick changes go at once, then one per 1/rate seconds.
+	/// Changes in between are batched into the next send, and each send counts a few characters
+	/// against the owner's DisplayCharsPerPlayerPerSecond. 0 or less: every change.
+	/// </summary>
+	public int IndicatorUpdatesPerSecond { get; set; } = 10;
+
+	/// <summary>
 	/// Puts every cap back to its default.
 	/// </summary>
 	public void Reset()
@@ -138,5 +146,6 @@ public sealed class CircuitComponentLimits
 		DisplayCharsPerPlayerPerSecond = fresh.DisplayCharsPerPlayerPerSecond;
 		MaxPressDistance = fresh.MaxPressDistance;
 		PressesPerSecond = fresh.PressesPerSecond;
+		IndicatorUpdatesPerSecond = fresh.IndicatorUpdatesPerSecond;
 	}
 }

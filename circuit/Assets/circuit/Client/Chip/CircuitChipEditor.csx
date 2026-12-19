@@ -100,12 +100,24 @@ public sealed class CircuitChipEditor : Panel
 		}
 	}
 
+	// Unsaved changes (or any Delete) need a second click within a few seconds.
+	bool Confirm( string action, bool always )
+	{
+		if ( tool.Discard.Allow( action, source.Text, tool.SavedSource, Time.NowDouble, always ) ) return true;
+
+		CircuitNotice.Show( always ? "circuit.chip.editor.confirm_delete" : "circuit.chip.editor.unsaved" );
+		return false;
+	}
+
 	void New()
 	{
+		if ( !Confirm( "new", false ) ) return;
+
 		tool.FileName = "";
 		tool.CopiedIncludes = new Dictionary<string, string>();
 		nameEntry.Text = "";
 		source.Text = "@name \n@inputs \n@outputs \n\n";
+		tool.SavedSource = source.Text;
 		status.Text = "";
 	}
 
@@ -120,6 +132,8 @@ public sealed class CircuitChipEditor : Panel
 		}
 
 		tool.FileName = path;
+		tool.SavedSource = source.Text;
+		tool.Discard.Clear();
 		nameEntry.Text = path;
 		status.Text = "";
 		RefreshFiles();
@@ -127,6 +141,8 @@ public sealed class CircuitChipEditor : Panel
 
 	void Delete()
 	{
+		if ( !Confirm( "delete:" + nameEntry.Text, true ) ) return;
+
 		var refusal = files.Delete( nameEntry.Text );
 		if ( refusal is not null )
 		{
@@ -149,11 +165,13 @@ public sealed class CircuitChipEditor : Panel
 	void Open( string path, string text )
 	{
 		if ( text is null ) return;
+		if ( text != source.Text && !Confirm( "open:" + path + ":" + text.Length, false ) ) return;
 
 		tool.FileName = path;
 		tool.CopiedIncludes = new Dictionary<string, string>();
 		nameEntry.Text = path;
 		source.Text = text;
+		tool.SavedSource = text;
 		status.Text = "";
 		RefreshFiles();
 	}

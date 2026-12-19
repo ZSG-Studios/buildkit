@@ -16,6 +16,11 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	int uploadCount;
 	readonly List<double> chunkTimes = new();
 	readonly List<string> download = new();
+	readonly List<string> outbox = new();
+	readonly List<double> sentTimes = new();
+	int afterOutbox;
+	int total;
+	SelectionPoint afterPoint;
 	Model ghostModel;
 	bool aimedChip;
 
@@ -53,6 +58,41 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	public int Answers { get; set; }
 
 	/// <summary>
+	/// The host's ChunkChars, synced so a client cuts its uploads the way the host checks them
+	/// (0 until the host has shared it: the local policy is used).
+	/// </summary>
+	[Sync( SyncFlags.FromHost )]
+	public int HostChunkChars { get; set; }
+
+	/// <summary>
+	/// The host's ChunksPerSecond (-1: no limit; 0 until shared), so a client paces its uploads under it.
+	/// </summary>
+	[Sync( SyncFlags.FromHost )]
+	public int HostChunksPerSecond { get; set; }
+
+	/// <summary>
+	/// The host's MaxChunks (0 until shared), the most chunks a copied program may come back in.
+	/// </summary>
+	[Sync( SyncFlags.FromHost )]
+	public int HostMaxChunks { get; set; }
+
+	/// <summary>
+	/// The program as it was last loaded, saved or copied, so the editor and the copy action can
+	/// ask before throwing away unsaved changes.
+	/// </summary>
+	public string SavedSource { get; set; } = CircuitChipSamples.Counter;
+
+	/// <summary>
+	/// Asks for a second press before unsaved changes are thrown away (editor and copy).
+	/// </summary>
+	public CircuitChipDiscardGuard Discard { get; set; } = new();
+
+	/// <summary>
+	/// Upload chunks waiting to be sent under the host's chunk rate, then the action that uses them.
+	/// </summary>
+	public int Queued => outbox.Count;
+
+	/// <summary>
 	/// The description shown in the tool picker.
 	/// </summary>
 	public override string Description => "#circuit.chip.tool.description";
@@ -70,29 +110,71 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 		base.OnStart();
 
 		RegisterAction( ToolInput.Primary, () => aimedChip ? "#circuit.chip.hint.upload" : "#circuit.chip.hint.place", OnUpload );
-		RegisterAction( ToolInput.Secondary, () => "#circuit.chip.hint.copy", OnCopy );
-		RegisterAction( ToolInput.Reload, () => "#circuit.chip.hint.reset", OnReset );
+		RegisterAction( ToolInput.Secondary, () => ChipHint( aimedChip, "#circuit.chip.hint.copy" ), OnCopy );
+		RegisterAction( ToolInput.Reload, () => ChipHint( aimedChip, "#circuit.chip.hint.reset" ), OnReset );
 	}
 
 	/// <summary>
-	/// Valid over any surface the player may build on. Draws the placement ghost where a new chip
-	/// would go (not over a chip, which primary fire reprograms instead).
+	/// A hint for an action that needs a chip under the crosshair: <paramref name="phrase"/> when
+	/// aiming at one, else none.
 	/// </summary>
-	public override void OnControl()
+	public static string ChipHint( bool aimedChip, string phrase ) => aimedChip ? phrase : null;
+
+	protected override void OnUpdate()
 	{
-		var select = TraceSelect();
-		IsValidState = select.IsValid() && OwnableExtensions.HasAccess( select.GameObject, Connection.Local );
-		aimedChip = select.IsValid() && select.GameObject.GetComponentInParent<CircuitChipComponent>() is not null;
+		base.OnUpdate();
 
-		base.OnControl();
+		if ( Networking.IsHost ) ShareHostState();
+		if ( !IsProxy ) Pump( Time.NowDouble );
+	}
 
-		if ( !select.IsValid() || aimedChip ) return;
+	/// <summary>
+	/// Host only: mirrors the host's chunk limits onto the synced properties. Runs every frame on the host.
+	/// </summary>
+	public void ShareHostState()
+	{
+		var policy = CircuitChipPolicy.Current();
+		var chars = Math.Max( 1, policy.ChunkChars );
+		var rate = policy.ChunksPerSecond > 0 ? policy.ChunksPerSecond : -1;
+		if ( HostChunkChars != chars ) HostChunkChars = chars;
+		if ( HostChunksPerSecond != rate ) HostChunksPerSecond = rate;
+		if ( HostMaxChunks != policy.MaxChunks ) HostMaxChunks = policy.MaxChunks;
+	}
 
-		ghostModel ??= CircuitPlacement.BoxModel();
-		var surface = select.WorldTransform();
-		if ( ghostModel is null || !CircuitPlacement.IsFinite( surface.Position ) ) return;
+	/// <summary>
+	/// The chunk size uploads are cut to: the host's, once shared, else this machine's policy.
+	/// </summary>
+	public int ChunkChars => Math.Max( 1, HostChunkChars > 0 ? HostChunkChars : CircuitChipPolicy.Current().ChunkChars );
 
-		DebugOverlay.Model( ghostModel, color: CircuitLook.Ghost( IsValidState ), transform: CircuitPlacement.Place( surface, ghostModel ), castShadows: false );
+	/// <summary>
+	/// How many chunks this machine sends per second: a little under the host's ChunksPerSecond, so
+	/// chunks bunched up by the network still arrive under it (no limit when the host has none).
+	/// </summary>
+	public int SendRate
+	{
+		get
+		{
+			var rate = HostChunksPerSecond != 0 ? HostChunksPerSecond : CircuitChipPolicy.Current().ChunksPerSecond;
+			return rate <= 0 ? 0 : Math.Max( 1, rate - 2 );
+		}
+	}
+
+	/// <summary>
+	/// <paramref name="packed"/> cut into chunks of <see cref="ChunkChars"/>.
+	/// </summary>
+	public List<string> Cut( string packed )
+	{
+		packed ??= "";
+		var size = ChunkChars;
+		var count = Math.Max( 1, (packed.Length + size - 1) / size );
+		var chunks = new List<string>( count );
+		for ( var i = 0; i < count; i++ )
+		{
+			var start = i * size;
+			chunks.Add( packed.Substring( Math.Min( start, packed.Length ), Math.Max( 0, Math.Min( size, packed.Length - start ) ) ) );
+		}
+
+		return chunks;
 	}
 
 	/// <summary>
@@ -108,37 +190,62 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	}
 
 	/// <summary>
-	/// Sends the editor's program to the host in chunks (it then waits for an action that uses it).
+	/// Queues the editor's program for the host in chunks, then the action that uses it
+	/// (<paramref name="action"/>: 0 none, 1 check, 2 upload at the aimed point), and sends what the
+	/// host's chunk rate allows now; the rest follows over the next frames. A newer program replaces
+	/// one still queued.
 	/// </summary>
-	public void SendProgram()
+	public void SendProgram( int action )
 	{
-		var packed = PackedBundle();
-		var size = Math.Max( 1, CircuitChipPolicy.Current().ChunkChars );
-		var count = Math.Max( 1, (packed.Length + size - 1) / size );
+		outbox.Clear();
+		outbox.AddRange( Cut( PackedBundle() ) );
+		total = outbox.Count;
+		afterOutbox = action;
+		Pump( Time.NowDouble );
+	}
 
-		for ( var i = 0; i < count; i++ )
+	/// <summary>
+	/// Sends queued chunks while the send rate allows at <paramref name="now"/>, then the queued
+	/// action once every chunk is out. Returns how many chunks it sent.
+	/// </summary>
+	public int Pump( double now )
+	{
+		if ( outbox.Count == 0 && afterOutbox == 0 ) return 0;
+
+		var rate = SendRate;
+		sentTimes.RemoveAll( t => now - t >= 1 || t > now );
+		var sent = 0;
+		while ( outbox.Count > 0 && (rate <= 0 || sentTimes.Count < rate) )
 		{
-			var start = i * size;
-			Part( i, count, packed.Substring( start, Math.Min( size, packed.Length - start ) ) );
+			var index = total - outbox.Count;
+			var text = outbox[0];
+			outbox.RemoveAt( 0 );
+			sentTimes.Add( now );
+			sent++;
+			Part( index, total, text );
 		}
+
+		if ( outbox.Count > 0 ) return sent;
+
+		var action = afterOutbox;
+		afterOutbox = 0;
+		if ( action == 1 ) Check();
+		else if ( action == 2 ) Upload( afterPoint );
+		return sent;
 	}
 
 	/// <summary>
 	/// Asks the host to compile the editor's program and report its errors.
 	/// </summary>
-	public void CheckProgram()
-	{
-		SendProgram();
-		Check();
-	}
+	public void CheckProgram() => SendProgram( 1 );
 
 	void OnUpload()
 	{
 		var select = TraceSelect();
 		if ( !select.IsValid() ) return;
 
-		SendProgram();
-		Upload( select );
+		afterPoint = select;
+		SendProgram( 2 );
 		ShootEffects( select );
 	}
 
@@ -147,10 +254,16 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 		var select = TraceSelect();
 		if ( !select.IsValid() || select.GameObject.GetComponentInParent<CircuitChipComponent>() is null ) return;
 
+		// Copying replaces the editor's program: unsaved changes need a second press.
+		if ( !Discard.Allow( "copy", Source, SavedSource, Time.NowDouble, false ) )
+		{
+			CircuitNotice.Show( "circuit.chip.editor.unsaved" );
+			return;
+		}
+
 		Copy( select );
 		ShootEffects( select );
 	}
-
 	void OnReset()
 	{
 		var select = TraceSelect();
@@ -234,7 +347,7 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 		var caller = Rpc.Caller;
 		if ( !point.IsValid() )
 		{
-			Refuse( caller, "circuit.refuse.no_target", "" );
+			Refuse( caller, "circuit.refuse.no_surface", "" );
 			return;
 		}
 
@@ -377,9 +490,10 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	}
 
 	/// <summary>
-	/// The host's answer to an upload, check or reset: the refusal (or null) and the errors.
+	/// The host's answer to an upload, check or reset: the refusal (or null) and the errors. Only
+	/// the host may send it, so another player can't fake an answer in this player's editor.
 	/// </summary>
-	[Rpc.Owner]
+	[Rpc.Owner( NetFlags.HostOnly )]
 	public void Answer( string reason, string diagnostics )
 	{
 		Refusal = reason;
@@ -388,29 +502,39 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	}
 
 	/// <summary>
-	/// One chunk of a chip's program copied with secondary fire. The last chunk puts it in the editor.
+	/// One chunk of a chip's program copied with secondary fire. The last chunk puts it in the
+	/// editor. Only the host may send it (another player can't swap this player's program), in at
+	/// most the host's MaxChunks chunks of at most its ChunkChars characters.
 	/// </summary>
-	[Rpc.Owner]
-	public void Receive( int index, int count, string text )
+	[Rpc.Owner( NetFlags.HostOnly )]
+	public void Receive( int index, int count, string text ) => TakeDownload( index, count, text );
+
+	/// <summary>
+	/// Takes one copied chunk (see <see cref="Receive"/>). Returns whether the program is now in the editor.
+	/// </summary>
+	public bool TakeDownload( int index, int count, string text )
 	{
+		var maxChunks = HostMaxChunks > 0 ? HostMaxChunks : CircuitChipPolicy.Current().MaxChunks;
 		if ( index == 0 ) download.Clear();
-		if ( index != download.Count || count < 1 || count > 64 || text is null )
+		if ( index != download.Count || count < 1 || count > maxChunks || text is null || text.Length > ChunkChars )
 		{
 			download.Clear();
-			return;
+			return false;
 		}
 
 		download.Add( text );
-		if ( download.Count < count ) return;
+		if ( download.Count < count ) return false;
 
 		var bundle = CircuitChipBundle.Unpack( string.Concat( download ) );
 		download.Clear();
-		if ( bundle is null ) return;
+		if ( bundle is null ) return false;
 
 		Source = bundle.Source;
+		SavedSource = bundle.Source;
 		CopiedIncludes = bundle.Includes;
 		FileName = "";
 		Diagnostics = "";
 		Answers++;
+		return true;
 	}
 }

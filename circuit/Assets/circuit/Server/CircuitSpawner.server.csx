@@ -32,7 +32,7 @@ public static class CircuitSpawner
 		var weldTo = request.WeldTo;
 		if ( entry is null ) return CircuitHostResult.Refuse( "circuit.refuse.unknown_component" );
 		if ( !CircuitPlacement.IsFinite( transform.Position ) || !CircuitPlacement.IsFinite( transform.Rotation ) )
-			return CircuitHostResult.Refuse( "circuit.refuse.no_target" );
+			return CircuitHostResult.Refuse( "circuit.refuse.no_surface" );
 
 		var model = CircuitPlacement.BoxModel();
 		var placed = CircuitPlacement.Place( transform, model );

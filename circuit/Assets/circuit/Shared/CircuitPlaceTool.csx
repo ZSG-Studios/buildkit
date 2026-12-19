@@ -83,7 +83,18 @@ public class CircuitPlaceTool : ToolMode, ICustomSettingsSheet
 
 		RegisterAction( ToolInput.Primary, () => "#circuit.hint.place", OnPlace );
 		RegisterAction( ToolInput.Secondary, () => "#circuit.hint.copy", OnCopy );
+		RegisterAction( ToolInput.Reload, () => ResetHint, ResetSettings );
 	}
+
+	/// <summary>
+	/// The reload hint: Reset settings while settings copied with secondary fire apply, else none.
+	/// </summary>
+	public string ResetHint => Settings is null ? null : "#circuit.hint.reset_settings";
+
+	/// <summary>
+	/// Drops copied settings, so the next placement uses the entry's defaults.
+	/// </summary>
+	public void ResetSettings() => Settings = null;
 
 	/// <summary>
 	/// Valid over any surface the player may build on while the chosen entry exists. Draws the
@@ -142,7 +153,7 @@ public class CircuitPlaceTool : ToolMode, ICustomSettingsSheet
 		var caller = Rpc.Caller;
 		if ( !point.IsValid() )
 		{
-			CircuitRefuse.Send( caller, "circuit.refuse.no_target" );
+			CircuitRefuse.Send( caller, "circuit.refuse.no_surface" );
 			return;
 		}
 

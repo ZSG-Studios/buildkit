@@ -69,7 +69,7 @@ public sealed class CircuitWireTool : ToolMode
 
 		RegisterAction( ToolInput.Primary, () => ChoosingOutput ? "#circuit.hint.wire" : "#circuit.hint.pick_input", OnPrimary );
 		RegisterAction( ToolInput.Secondary, () => hovered.IsValid() ? "#circuit.hint.next_port" : null, OnSecondary );
-		RegisterAction( ToolInput.Reload, () => picked.Count > 0 ? "#circuit.hint.clear" : "#circuit.hint.unwire", OnReload );
+		RegisterAction( ToolInput.Reload, () => ReloadHint( picked.Count, hovered, Port ), OnReload );
 	}
 
 	/// <summary>
@@ -95,6 +95,16 @@ public sealed class CircuitWireTool : ToolMode
 		IsValidState = port is not null && OwnableExtensions.HasAccess( hovered.GameObject, Connection.Local ) && (!ChoosingOutput || picked.All( x => Fits( port, x ) ));
 
 		base.OnControl();
+	}
+
+	/// <summary>
+	/// The reload hint: clear the picks, or unwire the aimed input when it has a wire (read from the
+	/// host's synced list on clients), else none.
+	/// </summary>
+	public static string ReloadHint( int picked, CircuitComponent hovered, CircuitPort port )
+	{
+		if ( picked > 0 ) return "#circuit.hint.clear";
+		return port is { IsInput: true } && hovered.IsValid() && hovered.IsWired( port.Id ) ? "#circuit.hint.unwire" : null;
 	}
 
 	IReadOnlyList<CircuitPort> Ports()
@@ -147,7 +157,7 @@ public sealed class CircuitWireTool : ToolMode
 			return;
 		}
 
-		if ( Port is { IsInput: true } port && hovered.WireInto( port.Id ) is not null )
+		if ( Port is { IsInput: true } port && hovered.IsValid() && hovered.IsWired( port.Id ) )
 			Unlink( hovered, port.Id );
 	}
 

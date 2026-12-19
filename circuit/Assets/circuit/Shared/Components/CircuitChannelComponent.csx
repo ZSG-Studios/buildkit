@@ -31,6 +31,15 @@ public class CircuitChannelComponent : CircuitComponent
 	protected static string Scope( Connection owner, bool shared ) => shared ? "*" : owner?.Id.ToString() ?? "-";
 
 	/// <summary>
+	/// Joins its channel again from scratch (after the host held it inert, it left every channel). Host only.
+	/// </summary>
+	public void Rejoin()
+	{
+		joined = null;
+		Tune();
+	}
+
+	/// <summary>
 	/// Joins (or moves to) the channel <see cref="ChannelName"/> names. Host only.
 	/// </summary>
 	public void Tune()

@@ -16,8 +16,10 @@ public sealed class CircuitPolicySettings
 
 	/// <summary>
 	/// How many evaluations all components together may run in one tick. The rest wait a tick.
+	/// At about 23 µs an evaluation, 4000 is roughly 90 ms; <see cref="MaxWorkMsPerTick"/> is the
+	/// time ceiling. 0: nothing evaluates (everything waits).
 	/// </summary>
-	public int MaxWorkPerTick { get; set; } = 20000;
+	public int MaxWorkPerTick { get; set; } = 4000;
 
 	/// <summary>
 	/// How many evaluations one owner's components together may run in one tick. The queue is
@@ -25,6 +27,25 @@ public sealed class CircuitPolicySettings
 	/// an owner past this waits for next tick. 0 or less: no limit (only MaxWorkPerTick).
 	/// </summary>
 	public int MaxWorkPerOwnerPerTick { get; set; } = 2000;
+
+	/// <summary>
+	/// How many milliseconds of host time all components' evaluations together may take in one tick,
+	/// timed as they run (chips are left out: they have their own time budgets). Once spent, queued components evaluate next
+	/// tick, owners still served in turn. 0 or less: no time limit.
+	/// </summary>
+	public float MaxWorkMsPerTick { get; set; } = 20;
+
+	/// <summary>
+	/// How many milliseconds of host time one owner's evaluations may take in one tick. An owner past
+	/// it waits for next tick while the others carry on. 0 or less: no time limit per owner.
+	/// </summary>
+	public float MaxWorkMsPerOwnerPerTick { get; set; } = 8;
+
+	/// <summary>
+	/// How many components (wireless radios) may be tuned to one channel at once. One past it stays
+	/// silent (it neither sends nor hears) until a member leaves. 0 or less: no limit.
+	/// </summary>
+	public int MaxMembersPerChannel { get; set; } = 64;
 
 	/// <summary>
 	/// How many wires may feed one component.
@@ -58,13 +79,15 @@ public sealed class CircuitPolicySettings
 	public int PruneComponentsPerTick { get; set; } = 64;
 
 	/// <summary>
-	/// How many Circuit components one player may own at once. 0 or less: no limit.
+	/// How many Circuit components one player may own at once. Placing past it is refused; one that
+	/// arrives past it any other way (a paste, a dupe, a save) stays inert, neither evaluating nor
+	/// thinking, until the player has room. 0 or less: no limit.
 	/// </summary>
 	public int MaxComponentsPerPlayer { get; set; } = 1000;
 
 	/// <summary>
-	/// How many live Circuit components the whole server may have (checked when a player places
-	/// one). 0 or less: no limit.
+	/// How many live Circuit components the whole server may have. Placing past it is refused; one
+	/// that arrives past it any other way stays inert until there is room. 0 or less: no limit.
 	/// </summary>
 	public int MaxComponentsTotal { get; set; }
 
@@ -98,6 +121,9 @@ public sealed class CircuitPolicySettings
 		MaxEvaluationsPerTick = fresh.MaxEvaluationsPerTick;
 		MaxWorkPerTick = fresh.MaxWorkPerTick;
 		MaxWorkPerOwnerPerTick = fresh.MaxWorkPerOwnerPerTick;
+		MaxWorkMsPerTick = fresh.MaxWorkMsPerTick;
+		MaxWorkMsPerOwnerPerTick = fresh.MaxWorkMsPerOwnerPerTick;
+		MaxMembersPerChannel = fresh.MaxMembersPerChannel;
 		MaxWiresPerComponent = fresh.MaxWiresPerComponent;
 		ReadoutEveryTicks = fresh.ReadoutEveryTicks;
 		MaxReadoutChars = fresh.MaxReadoutChars;

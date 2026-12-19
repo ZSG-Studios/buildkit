@@ -101,6 +101,12 @@ public sealed class CircuitHostHooks
 	/// of it and they are under PressesPerSecond. Counts the press when allowed.
 	/// </summary>
 	public System.Func<CircuitComponent, Connection, bool> Press { get; set; }
+
+	/// <summary>
+	/// Wakes a thinking component (true) or lets it sleep out of the per-tick think pass (false),
+	/// for components that only think while they have something waiting to send.
+	/// </summary>
+	public System.Action<CircuitComponent, bool> Thinking { get; set; }
 }
 
 /// <summary>

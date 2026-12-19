@@ -20,3 +20,4 @@ CircuitHost.Hooks().Watch = ( Connection viewer, CircuitComponent target ) => Ci
 CircuitHost.Hooks().Query = ( CircuitComponent component ) => CircuitSystem.Query( component );
 CircuitHost.Hooks().Display = ( CircuitComponent component, int chars ) => CircuitLimits.CheckDisplay( component, chars, Time.NowDouble );
 CircuitHost.Hooks().Press = ( CircuitComponent button, Connection caller ) => CircuitLimits.CheckPress( button, caller, Time.NowDouble );
+CircuitHost.Hooks().Thinking = ( CircuitComponent component, bool thinking ) => CircuitSystem.SetThinking( component, thinking );

@@ -68,7 +68,7 @@ public static class CircuitChipHologramLib
 		if ( !hologram.IsValid() ) return null;
 
 		var renderer = hologram.GetComponent<ModelRenderer>();
-		renderer.Tint = Colour( rgb, alpha < 0 ? renderer.Tint.a * 255 : alpha );
+		CircuitChipHolograms.Colour( hologram, Colour( rgb, alpha < 0 ? renderer.Tint.a * 255 : alpha ) );
 		return null;
 	}
 
@@ -78,7 +78,7 @@ public static class CircuitChipHologramLib
 		if ( !hologram.IsValid() || !double.IsFinite( alpha ) ) return null;
 
 		var renderer = hologram.GetComponent<ModelRenderer>();
-		renderer.Tint = renderer.Tint.WithAlpha( (float)Math.Clamp( alpha, 0, 255 ) / 255f );
+		CircuitChipHolograms.Colour( hologram, renderer.Tint.WithAlpha( (float)Math.Clamp( alpha, 0, 255 ) / 255f ) );
 		return null;
 	}
 

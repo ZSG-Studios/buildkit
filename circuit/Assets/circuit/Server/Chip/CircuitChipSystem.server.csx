@@ -60,7 +60,59 @@ public static class CircuitChipSystem
 			return;
 		}
 
-		if ( !state.Failed.Contains( chip ) ) Load( chip );
+		if ( !state.Failed.Contains( chip ) ) TryLoad( chip );
+	}
+
+	/// <summary>
+	/// Compiles and starts a chip that came alive without a program running. One the tool just
+	/// programmed starts at once (the tool checked its owner's compile rate). A pasted, duplicated or
+	/// loaded one starts only within its owner's compile rate (CompilesPerSecond; a cached program is
+	/// free) and chip time; otherwise it waits in <see cref="CircuitChipSystemState.Loads"/> and is
+	/// tried again on later ticks. Returns whether it was loaded now.
+	/// </summary>
+	public static bool TryLoad( CircuitChipComponent chip )
+	{
+		if ( !chip.IsValid() ) return false;
+		if ( state.Fresh.Contains( chip ) )
+		{
+			state.Loads.Remove( chip );
+			Load( chip );
+			return true;
+		}
+
+		if ( OverLimit( chip ) ) return false;
+
+		var owner = CircuitSystem.OwnerOf( chip );
+		if ( !HasTime( owner ) || !MayCompile( chip, owner ) )
+		{
+			state.Loads.Add( chip );
+			Wake( chip );
+			return false;
+		}
+
+		state.Loads.Remove( chip );
+		Load( chip );
+		return true;
+	}
+
+	static bool MayCompile( CircuitChipComponent chip, Guid owner )
+	{
+		var policy = CircuitChipPolicy.Current();
+		if ( policy.CompilesPerSecond <= 0 ) return true;
+		if ( IsCached( new CircuitChipBundle { Source = chip.Source ?? "", Includes = chip.IncludeMap() } ) ) return true;
+
+		return CircuitLimits.Compiles().TryUse( owner, Time.NowDouble, policy.CompilesPerSecond );
+	}
+
+	/// <summary>
+	/// Whether <paramref name="bundle"/> compiled cleanly before and is still cached (starting it costs no compile).
+	/// </summary>
+	public static bool IsCached( CircuitChipBundle bundle )
+	{
+		var policy = CircuitChipPolicy.Current();
+		if ( policy.CompileCacheEntries <= 0 || bundle is null || bundle.Length > policy.MaxSourceChars ) return false;
+
+		return state.Cache.ContainsKey( CacheKey( bundle, policy.MaxIncludes ) );
 	}
 
 	/// <summary>
@@ -70,6 +122,12 @@ public static class CircuitChipSystem
 	public static void Think( CircuitChipComponent chip, float delta )
 	{
 		if ( !chip.IsValid() ) return;
+		if ( state.Loads.Contains( chip ) )
+		{
+			TryLoad( chip );
+			return;
+		}
+
 		if ( state.Resets.Contains( chip ) )
 		{
 			ScriptedReset( chip );
@@ -93,7 +151,7 @@ public static class CircuitChipSystem
 
 		if ( !state.Turns.TryGetValue( machine.Owner, out var turns ) )
 		{
-			turns = new List<CircuitChipMachine>();
+			turns = state.SpareTurns.Count > 0 ? state.SpareTurns.Pop() : new List<CircuitChipMachine>();
 			state.Turns[machine.Owner] = turns;
 		}
 
@@ -109,7 +167,9 @@ public static class CircuitChipSystem
 	/// <summary>
 	/// The chip pass of one tick (run by CircuitSystem.Step after the thinkers): gives the queued
 	/// chips their turns, one per owner in rotation starting from a different owner each tick, while
-	/// the owner's and the server's time lasts. The rest wait for the next tick.
+	/// the owner's and the server's time lasts. Within one owner the chips that waited longest go
+	/// first, so with many busy chips each runs about every (chips / turns per tick) ticks instead
+	/// of in bursts. The rest wait for the next tick.
 	/// </summary>
 	public static void Step( float delta )
 	{
@@ -120,6 +180,12 @@ public static class CircuitChipSystem
 
 		var start = state.OwnerCursor % count;
 		state.OwnerCursor = (state.OwnerCursor + 1) % 1000000;
+		var tick = CircuitSystem.State().Tick;
+		foreach ( var owner in owners )
+		{
+			var list = state.Turns[owner];
+			if ( list.Count > 1 ) list.Sort( byLastTurn );
+		}
 
 		for ( var round = 0; ; round++ )
 		{
@@ -140,6 +206,7 @@ public static class CircuitChipSystem
 				}
 
 				var before = machine.Runtime.Quota.TickMs;
+				machine.LastTurnTick = tick;
 				machine.Turn( delta );
 				Spend( owner, machine.Runtime.Quota.TickMs - before );
 				state.TurnsRun++;
@@ -148,22 +215,32 @@ public static class CircuitChipSystem
 			if ( !any ) break;
 		}
 
-		foreach ( var owner in owners ) state.Turns[owner].Clear();
+		foreach ( var owner in owners )
+		{
+			var list = state.Turns[owner];
+			list.Clear();
+			state.Turns.Remove( owner );
+			if ( state.SpareTurns.Count < 64 ) state.SpareTurns.Push( list );
+		}
+
 		owners.Clear();
 	}
 
+	// Least recently run first; chips that never ran (-1) before all others.
+	static readonly Comparison<CircuitChipMachine> byLastTurn = ( CircuitChipMachine a, CircuitChipMachine b ) => a.LastTurnTick.CompareTo( b.LastTurnTick );
+
 	/// <summary>
 	/// Whether <paramref name="owner"/>'s chips may still run this tick: the server's chip time
-	/// (ServerTimePerTickMs) and the owner's (OwnerTimePerTickMs) aren't spent. Neither budget is
-	/// below SoftTimePerTickMs, which one chip may use on its own.
+	/// (ServerTimePerTickMs) and the owner's (OwnerTimePerTickMs) aren't spent. The budgets apply as
+	/// set: raising a chip's SoftTimePerTickMs doesn't raise them. The first run of a tick always
+	/// fits, so one run can pass a budget by at most TimePerRunMs.
 	/// </summary>
 	public static bool HasTime( Guid owner )
 	{
 		Roll();
 		var policy = CircuitChipPolicy.Current();
-		var floor = Math.Max( 0, policy.SoftTimePerTickMs );
-		if ( policy.ServerTimePerTickMs > 0 && state.ServerSpent >= Math.Max( policy.ServerTimePerTickMs, floor ) ) return false;
-		if ( policy.OwnerTimePerTickMs > 0 && Spent( owner ) >= Math.Max( policy.OwnerTimePerTickMs, floor ) ) return false;
+		if ( policy.ServerTimePerTickMs > 0 && state.ServerSpent >= policy.ServerTimePerTickMs ) return false;
+		if ( policy.OwnerTimePerTickMs > 0 && Spent( owner ) >= policy.OwnerTimePerTickMs ) return false;
 		return true;
 	}
 
@@ -205,11 +282,13 @@ public static class CircuitChipSystem
 	/// <summary>
 	/// One chat line for every chip (the runner calls this once per line): the speaker must be
 	/// under ChatRunsPerSpeakerPerSecond and have a pawn (looked up once), and only chips that
-	/// listen to chat run. Returns whether any chip hid it.
+	/// listen to chat run, each within its owner's and the server's chip time (a chip over it gets
+	/// the line on its next turn instead). Returns whether any chip hid it.
 	/// </summary>
 	public static bool ChatAll( Connection sender, string message )
 	{
 		if ( sender is null || state.Machines.Count == 0 ) return false;
+		if ( !state.ChatSpeakers.TryUse( sender.Id, Time.NowDouble, CircuitChipPolicy.Current().ChatRunsPerSpeakerPerSecond ) ) return false;
 
 		listeners.Clear();
 		foreach ( var machine in state.Machines.Values )
@@ -218,11 +297,6 @@ public static class CircuitChipSystem
 		}
 
 		if ( listeners.Count == 0 ) return false;
-		if ( !state.ChatSpeakers.TryUse( sender.Id, Time.NowDouble, CircuitChipPolicy.Current().ChatRunsPerSpeakerPerSecond ) )
-		{
-			listeners.Clear();
-			return false;
-		}
 
 		var speaker = PlayerObject( sender );
 		var hide = false;
@@ -242,6 +316,15 @@ public static class CircuitChipSystem
 	static bool Hear( CircuitChipComponent chip, CircuitChipMachine machine, Connection sender, GameObject speaker, string message )
 	{
 		Wake( chip );
+		if ( !HasTime( machine.Owner ) )
+		{
+			// Over the owner's or server's chip time: the line waits for the chip's next turn.
+			machine.PendingSaid = message ?? "";
+			machine.PendingSpeaker = speaker;
+			state.ChatsHeld++;
+			return false;
+		}
+
 		var before = machine.Runtime.Quota.TickMs;
 		var hide = machine.Chat( speaker, message );
 		Spend( machine.Owner, machine.Runtime.Quota.TickMs - before );
@@ -410,6 +493,7 @@ public static class CircuitChipSystem
 		CircuitSystem.SetRunning( chip, true );
 		Wake( chip );
 		machine.Start( duped );
+		Spend( machine.Owner, machine.Runtime.Quota.TickMs );
 	}
 
 	static void Forget( CircuitChipComponent chip )
@@ -418,6 +502,7 @@ public static class CircuitChipSystem
 		state.Failed.Remove( chip );
 		state.Fresh.Remove( chip );
 		state.Resets.Remove( chip );
+		state.Loads.Remove( chip );
 		CircuitSystem.SetRunning( chip, false );
 	}
 
@@ -497,8 +582,24 @@ public static class CircuitChipSystem
 	/// </summary>
 	public static GameObject PlayerObject( Connection player )
 	{
-		if ( player is null || Game.ActiveScene is null ) return null;
-		return Game.ActiveScene.GetAllComponents<Player>().FirstOrDefault( x => x.IsValid() && x.Network.Owner == player )?.GameObject;
+		var scene = Game.ActiveScene;
+		if ( player is null || scene is null ) return null;
+
+		var tick = CircuitSystem.State().Tick;
+		if ( tick != state.PlayersAt || scene != state.PlayersScene || (state.Players.TryGetValue( player.Id, out var known ) && !known.IsValid()) )
+		{
+			state.PlayersAt = tick;
+			state.PlayersScene = scene;
+			state.PlayerScans++;
+			state.Players.Clear();
+			foreach ( var pawn in scene.GetAllComponents<Player>() )
+			{
+				var owner = pawn.IsValid() ? pawn.Network.Owner : null;
+				if ( owner is not null ) state.Players[owner.Id] = pawn.GameObject;
+			}
+		}
+
+		return state.Players.TryGetValue( player.Id, out var found ) && found.IsValid() ? found : null;
 	}
 
 	/// <summary>

@@ -30,7 +30,7 @@ public static class CircuitPlacementTests
 			check.True( !CircuitPlacement.IsFinite( new Vector3( 0, float.PositiveInfinity, 0 ) ), "an infinite one" );
 			check.True( !CircuitPlacement.IsFinite( new Rotation( float.NaN, 0, 0, 1 ) ), "a rotation that isn't a number" );
 			var tilted = CircuitSpawner.Spawn( new CircuitSpawnRequest { Caller = Connection.Local, Entry = "gate.add", Surface = new Transform( Vector3.Zero, new Rotation( float.NaN, 0, 0, 1 ) ) } );
-			check.Equal( "circuit.refuse.no_target", tilted.Reason, "the spawner refuses a rotation that isn't a number" );
+			check.Equal( "circuit.refuse.no_surface", tilted.Reason, "the spawner refuses a rotation that isn't a number" );
 		}
 		finally
 		{

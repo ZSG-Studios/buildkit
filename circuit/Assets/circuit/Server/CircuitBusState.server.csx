@@ -26,4 +26,24 @@ public sealed class CircuitBusState
 	/// Who sent the latest value in each slot of each channel: channel → slot → sender.
 	/// </summary>
 	public readonly Dictionary<string, Dictionary<string, CircuitComponent>> Senders = new();
+
+	/// <summary>
+	/// Components waiting for room on each full channel, longest-waiting first.
+	/// </summary>
+	public readonly Dictionary<string, List<CircuitComponent>> Waiting = new();
+
+	/// <summary>
+	/// The full channel each waiting component wants.
+	/// </summary>
+	public readonly Dictionary<CircuitComponent, string> WaitingFor = new();
+
+	/// <summary>
+	/// Reused delivery lists (one per broadcast in progress), so sends allocate nothing.
+	/// </summary>
+	public readonly Stack<List<CircuitComponent>> SpareMembers = new();
+
+	/// <summary>
+	/// Reused slot lists for joins and leaves.
+	/// </summary>
+	public readonly Stack<List<string>> SpareSlots = new();
 }

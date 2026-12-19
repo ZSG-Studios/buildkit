@@ -14,6 +14,10 @@ public sealed class CircuitLamp : CircuitComponent
 	Color shownGlow;
 	PointLight light;
 	ModelRenderer model;
+	bool waiting;
+	bool pendingLit;
+	Color pendingTint;
+	readonly CircuitSendBucket sends = new();
 
 	/// <summary>
 	/// Its colour while the Color input is black.
@@ -86,8 +90,67 @@ public sealed class CircuitLamp : CircuitComponent
 	protected override void Evaluate()
 	{
 		var rgb = Vector( "Color" );
-		Lit = Bool( "On" );
-		Tint = rgb.IsNearZeroLength ? Colour : new Color( Math.Clamp( rgb.x, 0, 255 ) / 255, Math.Clamp( rgb.y, 0, 255 ) / 255, Math.Clamp( rgb.z, 0, 255 ) / 255 );
+		var tint = rgb.IsNearZeroLength ? Colour : new Color( Math.Clamp( rgb.x, 0, 255 ) / 255, Math.Clamp( rgb.y, 0, 255 ) / 255, Math.Clamp( rgb.z, 0, 255 ) / 255 );
+		Offer( Bool( "On" ), Quantise( tint ) );
+	}
+
+	/// <summary>
+	/// How many times the host has sent a new look (lit, colour) to clients.
+	/// </summary>
+	public int Sends { get; set; }
+
+	/// <summary>
+	/// Whether it will be lit once the send rate allows (<see cref="Lit"/> when nothing waits).
+	/// </summary>
+	public bool ShowingLit => waiting ? pendingLit : Lit;
+
+	/// <summary>
+	/// The colour it will show once the send rate allows (<see cref="Tint"/> when nothing waits).
+	/// </summary>
+	public Color ShowingTint => waiting ? pendingTint : Tint;
+
+	/// <summary>
+	/// A colour rounded to 8-bit channels, so tiny changes send nothing.
+	/// </summary>
+	public static Color Quantise( Color color )
+	{
+		return new Color( Step( color.r ), Step( color.g ), Step( color.b ), Step( color.a ) );
+	}
+
+	static float Step( float channel ) => float.IsFinite( channel ) ? MathF.Round( Math.Clamp( channel, 0, 1 ) * 255 ) / 255 : 0;
+
+	public override bool Thinks => true;
+
+	void Offer( bool lit, Color tint )
+	{
+		waiting = lit != Lit || tint != Tint;
+		pendingLit = lit;
+		pendingTint = tint;
+		if ( !Send( Time.NowDouble ) && waiting ) CircuitHost.Hooks().Thinking?.Invoke( this, true );
+	}
+
+	/// <summary>
+	/// Sends the waiting look if the lamp is under IndicatorUpdatesPerSecond at <paramref name="now"/>
+	/// and its owner under the display allowance. Host only. Returns whether it sent.
+	/// </summary>
+	public bool Send( double now )
+	{
+		if ( !waiting || !Networking.IsHost ) return false;
+		if ( !sends.Take( now, CircuitHost.Limits().IndicatorUpdatesPerSecond ) ) return false;
+		if ( !(CircuitHost.Hooks().Display?.Invoke( this, 4 ) ?? true) ) return false;
+
+		if ( Lit != pendingLit ) Lit = pendingLit;
+		if ( Tint != pendingTint ) Tint = pendingTint;
+		waiting = false;
+		Sends++;
+		return true;
+	}
+
+	// Thinks only while a look waits for the send rate, then sleeps.
+	protected override void Think( float delta )
+	{
+		Send( Time.NowDouble );
+		if ( !waiting ) CircuitHost.Hooks().Thinking?.Invoke( this, false );
 	}
 
 	protected override void OnUpdate() => Show();

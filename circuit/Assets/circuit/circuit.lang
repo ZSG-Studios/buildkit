@@ -21,6 +21,7 @@
   "hint.unpin": { "en": "Unpin" },
   "hint.place": { "en": "Place" },
   "hint.copy": { "en": "Copy settings" },
+  "hint.reset_settings": { "en": "Reset settings" },
 
   "setting.component": { "en": "Component" },
   "setting.step": { "en": "Step" },
@@ -32,6 +33,7 @@
 
   "refuse.not_yours": { "en": "That isn't yours" },
   "refuse.no_target": { "en": "Aim at a Circuit component" },
+  "refuse.no_surface": { "en": "Aim at a surface" },
   "refuse.no_port": { "en": "That port doesn't exist" },
   "refuse.no_wire": { "en": "That input isn't wired" },
   "refuse.type_mismatch": { "en": "Those ports carry different kinds of value" },
@@ -218,5 +220,7 @@
   "chip.editor.program": { "en": "Program" },
   "chip.editor.problems": { "en": "Problems" },
   "chip.editor.no_problems": { "en": "No problems found" },
-  "chip.editor.preview": { "en": "Coloured view" }
+  "chip.editor.preview": { "en": "Coloured view" },
+  "chip.editor.unsaved": { "en": "Unsaved changes: click again to discard" },
+  "chip.editor.confirm_delete": { "en": "Click Delete again to delete the file" }
 }

@@ -37,8 +37,17 @@ public sealed class CircuitInspectTool : ToolMode
 	{
 		base.OnStart();
 
-		RegisterAction( ToolInput.Primary, () => "#circuit.hint.pin", OnPin );
+		RegisterAction( ToolInput.Primary, () => PinHint( hovered, pinned ), OnPin );
 		RegisterAction( ToolInput.Reload, () => pinned.IsValid() ? "#circuit.hint.unpin" : null, () => pinned = null );
+	}
+
+	/// <summary>
+	/// The primary hint: nothing when not aiming at a component, Unpin over the pinned one, else Pin.
+	/// </summary>
+	public static string PinHint( CircuitComponent hovered, CircuitComponent pinned )
+	{
+		if ( !hovered.IsValid() ) return null;
+		return hovered == pinned ? "#circuit.hint.unpin" : "#circuit.hint.pin";
 	}
 
 	/// <summary>

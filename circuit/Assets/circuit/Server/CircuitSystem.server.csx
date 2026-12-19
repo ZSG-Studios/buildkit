@@ -31,12 +31,25 @@ public static class CircuitSystem
 	public const int DepartedChecksPerTick = 256;
 
 	/// <summary>
+	/// How many components that attached without an owner have their owner read again per tick, so a
+	/// paste's owner (set just after enabling) is counted, and capped, within a few ticks.
+	/// </summary>
+	public const int RecentChecksPerTick = 256;
+
+	/// <summary>
+	/// How many inert components (held past a component cap) are looked at per tick for room.
+	/// </summary>
+	public const int InertChecksPerTick = 64;
+
+	/// <summary>
 	/// The system's bookkeeping, for tests and diagnostics.
 	/// </summary>
 	public static CircuitSystemState State() => state;
 
 	/// <summary>
 	/// A component came alive: record it, listen to its sources, take their current values and evaluate it.
+	/// One whose owner already has MaxComponentsPerPlayer live components (or past MaxComponentsTotal
+	/// on the server), from a paste, a dupe or a save, is kept inert instead (see <see cref="IsInert"/>).
 	/// </summary>
 	public static void Attach( CircuitComponent component )
 	{
@@ -45,7 +58,15 @@ public static class CircuitSystem
 		EnsureRunner( component );
 		if ( !state.Entries.ContainsKey( component ) )
 		{
-			var entry = new CircuitComponentEntry { Owner = OwnerKey( component ), AttachedAt = state.Tick, Chip = component is CircuitChipComponent };
+			var owner = OwnerKey( component );
+			if ( OverCap( owner ) )
+			{
+				Hold( component );
+				return;
+			}
+
+			state.Inert.Remove( component );
+			var entry = new CircuitComponentEntry { Owner = owner, AttachedAt = state.Tick, Chip = component is CircuitChipComponent };
 			state.Entries[component] = entry;
 			state.Live.Add( component );
 			state.Order.Add( component );
@@ -87,6 +108,7 @@ public static class CircuitSystem
 			if ( entry.Running ) Track( state.RunningByOwner, entry.Owner, component, false );
 		}
 
+		state.Inert.Remove( component );
 		state.Live.Remove( component );
 		state.Order.Remove( component );
 		state.Thinkers.Remove( component );
@@ -175,15 +197,15 @@ public static class CircuitSystem
 		if ( !state.Queued.Add( component ) ) return;
 
 		if ( !state.Queues.TryGetValue( entry.Owner, out var queue ) )
-			state.Queues[entry.Owner] = queue = new Queue<CircuitComponent>();
+			state.Queues[entry.Owner] = queue = state.SpareQueues.Count > 0 ? state.SpareQueues.Pop() : new Queue<CircuitComponent>();
 		queue.Enqueue( component );
 		if ( state.ReadySet.Add( entry.Owner ) ) state.Ready.Enqueue( entry.Owner );
 	}
 
 	/// <summary>
 	/// Evaluates queued components, one per owner in turn, until the queues are empty or the loop
-	/// guard and work budgets hold the rest for next tick. Does nothing when called from inside an
-	/// evaluation.
+	/// guard and work budgets (counts and host time, per owner and for the server) hold the rest for
+	/// next tick. Does nothing when called from inside an evaluation.
 	/// </summary>
 	public static void Flush()
 	{
@@ -191,6 +213,9 @@ public static class CircuitSystem
 
 		var policy = CircuitPolicy.Current();
 		var perOwner = policy.MaxWorkPerOwnerPerTick;
+		var perTick = policy.MaxWorkPerTick;
+		var msPerOwner = policy.MaxWorkMsPerOwnerPerTick;
+		var msPerTick = policy.MaxWorkMsPerTick;
 		state.Flushing = true;
 		try
 		{
@@ -200,19 +225,26 @@ public static class CircuitSystem
 				if ( !state.Queues.TryGetValue( owner, out var queue ) || queue.Count == 0 )
 				{
 					state.ReadySet.Remove( owner );
+					DropQueue( owner );
 					continue;
 				}
 
 				var component = queue.Dequeue();
 				if ( queue.Count > 0 ) state.Ready.Enqueue( owner );
-				else state.ReadySet.Remove( owner );
+				else
+				{
+					state.ReadySet.Remove( owner );
+					DropQueue( owner );
+				}
 
 				state.Queued.Remove( component );
 				if ( !component.IsValid() || !state.Entries.ContainsKey( component ) ) continue;
 
 				state.Evaluations.TryGetValue( component, out var count );
 				state.WorkByOwner.TryGetValue( owner, out var spent );
-				if ( count >= policy.MaxEvaluationsPerTick || state.Work >= policy.MaxWorkPerTick || (perOwner > 0 && spent >= perOwner) )
+				state.WorkMsByOwner.TryGetValue( owner, out var spentMs );
+				if ( count >= policy.MaxEvaluationsPerTick || state.Work >= perTick || (perOwner > 0 && spent >= perOwner)
+					|| (msPerTick > 0 && state.WorkMs >= msPerTick) || (msPerOwner > 0 && spentMs >= msPerOwner) )
 				{
 					if ( state.DeferredSet.Add( component ) ) state.Deferred.Add( component );
 					continue;
@@ -221,7 +253,15 @@ public static class CircuitSystem
 				state.Evaluations[component] = count + 1;
 				state.WorkByOwner[owner] = spent + 1;
 				state.Work++;
+				// Chips are timed by their own budgets (CircuitChipPolicy); this is the gates' time.
+				var chip = component is CircuitChipComponent;
+				var started = chip ? 0 : state.Clock.Elapsed.TotalMilliseconds;
 				Evaluate( component );
+				if ( chip ) continue;
+
+				var took = Math.Max( 0, state.Clock.Elapsed.TotalMilliseconds - started );
+				state.WorkMs += took;
+				state.WorkMsByOwner[owner] = spentMs + took;
 			}
 		}
 		finally
@@ -240,12 +280,16 @@ public static class CircuitSystem
 	{
 		state.Tick++;
 		state.Work = 0;
+		state.WorkMs = 0;
 		state.Evaluations.Clear();
 		state.WorkByOwner.Clear();
+		state.WorkMsByOwner.Clear();
 		state.Physics.Clear();
 
+		RefreshRecent( RecentChecksPerTick );
 		Sweep();
 		CheckDeparted();
+		RetryInert();
 		Requeue();
 		Flush();
 
@@ -321,7 +365,7 @@ public static class CircuitSystem
 
 			if ( watch.Last is not null && !state.Readouts.Contains( target ) ) continue;
 
-			var text = target.Describe();
+			var text = state.Inert.Contains( target ) ? InertText : target.Describe();
 			if ( max > 0 && text.Length > max ) text = text.Substring( 0, Math.Max( 0, max - 1 ) ) + "…";
 			if ( text == watch.Last ) continue;
 
@@ -347,6 +391,15 @@ public static class CircuitSystem
 	{
 		foreach ( var component in state.Live.ToArray() ) Check( component );
 
+		var held = state.SweepBuffer;
+		state.Inert.Slice( 0, state.Inert.Count, held );
+		foreach ( var component in held )
+		{
+			if ( Gone( component ) ) state.Inert.Remove( component );
+		}
+
+		held.Clear();
+
 		foreach ( var source in state.Listeners.Keys.ToArray() )
 		{
 			if ( Gone( source ) ) DropListeners( source );
@@ -370,7 +423,11 @@ public static class CircuitSystem
 	/// </summary>
 	public static void Recount( CircuitComponent component )
 	{
-		if ( component is null || !state.Entries.TryGetValue( component, out var entry ) ) return;
+		if ( component is null ) return;
+
+		var wired = component.ListWiredInputs();
+		if ( component.WiredInputs != wired ) component.WiredInputs = wired;
+		if ( !state.Entries.TryGetValue( component, out var entry ) ) return;
 
 		var wires = component.Wires.Count;
 		Count( state.WiresByOwner, entry.Owner, wires - entry.Wires );
@@ -513,6 +570,7 @@ public static class CircuitSystem
 
 		PruneWires( component );
 		Rekey( component );
+		if ( !state.Entries.ContainsKey( component ) ) return;
 		if ( component.EmitsNative && !state.Emitters.Contains( component ) && component.NativeLinked() ) state.Emitters.Add( component );
 	}
 
@@ -556,6 +614,14 @@ public static class CircuitSystem
 		var owner = OwnerKey( component );
 		if ( owner == entry.Owner ) return;
 
+		// Given to a player who is already at their cap (a paste sets the owner just after
+		// enabling): it stops working until they have room.
+		if ( OverOwnerCap( owner ) )
+		{
+			Demote( component );
+			return;
+		}
+
 		Count( state.OwnedCount, entry.Owner, -1 );
 		Count( state.WiresByOwner, entry.Owner, -entry.Wires );
 		if ( entry.Chip ) Track( state.ChipsByOwner, entry.Owner, component, false );
@@ -565,6 +631,83 @@ public static class CircuitSystem
 		Count( state.WiresByOwner, owner, entry.Wires );
 		if ( entry.Chip ) Track( state.ChipsByOwner, owner, component, true );
 		if ( entry.Running ) Track( state.RunningByOwner, owner, component, true );
+	}
+
+	/// <summary>
+	/// What an inert component's readout and a held chip's error say.
+	/// </summary>
+	public const string InertText = "Too many components (over the Circuit component limit)";
+
+	/// <summary>
+	/// Whether <paramref name="component"/> is held inert because its owner (or the server) was at the
+	/// component cap when it arrived: it neither evaluates nor thinks until there is room.
+	/// </summary>
+	public static bool IsInert( CircuitComponent component ) => state.Inert.Contains( component );
+
+	static bool OverCap( Guid owner )
+	{
+		var total = CircuitPolicy.Current().MaxComponentsTotal;
+		return (total > 0 && state.Live.Count >= total) || OverOwnerCap( owner );
+	}
+
+	static bool OverOwnerCap( Guid owner )
+	{
+		var cap = CircuitPolicy.Current().MaxComponentsPerPlayer;
+		return owner != Guid.Empty && cap > 0 && state.OwnedCount.TryGetValue( owner, out var owned ) && owned >= cap;
+	}
+
+	static void Demote( CircuitComponent component )
+	{
+		Detach( component );
+		Hold( component );
+	}
+
+	static void Hold( CircuitComponent component )
+	{
+		state.Inert.Add( component );
+		if ( component is not CircuitChipComponent chip ) return;
+
+		CircuitChipSystem.Removed( chip );
+		chip.Error = InertText;
+	}
+
+	// A slice of the inert components per tick: forgotten once destroyed, attached once their owner
+	// (and the server) has room again.
+	static void RetryInert()
+	{
+		var inert = state.Inert;
+		var total = inert.Count;
+		if ( total == 0 ) return;
+
+		var count = Math.Min( InertChecksPerTick, total );
+		var slice = state.SweepBuffer;
+		inert.Slice( state.InertCursor, count, slice );
+		state.InertCursor = (state.InertCursor + count) % total;
+
+		for ( var i = 0; i < slice.Count; i++ )
+		{
+			var component = slice[i];
+			if ( Gone( component ) )
+			{
+				inert.Remove( component );
+				continue;
+			}
+
+			if ( !component.Active || OverCap( OwnerKey( component ) ) ) continue;
+
+			Attach( component );
+			if ( component is CircuitChannelComponent channel ) channel.Rejoin();
+		}
+
+		slice.Clear();
+	}
+
+	static void DropQueue( Guid owner )
+	{
+		if ( !state.Queues.TryGetValue( owner, out var queue ) || queue.Count > 0 ) return;
+
+		state.Queues.Remove( owner );
+		if ( state.SpareQueues.Count < 64 ) state.SpareQueues.Push( queue );
 	}
 
 	/// <summary>
@@ -644,10 +787,13 @@ public static class CircuitSystem
 		}
 	}
 
-	static void RefreshRecent()
+	static void RefreshRecent() => RefreshRecent( int.MaxValue );
+
+	static void RefreshRecent( int max )
 	{
 		var recent = state.Recent;
-		for ( var i = recent.Count - 1; i >= 0; i-- )
+		var stop = Math.Max( 0, recent.Count - Math.Max( 0, max ) );
+		for ( var i = recent.Count - 1; i >= stop; i-- )
 		{
 			var component = recent[i];
 			var keep = false;

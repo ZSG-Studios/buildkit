@@ -16,6 +16,7 @@ public sealed class CircuitSoundEmitter : CircuitComponent
 	float volume = 1;
 	float pitch = 1;
 	bool wasPlay;
+	bool started;
 	readonly List<double> recent = new();
 	SoundHandle playing;
 
@@ -55,6 +56,12 @@ public sealed class CircuitSoundEmitter : CircuitComponent
 	public int Played { get; set; }
 
 	/// <summary>
+	/// How many stops this emitter has broadcast (host only). A stop is sent only after a start that
+	/// went out, so toggling Play while the sound rate refuses starts sends nothing.
+	/// </summary>
+	public int Stopped { get; set; }
+
+	/// <summary>
 	/// Plays when it turns on, as a stock Sandbox signal input.
 	/// </summary>
 	[SignalInput]
@@ -81,7 +88,7 @@ public sealed class CircuitSoundEmitter : CircuitComponent
 	{
 		var play = Bool( "Play" );
 		if ( play && !wasPlay ) Start( Time.NowDouble );
-		else if ( !play && wasPlay ) StopEverywhere();
+		else if ( !play && wasPlay ) Stop();
 		wasPlay = play;
 	}
 
@@ -101,6 +108,7 @@ public sealed class CircuitSoundEmitter : CircuitComponent
 
 		recent.Add( now );
 		Played++;
+		started = true;
 
 		var level = Number( "Volume" ) > 0 ? Math.Clamp( (float)Number( "Volume" ), 0, 1 ) : Volume;
 		var tone = Number( "Pitch" ) > 0 ? Math.Clamp( (float)Number( "Pitch" ), 0.5f, 2 ) : Pitch;
@@ -119,6 +127,18 @@ public sealed class CircuitSoundEmitter : CircuitComponent
 
 		playing.Volume = Math.Clamp( level, 0, 1 );
 		playing.Pitch = Math.Clamp( tone, 0.5f, 2 );
+	}
+
+	/// <summary>
+	/// Stops the sound everywhere, if a start went out since the last stop. Host only.
+	/// </summary>
+	public void Stop()
+	{
+		if ( !Networking.IsHost || !started ) return;
+
+		started = false;
+		Stopped++;
+		StopEverywhere();
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]

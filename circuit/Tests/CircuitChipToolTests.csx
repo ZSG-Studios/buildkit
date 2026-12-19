@@ -131,7 +131,7 @@ public static class CircuitChipToolTests
 			check.Equal( "circuit.chip.refuse.bad_upload", tool.Refusal, "no upload" );
 			Send( tool, packed, 1 );
 			tool.Upload( default );
-			check.Equal( "circuit.refuse.no_target", tool.Refusal, "nothing there" );
+			check.Equal( "circuit.refuse.no_surface", tool.Refusal, "nothing there" );
 
 			policy.MaxSourceChars = 10;
 			policy.CompilesPerSecond = 0;
