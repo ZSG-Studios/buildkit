@@ -40,7 +40,8 @@ $addons = @(
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Sync-Shared.ps1') -Check
 if ( $LASTEXITCODE -ne 0 ) { Fail 'shared/ copies are out of date: run tools/Sync-Shared.ps1' }
 
-foreach ( $addon in $addons ) {
+# With -Only, check just those addons, so one agent never sees another's work in progress.
+foreach ( $addon in $addons | Where-Object { -not $Only -or ( $Only -split ',' ) -contains $_.Folder } ) {
 	$folder = Join-Path $root $addon.Folder
 	$name = $addon.Folder
 	$prefix = $addon.Prefix
