@@ -43,6 +43,14 @@ public static class AlignPickRefusalTests
 			check.Equal( "align.refuse.full", AlignTestScene.Pick( set, AlignPickMode.HitPosition, box, bounds.Center, Vector3.Up ), "third is over the limit" );
 			check.Equal( "align.refuse.full", AlignTestScene.Pick( set, AlignPickMode.Midpoint, box, bounds.Center, Vector3.Up ), "multi-click picks are refused too" );
 			check.Equal( 2, set.Count, "limit held" );
+
+			// A MaxConstructs above what the owner's copy can show stops at the codec's MaxItems.
+			policy.MaxConstructs = 100000;
+			var full = new AlignConstructSet();
+			for ( int i = 0; i < AlignConstructCodec.MaxItems; i++ )
+				AlignTestScene.Add( full, AlignConstructKind.Point, bounds.Center, Vector3.Zero );
+			check.Equal( "align.refuse.full", AlignTestScene.Pick( full, AlignPickMode.HitPosition, box, bounds.Center, Vector3.Up ), "no pick past the codec cap" );
+			check.Equal( AlignConstructCodec.MaxItems, full.Count, "codec cap held" );
 		}
 		finally
 		{

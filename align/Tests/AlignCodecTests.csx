@@ -53,6 +53,24 @@ public static class AlignCodecTests
 			AlignConstructCodec.Decode( null, ( Guid id ) => null, junk );
 			check.Equal( 0, junk.Count, "null data is fine" );
 			check.Equal( "", AlignConstructCodec.Encode( null ), "null set encodes to nothing" );
+
+			// A copy never holds more than the codec's caps, however many lines arrive.
+			var many = new AlignConstructSet();
+			for ( int i = 0; i < AlignConstructCodec.MaxItems + 20; i++ )
+				AlignTestScene.Add( many, AlignConstructKind.Point, new Vector3( i, 0, 0 ), Vector3.Zero );
+			for ( int i = 0; i < AlignConstructCodec.MaxPending + 3; i++ )
+				many.AddPending( AlignPickMode.PlaneThreePoints, AlignConstruct.Create( AlignConstructKind.Point, AlignPickMode.PlaneThreePoints, null, new Vector3( 0, i, 0 ), Vector3.Zero ) );
+			var capped = new AlignConstructSet();
+			check.True( AlignConstructCodec.Decode( AlignConstructCodec.Encode( many ), ( Guid id ) => null, capped ), "a long list decodes" );
+			check.Equal( AlignConstructCodec.MaxItems, capped.Count, "items stop at MaxItems" );
+			check.Equal( AlignConstructCodec.MaxPending, capped.Pending.Count, "pending clicks stop at MaxPending" );
+			check.Near( new Vector3( AlignConstructCodec.MaxItems - 1, 0, 0 ), capped.Items[capped.Count - 1].WorldOrigin(), 0.0001f, "the first MaxItems are kept, in order" );
+
+			// Data longer than MaxLength is ignored without being read, and the copy stays as it was.
+			var huge = "0\n" + new string( 'x', AlignConstructCodec.MaxLength );
+			check.True( !AlignConstructCodec.Decode( huge, ( Guid id ) => null, capped ), "oversized data is refused" );
+			check.Equal( AlignConstructCodec.MaxItems, capped.Count, "and leaves the copy alone" );
+			check.True( AlignConstructCodec.Encode( capped ).Length <= AlignConstructCodec.MaxLength, "a full list fits in MaxLength" );
 		}
 		finally
 		{

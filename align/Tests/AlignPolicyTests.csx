@@ -41,6 +41,13 @@ public static class AlignPolicyTests
 		check.Equal( 4096, policy.MaxUndoMarkersTotal, "4096 undo markers server-wide" );
 		check.Equal( 10, policy.MaxRequestsPerSecond, "10 requests per second" );
 
+		// The list cap follows MaxConstructs but never passes what the owner's copy can show.
+		check.Equal( 32, policy.ConstructCap, "the cap is MaxConstructs" );
+		policy.MaxConstructs = 100000;
+		check.Equal( AlignConstructCodec.MaxItems, policy.ConstructCap, "a huge MaxConstructs stops at the codec's MaxItems" );
+		policy.MaxConstructs = -5;
+		check.Equal( 0, policy.ConstructCap, "a negative MaxConstructs allows nothing" );
+
 		return check.Result();
 	}
 }

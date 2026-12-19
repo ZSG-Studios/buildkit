@@ -88,7 +88,7 @@ public static class AlignPicker
 
 	static string AddClick( AlignConstructSet set, AlignPickMode mode, AlignConstruct click )
 	{
-		if ( set.Count >= AlignServerHost.Policy().MaxConstructs ) return "align.refuse.full";
+		if ( set.Count >= AlignServerHost.Policy().ConstructCap ) return "align.refuse.full";
 
 		var clicks = set.AddPending( mode, click );
 		if ( clicks < AlignPickRules.ClicksNeeded( mode ) ) return null;
@@ -121,7 +121,7 @@ public static class AlignPicker
 
 	static string Add( AlignConstructSet set, AlignConstruct construct )
 	{
-		if ( set.Count >= AlignServerHost.Policy().MaxConstructs ) return "align.refuse.full";
+		if ( set.Count >= AlignServerHost.Policy().ConstructCap ) return "align.refuse.full";
 
 		// Bone and attachment positions come from the model, and averages from many points: none may be broken.
 		if ( !AlignRequestCheck.Finite( construct.WorldOrigin() ) || !AlignRequestCheck.Finite( construct.WorldDirection() ) ) return "align.refuse.bad_point";

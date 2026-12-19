@@ -5,13 +5,13 @@ Move, rotate and mirror props precisely using points, lines and planes.
 Part of [Buildkit](../README.md). Behaviour follows ACF-Team/precision-alignment (MIT, credited in `THIRD_PARTY_NOTICES.md`).
 
 ## Use
-Pick **Align** from the toolgun's tool list. You build *constructs* (points, lines and planes) with secondary fire, then primary fire moves a prop using them. The crosshair dot turns red over the map and over props that aren't yours.
+Pick **Align** from the toolgun's tool list. You build *constructs* (points, lines and planes) with secondary fire, then primary fire moves a prop using them. The crosshair dot turns red over the map, over players and over props that aren't yours.
 
 | Input | Does |
 |---|---|
 | Primary | Run the action chosen in *Primary does* on the prop under the crosshair |
 | Secondary | Pick a construct of the kind chosen in *Secondary picks* |
-| Reload | Clear every construct |
+| Reload | Clear every construct and unfinished pick (shown only when there is something to clear) |
 
 **Picking.** You can pick on anyone's prop or on the map. Constructs picked on a prop move with it. Some picks take several clicks (a midpoint, a line through 2 points, a plane through 3 points); the secondary hint then asks for the next one ("Pick 2nd point", "Pick 3rd point"), and switching *Secondary picks* mid-way starts over.
 
@@ -62,7 +62,7 @@ Align does its work at the moment of a request, never every tick, so its cost is
 | Budget | Scope | Default | Protects |
 |---|---|---|---|
 | `MaxRequestsPerSecond` | per player | 10 (0 = off) | The host from a macro sending picks, averages, actions and list changes every frame. With 64 players that is at most 640 requests a second, each one move or pick. |
-| `MaxConstructs` | per player | 32 | Memory and the size of the construct list copy sent to the owner after each change. |
+| `MaxConstructs` | per player | 32 | Memory and the size of the construct list copy sent to the owner after each change. Never above 256 (`AlignConstructCodec.MaxItems`), the most the owner's copy reads; a client also ignores a copy longer than `MaxLength` characters. |
 | `MaxUndoMarkers` | per player | 128 | Hidden undo marker objects one player can leave behind. Matches Sandbox's undo history (128 steps), so every undo entry still in a player's history works. |
 | `MaxUndoMarkersTotal` | server-wide | 4096 (0 = off) | Hidden marker objects on the whole server. 64 players at full history would be 8192; past the total the oldest marker on the server goes first, whoever made it, so players building in turn share it evenly. |
 | `MaxReach`, `BoundsSlack`, `MaxMoveDistance`, `MaxOffset`, `MinGrid`/`MaxGrid` | per request | 4608, 16, 16384, 4096, 0.125/1024 | Client values: a modified client can't pick far away or throw a prop across the map. |
@@ -91,9 +91,9 @@ These need a real mouse and keyboard; check them by hand in the Sandbox gamemode
 - Secondary fire picks on the object under the crosshair and the world drawing (crosses, arrows, plane squares) appears on screen, with the source/target in the accent colour. (Which lines are drawn, and their colours, is tested; that the overlay shows them is not.)
 - During a multi-click pick (midpoint, line through 2 points, plane through 3 points) the secondary-fire hint changes after each click: "Pick 2nd point", then "Pick 3rd point" for planes, then back to "Pick point" / "Pick line" / "Pick plane" once the construct is made. Switching *Secondary picks* mid-way starts over.
 - The settings sheet: construct list rows, From/To buttons, the square icon-only remove button (with a "Remove" tooltip), Average and Clear, and the property rows below it (in the order of the Settings section) render with Sandbox's theme (the heading underlined like the settings group headers, buttons as tall as a control, light and dark themes both readable), and selecting a row doesn't resize it.
-- Primary fire runs the chosen action, the toolgun effect plays, and the crosshair turns red over the map and over another player's prop (second client).
+- Primary fire runs the chosen action, the toolgun effect plays, and the crosshair turns red over the map, over players and over another player's prop (second client). (The crosshair rule, `AlignTool.CanAim`, and the reload hint are tested; that the HUD shows them is not.)
 - The Undo key (and the undo history menu) puts the prop back, with the "Align …" title.
 - Refusal toasts: aiming at another player's prop in a multiplayer game shows "That isn't yours" (needs a second client; the host also re-checks the networked object that actually moves, which a host-run test can't refuse because the host may move anything).
 - The rate limit as a player feels it: clicking normally is never refused, while holding a macro on the toolgun shows "Slow down a little".
-- A second client sees the prop move; the owner's construct copy arrives over the network (`ReceiveConstructs`).
+- A second client sees the prop move; the owner's construct copy arrives over the network (`ReceiveConstructs`), and only from the host: it is `[Rpc.Owner( NetFlags.HostOnly )]`, which the engine enforces between machines, so a one-machine test can't send it from another client (the decode caps it relies on are tested).
 - A second client leaving: their undo markers are removed by the first Align request once 5 seconds have passed since the last check (pruning, its schedule and the empty-list guard are tested with made-up player ids).

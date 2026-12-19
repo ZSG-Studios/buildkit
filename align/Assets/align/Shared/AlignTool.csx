@@ -133,17 +133,37 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 
 		RegisterAction( ToolInput.Primary, () => AlignPickRules.ActionHint( Action ), OnApply );
 		RegisterAction( ToolInput.Secondary, () => AlignPickRules.PickHint( PickMode, constructs.PendingMode == PickMode ? constructs.Pending.Count : 0 ), OnPick );
-		RegisterAction( ToolInput.Reload, () => "#align.hint.clear", OnClear );
+		RegisterAction( ToolInput.Reload, () => ClearHint(), OnClear );
 	}
 
 	/// <summary>
-	/// The crosshair is valid over an object primary fire could move (not the map, and one this
-	/// player may change), and the constructs are drawn.
+	/// Whether there is anything for reload to clear: a construct or a pending click.
+	/// </summary>
+	public bool HasConstructs => constructs.Count + constructs.Pending.Count > 0;
+
+	/// <summary>
+	/// The reload hint: "Clear" while there is something to clear, otherwise none.
+	/// </summary>
+	public string ClearHint() => HasConstructs ? "#align.hint.clear" : null;
+
+	/// <summary>
+	/// Whether primary fire could move what <paramref name="select"/> points at, for
+	/// <paramref name="viewer"/>: not the map, not a player (the host refuses those), and something
+	/// the viewer may change. Drives the crosshair.
+	/// </summary>
+	public static bool CanAim( SelectionPoint select, Connection viewer )
+	{
+		return select.IsValid() && !select.IsWorld && !select.IsPlayer && OwnableExtensions.HasAccess( select.GameObject, viewer );
+	}
+
+	/// <summary>
+	/// The crosshair is valid over an object primary fire could move (see <see cref="CanAim"/>), and
+	/// the constructs are drawn.
 	/// </summary>
 	public override void OnControl()
 	{
 		var select = TraceSelect();
-		IsValidState = select.IsValid() && !select.IsWorld && OwnableExtensions.HasAccess( select.GameObject, Connection.Local );
+		IsValidState = CanAim( select, Connection.Local );
 
 		var source = SourceIndex();
 		AlignConstructDraw.Draw( Scene, constructs, source, TargetIndex( source ) );
@@ -190,6 +210,9 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 
 	void OnClear()
 	{
+		// Nothing to clear: don't spend a request or fire a reload tool action.
+		if ( !HasConstructs ) return;
+
 		ClearConstructs();
 	}
 
@@ -384,7 +407,11 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 		ReceiveConstructs( AlignConstructCodec.Encode( constructs ) );
 	}
 
-	[Rpc.Owner]
+	/// <summary>
+	/// Host → owner: the owner's copy of the constructs. Only the host may send it, so another client
+	/// can't show this player a made-up list; <see cref="AlignConstructCodec.Decode"/> also caps its size.
+	/// </summary>
+	[Rpc.Owner( NetFlags.HostOnly )]
 	void ReceiveConstructs( string data )
 	{
 		// The host already holds the real list.

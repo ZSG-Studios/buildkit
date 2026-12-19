@@ -14,6 +14,23 @@ public static class AlignConstructCodec
 	const int FieldCount = 16;
 
 	/// <summary>
+	/// The most constructs a decoded copy holds. Clients don't have the host's policy, so this is the
+	/// hard ceiling; the host never lets a list grow past it either (<c>AlignPolicy.ConstructCap</c>).
+	/// </summary>
+	public const int MaxItems = 256;
+
+	/// <summary>
+	/// The most pending clicks a decoded copy holds (a three-point plane needs at most three).
+	/// </summary>
+	public const int MaxPending = 4;
+
+	/// <summary>
+	/// The longest string <see cref="Decode"/> reads, in characters: room for <see cref="MaxItems"/>
+	/// and <see cref="MaxPending"/> full-length lines. Longer data is ignored without being split.
+	/// </summary>
+	public const int MaxLength = (MaxItems + MaxPending + 1) * 512;
+
+	/// <summary>
 	/// Encodes every construct and pending click in <paramref name="set"/>.
 	/// </summary>
 	public static string Encode( AlignConstructSet set )
@@ -29,11 +46,15 @@ public static class AlignConstructCodec
 
 	/// <summary>
 	/// Replaces the contents of <paramref name="into"/> with what <paramref name="data"/> describes.
-	/// <paramref name="find"/> looks an anchor up by id. Lines that don't parse are skipped.
+	/// <paramref name="find"/> looks an anchor up by id. Lines that don't parse are skipped, and at
+	/// most <see cref="MaxItems"/> constructs and <see cref="MaxPending"/> clicks are read. Data longer
+	/// than <see cref="MaxLength"/> is ignored and leaves <paramref name="into"/> as it was. Returns
+	/// whether <paramref name="into"/> was replaced.
 	/// </summary>
-	public static void Decode( string data, System.Func<Guid, GameObject> find, AlignConstructSet into )
+	public static bool Decode( string data, System.Func<Guid, GameObject> find, AlignConstructSet into )
 	{
-		if ( into is null ) return;
+		if ( into is null ) return false;
+		if ( data is not null && data.Length > MaxLength ) return false;
 
 		var items = new List<AlignConstruct>();
 		var pending = new List<AlignConstruct>();
@@ -45,17 +66,23 @@ public static class AlignConstructCodec
 
 		for ( int i = 1; i < lines.Length; i++ )
 		{
+			if ( items.Count >= MaxItems && pending.Count >= MaxPending ) break;
+
 			var fields = lines[i].Split( FieldSeparator );
 			if ( fields.Length != FieldCount ) continue;
+
+			var isPending = fields[0] == PendingTag;
+			if ( isPending ? pending.Count >= MaxPending : items.Count >= MaxItems ) continue;
 
 			var construct = DecodeOne( fields, find );
 			if ( construct is null ) continue;
 
-			if ( fields[0] == PendingTag ) pending.Add( construct );
+			if ( isPending ) pending.Add( construct );
 			else items.Add( construct );
 		}
 
 		into.Replace( items, pendingMode, pending );
+		return true;
 	}
 
 	static string EncodeOne( string tag, AlignConstruct c )

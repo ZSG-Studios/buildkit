@@ -11,6 +11,12 @@ public sealed class AlignPolicy
 	public int MaxConstructs { get; set; } = 32;
 
 	/// <summary>
+	/// The list size picks are refused at: <see cref="MaxConstructs"/>, but never more than
+	/// <see cref="AlignConstructCodec.MaxItems"/>, the most the owner's copy can show.
+	/// </summary>
+	public int ConstructCap => Math.Clamp( MaxConstructs, 0, AlignConstructCodec.MaxItems );
+
+	/// <summary>
 	/// How far from the player's eyes a pick may be, in units (the toolgun reaches 4096).
 	/// </summary>
 	public float MaxReach { get; set; } = 4608f;

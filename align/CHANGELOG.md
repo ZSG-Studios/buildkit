@@ -1,6 +1,13 @@
 # Align changelog
 
 ## Unreleased
+### Audit fixes
+- `ReceiveConstructs` is `[Rpc.Owner( NetFlags.HostOnly )]`: another client can no longer push a made-up construct list (or a huge string to decode) into a player's tool.
+- `AlignConstructCodec.Decode` keeps at most `MaxItems` (256) constructs and `MaxPending` (4) clicks, ignores data longer than `MaxLength`, and returns whether it replaced the set. The host refuses picks at `AlignPolicy.ConstructCap` (`MaxConstructs`, never above `MaxItems`), so the owner's copy always matches.
+- Reload shows "Clear" only when there is a construct or pending click, and with nothing to clear it sends no request (it no longer spends the rate limit or fires a reload tool action).
+- The crosshair is red over players, whom the host refuses to move (`AlignTool.CanAim`).
+- Removed `AlignUndoMarker.Undone( UndoEvent )`: undos go through `AlignServerHost.Undo().Undone`, which finds the marker by its object.
+
 ### Scale
 - Undo markers are listed in `AlignServerHost.Undo()` (`AlignUndoIndex`): per-player and server-wide first-in first-out queues and a lookup by object. A move trims by popping the oldest instead of scanning and sorting every marker in the scene (0.018 ms per move with 2048 markers listed, against 2.7 ms for one scene scan), and pruning players who left walks only the players with markers.
 - One `AlignUndoListener` per scene answers every undo with a lookup per removed object; markers are no longer each a `Global.IUndoEvents` listener.

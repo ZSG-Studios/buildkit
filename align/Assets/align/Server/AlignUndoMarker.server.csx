@@ -64,19 +64,6 @@ public sealed class AlignUndoMarker : Component
 		}
 	}
 
-	/// <summary>
-	/// An undo has run: if it removed this marker, put the objects back. Returns whether it did.
-	/// (The host's listener goes through <see cref="AlignUndoIndex.Undone"/>, which finds the marker
-	/// by its object instead.)
-	/// </summary>
-	public bool Undone( UndoEvent e )
-	{
-		if ( e?.Objects is null || !e.Objects.Contains( GameObject ) ) return false;
-
-		Restore();
-		return true;
-	}
-
 	protected override void OnDestroy()
 	{
 		AlignServerHost.Undo().Forget( this );
