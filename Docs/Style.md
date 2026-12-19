@@ -7,7 +7,7 @@ All four addons should feel like one tool. When in doubt, do what Sandbox's own 
 - A custom sheet (`ICustomSettingsSheet`) is only for what properties can't show: the wire port picker, the Chip editor, the Blueprint browser and the Align construct list. Sheets load `<addon>/Client/<Name>.scss` and use Sandbox's theme variables, never hard-coded colours or pixel sizes.
 
 ## In the world
-- **Crosshair:** `<Prefix>Look.Crosshair`, a dot that turns red when the action would be refused. Set `IsValidState` in `OnControl`.
+- **Crosshair:** Sandbox's own dot, which turns red when the action would be refused. Set `IsValidState` in `OnControl` (scripts can't draw their own HUD).
 - **Ghosts:** placement previews are tinted `<Prefix>Look.Ghost( valid )`, translucent white or translucent red.
 - **Selection:** selected objects, picked points and active wires use `<Prefix>Look.Accent`.
 - **Hints:** every action registered with `RegisterAction` has a short verb phrase ("Place", "Copy", "Pick point"). Use `Status` for live readouts (count, distance, progress), never extra HUD text.

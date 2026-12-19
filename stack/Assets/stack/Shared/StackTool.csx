@@ -31,11 +31,6 @@ public sealed class StackTool : ToolMode
 		base.OnControl();
 	}
 
-	public override void DrawHud( Painter painter, Vector2 crosshair )
-	{
-		StackLook.Crosshair( painter, crosshair, IsValidState );
-	}
-
 	void OnProbe()
 	{
 		var select = TraceSelect();
@@ -59,8 +54,8 @@ public sealed class StackTool : ToolMode
 			return;
 		}
 
-		var host = StackHost.Current;
-		var reason = host is null ? "stack.refuse.unavailable" : host.Probe( caller, point.GameObject );
+		var probe = StackHost.Hooks().Probe;
+		var reason = probe is null ? "stack.refuse.unavailable" : probe( caller, point.GameObject );
 		if ( reason is not null )
 		{
 			StackRefuse.Send( caller, reason );

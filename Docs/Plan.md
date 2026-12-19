@@ -46,6 +46,7 @@ One local git repo at `C:\Users\ZacharyR\Documents\S&Box\buildkit\`:
 buildkit/
   README.md  LICENSE (MIT)  THIRD_PARTY_NOTICES.md  Docs/{Rules.md, Style.md}
   shared/            BuildkitHud.csx.tmpl, BuildkitUi.csx.tmpl, buildkit.scss   ← the single source of the shared look
+  harness/           empty Sandbox addon the checks and tests open (mounts no addon, so all four compile side by side)
   tools/             Sync-Shared.ps1 (stamps shared/* into each addon as CircuitHud.csx, StackHud.csx, …), Check.ps1 (offline compile + tests)
   tests/             .NET test project that compiles every addon's .csx as C# against the engine assemblies, plus Chip lexer/parser/runtime tests
   circuit/   circuit.sbproj    Assets/circuit/{Shared,Server,Client}/  Assets/{models,materials,particles}/circuit/  Assets/entity/circuit/*.sent|*.prefab  Localization/en/circuit.json  Docs/  Assets/scenes/test.scene

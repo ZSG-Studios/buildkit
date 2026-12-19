@@ -31,11 +31,6 @@ public sealed class CircuitWireTool : ToolMode
 		base.OnControl();
 	}
 
-	public override void DrawHud( Painter painter, Vector2 crosshair )
-	{
-		CircuitLook.Crosshair( painter, crosshair, IsValidState );
-	}
-
 	void OnProbe()
 	{
 		var select = TraceSelect();
@@ -59,8 +54,8 @@ public sealed class CircuitWireTool : ToolMode
 			return;
 		}
 
-		var host = CircuitHost.Current;
-		var reason = host is null ? "circuit.refuse.unavailable" : host.Probe( caller, point.GameObject );
+		var probe = CircuitHost.Hooks().Probe;
+		var reason = probe is null ? "circuit.refuse.unavailable" : probe( caller, point.GameObject );
 		if ( reason is not null )
 		{
 			CircuitRefuse.Send( caller, reason );

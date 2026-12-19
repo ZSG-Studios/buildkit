@@ -7,8 +7,9 @@
 using Sandbox.UI;
 
 /// <summary>
-/// The shared Buildkit look for Stack: the colours every tool uses for its crosshair,
-/// ghosts and selections, and the crosshair itself.
+/// The shared Buildkit look for Stack: the colours every tool uses for its ghosts and
+/// selections. The crosshair is Sandbox's own, which turns red when IsValidState is false.
+/// (Scripts can't use Painter, so they can't draw their own HUD.)
 /// </summary>
 public static class StackLook
 {
@@ -41,19 +42,6 @@ public static class StackLook
 	/// The ghost tint for a preview, by whether placing it would work.
 	/// </summary>
 	public static Color Ghost( bool valid ) => valid ? GhostValid : GhostInvalid;
-
-	/// <summary>
-	/// Draws the Buildkit crosshair: a dot that turns red when the action would be refused.
-	/// </summary>
-	public static void Crosshair( Painter painter, Vector2 at, bool valid )
-	{
-		using var state = painter.Scope();
-		painter.BlendMode = BlendMode.Normal;
-		painter.Fill = valid ? Valid : Invalid;
-		painter.Stroke = Stroke.Solid( valid ? Color.Black : Invalid.Darken( 0.3f ), 1f )
-			.WithAlignment( Stroke.StrokeAlignment.Outside );
-		painter.Circle( at, 1.5f );
-	}
 }
 
 /// <summary>

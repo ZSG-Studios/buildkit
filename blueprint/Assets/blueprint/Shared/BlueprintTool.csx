@@ -31,11 +31,6 @@ public sealed class BlueprintTool : ToolMode
 		base.OnControl();
 	}
 
-	public override void DrawHud( Painter painter, Vector2 crosshair )
-	{
-		BlueprintLook.Crosshair( painter, crosshair, IsValidState );
-	}
-
 	void OnProbe()
 	{
 		var select = TraceSelect();
@@ -59,8 +54,8 @@ public sealed class BlueprintTool : ToolMode
 			return;
 		}
 
-		var host = BlueprintHost.Current;
-		var reason = host is null ? "blueprint.refuse.unavailable" : host.Probe( caller, point.GameObject );
+		var probe = BlueprintHost.Hooks().Probe;
+		var reason = probe is null ? "blueprint.refuse.unavailable" : probe( caller, point.GameObject );
 		if ( reason is not null )
 		{
 			BlueprintRefuse.Send( caller, reason );

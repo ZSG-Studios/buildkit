@@ -11,11 +11,21 @@ Buildkit extends Sandbox only through its public surface: `ToolMode`, `IToolActi
   - **Shared**: components and tools that exist on every machine (anything with `[Sync]`, `[Rpc]` or `[Property]`).
   - **Server**: `*.server.csx` only. Rules, limits and every action that changes the world. These files run only on the host and are never sent to clients.
   - **Client**: presentation only (panels, sheets, HUD pieces).
-- Shared code reaches the host side through one interface per addon (`I<Prefix>Host`, published on `<Prefix>Host.Current` by the server script). Shared code never names a server type, because clients don't have those files.
+- Shared code reaches the host side only through `<Prefix>Host.Hooks()` (see below). Shared code never names a server type, because clients don't have those files.
 - One concept per file. The file name is the type name.
 
+## What `.csx` scripts can't do (found by testing in the 26.12.18 engine)
+The script compiler accepts a subset of C#, and Sandbox's compiled code can do things scripts can't. Check new constructs with `tools/Check.ps1 -Compile` before relying on them.
+- **No interfaces and no abstract classes.** Classes, sealed classes, `virtual`/`override` methods, components and static classes all work.
+- **Static classes hold only methods, consts and `static readonly` fields.** No static properties and no mutable static fields. To keep shared state, put a `static readonly` holder object in a private field and expose it through a static method (`<Prefix>Host.Hooks()`).
+- **No static method groups as delegates.** Write a lambda with typed parameters: `( Connection caller, GameObject target ) => X.Probe( caller, target )`, not `X.Probe`.
+- **No `Painter`**, so a script tool can't override `DrawHud`. Sandbox's own crosshair already turns red when `IsValidState` is false, and world visuals go through components (ghost models, line renderers).
+- **Most of `TypeDescription` is blocked** (`Name`, `TargetType`, …). Don't find types by reflection; connect pieces explicitly.
+- **Shared code reaches the host through hooks.** `Shared/<Prefix>Host.csx` declares a `<Prefix>HostHooks` class of `Func<…>` properties. `Server/<Prefix>ServerHost.server.csx` assigns them in its startup statements. On clients the hooks stay null, so a tool calling one checks for null and refuses with `<addon>.refuse.unavailable`.
+- A compile error only shows as a console warning such as `circuit/shared/x.csx(5,1): …`. The editor's own `LastCompileSucceeded` covers compiled code only. `Check.ps1 -Compile` is the real check.
+
 ## The host decides
-- Every action goes owner → `[Rpc.Host( NetFlags.OwnerOnly )]` → `FireToolAction()` → `CanTarget()` → `<Prefix>Host.Current` → act → `SetOwner`, `Track`, `AddUndoObject` → `FirePostToolAction()`.
+- Every action goes owner → `[Rpc.Host( NetFlags.OwnerOnly )]` → `FireToolAction()` → `CanTarget()` → a `<Prefix>Host.Hooks()` hook → act → `SetOwner`, `Track`, `AddUndoObject` → `FirePostToolAction()`.
 - Never trust a value from the client. Clamp it, check it, or recompute it on the host.
 - A refusal is a reason code (a phrase key such as `stack.refuse.limit`), sent with `<Prefix>Refuse.Send`. The player sees one short line.
 - Limits and permissions come from `<Prefix>Policy` on the host. Defaults are permissive in Sandbox, and DarkRP Next replaces them.
@@ -35,3 +45,9 @@ Buildkit extends Sandbox only through its public surface: `ToolMode`, `IToolActi
 - Each addon keeps `README.md` (player guide), `Docs/Architecture.md` (public API: name, side, signature, example) and `CHANGELOG.md` up to date.
 - Small commits, each one working. Run `tools/Check.ps1` before committing.
 - "Done" means seen working in game, not just compiling.
+
+## Tests
+- Every behaviour has a play-mode test in `<addon>/Tests/<Prefix><Thing>Tests.csx`: a `public static class` with `public static string Run()` that returns `""` when it passes, or the failures. Collect checks with `<Prefix>Check` (`True`, `Equal`, `Near`).
+- Tests run in the harness editor while it plays, so they have a host, the local player and Sandbox's systems. Test the host logic directly: spawn objects, call the host hooks and server functions, and check the world afterwards. Clean up what a test spawns.
+- A test is synchronous (one `Run()` call). Anything that must wait for physics should be split so the waiting part is checked by its own test.
+- `tools/Test.ps1` must pass with zero failures before a change counts as done. Whatever needs real mouse or keyboard input is listed in the addon's README as "not automated" with how to check it by hand.

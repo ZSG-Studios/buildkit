@@ -1,18 +1,18 @@
 # Editor files
-.vs/*
-.vscode/*
+.vs/
+.vscode/
 *.csproj
 obj
 bin
-Properties/*
-code/Properties/*
+Properties/
+
 *launchSettings.json
 *.sln
 *.slnx
 *idea
 
 # Asset files
-.sbox/*
+.sbox/
 *.generated.*
 *.*_c
 !*.shader_c
@@ -21,3 +21,7 @@ code/Properties/*
 
 # Exported / standalone games
 Exports/
+
+# Editor-generated metadata and local locks
+*.meta
+harness/.lock

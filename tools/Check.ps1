@@ -11,11 +11,16 @@ Static checks (always run, no editor needed):
   - every top-level type a script declares starts with the addon's prefix (or I + prefix)
   - every "#<addon>.key" phrase a script uses exists in that addon's .lang file
 
-Compile check (-Compile): attaches to an open s&box editor for an addon project through
-sbox-cli and reports its compile state. It never launches an editor.
+Compile check (-Compile): attaches through sbox-cli to an open s&box editor on harness/ and
+compiles every addon's scripts with the engine's script compiler (tools/CompileScripts.cs).
+It never launches an editor; open one with: sbox-cli --project harness
 #>
 param(
-	[switch] $Compile
+	# Also compile the scripts in the harness editor.
+	[switch] $Compile,
+
+	# Limit -Compile to these addon folders, comma separated (circuit,blueprint,stack,align). Default: all.
+	[string] $Only
 )
 
 $ErrorActionPreference = 'Stop'
@@ -52,6 +57,11 @@ foreach ( $addon in $addons ) {
 	$assets = Join-Path $folder 'Assets'
 	$scriptRoot = Join-Path $assets $name
 	$scripts = @( Get-ChildItem -Path $assets -Recurse -File -Filter '*.csx' )
+	$testsFolder = Join-Path $folder 'Tests'
+	$testScripts = @( if ( Test-Path $testsFolder ) { Get-ChildItem -Path $testsFolder -Recurse -File -Filter '*.csx' } )
+	foreach ( $script in $testScripts ) {
+		if ( $script.BaseName -notmatch "^$prefix" ) { Fail "${name}: Tests/$($script.Name) must start with $prefix" }
+	}
 	foreach ( $script in $scripts ) {
 		$relative = $script.FullName.Substring( $assets.Length + 1 ).Replace( '\', '/' )
 		$parts = $relative.Split( '/' )
@@ -90,22 +100,20 @@ foreach ( $addon in $addons ) {
 }
 
 if ( $Compile ) {
-	$engine = $env:FACEPUNCH_ENGINE
-	if ( -not $engine ) { $engine = [Environment]::GetEnvironmentVariable( 'FACEPUNCH_ENGINE', 'User' ) }
-	$cli = Join-Path $engine 'bin/managed/sbox-cli.exe'
+	. ( Join-Path $PSScriptRoot 'Harness.ps1' )
+	$selected = @( $addons | Where-Object { -not $Only -or ( $Only -split ',' ) -contains $_.Folder } )
 
-	foreach ( $addon in $addons ) {
-		$folder = Join-Path $root $addon.Folder
-		Push-Location $folder
-		try {
-			$status = & $cli --call editor_status 2>$null
-			if ( $LASTEXITCODE -ne 0 ) { Write-Host "SKIP $($addon.Folder): no editor has it open"; continue }
-			$state = $status | ConvertFrom-Json
-			if ( $state.LastCompileSucceeded -eq $false ) { Fail "$($addon.Folder): editor reports compile errors: $($state.LastCompileErrors)" }
-			else { Write-Host "PASS $($addon.Folder): editor compile" }
+	Enter-Harness "check-compile:$( ( $selected.Folder ) -join ',' )"
+	try {
+		$report = Invoke-HarnessScript ( Join-Path $PSScriptRoot 'CompileScripts.cs' ) @{ ROOT = $root; ADDONS = ( $selected.Folder -join ',' ) }
+		foreach ( $item in $selected ) {
+			$result = $report.( $item.Folder )
+			if ( $result -eq 'ok' ) { Write-Host "PASS $($item.Folder): scripts compile" }
+			else { $result | ForEach-Object { Fail "$($item.Folder): $_" } }
 		}
-		finally { Pop-Location }
 	}
+	catch { Fail "compile: $_" }
+	finally { Exit-Harness }
 }
 
 if ( $failures.Count -gt 0 ) {

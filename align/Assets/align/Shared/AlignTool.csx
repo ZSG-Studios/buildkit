@@ -31,11 +31,6 @@ public sealed class AlignTool : ToolMode
 		base.OnControl();
 	}
 
-	public override void DrawHud( Painter painter, Vector2 crosshair )
-	{
-		AlignLook.Crosshair( painter, crosshair, IsValidState );
-	}
-
 	void OnProbe()
 	{
 		var select = TraceSelect();
@@ -59,8 +54,8 @@ public sealed class AlignTool : ToolMode
 			return;
 		}
 
-		var host = AlignHost.Current;
-		var reason = host is null ? "align.refuse.unavailable" : host.Probe( caller, point.GameObject );
+		var probe = AlignHost.Hooks().Probe;
+		var reason = probe is null ? "align.refuse.unavailable" : probe( caller, point.GameObject );
 		if ( reason is not null )
 		{
 			AlignRefuse.Send( caller, reason );

@@ -1,24 +1,26 @@
 /// <summary>
-/// What the host does for Blueprint's tools. The tools are shared, but the work and the rules run
-/// only on the host, in Server/BlueprintHost.server.csx, which registers itself here when it loads.
-/// Clients never have that file, so they can't see or change the rules.
+/// The host side of Blueprint, as hooks. The tools are shared, but the work and the rules run only on
+/// the host, in Server/BlueprintServerHost.server.csx, which fills these in when it loads. Clients never
+/// have that file, so on a client every hook is null.
 /// </summary>
-public interface IBlueprintHost
+public sealed class BlueprintHostHooks
 {
 	/// <summary>
-	/// Checks whether <paramref name="caller"/> may use Blueprint on <paramref name="target"/>.
-	/// Returns null when they may, or a refusal reason code (a phrase key) when they may not.
+	/// Checks whether a player may use Blueprint on an object. Returns null when they may, or a
+	/// refusal reason code (a phrase key) when they may not.
 	/// </summary>
-	string Probe( Connection caller, GameObject target );
+	public System.Func<Connection, GameObject, string> Probe { get; set; }
 }
 
 /// <summary>
-/// Where the tools find the host side of Blueprint. Null on clients and until the host script loads.
+/// Where shared code reaches the host side of Blueprint.
 /// </summary>
 public static class BlueprintHost
 {
+	static readonly BlueprintHostHooks hooks = new();
+
 	/// <summary>
-	/// The host implementation, set by Server/BlueprintHost.server.csx.
+	/// The host hooks. Set on the host by Server/BlueprintServerHost.server.csx, unset on clients.
 	/// </summary>
-	public static IBlueprintHost Current { get; set; }
+	public static BlueprintHostHooks Hooks() => hooks;
 }

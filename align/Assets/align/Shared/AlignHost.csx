@@ -1,24 +1,26 @@
 /// <summary>
-/// What the host does for Align's tools. The tools are shared, but the work and the rules run
-/// only on the host, in Server/AlignHost.server.csx, which registers itself here when it loads.
-/// Clients never have that file, so they can't see or change the rules.
+/// The host side of Align, as hooks. The tools are shared, but the work and the rules run only on
+/// the host, in Server/AlignServerHost.server.csx, which fills these in when it loads. Clients never
+/// have that file, so on a client every hook is null.
 /// </summary>
-public interface IAlignHost
+public sealed class AlignHostHooks
 {
 	/// <summary>
-	/// Checks whether <paramref name="caller"/> may use Align on <paramref name="target"/>.
-	/// Returns null when they may, or a refusal reason code (a phrase key) when they may not.
+	/// Checks whether a player may use Align on an object. Returns null when they may, or a
+	/// refusal reason code (a phrase key) when they may not.
 	/// </summary>
-	string Probe( Connection caller, GameObject target );
+	public System.Func<Connection, GameObject, string> Probe { get; set; }
 }
 
 /// <summary>
-/// Where the tools find the host side of Align. Null on clients and until the host script loads.
+/// Where shared code reaches the host side of Align.
 /// </summary>
 public static class AlignHost
 {
+	static readonly AlignHostHooks hooks = new();
+
 	/// <summary>
-	/// The host implementation, set by Server/AlignHost.server.csx.
+	/// The host hooks. Set on the host by Server/AlignServerHost.server.csx, unset on clients.
 	/// </summary>
-	public static IAlignHost Current { get; set; }
+	public static AlignHostHooks Hooks() => hooks;
 }

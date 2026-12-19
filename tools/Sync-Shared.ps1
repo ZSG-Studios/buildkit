@@ -21,14 +21,19 @@ $addons = @(
 	@{ Folder = 'align';     Prefix = 'Align';     Addon = 'Align' }
 )
 
-$templates = Get-ChildItem -Path (Join-Path $root 'shared') -Filter '*.tmpl'
+# shared/*.tmpl go to each addon's Assets/<addon>/Shared (shipped);
+# shared/tests/*.tmpl go to each addon's Tests folder (never shipped).
+$templates = @( Get-ChildItem -Path (Join-Path $root 'shared') -Filter '*.tmpl' -File | ForEach-Object { @{ File = $_; Into = 'Assets/{0}/Shared' } } )
+$templates += @( Get-ChildItem -Path (Join-Path $root 'shared/tests') -Filter '*.tmpl' -File -ErrorAction SilentlyContinue | ForEach-Object { @{ File = $_; Into = 'Tests' } } )
 $stale = @()
 
 foreach ( $addon in $addons ) {
-	foreach ( $template in $templates ) {
+	foreach ( $entry in $templates ) {
+		$template = $entry.File
 		# Kit.csx.tmpl -> CircuitKit.csx
 		$name = $addon.Prefix + $template.Name.Substring( 0, $template.Name.Length - '.tmpl'.Length )
-		$target = Join-Path $root "$($addon.Folder)/Assets/$($addon.Folder)/Shared/$name"
+		$into = $entry.Into -f $addon.Folder
+		$target = Join-Path $root "$($addon.Folder)/$into/$name"
 
 		$text = [IO.File]::ReadAllText( $template.FullName )
 		$text = $text.Replace( '{{Prefix}}', $addon.Prefix ).Replace( '{{Addon}}', $addon.Addon )
