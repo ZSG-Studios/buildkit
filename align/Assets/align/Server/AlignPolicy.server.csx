@@ -45,6 +45,13 @@ public sealed class AlignPolicy
 	public int MaxUndoMarkers { get; set; } = 128;
 
 	/// <summary>
+	/// How many undo markers the whole server keeps (0 = no limit). Past it the oldest marker on the
+	/// server goes, whoever made it, so 64 players at their full history (8192) cost at most this many
+	/// hidden objects. An action whose marker went can no longer be undone (its entry is skipped).
+	/// </summary>
+	public int MaxUndoMarkersTotal { get; set; } = 4096;
+
+	/// <summary>
 	/// How many picks, averages and actions one player may send per second (0 = no limit). Faster
 	/// than anyone clicks the toolgun by hand, so only spam is refused.
 	/// </summary>
@@ -63,6 +70,7 @@ public sealed class AlignPolicy
 		MinGrid = 0.125f;
 		MaxGrid = 1024f;
 		MaxUndoMarkers = 128;
+		MaxUndoMarkersTotal = 4096;
 		MaxRequestsPerSecond = 10;
 	}
 }

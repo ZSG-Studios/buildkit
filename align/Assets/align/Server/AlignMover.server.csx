@@ -34,23 +34,36 @@ public static class AlignMover
 
 	/// <summary>
 	/// Moves <paramref name="target"/> to <paramref name="world"/> and returns a new undo marker that
-	/// puts it back. The player's oldest markers beyond the policy's limit are removed.
+	/// puts it back. The player's oldest markers beyond <see cref="AlignPolicy.MaxUndoMarkers"/>, and
+	/// the server's oldest beyond <see cref="AlignPolicy.MaxUndoMarkersTotal"/>, are removed first.
 	/// </summary>
 	public static AlignUndoMarker Move( Connection caller, GameObject target, Transform world )
 	{
-		var scene = target.Scene;
-		var ownerId = caller is null ? Guid.Empty : caller.Id;
-		Trim( scene, ownerId, AlignServerHost.Policy().MaxUndoMarkers - 1 );
+		return Move( caller is null ? Guid.Empty : caller.Id, target, world );
+	}
 
-		var go = new GameObject( scene, true, "align undo" );
+	/// <summary>
+	/// <see cref="Move(Connection, GameObject, Transform)"/> for the player with connection id
+	/// <paramref name="ownerId"/> (<see cref="Guid.Empty"/> for no player). Costs the same however many
+	/// markers the server holds: trimming pops the oldest from the lists in <see cref="AlignServerHost.Undo"/>.
+	/// </summary>
+	public static AlignUndoMarker Move( Guid ownerId, GameObject target, Transform world )
+	{
+		var scene = target.Scene;
+		var policy = AlignServerHost.Policy();
+		var index = AlignServerHost.Undo();
+		index.Trim( ownerId, Math.Max( policy.MaxUndoMarkers, 1 ) - 1 );
+		if ( policy.MaxUndoMarkersTotal > 0 ) index.TrimTotal( policy.MaxUndoMarkersTotal - 1 );
+
+		var go = new GameObject( index.Root( scene ), true, "align undo" );
 		go.Flags |= GameObjectFlags.NotNetworked | GameObjectFlags.NotSaved;
 		go.NetworkMode = NetworkMode.Never;
 		go.Tags.Add( "align_undo" );
 
 		var marker = go.AddComponent<AlignUndoMarker>();
-		marker.OwnerId = ownerId;
 		marker.Age = 0;
 		marker.Record( target, target.WorldTransform );
+		index.Add( marker, ownerId );
 
 		Place( target, world );
 		return marker;
@@ -59,39 +72,22 @@ public static class AlignMover
 	/// <summary>
 	/// Removes the undo markers of players who are no longer connected (their undo history went with
 	/// them). Markers with no owner are left alone. A null or empty set is read as "unknown" (a game
-	/// may hide <c>Connection.All</c>) and removes nothing. Returns how many were removed.
+	/// may hide <c>Connection.All</c>) and removes nothing. Walks the players with markers, not the
+	/// scene. Returns how many were removed.
 	/// </summary>
 	public static int PruneDeparted( Scene scene, HashSet<Guid> connected )
 	{
-		if ( scene is null || connected is null || connected.Count == 0 ) return 0;
-
-		var gone = scene.GetAll<AlignUndoMarker>()
-			.Where( x => x.IsValid() && !x.GameObject.IsDestroyed && x.OwnerId != Guid.Empty && !connected.Contains( x.OwnerId ) )
-			.ToList();
-
-		foreach ( var marker in gone )
-		{
-			marker.GameObject.Destroy();
-		}
-
-		return gone.Count;
+		return AlignServerHost.Undo().PruneDeparted( scene, connected );
 	}
 
 	/// <summary>
 	/// Removes the oldest undo markers of one player until at most <paramref name="keep"/> remain.
+	/// Returns how many were removed.
 	/// </summary>
-	public static void Trim( Scene scene, Guid ownerId, int keep )
+	public static int Trim( Scene scene, Guid ownerId, int keep )
 	{
-		if ( scene is null ) return;
+		if ( scene is null ) return 0;
 
-		var mine = scene.GetAll<AlignUndoMarker>()
-			.Where( x => x.IsValid() && !x.GameObject.IsDestroyed && x.OwnerId == ownerId )
-			.OrderByDescending( x => (float)x.Age )
-			.ToList();
-
-		for ( int i = 0; i < mine.Count - Math.Max( keep, 0 ); i++ )
-		{
-			mine[i].GameObject.Destroy();
-		}
+		return AlignServerHost.Undo().Trim( ownerId, keep );
 	}
 }

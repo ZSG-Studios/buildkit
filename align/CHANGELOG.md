@@ -1,6 +1,13 @@
 # Align changelog
 
 ## Unreleased
+### Scale
+- Undo markers are listed in `AlignServerHost.Undo()` (`AlignUndoIndex`): per-player and server-wide first-in first-out queues and a lookup by object. A move trims by popping the oldest instead of scanning and sorting every marker in the scene (0.018 ms per move with 2048 markers listed, against 2.7 ms for one scene scan), and pruning players who left walks only the players with markers.
+- One `AlignUndoListener` per scene answers every undo with a lookup per removed object; markers are no longer each a `Global.IUndoEvents` listener.
+- Markers hang under one hidden, unsaved, unnetworked `align undo` root, so they aren't scene roots.
+- New `AlignPolicy.MaxUndoMarkersTotal` (4096, 0 = off): the server's oldest marker goes past it, whoever made it. In `Reset()`.
+- `AlignMover.Move( Guid ownerId, … )` overload; `Trim` returns how many it removed. `AlignUndoMarker.OwnerId` is set by the index; changing it afterwards no longer moves the marker to another player.
+- README: a "Performance and limits" section listing every budget.
 ### Wave 3
 - `AlignPolicy.Reset()` puts every limit back to its default (as `StackPolicy` and `BlueprintPolicy` have).
 - Players who left are looked for at most every 5 seconds (`AlignRateLimit.PruneInterval`), not on every request, and their undo markers are removed on any request, not only actions.

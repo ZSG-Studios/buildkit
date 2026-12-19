@@ -49,11 +49,22 @@ public static class AlignUndoTests
 			policy.MaxUndoMarkers = 3;
 			var trimBox = scene.Box( Vector3.Zero );
 			var first = AlignMover.Move( Connection.Local, trimBox, new Transform( Vector3.Up ) );
-			first.Age = 100;
 			for ( int i = 0; i < 3; i++ ) AlignMover.Move( Connection.Local, trimBox, new Transform( Vector3.Up * i ) );
 			var live = Game.ActiveScene.GetAll<AlignUndoMarker>().Count( x => x.IsValid() && !x.GameObject.IsDestroyed );
 			check.Equal( 3, live, "only the newest three are kept" );
+			check.Equal( 3, AlignServerHost.Undo().CountOf( Connection.Local.Id ), "and only they are listed" );
 			check.True( first.GameObject.IsDestroyed || !first.IsValid(), "the oldest went first" );
+
+			// The single listener on the markers' root answers an undo for the marker it removed.
+			var undoBox = scene.Box( new Vector3( 1, 2, 3 ) );
+			var undoStart = undoBox.WorldTransform;
+			var undoMarker = AlignMover.Move( Connection.Local, undoBox, new Transform( new Vector3( 9, 9, 9 ) ) );
+			var listener = undoMarker.GameObject.Parent?.GetComponent<AlignUndoListener>();
+			check.True( listener.IsValid(), "the markers' root carries the undo listener" );
+			listener?.OnUndone( new UndoEvent { Objects = new List<GameObject> { trimBox, undoMarker.GameObject } } );
+			check.True( undoMarker.Restored, "the listener restored the removed marker" );
+			AlignTestAsserts.Same( check, undoStart, undoBox.WorldTransform, "and its object is back" );
+			check.True( !first.IsValid() || !first.Restored, "a trimmed marker isn't restored" );
 		}
 		finally
 		{

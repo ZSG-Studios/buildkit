@@ -18,6 +18,7 @@ public static class AlignPolicyTests
 			MinGrid = 6f,
 			MaxGrid = 7f,
 			MaxUndoMarkers = 8,
+			MaxUndoMarkersTotal = 10,
 			MaxRequestsPerSecond = 9,
 		};
 
@@ -30,12 +31,14 @@ public static class AlignPolicyTests
 		check.Near( defaults.MinGrid, policy.MinGrid, 0.0001f, "Reset restores MinGrid" );
 		check.Near( defaults.MaxGrid, policy.MaxGrid, 0.0001f, "Reset restores MaxGrid" );
 		check.Equal( defaults.MaxUndoMarkers, policy.MaxUndoMarkers, "Reset restores MaxUndoMarkers" );
+		check.Equal( defaults.MaxUndoMarkersTotal, policy.MaxUndoMarkersTotal, "Reset restores MaxUndoMarkersTotal" );
 		check.Equal( defaults.MaxRequestsPerSecond, policy.MaxRequestsPerSecond, "Reset restores MaxRequestsPerSecond" );
 
 		// The documented defaults.
 		check.Equal( 32, policy.MaxConstructs, "32 constructs" );
 		check.Near( 4608f, policy.MaxReach, 0.0001f, "4608 reach" );
 		check.Equal( 128, policy.MaxUndoMarkers, "128 undo markers" );
+		check.Equal( 4096, policy.MaxUndoMarkersTotal, "4096 undo markers server-wide" );
 		check.Equal( 10, policy.MaxRequestsPerSecond, "10 requests per second" );
 
 		return check.Result();

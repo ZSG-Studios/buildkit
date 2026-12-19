@@ -15,6 +15,7 @@ public static class AlignServerHost
 {
 	static readonly AlignPolicy policy = new();
 	static readonly AlignRateLimit rate = new();
+	static readonly AlignUndoIndex undo = new();
 
 	/// <summary>
 	/// Align's limits on this host. Change its properties to tighten them.
@@ -25,6 +26,12 @@ public static class AlignServerHost
 	/// Each player's recent requests, for <see cref="AlignPolicy.MaxRequestsPerSecond"/>.
 	/// </summary>
 	public static AlignRateLimit Rate() => rate;
+
+	/// <summary>
+	/// Every live undo marker, per player and server-wide, for trimming, pruning and answering undos
+	/// without scanning the scene.
+	/// </summary>
+	public static AlignUndoIndex Undo() => undo;
 
 	/// <summary>
 	/// Turns a click into a construct. Returns null, or a refusal reason code.

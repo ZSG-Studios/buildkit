@@ -33,8 +33,8 @@ public static class AlignPruneTests
 			// Undo markers.
 			var box = scene.Box( new Vector3( 0, 0, 600 ) );
 			var mine = AlignMover.Move( Connection.Local, box, box.WorldTransform );
-			var theirs = AlignMover.Move( Connection.Local, box, box.WorldTransform );
-			theirs.OwnerId = gone;
+			var theirs = AlignMover.Move( gone, box, box.WorldTransform );
+			check.Equal( gone, theirs.OwnerId, "a marker belongs to the id it was made for" );
 			var nobody = AlignMover.Move( null, box, box.WorldTransform );
 			check.Equal( 1, AlignMover.PruneDeparted( Game.ActiveScene, connected ), "the departed player's marker is removed" );
 			check.True( theirs.GameObject.IsDestroyed || !theirs.IsValid(), "it is the departed one" );

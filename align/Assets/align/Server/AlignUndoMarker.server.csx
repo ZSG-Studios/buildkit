@@ -1,22 +1,33 @@
 /// <summary>
 /// Host only. Sandbox's undo removes objects, so an Align move is undone through a small hidden
 /// object holding this component: when the undo removes it, every object it recorded goes back to
-/// where it was. One marker per action, so each action is one undo entry.
+/// where it was. One marker per action, so each action is one undo entry. Markers are listed in
+/// <see cref="AlignServerHost.Undo"/>, whose single <see cref="AlignUndoListener"/> hears the undos.
 /// </summary>
-public sealed class AlignUndoMarker : Component, Global.IUndoEvents
+public sealed class AlignUndoMarker : Component
 {
 	readonly List<GameObject> targets = new();
 	readonly List<Transform> before = new();
 
 	/// <summary>
-	/// The connection id of the player whose action this is.
+	/// The connection id of the player whose action this is. Set by <see cref="AlignUndoIndex.Add"/>.
 	/// </summary>
 	public Guid OwnerId { get; set; }
 
 	/// <summary>
-	/// When the marker was made, to clean up the oldest first.
+	/// When the marker was made. Informational: markers are trimmed in the order they were made.
 	/// </summary>
 	public RealTimeSince Age { get; set; }
+
+	/// <summary>
+	/// Whether <see cref="AlignUndoIndex"/> lists this marker (set by the index only).
+	/// </summary>
+	public bool Listed { get; set; }
+
+	/// <summary>
+	/// The object it was listed under (<see cref="AlignUndoIndex"/> only).
+	/// </summary>
+	public GameObject Holder { get; set; }
 
 	/// <summary>
 	/// Whether this marker has put its objects back already.
@@ -55,6 +66,8 @@ public sealed class AlignUndoMarker : Component, Global.IUndoEvents
 
 	/// <summary>
 	/// An undo has run: if it removed this marker, put the objects back. Returns whether it did.
+	/// (The host's listener goes through <see cref="AlignUndoIndex.Undone"/>, which finds the marker
+	/// by its object instead.)
 	/// </summary>
 	public bool Undone( UndoEvent e )
 	{
@@ -64,5 +77,9 @@ public sealed class AlignUndoMarker : Component, Global.IUndoEvents
 		return true;
 	}
 
-	void Global.IUndoEvents.OnUndone( UndoEvent e ) => Undone( e );
+	protected override void OnDestroy()
+	{
+		AlignServerHost.Undo().Forget( this );
+		base.OnDestroy();
+	}
 }

@@ -93,8 +93,8 @@ public sealed class AlignTestScene
 	}
 
 	/// <summary>
-	/// Removes the objects this test made, and every undo marker (the harness has no real play), right
-	/// away, and puts the rate limit back as it was.
+	/// Removes the objects this test made, and every undo marker and their root (the harness has no
+	/// real play), right away, and puts the rate limit back as it was.
 	/// </summary>
 	public void Clean()
 	{
@@ -107,6 +107,7 @@ public sealed class AlignTestScene
 		}
 
 		made.Clear();
+		AlignServerHost.Undo().Clear();
 
 		var scene = Game.ActiveScene;
 		if ( scene is null ) return;

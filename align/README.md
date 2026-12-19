@@ -56,12 +56,32 @@ Every action is one undo entry: undo puts the prop back exactly where it was.
 ## Limits
 The server decides. `AlignPolicy` sets the most constructs per player (32), how far a pick may be (4608 units), the largest move per action, offset and grid sizes, and how many picks, actions and list changes a player may send per second (10; more shows "Slow down a little"). Ownership comes from the host game: you can only move props you're allowed to.
 
+## Performance and limits
+Align does its work at the moment of a request, never every tick, so its cost is per click. Every budget lives in `AlignPolicy` (host only; `Reset()` restores these defaults):
+
+| Budget | Scope | Default | Protects |
+|---|---|---|---|
+| `MaxRequestsPerSecond` | per player | 10 (0 = off) | The host from a macro sending picks, averages, actions and list changes every frame. With 64 players that is at most 640 requests a second, each one move or pick. |
+| `MaxConstructs` | per player | 32 | Memory and the size of the construct list copy sent to the owner after each change. |
+| `MaxUndoMarkers` | per player | 128 | Hidden undo marker objects one player can leave behind. Matches Sandbox's undo history (128 steps), so every undo entry still in a player's history works. |
+| `MaxUndoMarkersTotal` | server-wide | 4096 (0 = off) | Hidden marker objects on the whole server. 64 players at full history would be 8192; past the total the oldest marker on the server goes first, whoever made it, so players building in turn share it evenly. |
+| `MaxReach`, `BoundsSlack`, `MaxMoveDistance`, `MaxOffset`, `MinGrid`/`MaxGrid` | per request | 4608, 16, 16384, 4096, 0.125/1024 | Client values: a modified client can't pick far away or throw a prop across the map. |
+| Departed-player check | server-wide | every 5 s (`AlignRateLimit.PruneInterval`) | Request times and undo markers of players who left, without reading the player list on every click. |
+
+Costs, as built:
+- **A move** lists its undo marker in per-player and server-wide first-in first-out queues (`AlignServerHost.Undo()`), so trimming the oldest pops from the front instead of scanning the scene. Measured in the harness (`AlignUndoScaleTests`): a move with 2048 markers listed (64 players x 32) took 0.018 ms, against 2.7 ms for one scene scan of those markers, which every move used to do and then sort.
+- **An undo by anyone** (a 500-object paste included) reaches one Align listener, which looks up each removed object in a dictionary. Before, every marker on the server was its own listener and searched the event's object list.
+- **Markers** hang under one hidden, unsaved, unnetworked `align undo` object per scene, so they add one object to the scene's top level, not one per action.
+- **Pruning players who left** walks the players that have markers, not the scene.
+
 ## Known limits
 Accepted trade-offs, with why:
 - **Mirroring keeps props the right way out.** Mirror reflects the prop's origin and its forward and up axes, and works out left from those, so the result is a proper rotation and the model isn't turned inside out. It doesn't copy precision-alignment's per-model exception table, so an asymmetric prop may need a manual 180 degree turn after mirroring.
 - **A prop someone is holding may jump back.** The host moves the prop by setting its transform. If a client owns the prop's network state at that moment (for example while holding it with the physgun), that client can overwrite the move.
 - **Bones only on animated models.** The nearest-bone pick reads bones from `SkinnedModelRenderer`. A prop drawn with a plain `ModelRenderer` gets "That model has no bones".
 - **Undo uses hidden markers.** Sandbox's undo removes objects, so each action makes one hidden, unsaved, unnetworked marker object that puts the prop back when its undo entry runs. A player keeps at most `MaxUndoMarkers` (128, Sandbox's undo history length); when a player leaves, their markers are removed by the first Align request after the next 5-second check.
+- **On a full server, old Align moves can stop being undoable.** The server keeps at most `MaxUndoMarkersTotal` (4096) markers; past it the oldest goes, so with many players each building a lot, a player's oldest Align moves may undo as nothing (Sandbox skips the empty entry). The per-player default stays at 128, not lower, so a quiet server keeps the whole undo history; a host game that wants a tighter bound lowers either value.
+- **Undo markers are still scene objects.** Sandbox's undo can only remove objects, so each undoable action needs one; they are grouped under one hidden root, but whole-scene walks (`scene.GetAllObjects`) still visit them, at most `MaxUndoMarkersTotal`.
 - **Players who left are only forgotten when the player list can be read.** The host looks for players who left (their request times and undo markers) at most every 5 seconds, not on every request, to avoid work per click. It reads `Connection.All`; when a game hides that list (it comes back empty) or the list doesn't hold the player asking, nothing is forgotten, because forgetting everyone would break the undo of every earlier Align action. Leftovers are bounded: each player keeps at most `MaxUndoMarkers` markers and a few request times.
 - **List changes share the request budget.** Removing or clearing constructs counts against the same per-second limit as picks and actions, so holding reload on a macro is refused like any other spam.
 - **Ownership refusal can't be tested on one machine.** The host may move anything, so "That isn't yours" is only seen with a second client (see below).
