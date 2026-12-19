@@ -110,16 +110,18 @@ foreach ( $addon in $addons ) {
 if ( $Compile ) {
 	. ( Join-Path $PSScriptRoot 'Harness.ps1' )
 	$selected = @( $addons | Where-Object { -not $Only -or ( $Only -split ',' ) -contains $_.Folder } )
+	# Cross-addon tests compile against all four addons together.
+	$folders = @( $selected | ForEach-Object { $_.Folder } ) + @( if ( ( Test-Path ( Join-Path $root 'integration' ) ) -and ( -not $Only -or ( $Only -split ',' ) -contains 'integration' ) ) { 'integration' } )
 
-	Enter-Harness "check-compile:$( ( $selected.Folder ) -join ',' )"
+	Enter-Harness "check-compile:$( $folders -join ',' )"
 	try {
 		Confirm-HarnessEditor
 		$cursor = Get-HarnessConsoleCursor
-		$report = Invoke-HarnessScript ( Join-Path $PSScriptRoot 'CompileScripts.cs' ) @{ ROOT = $root; ADDONS = ( $selected.Folder -join ',' ) }
-		foreach ( $item in $selected ) {
-			$result = $report.( $item.Folder )
-			if ( $result -eq 'ok' ) { Write-Host "PASS $($item.Folder): scripts compile" }
-			else { $result | ForEach-Object { Fail "$($item.Folder): $_" } }
+		$report = Invoke-HarnessScript ( Join-Path $PSScriptRoot 'CompileScripts.cs' ) @{ ROOT = $root; ADDONS = ( $folders -join ',' ) }
+		foreach ( $folder in $folders ) {
+			$result = $report.( $folder )
+			if ( $result -eq 'ok' ) { Write-Host "PASS ${folder}: scripts compile" }
+			else { $result | ForEach-Object { Fail "${folder}: $_" } }
 		}
 		# Warnings and errors count as failures: fix them as they appear.
 		Get-HarnessConsoleProblems $cursor | ForEach-Object { Fail "console: $_" }

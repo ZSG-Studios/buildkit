@@ -27,7 +27,7 @@ param(
 $ErrorActionPreference = 'Stop'
 . ( Join-Path $PSScriptRoot 'Harness.ps1' )
 
-$all = @( 'circuit', 'blueprint', 'stack', 'align' )
+$all = @( 'circuit', 'blueprint', 'stack', 'align', 'integration' )
 $selected = @( $all | Where-Object { -not $Only -or ( $Only -split ',' ) -contains $_ } )
 $failed = 0
 $passed = 0

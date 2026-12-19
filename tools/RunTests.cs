@@ -26,9 +26,13 @@ foreach ( var addon in addons )
 	var files = new Dictionary<string, string>( sandbox );
 	var tests = new List<string>();
 
-	foreach ( var folder in new[] { "Assets", "Tests" } )
+	// "integration" is not an addon: it loads all four addons together with integration/Tests.
+	var folders = addon == "integration"
+		? new[] { "circuit/Assets", "blueprint/Assets", "stack/Assets", "align/Assets", "integration/Tests" }
+		: new[] { addon + "/Assets", addon + "/Tests" };
+	foreach ( var folder in folders )
 	{
-		var path = System.IO.Path.Combine( root, addon, folder );
+		var path = System.IO.Path.Combine( root, folder );
 		if ( !System.IO.Directory.Exists( path ) ) continue;
 
 		foreach ( var file in System.IO.Directory.GetFiles( path, "*.csx", System.IO.SearchOption.AllDirectories ) )
@@ -37,7 +41,7 @@ foreach ( var addon in addons )
 			files[name] = await System.IO.File.ReadAllTextAsync( file, cancellationToken );
 
 			var className = System.IO.Path.GetFileNameWithoutExtension( file );
-			if ( folder == "Tests" && className.EndsWith( "Tests" ) && (filter.Length == 0 || className.Contains( filter )) )
+			if ( folder.EndsWith( "Tests" ) && className.EndsWith( "Tests" ) && (filter.Length == 0 || className.Contains( filter )) )
 				tests.Add( className );
 		}
 	}

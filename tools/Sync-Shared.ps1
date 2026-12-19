@@ -19,6 +19,8 @@ $addons = @(
 	@{ Folder = 'blueprint'; Prefix = 'Blueprint'; Addon = 'Blueprint' }
 	@{ Folder = 'stack';     Prefix = 'Stack';     Addon = 'Stack' }
 	@{ Folder = 'align';     Prefix = 'Align';     Addon = 'Align' }
+	# Not an addon: cross-addon tests, which get the test helpers only.
+	@{ Folder = 'integration'; Prefix = 'Buildkit'; Addon = 'Buildkit'; TestsOnly = $true }
 )
 
 # shared/*.tmpl go to each addon's Assets/<addon>/Shared (shipped);
@@ -29,6 +31,7 @@ $stale = @()
 
 foreach ( $addon in $addons ) {
 	foreach ( $entry in $templates ) {
+		if ( $addon.TestsOnly -and $entry.Into -ne 'Tests' ) { continue }
 		$template = $entry.File
 		# Kit.csx.tmpl -> CircuitKit.csx
 		$name = $addon.Prefix + $template.Name.Substring( 0, $template.Name.Length - '.tmpl'.Length )

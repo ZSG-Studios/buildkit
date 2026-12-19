@@ -21,9 +21,13 @@ foreach ( var file in System.IO.Directory.GetFiles( @"__SANDBOX__", "*.csx", Sys
 foreach ( var addon in addons )
 {
 	var files = new Dictionary<string, string>( sandbox );
-	foreach ( var folder in new[] { "Assets", "Tests" } )
+	// "integration" is not an addon: it loads all four addons together with integration/Tests.
+	var folders = addon == "integration"
+		? new[] { "circuit/Assets", "blueprint/Assets", "stack/Assets", "align/Assets", "integration/Tests" }
+		: new[] { addon + "/Assets", addon + "/Tests" };
+	foreach ( var folder in folders )
 	{
-		var path = System.IO.Path.Combine( root, addon, folder );
+		var path = System.IO.Path.Combine( root, folder );
 		if ( !System.IO.Directory.Exists( path ) ) continue;
 		foreach ( var file in System.IO.Directory.GetFiles( path, "*.csx", System.IO.SearchOption.AllDirectories ) )
 			files["buildkit_check/" + addon + "/" + System.IO.Path.GetRelativePath( root, file ).Replace( '\\', '/' )] = await System.IO.File.ReadAllTextAsync( file, cancellationToken );
