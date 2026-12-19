@@ -14,8 +14,9 @@ Info line starting with `[buildkit scale]`. To see them in the `Test.ps1` output
 Set it back to `false` before committing.
 
 The numbers below come from the harness editor in play mode on the development PC (scripts interpreted,
-editor at below-normal priority), measured on 2026-12-19 after the Circuit, Chip, Blueprint, Stack and
-Align scale changes of that day. Where a number moved between runs, the range is shown.
+editor at below-normal priority), measured on 2026-12-19 after that day's Circuit hardening (fair chip
+turns, work and time budgets), Blueprint's group-sliced paste reads and Stack's per-tick limits. Where a
+number moved between three runs, the range is shown.
 
 ## Results
 
@@ -26,17 +27,17 @@ wires, 3800 link objects). One owner.
 
 | Measure | Measured | Budget |
 |---|---|---|
-| Build and wire 2000 gates | 170–210 ms | 2000 ms |
-| Idle tick (`CircuitSystem.Step`, nothing changes), average of 20 | 0.29–0.33 ms (max 0.4) | 3 ms |
-| Busy tick (every gate's free input changes, default budgets), average of 20 | 21.9–22.0 ms (max 22.4) | 150 ms |
-| Evaluations per busy tick / components left waiting | 460–467 / about 1990 | not asserted |
-| Ticks for the held-back work to settle after the last change | 5 (max 11.6 ms each) | at most 500, each under 150 ms |
-| Remove all 2000 (`DestroyImmediate`, then `Prune`) | 25–37 ms | 300 ms |
+| Build and wire 2000 gates | 180–230 ms | 2000 ms |
+| Idle tick (`CircuitSystem.Step`, nothing changes), average of 20 | 0.30–0.39 ms (max 0.53) | 3 ms |
+| Busy tick (every gate's free input changes, default budgets), average of 20 | 22.3–23.4 ms (max 41) | 150 ms |
+| Evaluations per busy tick / components left waiting | 423–452 / about 1990 | not asserted |
+| Ticks for the held-back work to settle after the last change | 5 (max 11.9 ms each) | at most 500, each under 150 ms |
+| Remove all 2000 (`DestroyImmediate`, then `Prune`) | 24–26 ms | 300 ms |
 
 An idle tick costs only what is active, so placed but idle gates cost almost nothing per tick (before
 that day's Circuit changes the same idle tick took 7.5 ms). Without budgets a busy tick of all 2000
 evaluations took 46–50 ms (about 23 µs per evaluation). Circuit's `MaxWorkMsPerOwnerPerTick` (8 ms) now
-stops one owner after about 460 evaluations; the rest waits, and inputs that change again before their
+stops one owner after about 420–450 evaluations; the rest waits, and inputs that change again before their
 turn are evaluated once. The busy tick above also includes the test's own 2000 input changes. Every
 chain still ends with the full sum once the work settles.
 
@@ -48,22 +49,22 @@ for the test so only the ops quotas and the shared time budgets are under test.
 
 | Measure | Measured | Budget |
 |---|---|---|
-| Place and compile 200 chips (one compile, cached) | 290–320 ms | not asserted |
-| Steady tick, average (ticks until every chip ran once) | 10.4–10.8 ms (max 15.8) | 100 ms |
-| Steady turns per tick, time per run | 5.5–5.9 turns, 1.85 ms | not asserted |
-| Burst tick, max of 20 | 14.1–14.8 ms (1 turn per tick, 13.9 ms per run) | 150 ms |
-| Ticks until every chip had its first turn | 195–196 (of at most 201) | at most one tick per chip |
-| Runs per chip in that window | 1 to 6 | not asserted |
+| Place and compile 200 chips (one compile, cached) | 295–330 ms | not asserted |
+| Steady tick, average (ticks until every chip ran once) | 11.4–13.1 ms (max 18.5) | 100 ms |
+| Steady turns per tick, time per run | 4.4–5.5 turns, 2.1–3.0 ms | not asserted |
+| Burst tick, max of 20 | 15.3–24.5 ms (1 turn per tick, 14.6–18 ms per run) | 150 ms |
+| Ticks until every chip had its first turn | 37–46 | at most one tick per chip |
+| Runs per chip in that window | 1, or 1 to 2 | differ by at most one |
 | No chip passes the hard quota or halts | holds | must hold |
 
 Chips take turns within `OwnerTimePerTickMs` (8 ms; one owner here) and `ServerTimePerTickMs` (12 ms),
 and a budget is checked before a run starts, so a tick is bounded by the budget plus one run (at most a
-hard-quota run, about 14 ms here). Without those shared budgets the same work would cost about 375 ms
-per tick (steady) and 2.8 s per tick (burst): the per-chip quotas alone don't bound a server.
+hard-quota run, about 15 ms here). Without those shared budgets the same work would cost about 420–600
+ms per tick (steady) and 2.9–3.6 s per tick (burst): the per-chip quotas alone don't bound a server.
 
-The turn order is fair in count but not in latency: the thinker rotation starts one place later each
-tick, so with about 6 turns per tick a chip runs about 6 ticks in a row and then waits about 190 ticks
-(close to 3 s at 66 ticks per second). See the shared change requests below.
+Turns are fair in latency too: within an owner the chips that waited longest go first, so each chip
+runs about once every `Chips / TurnsPerTick` ticks (about 40 here, close to 0.6 s at 66 ticks per
+second). Before that change a chip ran about 6 ticks in a row and then waited about 190 ticks.
 
 ### 500-prop paste (`BuildkitScaleBlueprintTests`)
 A 25 × 20 grid of owned props (model, box collider, frozen body), copied with an area copy and pasted
@@ -72,18 +73,24 @@ does once per update until the paste is in.
 
 | Measure | Measured | Budget |
 |---|---|---|
-| Area copy of 500 props (about 1.6 million characters) | 51–58 ms | 500 ms |
-| Paste request (reads all 500 objects in that call) | 334–357 ms | 3000 ms |
-| Roots per tick | 4 (`PastePerTick`), 125 ticks | at most `PastePerTick` |
-| Paste ticks after the request, average / p95 / max | 0.13–0.22 / 0.2–0.4 / 0.6–2.4 ms | max 25 ms |
-| Slowest paste tick | 3.3–19 ms | 200 ms |
-| Whole paste, host time | 364–375 ms | 3000 ms |
+| Area copy of 500 props (about 1.6 million characters) | 48–52 ms | 500 ms |
+| Paste request (starts walking the blueprint for its groups; reads no object yet) | 34–35 ms | 300 ms |
+| Objects read per tick | 16 (`PrepareObjectsPerTick`) | at most `PrepareObjectsPerTick` |
+| Ticks spent walking and reading | 62 | not asserted |
+| Walking and reading ticks, average / p95 / max | 6.7–7.0 / 8.6–9.5 / 20.5–22.2 ms | max 150 ms |
+| Roots per tick once read | 4 (`PastePerTick`), 186 ticks in all | at most `PastePerTick` |
+| Ticks after reading, average / p95 / max (the slowest left out) | 0.14 / 0.17–0.18 / 0.2 ms | max 10 ms |
+| Slowest tick after reading (constraints switched on) | 1.5–1.6 ms | 50 ms |
+| Whole paste, host time | 469–486 ms | 3000 ms |
 
-Bringing the roots in is cheap and well sliced. Reading the paste is not: the host reads (deserializes)
-every object of a paste in one go so references between them resolve, about 0.7 ms per prop, so a
-500-prop paste costs one tick of about 350 ms. `PrepareObjectsPerTick` (100) keeps a second paste from
-being read in the same tick, but a single paste bigger than it is still read alone in its tick. See the
-shared change requests below.
+Reading is sliced as well as bringing the roots in. The host reads (deserializes) a paste one group of
+roots at a time: roots that refer to each other (welds, links, wires) are one group, read together so
+their references resolve, and roots that share nothing are each their own group. `PrepareObjectsPerTick`
+(16) caps what all pastes together read per tick, after the paste's first walk over the blueprint for its
+groups, which uses the same budget. These 500 props share nothing, so no tick passes about 22 ms where
+the same paste used to be read in one tick of about 350 ms (before Blueprint's group-sliced reads). A
+single group bigger than the budget (500 welded props, say) is still read alone in its tick; that case
+isn't benchmarked here.
 
 ### 20 stacks of 50 (`BuildkitScaleStackTests`)
 20 sources, each with a queued `StackJob` of 50 chain-welded, no-collided, frozen copies (1000 copies,
@@ -95,9 +102,9 @@ what `StackServerHost.Tick` hands its budget out over.
 |---|---|---|
 | Copies per tick | 32 (`SpawnsPerTickTotal`; `SpawnsPerTick` is 4 per stack) | at most the policy's cap |
 | Ticks until every stack had placed a copy | 3 | within one round of the shared budget, plus one |
-| Tick time, average / p95 / max | 2.4–3.1 / 3.6–4.4 / 4.3–6.3 ms | max 50 ms |
-| Host time per copy (copy, weld and no-collide) | 0.08–0.10 ms | not asserted |
-| All 20 stacks, host time | 78–101 ms over 32 ticks | 1000 ms |
+| Tick time, average / p95 / max | 2.5–3.3 / 4.6–4.8 / 5.5–22.5 ms | max 50 ms |
+| Host time per copy (copy, weld and no-collide) | 0.08–0.11 ms | not asserted |
+| All 20 stacks, host time | 82–106 ms over 32 ticks | 1000 ms |
 
 The server-wide spawn budget keeps a tick at a few milliseconds however many players stack: 64 players
 each stacking 50 take about 100 ticks (1.5 s) to finish, at the same cost per tick.
@@ -105,7 +112,7 @@ each stacking 50 take about 100 ticks (1.5 s) to finish, at the same cost per ti
 ### Memory after create-and-clean cycles (`BuildkitScaleMemoryTests`)
 Each cycle wires 300 gates in chains, runs 10 chips, stacks 50 welded copies, pastes a 100-prop
 blueprint, ticks it all and cleans up the way the rigs do. After one warm-up cycle, three more cycles
-run (about 140 ms each, 160–690 ms for the first). Then 22 host collections (Circuit's live components,
+run (about 165–170 ms each, 190–200 ms for the warm-up). Then 22 host collections (Circuit's live components,
 entries, listeners, sources, queues, readouts, watches and per-owner counts; Chip's machines, failed,
 fresh, resets and turns; Stack's queue and players; Blueprint's sessions, running and queued pastes) and
 the scene's live objects, counted by name, must be back where they were. They are, and the chip
@@ -132,10 +139,5 @@ compile cache stays within `CompileCacheEntries`.
 - **The machine.** Numbers depend on the PC and on what else runs; the budgets leave room for that.
 
 ## Shared change requests
-- **Chip turn order.** The thinker rotation starts at `Tick % Count`, one place later each tick, so with
-  many busy chips per owner each chip runs several ticks in a row and then waits for nearly a full lap
-  (195 ticks for 200 chips here). Resuming after the last chip that got a turn (as Stack's cursor does)
-  would give each chip a turn every `Chips / TurnsPerTick` ticks (about 35 here).
-- **Blueprint paste reading.** A paste is read in one call (about 350 ms for 500 props). Reading big
-  pastes over several ticks, or a smaller default `MaxObjects`, would keep one paste from stalling the
-  server for a third of a second.
+None open. The earlier requests are done: Circuit gives chip turns to the chips that waited longest, and
+Blueprint reads a paste one group of roots per budget, as the Chip and Blueprint sections above show.

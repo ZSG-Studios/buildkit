@@ -71,6 +71,11 @@ public static class BuildkitScaleChipTests
 			scale.Add( "steady_runs_per_chip_min", steady.MinRuns );
 			scale.Add( "steady_runs_per_chip_max", steady.MaxRuns );
 			check.True( steady.EveryChipRan > 0, "every chip got a turn" );
+
+			// Turns go to the chips that waited longest, so until every chip has run, runs differ by at
+			// most one (the tick that gives the last chip its turn may give the first ones a second). A
+			// rotation that only moves its start runs a chip several ticks in a row instead.
+			check.True( steady.MaxRuns - steady.MinRuns <= 1, $"runs per chip stay within one of each other until every chip ran ({steady.MinRuns} to {steady.MaxRuns})" );
 			check.True( steady.RunOps <= policy.OpsPerTick, $"a run stays under the hard quota ({steady.RunOps})" );
 			check.True( steady.Ticks.Average() < SteadyTickBudget, $"a steady tick of 200 busy chips averages {steady.Ticks.Average():0.0} ms (budget {SteadyTickBudget})" );
 			check.Equal( Chips, chips.Count( x => x.Running ), "a chip under the soft quota runs on" );

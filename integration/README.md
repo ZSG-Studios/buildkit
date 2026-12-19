@@ -32,8 +32,8 @@ budgets, how to print the numbers and what can't be measured here.
 | Test | Scenario |
 |---|---|
 | `BuildkitScaleCircuitTests` | 2000 wired gates in 100 chains: building and wiring them, an idle `CircuitSystem` tick, busy ticks where every gate's free input changes under Circuit's work and time budgets, the held-back work settling to the full sums, and removing them. |
-| `BuildkitScaleChipTests` | 200 chips of one owner, each spending just under the soft ops quota per run, then just under the hard quota. Ticks stay within the owner's and the server's chip time, no chip halts, and every chip gets a turn. |
-| `BuildkitScaleBlueprintTests` | A 500-prop area copy and paste: the copy, the paste request (which reads every object) and every tick of the paste drivers, at no more than `PastePerTick` roots per tick. |
+| `BuildkitScaleChipTests` | 200 chips of one owner, each spending just under the soft ops quota per run, then just under the hard quota. Ticks stay within the owner's and the server's chip time, no chip halts, every chip gets a turn, and until each has run the runs per chip differ by at most one. |
+| `BuildkitScaleBlueprintTests` | A 500-prop area copy and paste: the copy, the paste request and every tick of the paste drivers, reading no more than `PrepareObjectsPerTick` objects and bringing in no more than `PastePerTick` roots per tick. |
 | `BuildkitScaleStackTests` | 20 queued stacks of 50 welded, no-collided copies: per-tick copies stay within Stack's per-stack and server-wide spawn budgets, every stack gets its turn, and the tick time stays low. |
 | `BuildkitScaleMemoryTests` | Four create-and-clean cycles of gates, chips, a stack and a paste: every host collection the addons keep, and the scene's live objects by name, are back where they were. |
 
