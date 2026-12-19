@@ -54,6 +54,43 @@ The script compiler accepts a subset of C#, and Sandbox's compiled code can do t
 - Never trust a value from the client. Clamp it, check it, or recompute it on the host.
 - A refusal is a reason code (a phrase key such as `stack.refuse.limit`), sent with `<Prefix>Refuse.Send`. The player sees one short line.
 - Limits and permissions come from `<Prefix>Policy` on the host. Defaults are permissive in Sandbox, and DarkRP Next replaces them.
+- **Buildkit's host time per fixed step is a fixed budget: 8.0 ms in total**, 40% of a 20 ms tick at 50 Hz. That is the sum of the steady lanes below (Circuit gates 2.0, Chip 2.5, Circuit grouping 0.25, Blueprint paste 1.5 and copy 1.0, Stack copies 0.75). The event lanes (Chip `removed` events 2.0, Circuit migration 0.5 and the three removal lanes 1.25, 3.75 ms together) only run after a load, an undo or a mass teardown, and migration and removal skip catch-up steps. Read the tick rate at run time (`Time.Delta` in `OnFixedUpdate`), never hard-code it. Each lane's limit is a `<Prefix>Policy` value, so a host can lower or raise it (0 or less lifts a limit). The worst single step is the lane limits plus one bounded item per active lane: about 8 + 0.1 + 5 + 5.6 + 0.3 + 3 × 1 ≈ 22 ms on harness numbers.
+
+| Lane | Policy value (default) | Owner | Item cap (the one item always admitted) |
+|---|---|---|---|
+| Circuit gates | `CircuitPolicy.MaxWorkMsPerTick` 2.0 ms, `MaxWorkMsPerOwnerPerTick` 1.0 | circuit | one gate evaluation ≈ 0.023 ms; `MaxEvaluationsPerTick` and `MaxWorkPerTick` 4000 stay as guards |
+| Chip | `CircuitChipPolicy.ServerTimePerTickMs` 2.5 ms, `OwnerTimePerTickMs` 1.0 | circuit | one run: `TimePerRunMs` 5, `OpsPerTick` 1200 |
+| Chip `removed` events | `CircuitChipPolicy.RemovedEventMsPerTick` 2.0 ms | circuit | one run |
+| Circuit removal | `CircuitPolicy.RemovalMsPerTick` 0.5 ms | circuit | one root |
+| Circuit grouping | `CircuitPolicy.GroupMsPerTick` 0.25 ms, `GroupChecksPerTick` 32 | circuit | one check |
+| Circuit migration (Bulk) | `CircuitPolicy.MigrationMsPerTick` 0.5 ms, `MigrationsPerTick` 32 | circuit | one wire |
+| Blueprint paste (Bulk) | `BlueprintPolicy.PasteMsPerTick` 1.5 ms; `ServerPasteObjectsPerTick` 32, `PrepareObjectsPerTick` 8 | blueprint | one read slice: `ReadSliceObjects` 8 (refused past `MaxGroupObjects` 24) |
+| Blueprint copy (Bulk) | `BlueprintPolicy.CopyMsPerTick` 1.0 ms | blueprint | one batch of `CopySliceRoots` 16 |
+| Blueprint removal | `BlueprintPolicy.RemovalMsPerTick` 0.5 ms | blueprint | one root |
+| Stack copies (Bulk) | `StackPolicy.CopyMsPerTick` 0.75 ms; `SpawnsPerTickTotal` 16, `SpawnsPerTick` 4 | stack | one copy ≈ 0.3 ms |
+| Stack removal | `StackPolicy.RemovalMsPerTick` 0.25 ms | stack | one root |
+| Align requests | `AlignPolicy.MaxRequestsPerTickTotal` 8 per step server-wide, `MaxRequestsPerSecond` 10 per player | align | one request |
+| Removal objects (every addon with a queue) | `<Prefix>Policy.RemoveObjectsPerTick` 64 objects, `ImmediateRoots` 8 | each | counts descendants and ManualLink partners |
+
+The undo burst at hand-over draws from the addon's removal window for the current step, not extra time. Work done in RPCs is carried into the next window of its lane, at most one full limit. Client wire drawing (`CircuitWireDrawer`, 256 near tests and 2000 lines per frame) is client time and isn't in the total.
+
+## Heavy work runs inside a budget
+The stamped host-only helpers in `Assets/<addon>/Server/` (from `shared/server/`) do the bookkeeping: `<Prefix>Clock`, `<Prefix>TickBudget`, `<Prefix>TickMeter`, `<Prefix>Owners`, `<Prefix>OwnerRing`, and `<Prefix>RemovalQueue`/`<Prefix>Removal` (not in Align).
+- **Every per-tick loop runs in a `<Prefix>TickBudget` lane** whose limit comes from the Policy. Open it once per step with `Begin( limit, skip )` and check `Has()` before each item; time items with `Mark()`/`Charge()`. The first item of a window always runs, later items only while time is left, so a lane never spends more than its limit plus one item. A cheap sweep may check `Has()` every 16 items and charge once per batch.
+- **Every item kind has a stated hard cap** (objects per read slice, ops per chip run, objects per removal step …), written in the Policy and the README, so "limit plus one item" is a number.
+- **RPC work calls `ChargeOutside( ms )`.** It is taken from the lane's next window, at most one full limit.
+- **Bulk and Removal lanes skip catch-up steps.** The addon's fixed update calls `<Prefix>TickMeter.BeginTick( Time.Delta * 1000 )` first and `EndTick()` last; `BeginTick` returns true when the engine runs a second step in the same frame, and those lanes open with `skip` set.
+- **Turns go round by owner** with `<Prefix>OwnerRing`: serve `At( 0 )`, then `Served( owner )`, so each step starts after the last owner served. An owner leaves the ring when its queue empties.
+- **Never destroy more than `ImmediateRoots` roots in one call.** Hand a bigger batch to `<Prefix>Removal.Take`. The queue sets `GameObjectFlags.NotSaved` and freezes bodies at once, then destroys whole roots, newest first, owner by owner, inside the addon's removal lane and its `RemoveObjectsPerTick` cap, and runs one step at once as the undo burst. Send the addon's `removing` notice when 32 or more roots were taken. Pending objects still count toward Sandbox's prop limits until they are gone.
+- **Never cancel a Sandbox undo entry** (it would get stuck). Remove the hidden bundle holder as usual and queue its members.
+- **A root flagged `NotSaved` that the addon didn't create itself is not a target.** Every selector and target check in every addon refuses it, so a pending root from any addon is out of reach without a shared tag or type.
+- **Read time only through `<Prefix>Clock.Now()`**, never a Stopwatch of your own or `Time.Now` for budgets, so tests can drive time with `<Prefix>Clock.State().Override` (and clear it in a finally block).
+- **Simulated owners only through `<Prefix>Owners`, in tests.** Production code asks `<Prefix>Owners.Connected( id )` and `KeyOf( go, fallback )` instead of `Connection` directly; only tests write to the seam, and they `Clear()` it afterwards. Scripts can't create a `Connection`.
+- Engine facts: `GameObject.Destroy()` is deferred to the start of the next frame (the object reports `IsDestroyed` at once). The engine docs don't say `DestroyImmediate` sends the network destroy the way `Destroy` does, so the removal queue uses `Destroy()`; its time charge is only the call, and the per-step object cap bounds the deferred work, which lands untimed at the start of the next frame. A `NotSaved` child is left out of its parent's `Serialize()`, and a `NotSaved` object's own `Serialize()` returns null (both recorded by `<Prefix>RemovalTests`). A script hotload loses the removal queue (dev only); its roots stay frozen and `NotSaved` until the scene ends.
+- Open items:
+  - Sandbox's `UndoSystem.Entry.Run`, `CleanupSystem` and the Duplicator's undo destroy everything in one frame, and `UndoSystem` is internal, so those stay one-frame; Buildkit only makes each object cheaper.
+  - Circuit uses `ManualLink`'s public `SignalSource`/`SignalTarget` as a StampWire sentinel; ask Facepunch for a contraption edge that can't be stamped.
+  - Whether `DestroyImmediate` on a network-spawned root sends the network destroy needs a real client (`-joinlocal`).
 
 ## Names
 - ✔ Every top-level type starts with the addon prefix: `Circuit`, `Blueprint`, `Stack`, `Align` (interfaces: `ICircuit…`).
@@ -63,7 +100,12 @@ The script compiler accepts a subset of C#, and Sandbox's compiled code can do t
 - **Stable forever once released:** `[ClassName]`, component class names, `[Property]` names, port ids and phrase keys. Saves and blueprints depend on them.
 
 ## Shared look
-- ✔ Anything shared between the addons is written once in `shared/*.tmpl` and stamped into each addon by `tools/Sync-Shared.ps1`. Never hand-edit a generated `<Prefix>Kit.csx`.
+- ✔ Anything shared between the addons is written once in `shared/` and stamped into each addon by `tools/Sync-Shared.ps1`, which replaces `{{Prefix}}`, `{{Addon}}` and `{{Folder}}`. Never hand-edit a generated file:
+  - `shared/*.tmpl` → `Assets/<addon>/Shared/<Prefix><Name>` (`<Prefix>Kit.csx`, sent to everyone);
+  - `shared/server/*.tmpl` → `Assets/<addon>/Server/<Prefix><Name>` (host only, addons only);
+  - `shared/tests/*.tmpl` → `Tests/<Prefix><Name>` (every addon and integration);
+  - `shared/addon-tests/*.tmpl` → `Tests/<Prefix><Name>` (addons only, testing the `shared/server` helpers).
+  - An addon's `Skip` list in `Sync-Shared.ps1` leaves out templates it has no use for (Align: the removal queue and the owner ring, and their tests).
 - See [Style.md](Style.md) for how the tools look and behave.
 
 ## Docs and commits

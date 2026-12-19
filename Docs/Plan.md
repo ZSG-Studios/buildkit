@@ -133,3 +133,17 @@ Phase 0 → (Phase 1 Align and Stack ∥ Phase 2 Circuit core) → (Phase 3 Blue
 - **Chip:** counter, hologram spinner and chat command samples. An infinite loop hits the quota without stalling the server.
 - **UI:** all four addons appear side by side in the tool menu with the same hint row, ghost tint and sheets, checked at 16:9, 4:3 and 21:9.
 - Run the `sbox-publishing` skill before any Workshop upload, and only publish when the user says so.
+
+## Performance at 64 players: fixed budgets, small items, sliced removal, fewer objects
+Goal: no single frame stalls from Buildkit on a 64-player server, a bounded total host cost per fixed step (8.0 ms, see [Rules.md](Rules.md) "The host decides"), far fewer networked objects, and measured proof. The rules are in Rules.md "Heavy work runs inside a budget".
+
+- **P1:** the shared host helpers (`shared/server`: clock, tick budget, tick meter, owner seam, owner ring, removal queue) and their stamped tests; budgets, the owner ring and sliced removal in Stack and Blueprint; the owner seam and meters everywhere.
+- **P2:** Circuit wires as data (one grouping link pair per root pair, one undo token per click, one wire drawer per scene), bus and teardown fixes; Blueprint sliced copy and strongly-connected-group reads, or their documented fallbacks.
+- **P3, after data from a real server:** the hologram network set, adaptive or shared budgets, frame-driven tests and real `-joinlocal` runs. Not automated until then.
+
+Migration order:
+1. Shared foundation first: `Sync-Shared.ps1` (`shared/server`, `shared/addon-tests`, `{{Folder}}`, the Skip list), the helper templates and Rules.md. Stamping only adds new files to the addons.
+2. Then in parallel, each in its own folder: Stack (budgets, ring by owner, one undo listener, sliced removal, chain no-collide); Blueprint B1 (budgets, ring, the paste RPC always enqueues, sliced removal, selector skips, then the split-read and copy-merge verification tests); Align (a server-wide per-step request cap, owner seam, meter); Circuit C1 (gate and chip budgets and defaults, chip owner ring, removed-event budget, hologram removal, bus teardown, owner seam).
+3. Integration alongside step 2: crowd fairness tests as each addon's owner seam lands.
+4. After C1 and B1: Circuit C2 (wires as data, grouping, token undo, drawer, migration) with its integration test changes in the same series; Blueprint B2 (split reads, sliced copy) rebased on C2's wire format.
+5. Last: the scale crowd benchmark and `Scale.md` numbers with `-Scale`, then the manual `-joinlocal` run.
