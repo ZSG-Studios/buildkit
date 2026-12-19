@@ -1,6 +1,8 @@
 # Stack changelog
 
 ## Unreleased
+- Wave 4:
+  - README: in Limits, "went away" means the toolgun or the pawn; a disconnect isn't counted (Sandbox forgets departed players). Known limits now list that, that the tests can't watch Sandbox count copies, and the two test hooks on the host state.
 - Wave 3:
   - The tool's status shows a running stack's progress as numbers ("12/40", new synced `PendingTotal`), like Blueprint's paste.
   - The crosshair turns red over a prop that isn't yours (the host already refused it).
