@@ -18,23 +18,24 @@ public static class BlueprintUploadTests
 			var origin = new Transform( a.WorldPosition );
 			var text = BlueprintData.Write( DuplicationData.CreateFromObjects( new[] { a, b, c }, origin ), origin );
 
-			check.Equal( "blueprint.refuse.no_copy", world.Paste( world.PasteAt( new Vector3( 0f, 0f, 300f ) ) ).Reason, "nothing to paste before an upload" );
+			check.Equal( "blueprint.refuse.no_copy", world.Paste( new Vector3( 0f, 0f, 300f ) ), "nothing to paste before an upload" );
 
 			// Small chunks so the upload takes several messages.
 			policy.ChunkChars = 1000;
-			var result = Upload( world, text, 1000 );
-			check.True( result is { Done: true, Count: 3 }, "a whole upload is ready with its three objects" );
+			check.True( text.Length > 2000, "the test blueprint spans several chunks" );
+			check.Equal( null, world.Upload( text, 1000 ), "a whole upload is accepted" );
+			check.True( world.LastDone, "it is ready after the last chunk" );
+			check.Equal( 3, world.LastCount, "with its three objects" );
 
-			var pasted = world.Paste( world.PasteAt( new Vector3( 0f, 0f, 300f ) ) );
-			check.Equal( null, pasted.Reason, "an uploaded blueprint pastes" );
-			check.Equal( 3, pasted.Total, "with all its objects" );
-			world.Job?.RunToEnd();
+			check.Equal( null, world.Paste( new Vector3( 0f, 0f, 300f ) ), "an uploaded blueprint pastes" );
+			check.Equal( 3, world.LastTotal, "with all its objects" );
+			world.RunPaste();
 
 			// A partial upload is not ready
 			var chunks = BlueprintChunks.Split( text, 1000 );
 			hooks.UploadBegin( world.Caller, text.Length, chunks.Count );
 			var partial = hooks.UploadChunk( world.Caller, 0, chunks[0] );
-			check.True( partial is { Refused: false, Done: false }, "a first chunk is accepted but not done" );
+			check.True( !partial.Refused && !partial.Done, "a first chunk is accepted but not done" );
 			check.Equal( 1, partial.Count, "it counts the chunks in" );
 
 			// Limits
@@ -49,22 +50,18 @@ public static class BlueprintUploadTests
 			check.Equal( "blueprint.refuse.bad_transfer", hooks.UploadChunk( world.Caller, chunks.Count, "x" ).Reason, "a chunk past the end is refused" );
 
 			policy.MaxObjects = 2;
-			check.Equal( "blueprint.refuse.too_many", Upload( world, text, 1000 ).Reason, "a blueprint over the object limit is refused" );
+			check.Equal( "blueprint.refuse.too_many", world.Upload( text, 1000 ), "a blueprint over the object limit is refused" );
 			policy.MaxObjects = 500;
 
-			var junk = new string( 'x', 1500 );
-			check.Equal( "blueprint.refuse.bad_file", Upload( world, junk, 1000 ).Reason, "an upload that isn't a blueprint is refused" );
-
-			var empty = "{\"Objects\":[]}";
-			check.Equal( "blueprint.refuse.bad_file", Upload( world, empty, 1000 ).Reason, "an empty blueprint is refused" );
+			check.Equal( "blueprint.refuse.bad_file", world.Upload( new string( 'x', 1500 ), 1000 ), "an upload that isn't a blueprint is refused" );
+			check.Equal( "blueprint.refuse.bad_file", world.Upload( "{\"Objects\":[]}", 1000 ), "an empty blueprint is refused" );
 
 			// The last good blueprint is still held after refused uploads
-			world.Job?.RunToEnd();
-			check.Equal( null, world.Paste( world.PasteAt( new Vector3( 0f, 0f, 600f ) ) ).Reason, "the last good blueprint still pastes" );
-			world.Job?.RunToEnd();
+			check.Equal( null, world.Paste( new Vector3( 0f, 0f, 600f ) ), "the last good blueprint still pastes" );
+			world.RunPaste();
 
-			check.True( hooks.Clear( world.Caller ) is { Done: true }, "Clear succeeds" );
-			check.Equal( "blueprint.refuse.no_copy", world.Paste( world.PasteAt( new Vector3( 0f, 0f, 900f ) ) ).Reason, "after Clear there is nothing to paste" );
+			check.True( hooks.Clear( world.Caller ).Done, "Clear succeeds" );
+			check.Equal( "blueprint.refuse.no_copy", world.Paste( new Vector3( 0f, 0f, 900f ) ), "after Clear there is nothing to paste" );
 		}
 		finally
 		{
@@ -72,22 +69,5 @@ public static class BlueprintUploadTests
 		}
 
 		return check.Result();
-	}
-
-	static BlueprintResult Upload( BlueprintTestWorld world, string text, int size )
-	{
-		var hooks = BlueprintHost.Hooks();
-		var chunks = BlueprintChunks.Split( text, size );
-		var begin = hooks.UploadBegin( world.Caller, text.Length, chunks.Count );
-		if ( begin.Refused ) return begin;
-
-		BlueprintResult last = null;
-		for ( var i = 0; i < chunks.Count; i++ )
-		{
-			last = hooks.UploadChunk( world.Caller, i, chunks[i] );
-			if ( last.Refused ) return last;
-		}
-
-		return last;
 	}
 }

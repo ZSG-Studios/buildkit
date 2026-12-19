@@ -9,7 +9,7 @@ public sealed class BlueprintHostHooks
 	/// Copies the requested selection into the caller's host-side blueprint. The result's Text is the
 	/// blueprint JSON to send back to the player, Count the root objects copied.
 	/// </summary>
-	public System.Func<BlueprintCopyRequest, BlueprintResult> Copy { get; set; }
+	public System.Func<BlueprintSelection, BlueprintResult> Copy { get; set; }
 
 	/// <summary>
 	/// Starts an upload from the caller: (caller, total characters, chunk count).

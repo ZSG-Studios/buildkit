@@ -2,6 +2,8 @@
 /// Test-only helper: builds props, links and welds in their own lane of the world near the local
 /// player, runs Blueprint's host hooks as the local connection, and removes everything afterwards.
 /// Each test uses a different lane so area selections never see another test's objects.
+/// Its members only use engine types in their signatures: a script file can't be unloaded while a
+/// loaded file names its types there, so tests name Blueprint's types only inside method bodies.
 /// </summary>
 public sealed class BlueprintTestWorld
 {
@@ -31,8 +33,8 @@ public sealed class BlueprintTestWorld
 		var origin = player.IsValid() ? player.WorldPosition : Vector3.Zero;
 		Base = origin + new Vector3( 300f, lane * 600f, 1200f );
 
-		BlueprintPasteRunner.StopAll( Game.ActiveScene );
-		BlueprintSessions.Forget( Connection.Local );
+		BlueprintPasteDriver.StopAll( Game.ActiveScene );
+		BlueprintCallers.Forget( Connection.Local );
 		BlueprintPolicy.Current().Reset();
 		BlueprintPolicy.Current().PasteCooldown = 0f;
 	}
@@ -96,57 +98,131 @@ public sealed class BlueprintTestWorld
 	}
 
 	/// <summary>
-	/// Copies through the host hook, aimed at <paramref name="target"/>'s position.
+	/// Root objects in the last copy or upload.
 	/// </summary>
-	public BlueprintResult Copy( GameObject target, float yaw = 0f )
+	public int LastCount { get; set; }
+
+	/// <summary>
+	/// The blueprint JSON of the last copy.
+	/// </summary>
+	public string LastText { get; set; }
+
+	/// <summary>
+	/// Roots the last paste will create.
+	/// </summary>
+	public int LastTotal { get; set; }
+
+	/// <summary>
+	/// Whether the last upload finished.
+	/// </summary>
+	public bool LastDone { get; set; }
+
+	/// <summary>
+	/// Copies <paramref name="target"/> and what's connected through the host hook, aimed at its position.
+	/// Returns the refusal reason or null; the result goes in <see cref="LastCount"/> and <see cref="LastText"/>.
+	/// </summary>
+	public string Copy( GameObject target, float yaw = 0f )
 	{
-		return BlueprintHost.Hooks().Copy( new BlueprintCopyRequest
+		var result = BlueprintHost.Hooks().Copy( new BlueprintSelection
 		{
 			Caller = Caller,
 			Target = target,
 			Point = target.IsValid() ? target.WorldPosition : Base,
-			Yaw = yaw,
-			Mode = BlueprintSelectMode.Connected
+			Yaw = yaw
 		} );
+
+		LastCount = result.Count;
+		LastText = result.Text;
+		return result.Reason;
 	}
 
 	/// <summary>
-	/// Copies an area through the host hook.
+	/// Copies an area around <paramref name="offset"/> through the host hook; the refusal reason or null.
 	/// </summary>
-	public BlueprintResult CopyArea( Vector3 offset, float size, bool connected )
+	public string CopyArea( Vector3 offset, float size, bool connected )
 	{
-		return BlueprintHost.Hooks().Copy( new BlueprintCopyRequest
+		var result = BlueprintHost.Hooks().Copy( new BlueprintSelection
 		{
 			Caller = Caller,
 			Point = Base + offset,
-			Mode = BlueprintSelectMode.Area,
+			Area = true,
 			AreaSize = size,
 			AreaConnected = connected
 		} );
+
+		LastCount = result.Count;
+		return result.Reason;
 	}
 
 	/// <summary>
-	/// A paste request at <paramref name="offset"/> from <see cref="Base"/>, frozen and keeping constraints.
+	/// Starts a paste through the host hook at <paramref name="offset"/> from <see cref="Base"/> (null for
+	/// no aim point), remembering what it creates. Returns the refusal reason or null.
 	/// </summary>
-	public BlueprintPasteRequest PasteAt( Vector3 offset, float yaw = 0f )
+	public string Paste( Vector3? offset, float yaw = 0f, bool frozen = true, bool original = false, bool constraints = true )
 	{
-		return new BlueprintPasteRequest { Caller = Caller, Player = Player, Point = Base + offset, Yaw = yaw };
+		var result = BlueprintHost.Hooks().Paste( new BlueprintPasteRequest
+		{
+			Caller = Caller,
+			Player = Player,
+			Point = offset is { } at ? Base + at : null,
+			Yaw = yaw,
+			Frozen = frozen,
+			AtOriginal = original,
+			KeepConstraints = constraints
+		} );
+
+		LastTotal = result.Total;
+		if ( !result.Refused ) made.AddRange( PastedRoots() );
+		return result.Reason;
 	}
 
 	/// <summary>
-	/// Pastes through the host hook and remembers what it creates for cleanup.
+	/// Pastes and runs the paste to the end at once. Returns the pasted roots, empty when refused.
 	/// </summary>
-	public BlueprintResult Paste( BlueprintPasteRequest request )
+	public List<GameObject> PasteNow( Vector3? offset, float yaw = 0f, bool frozen = true, bool original = false, bool constraints = true )
 	{
-		var result = BlueprintHost.Hooks().Paste( request );
-		if ( Job is { } job ) made.AddRange( job.Roots );
-		return result;
+		if ( Paste( offset, yaw, frozen, original, constraints ) is not null ) return new List<GameObject>();
+
+		RunPaste();
+		return PastedRoots().Where( x => x.IsValid() ).ToList();
 	}
 
 	/// <summary>
-	/// The caller's current paste job on the host.
+	/// Every root of the caller's current or last paste.
 	/// </summary>
-	public BlueprintPasteJob Job => BlueprintSessions.For( Caller )?.Job;
+	public List<GameObject> PastedRoots() => BlueprintCallers.For( Caller )?.Job?.Roots.ToList() ?? new List<GameObject>();
+
+	/// <summary>
+	/// Runs the caller's current paste to the end.
+	/// </summary>
+	public void RunPaste() => BlueprintCallers.For( Caller )?.Job?.RunToEnd();
+
+	/// <summary>
+	/// Uploads <paramref name="text"/> in chunks of <paramref name="size"/> through the host hooks.
+	/// Returns the first refusal or null; <see cref="LastDone"/> and <see cref="LastCount"/> come from
+	/// the last chunk.
+	/// </summary>
+	public string Upload( string text, int size )
+	{
+		LastDone = false;
+		LastCount = 0;
+
+		var hooks = BlueprintHost.Hooks();
+		var chunks = BlueprintChunks.Split( text, size );
+		var begin = hooks.UploadBegin( Caller, text.Length, chunks.Count );
+		if ( begin.Refused ) return begin.Reason;
+
+		for ( var i = 0; i < chunks.Count; i++ )
+		{
+			var result = hooks.UploadChunk( Caller, i, chunks[i] );
+			if ( result.Refused ) return result.Reason;
+
+			LastDone = result.Done;
+			LastCount = result.Count;
+		}
+
+		return null;
+	}
 
 	/// <summary>
 	/// Remembers <paramref name="objects"/> for cleanup.
@@ -158,8 +234,8 @@ public sealed class BlueprintTestWorld
 	/// </summary>
 	public void Clean()
 	{
-		BlueprintPasteRunner.StopAll( Game.ActiveScene );
-		BlueprintSessions.Forget( Caller );
+		BlueprintPasteDriver.StopAll( Game.ActiveScene );
+		BlueprintCallers.Forget( Caller );
 		BlueprintPolicy.Current().Reset();
 
 		foreach ( var go in made )

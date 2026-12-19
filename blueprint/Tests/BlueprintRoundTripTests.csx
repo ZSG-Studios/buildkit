@@ -26,17 +26,17 @@ public static class BlueprintRoundTripTests
 			world.Link( a, b );
 			world.Weld( a, b );
 
-			var copied = world.Copy( a );
-			check.Equal( null, copied.Reason, "the copy is allowed" );
-			check.Equal( 2, copied.Count, "the copy takes both connected props" );
-			check.True( BlueprintData.Read( copied.Text ) is not null, "the copy comes back as blueprint JSON" );
+			check.Equal( null, world.Copy( a ), "the copy is allowed" );
+			check.Equal( 2, world.LastCount, "the copy takes both connected props" );
+			var data = BlueprintData.Read( world.LastText );
+			check.True( data is not null, "the copy comes back as blueprint JSON" );
+			if ( data is null ) return check.Result();
 
 			var offset = new Vector3( 0f, 0f, 300f );
-			var result = world.Paste( world.PasteAt( offset ) );
-			check.Equal( null, result.Reason, "the paste is allowed" );
-			check.Equal( 2, result.Total, "the paste will create two roots" );
+			check.Equal( null, world.Paste( offset ), "the paste is allowed" );
+			check.Equal( 2, world.LastTotal, "the paste will create two roots" );
 
-			var job = world.Job;
+			var job = BlueprintCallers.For( world.Caller ).Job;
 			check.True( job is not null, "the paste is queued" );
 			if ( job is null ) return check.Result();
 			job.RunToEnd();
@@ -51,8 +51,7 @@ public static class BlueprintRoundTripTests
 			check.True( newA.Id != a.Id && newB.Id != b.Id, "the pasted props have new ids" );
 
 			// The copy origin is a's position, so the paste puts a at the aim point lifted by the bounds.
-			var bounds = BlueprintData.Read( copied.Text ).Bounds;
-			var expectedA = world.Base + offset + Vector3.Up * -bounds.Mins.z;
+			var expectedA = world.Base + offset + Vector3.Up * -data.Bounds.Mins.z;
 			check.Near( expectedA, newA.WorldPosition, 0.1f, "a lands at the placement" );
 			check.Near( b.WorldPosition - a.WorldPosition, newB.WorldPosition - newA.WorldPosition, 0.1f, "b keeps its offset from a" );
 			check.Near( 30f, newB.WorldRotation.Angles().yaw, 0.1f, "b keeps its rotation" );

@@ -20,7 +20,7 @@ public static class BlueprintBlocklist
 			or PostProcessVolume or DefaultTonemapping
 			or ScreenPanel or WorldInput or AudioListener or Voice
 			or CameraViewSystem or DeathCameraTarget
-			or MoviePlayer or ActionsInvoker or Sandbox.ActionGraphs.IActionComponent
+			or MoviePlayer or ActionsInvoker
 			or NetworkHelper or SpawnPoint or PlayerController
 			or Player or PlayerData or PlayerInventory or PlayerLoadout or PlayerStats
 			or PlayerObserver or PlayerCarry or PlayerFlashlight or PlayerDamageIndicators or PlayerFallDamage;

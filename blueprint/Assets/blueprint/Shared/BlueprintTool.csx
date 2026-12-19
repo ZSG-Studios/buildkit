@@ -3,7 +3,8 @@ using Sandbox.UI;
 /// <summary>
 /// Copy, save and paste whole contraptions. Secondary copies (connected or area), primary pastes the
 /// held blueprint, reload lets it go. The browser sheet saves and loads blueprint files.
-/// Every action is decided on the host through <see cref="BlueprintHost"/>.
+/// Every action is decided on the host through <see cref="BlueprintHost"/>. The owner's held blueprint,
+/// download and ghost live in <see cref="BlueprintClipboard"/>.
 /// </summary>
 [Title( "#blueprint.tool.name" )]
 [Icon( "architecture" )]
@@ -17,10 +18,10 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	public override string Description => "#blueprint.tool.description";
 
 	/// <summary>
-	/// How a copy chooses its objects.
+	/// Copy everything in a box around the aim point instead of the aimed object and what's connected to it.
 	/// </summary>
-	[Property, Group( "#blueprint.group.copy" ), Title( "#blueprint.setting.select_mode" )]
-	public BlueprintSelectMode SelectMode { get; set; } = BlueprintSelectMode.Connected;
+	[Property, Group( "#blueprint.group.copy" ), Title( "#blueprint.setting.area_select" )]
+	public bool AreaSelect { get; set; }
 
 	/// <summary>
 	/// The edge length of the area selection box.
@@ -72,29 +73,28 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	/// </summary>
 	[Sync( SyncFlags.FromHost )] public int TransferMaxChars { get; set; }
 
-	readonly BlueprintAssembler download = new();
-	readonly BlueprintGhost ghost = new();
-	BlueprintData copy;
 	int undoGroup;
 	bool uploadRefused;
 
 	/// <summary>
 	/// The blueprint this player holds, as JSON, or null. Only the owner has it.
 	/// </summary>
-	public string CopyText => copy?.Text;
+	public string CopyText => BlueprintClipboard.For( this ).Data?.Text;
 
 	/// <summary>
-	/// The blueprint this player holds, or null. Only the owner has it.
+	/// How many root objects the held blueprint has, 0 when none is held.
 	/// </summary>
-	public BlueprintData Copy => copy;
+	public int CopyCount => BlueprintClipboard.For( this ).Data?.Count ?? 0;
+
+	bool Holding => BlueprintClipboard.For( this ).Data is not null;
 
 	protected override void OnStart()
 	{
 		base.OnStart();
 
-		RegisterAction( ToolInput.Primary, () => copy is null ? null : "#blueprint.hint.paste", OnPaste );
-		RegisterAction( ToolInput.Secondary, () => SelectMode == BlueprintSelectMode.Area ? "#blueprint.hint.copy_area" : "#blueprint.hint.copy", OnCopy );
-		RegisterAction( ToolInput.Reload, () => copy is null ? null : "#blueprint.hint.clear", OnClear );
+		RegisterAction( ToolInput.Primary, () => Holding ? "#blueprint.hint.paste" : null, OnPaste );
+		RegisterAction( ToolInput.Secondary, () => AreaSelect ? "#blueprint.hint.copy_area" : "#blueprint.hint.copy", OnCopy );
+		RegisterAction( ToolInput.Reload, () => Holding ? "#blueprint.hint.clear" : null, OnClear );
 	}
 
 	/// <summary>
@@ -103,7 +103,7 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	public void BuildSettingsSheet( Panel body ) => BlueprintBrowser.Build( body, this );
 
 	/// <summary>
-	/// The paste progress, or how many objects the held blueprint has.
+	/// The paste progress, the download progress, or how many objects the held blueprint has.
 	/// </summary>
 	public override ToolStatus? Status
 	{
@@ -112,11 +112,12 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 			if ( PasteTotal > 0 && PasteDone < PasteTotal )
 				return new ToolStatus( Phrase( "blueprint.status.pasting", "done", PasteDone, "total", PasteTotal ) );
 
+			var download = BlueprintClipboard.For( this ).Download;
 			if ( download.IsActive )
 				return new ToolStatus( Phrase( "blueprint.status.receiving", "percent", (int)(download.Progress * 100), "total", 100 ) );
 
-			if ( copy is not null )
-				return new ToolStatus( Phrase( "blueprint.status.holding", "count", copy.Count, "total", copy.Count ) );
+			if ( Holding )
+				return new ToolStatus( Phrase( "blueprint.status.holding", "count", CopyCount, "total", CopyCount ) );
 
 			return null;
 		}
@@ -131,7 +132,7 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	public override void OnControl()
 	{
 		var select = TraceSelect();
-		IsValidState = copy is not null ? CanPlace( select ) : CanCopy( select );
+		IsValidState = Holding ? CanPlace( select ) : CanCopy( select );
 
 		base.OnControl();
 	}
@@ -139,10 +140,15 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	bool CanCopy( SelectionPoint select )
 	{
 		if ( !select.IsValid() ) return false;
-		return SelectMode == BlueprintSelectMode.Area || (!select.IsWorld && !select.IsPlayer);
+		return AreaSelect || (!select.IsWorld && !select.IsPlayer);
 	}
 
-	bool CanPlace( SelectionPoint select ) => PasteAtOriginal ? copy.Origin is not null : select.IsValid();
+	bool CanPlace( SelectionPoint select )
+	{
+		var held = BlueprintClipboard.For( this ).Data;
+		if ( held is null ) return false;
+		return PasteAtOriginal ? held.Origin is not null : select.IsValid();
+	}
 
 	protected override void OnUpdate()
 	{
@@ -173,19 +179,22 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	{
 		var select = TraceSelect();
 
-		if ( SelectMode == BlueprintSelectMode.Area && select.IsValid() )
+		if ( AreaSelect && select.IsValid() )
 			DebugOverlay.Box( BBox.FromPositionAndSize( select.WorldPosition(), AreaSize ), BlueprintLook.Accent );
 
-		if ( copy is null ) return;
+		var clipboard = BlueprintClipboard.For( this );
+		var held = clipboard.Data;
+		if ( held is null ) return;
 
 		if ( PasteAtOriginal )
 		{
-			if ( copy.Origin is { } origin ) ghost.Draw( DebugOverlay, origin, BlueprintLook.Ghost( true ) );
+			if ( held.Origin is { } origin ) clipboard.Ghost.Draw( DebugOverlay, origin, BlueprintLook.Ghost( true ) );
 			return;
 		}
 
 		if ( !select.IsValid() ) return;
-		ghost.Draw( DebugOverlay, BlueprintPlacement.OnSurface( select.WorldPosition(), EyeYaw(), copy.Bounds ), BlueprintLook.Ghost( IsValidState ) );
+		var at = BlueprintPlacement.OnSurface( select.WorldPosition(), EyeYaw(), held.Bounds );
+		clipboard.Ghost.Draw( DebugOverlay, at, BlueprintLook.Ghost( IsValidState ) );
 	}
 
 	float EyeYaw() => Player.IsValid() ? Player.EyeTransform.Rotation.Angles().yaw : 0f;
@@ -204,9 +213,10 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 		var maxChars = TransferMaxChars > 0 ? TransferMaxChars : BlueprintPolicy.Current().MaxChars;
 		if ( text.Length > maxChars ) return "blueprint.refuse.too_big";
 
-		SetCopy( data );
+		BlueprintClipboard.For( this ).Hold( data );
 
-		var chunks = BlueprintChunks.Split( text, ChunkChars() );
+		var chunkChars = TransferChunkChars > 0 ? TransferChunkChars : BlueprintPolicy.Current().ChunkChars;
+		var chunks = BlueprintChunks.Split( text, chunkChars );
 		StartUpload( text.Length, chunks.Count );
 		for ( var i = 0; i < chunks.Count; i++ )
 			SendUploadChunk( i, chunks[i] );
@@ -214,20 +224,12 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 		return null;
 	}
 
-	int ChunkChars() => TransferChunkChars > 0 ? TransferChunkChars : BlueprintPolicy.Current().ChunkChars;
-
-	void SetCopy( BlueprintData data )
-	{
-		copy = data;
-		ghost.Load( data );
-	}
-
 	void OnCopy()
 	{
 		var select = TraceSelect();
 		if ( !CanCopy( select ) ) return;
 
-		RequestCopy( select, EyeYaw(), SelectMode == BlueprintSelectMode.Area, AreaSize, AreaConnected );
+		RequestCopy( select, EyeYaw(), AreaSelect, AreaSize, AreaConnected );
 	}
 
 	/// <summary>
@@ -252,13 +254,13 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 		}
 
 		var hook = BlueprintHost.Hooks().Copy;
-		var result = hook is null ? BlueprintResult.Refuse( "blueprint.refuse.unavailable" ) : hook( new BlueprintCopyRequest
+		var result = hook is null ? BlueprintResult.Refuse( "blueprint.refuse.unavailable" ) : hook( new BlueprintSelection
 		{
 			Caller = caller,
 			Target = point.GameObject,
 			Point = point.WorldPosition(),
 			Yaw = yaw,
-			Mode = area ? BlueprintSelectMode.Area : BlueprintSelectMode.Connected,
+			Area = area,
 			AreaSize = areaSize,
 			AreaConnected = areaConnected
 		} );
@@ -282,30 +284,10 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	[Rpc.Owner( NetFlags.HostOnly )]
 	void ReceiveDownload( int index, int count, int length, string chunk )
 	{
-		// Every chunk but the last is full, so the first one says the host's chunk size.
-		if ( index == 0 )
-		{
-			var maxChars = Math.Max( TransferMaxChars, BlueprintPolicy.Current().MaxChars );
-			var reason = download.Begin( length, count, maxChars, chunk?.Length ?? 0 );
-			if ( reason is not null )
-			{
-				Notices.AddNotice( "block", BlueprintLook.Invalid, Game.Language.GetPhrase( reason ), 3 );
-				return;
-			}
-		}
-
-		if ( !download.IsActive ) return;
-		if ( download.Add( index, chunk ) is { } refused )
-		{
+		var maxChars = Math.Max( TransferMaxChars, BlueprintPolicy.Current().MaxChars );
+		var refused = BlueprintClipboard.For( this ).Receive( index, count, length, chunk, maxChars );
+		if ( refused is not null )
 			Notices.AddNotice( "block", BlueprintLook.Invalid, Game.Language.GetPhrase( refused ), 3 );
-			return;
-		}
-
-		if ( !download.IsComplete ) return;
-
-		var data = BlueprintData.Read( download.Text() );
-		download.Reset();
-		if ( data is not null ) SetCopy( data );
 	}
 
 	/// <summary>
@@ -353,8 +335,6 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 
 	void OnPaste()
 	{
-		if ( copy is null ) return;
-
 		var select = TraceSelect();
 		if ( !CanPlace( select ) ) return;
 
@@ -402,9 +382,9 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 
 	void OnClear()
 	{
-		if ( copy is null ) return;
+		if ( !Holding ) return;
 
-		SetCopy( null );
+		BlueprintClipboard.For( this ).Hold( null );
 		RequestClear();
 	}
 

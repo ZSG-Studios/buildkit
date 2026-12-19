@@ -16,6 +16,7 @@ public static class BlueprintSelector
 	{
 		var builder = new LinkedGameObjectBuilder { RejectPlayers = true };
 		builder.AddConnected( target );
+		FollowJoints( target.IsValid() ? target.Scene : null, builder );
 		return Filter( builder.Objects, canAccess );
 	}
 
@@ -37,6 +38,8 @@ public static class BlueprintSelector
 			else builder.Add( root );
 		}
 
+		if ( connected ) FollowJoints( scene, builder );
+
 		return Filter( builder.Objects, canAccess );
 	}
 
@@ -48,6 +51,34 @@ public static class BlueprintSelector
 	{
 		var edge = float.IsNaN( size ) ? 1f : Math.Clamp( size, 1f, Math.Max( 1f, maxSize ) );
 		return BBox.FromPositionAndSize( center, edge );
+	}
+
+	// The builder finds joints through the physics bodies, which only list a joint once physics has
+	// made it (a frame later, and never for a switched-off one). Joint components name both ends
+	// themselves, so follow those too, from either end, until nothing new turns up.
+	static void FollowJoints( Scene scene, LinkedGameObjectBuilder builder )
+	{
+		if ( !scene.IsValid() || builder.Objects.Count == 0 ) return;
+
+		var joints = scene.GetAllComponents<Joint>().ToList();
+		var grew = true;
+		while ( grew )
+		{
+			grew = false;
+			var roots = new HashSet<GameObject>( builder.Objects );
+			foreach ( var joint in joints )
+			{
+				if ( !joint.IsValid() || !joint.Body.IsValid() ) continue;
+
+				var from = joint.GameObject.Root;
+				var to = joint.Body.Root;
+				if ( roots.Contains( from ) == roots.Contains( to ) ) continue;
+
+				var before = builder.Objects.Count;
+				builder.AddConnected( roots.Contains( from ) ? to : from );
+				grew |= builder.Objects.Count > before;
+			}
+		}
 	}
 
 	// Map objects, the scene's own systems and loose editor objects have no owner record.
@@ -63,7 +94,7 @@ public static class BlueprintSelector
 		foreach ( var go in objects )
 		{
 			if ( !go.IsValid() || go.IsDestroyed || ToolMode.IsWorldObject( go ) ) continue;
-			if ( go.Tags.Has( "player" ) || go.FindPlayer().IsValid() ) continue;
+			if ( go.Tags.Has( "player" ) || OwnableExtensions.FindPlayer( go ).IsValid() ) continue;
 			if ( !canAccess( go ) || BlueprintBlocklist.FindBlocked( go ) is not null ) continue;
 
 			result.Add( go );

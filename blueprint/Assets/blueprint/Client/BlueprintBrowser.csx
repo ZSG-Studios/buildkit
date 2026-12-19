@@ -2,9 +2,9 @@ using Sandbox.UI;
 
 /// <summary>
 /// The blueprint browser sheet: the player's library (folders and files), saving the held blueprint,
-/// loading, renaming, deleting, and moving blueprints to and from Sandbox's Duplicator saves.
-/// Presentation only: files live on this machine, and loading hands the blueprint to the tool, which
-/// uploads it to the host.
+/// loading, renaming and deleting, exporting a blueprint's text to the clipboard and importing text
+/// pasted in. Presentation only: files live on this machine, and loading hands the blueprint to the
+/// tool, which uploads it to the host.
 /// </summary>
 public sealed class BlueprintBrowser : Panel
 {
@@ -13,10 +13,10 @@ public sealed class BlueprintBrowser : Panel
 	string folder = "";
 	string selected;
 	TextEntry nameEntry;
+	TextEntry importEntry;
 	Label holding;
 	Label path;
 	Panel list;
-	Panel imports;
 	string lastHolding;
 
 	/// <summary>
@@ -51,10 +51,13 @@ public sealed class BlueprintBrowser : Panel
 		AddButton( fileRow, "upload", "blueprint.browser.load", Load );
 		AddButton( fileRow, "edit", "blueprint.browser.rename", Rename );
 		AddButton( fileRow, "delete", "blueprint.browser.delete", Delete );
-		AddButton( fileRow, "ios_share", "blueprint.browser.export", Export );
+		AddButton( fileRow, "content_copy", "blueprint.browser.export", Export );
 
-		AddChild<Label>( "heading" ).Text = Game.Language.GetPhrase( "blueprint.browser.imports" );
-		imports = AddChild<Panel>( "list imports" );
+		AddChild<Label>( "heading" ).Text = Game.Language.GetPhrase( "blueprint.browser.import_heading" );
+		var importRow = AddChild<Panel>( "row" );
+		importEntry = importRow.AddChild<TextEntry>( "name" );
+		importEntry.Placeholder = Game.Language.GetPhrase( "blueprint.browser.import_hint" );
+		AddButton( importRow, "content_paste", "blueprint.browser.import", Import );
 
 		Refresh();
 	}
@@ -75,8 +78,8 @@ public sealed class BlueprintBrowser : Panel
 	{
 		base.Tick();
 
-		var text = tool?.Copy is { } copy
-			? Game.Language.GetPhrase( "blueprint.status.holding", new() { { "count", copy.Count.ToString() } } )
+		var text = tool is { CopyCount: > 0 } held
+			? Game.Language.GetPhrase( "blueprint.status.holding", new() { { "count", held.CopyCount.ToString() } } )
 			: Game.Language.GetPhrase( "blueprint.browser.empty" );
 
 		if ( text == lastHolding ) return;
@@ -99,13 +102,6 @@ public sealed class BlueprintBrowser : Panel
 		{
 			var file = name;
 			AddEntry( list, "description", name, file == selected, () => Select( file ) );
-		}
-
-		imports.DeleteChildren( true );
-		foreach ( var entry in BlueprintExchange.DuplicatorSaves() )
-		{
-			var save = entry;
-			AddEntry( imports, "download", save.Name, false, () => Import( save ) );
 		}
 	}
 
@@ -150,7 +146,7 @@ public sealed class BlueprintBrowser : Panel
 		}
 
 		var name = TypedName();
-		Done( library.Save( folder, name, text, overwrite: name == selected ), name );
+		Done( library.Save( folder, name, text, name == selected ), name );
 	}
 
 	void NewFolder() => Done( library.CreateFolder( folder, TypedName() ), selected );
@@ -178,14 +174,30 @@ public sealed class BlueprintBrowser : Panel
 		Done( library.Delete( folder, selected ), null );
 	}
 
+	// The selected blueprint's text goes to the system clipboard, to share outside the game.
 	void Export()
 	{
 		if ( selected is null ) return;
 
-		Tell( BlueprintExchange.Export( library, folder, selected, out _ ) ?? "blueprint.browser.exported" );
+		var text = library.Load( folder, selected );
+		if ( text is null )
+		{
+			Tell( "blueprint.refuse.missing" );
+			return;
+		}
+
+		Clipboard.SetText( text );
+		Tell( "blueprint.browser.exported" );
 	}
 
-	void Import( BlueprintDuplicatorSave save ) => Done( BlueprintExchange.Import( library, save.Id, folder ), BlueprintLibrary.CleanName( save.Name ) );
+	// Blueprint text pasted into the import field is saved under the typed name.
+	void Import()
+	{
+		var name = TypedName();
+		var reason = library.Save( folder, name, importEntry.Text ?? "", false );
+		if ( reason is null ) importEntry.Text = "";
+		Done( reason, name );
+	}
 
 	// After a change: show a refusal, or select what changed and redraw.
 	void Done( string reason, string select )

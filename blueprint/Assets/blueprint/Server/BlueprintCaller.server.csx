@@ -5,7 +5,7 @@
 /// <summary>
 /// One player's Blueprint state on the host.
 /// </summary>
-public sealed class BlueprintSession
+public sealed class BlueprintCaller
 {
 	/// <summary>
 	/// The blueprint they would paste, or null.
@@ -36,20 +36,20 @@ public sealed class BlueprintSession
 /// <summary>
 /// Every player's Blueprint state on the host, by connection id.
 /// </summary>
-public static class BlueprintSessions
+public static class BlueprintCallers
 {
-	static readonly Dictionary<Guid, BlueprintSession> sessions = new();
+	static readonly Dictionary<Guid, BlueprintCaller> sessions = new();
 
 	/// <summary>
 	/// <paramref name="player"/>'s state, created on first use. Null for no player.
 	/// </summary>
-	public static BlueprintSession For( Connection player )
+	public static BlueprintCaller For( Connection player )
 	{
 		if ( player is null ) return null;
 
 		if ( !sessions.TryGetValue( player.Id, out var session ) )
 		{
-			session = new BlueprintSession();
+			session = new BlueprintCaller();
 			sessions[player.Id] = session;
 		}
 

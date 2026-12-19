@@ -2,7 +2,7 @@
 /// A player's request to copy objects into their blueprint, as the tool hands it to the host.
 /// The tool has already fired the tool action and checked the aimed object; the host checks the rest.
 /// </summary>
-public sealed class BlueprintCopyRequest
+public sealed class BlueprintSelection
 {
 	/// <summary>
 	/// Who is copying.
@@ -25,9 +25,10 @@ public sealed class BlueprintCopyRequest
 	public float Yaw { get; set; }
 
 	/// <summary>
-	/// Connected or area selection.
+	/// True for an area selection (a box around <see cref="Point"/>), false for a connected one
+	/// (<see cref="Target"/> and everything joined, linked or wired to it).
 	/// </summary>
-	public BlueprintSelectMode Mode { get; set; }
+	public bool Area { get; set; }
 
 	/// <summary>
 	/// The edge length of the area selection box. The host clamps it to the policy.

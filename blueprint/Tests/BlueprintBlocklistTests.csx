@@ -29,25 +29,19 @@ public static class BlueprintBlocklistTests
 			// A blueprint made outside the selector (as an upload can be) still can't paste a blocked object.
 			var origin = new Transform( spawn.WorldPosition );
 			var text = BlueprintData.Write( DuplicationData.CreateFromObjects( new[] { fine, spawn }, origin ), origin );
-			var hooks = BlueprintHost.Hooks();
-			var chunks = BlueprintChunks.Split( text, BlueprintPolicy.Current().ChunkChars );
-			hooks.UploadBegin( world.Caller, text.Length, chunks.Count );
-			BlueprintResult uploaded = null;
-			for ( var i = 0; i < chunks.Count; i++ ) uploaded = hooks.UploadChunk( world.Caller, i, chunks[i] );
-			check.True( uploaded is { Done: true }, "the hand-made blueprint uploads" );
+			check.Equal( null, world.Upload( text, BlueprintPolicy.Current().ChunkChars ), "the hand-made blueprint uploads" );
+			check.True( world.LastDone && world.LastCount == 2, "it is ready with both objects" );
 
-			var before = Game.ActiveScene.Children.Count;
-			var result = world.Paste( world.PasteAt( new Vector3( 0f, 0f, 300f ) ) );
-			check.Equal( "blueprint.refuse.blocked", result.Reason, "pasting it is refused" );
-			check.True( world.Job is null, "no paste is queued" );
+			var before = Game.ActiveScene.Children.Count( x => !x.IsDestroyed );
+			check.Equal( "blueprint.refuse.blocked", world.Paste( new Vector3( 0f, 0f, 300f ) ), "pasting it is refused" );
+			check.True( BlueprintCallers.For( world.Caller ).Job is null, "no paste is queued" );
 
 			// Destroyed objects go at the end of the frame, so count the ones that are still live.
 			var after = Game.ActiveScene.Children.Count( x => !x.IsDestroyed );
 			check.True( after <= before, "nothing it read is left in the scene" );
 
 			// The copy itself skips blocked objects instead of taking them.
-			var copied = world.Copy( spawn );
-			check.Equal( "blueprint.refuse.nothing_selected", copied.Reason, "copying only a blocked object takes nothing" );
+			check.Equal( "blueprint.refuse.nothing_selected", world.Copy( spawn ), "copying only a blocked object takes nothing" );
 		}
 		finally
 		{

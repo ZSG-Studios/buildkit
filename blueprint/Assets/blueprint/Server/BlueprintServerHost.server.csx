@@ -3,7 +3,7 @@
 // Every Blueprint rule and action is decided here. Startup code below plugs it into BlueprintHost.
 //
 
-BlueprintHost.Hooks().Copy = ( BlueprintCopyRequest request ) => BlueprintServerHost.Copy( request );
+BlueprintHost.Hooks().Copy = ( BlueprintSelection request ) => BlueprintServerHost.Copy( request );
 BlueprintHost.Hooks().UploadBegin = ( Connection caller, int length, int count ) => BlueprintServerHost.UploadBegin( caller, length, count );
 BlueprintHost.Hooks().UploadChunk = ( Connection caller, int index, string chunk ) => BlueprintServerHost.UploadChunk( caller, index, chunk );
 BlueprintHost.Hooks().Paste = ( BlueprintPasteRequest request ) => BlueprintServerHost.Paste( request );
@@ -18,16 +18,16 @@ public static class BlueprintServerHost
 	/// <summary>
 	/// Copies the request's selection into the caller's blueprint.
 	/// </summary>
-	public static BlueprintResult Copy( BlueprintCopyRequest request )
+	public static BlueprintResult Copy( BlueprintSelection request )
 	{
 		var policy = BlueprintPolicy.Current();
 		var caller = request?.Caller;
 		var refused = CheckCaller( caller, policy );
 		if ( refused is not null ) return BlueprintResult.Refuse( refused );
 
-		var canAccess = request.CanAccess ?? (( GameObject go ) => go.HasAccess( caller ));
+		var canAccess = request.CanAccess ?? (( GameObject go ) => OwnableExtensions.HasAccess( go, caller ));
 		List<GameObject> objects;
-		if ( request.Mode == BlueprintSelectMode.Area )
+		if ( request.Area )
 		{
 			var box = BlueprintSelector.AreaBox( request.Point, request.AreaSize, policy.MaxAreaSize );
 			objects = BlueprintSelector.Area( Game.ActiveScene, box, request.AreaConnected, canAccess );
@@ -50,7 +50,7 @@ public static class BlueprintServerHost
 		var data = BlueprintData.Read( text );
 		if ( data is null ) return BlueprintResult.Refuse( "blueprint.refuse.bad_file" );
 
-		BlueprintSessions.For( caller ).Clip = new BlueprintClip( data );
+		BlueprintCallers.For( caller ).Clip = new BlueprintClip( data );
 		return new BlueprintResult { Count = data.Count, Total = data.Count, Text = text, Done = true };
 	}
 
@@ -63,8 +63,8 @@ public static class BlueprintServerHost
 		var refused = CheckCaller( caller, policy );
 		if ( refused is not null ) return BlueprintResult.Refuse( refused );
 
-		BlueprintSessions.Prune();
-		var session = BlueprintSessions.For( caller );
+		BlueprintCallers.Prune();
+		var session = BlueprintCallers.For( caller );
 		if ( session.IsPasting ) return BlueprintResult.Refuse( "blueprint.refuse.busy" );
 
 		refused = session.Upload.Begin( length, count, policy.MaxChars, policy.ChunkChars );
@@ -80,7 +80,7 @@ public static class BlueprintServerHost
 		var refused = CheckCaller( caller, policy );
 		if ( refused is not null ) return BlueprintResult.Refuse( refused );
 
-		var upload = BlueprintSessions.For( caller ).Upload;
+		var upload = BlueprintCallers.For( caller ).Upload;
 		refused = upload.Add( index, chunk );
 		if ( refused is not null ) return BlueprintResult.Refuse( refused );
 		if ( !upload.IsComplete ) return new BlueprintResult { Count = index + 1 };
@@ -92,7 +92,7 @@ public static class BlueprintServerHost
 		if ( data is null || data.Count == 0 ) return BlueprintResult.Refuse( "blueprint.refuse.bad_file" );
 		if ( data.Count > policy.MaxObjects ) return BlueprintResult.Refuse( "blueprint.refuse.too_many" );
 
-		BlueprintSessions.For( caller ).Clip = new BlueprintClip( data );
+		BlueprintCallers.For( caller ).Clip = new BlueprintClip( data );
 		return new BlueprintResult { Count = data.Count, Total = data.Count, Done = true };
 	}
 
@@ -106,7 +106,7 @@ public static class BlueprintServerHost
 		var refused = CheckCaller( caller, policy );
 		if ( refused is not null ) return BlueprintResult.Refuse( refused );
 
-		var session = BlueprintSessions.For( caller );
+		var session = BlueprintCallers.For( caller );
 		var clip = session.Clip;
 		if ( clip is null ) return BlueprintResult.Refuse( "blueprint.refuse.no_copy" );
 		if ( !clip.IsReady ) return BlueprintResult.Refuse( "blueprint.refuse.loading" );
@@ -114,8 +114,9 @@ public static class BlueprintServerHost
 		if ( RealTime.Now - session.LastPaste < policy.PasteCooldown ) return BlueprintResult.Refuse( "blueprint.refuse.cooldown" );
 		if ( clip.Data.Count > policy.MaxObjects ) return BlueprintResult.Refuse( "blueprint.refuse.too_many" );
 
-		var placement = Placement( request, clip.Data, policy, out refused );
+		refused = PlacementRefusal( request, clip.Data, policy );
 		if ( refused is not null ) return BlueprintResult.Refuse( refused );
+		var placement = Placement( request, clip.Data );
 
 		var scene = Game.ActiveScene;
 		if ( !BlueprintSpawnEvents.Allow( scene, clip.Spawner, placement, caller ) ) return BlueprintResult.Refuse( "blueprint.refuse.not_allowed" );
@@ -129,30 +130,29 @@ public static class BlueprintServerHost
 
 		session.Job = job;
 		session.LastPaste = RealTime.Now;
-		BlueprintPasteRunner.Start( scene, job, caller );
+		BlueprintPasteDriver.Start( scene, job, caller );
 		return new BlueprintResult { Count = 0, Total = job.Total };
 	}
 
-	static Transform Placement( BlueprintPasteRequest request, BlueprintData data, BlueprintPolicy policy, out string refused )
+	static string PlacementRefusal( BlueprintPasteRequest request, BlueprintData data, BlueprintPolicy policy )
 	{
-		refused = null;
 		if ( request.AtOriginal )
 		{
-			if ( !policy.AllowOriginalPosition ) refused = "blueprint.refuse.original_off";
-			else if ( data.Origin is null ) refused = "blueprint.refuse.no_origin";
-			return data.Origin ?? global::Transform.Zero;
+			if ( !policy.AllowOriginalPosition ) return "blueprint.refuse.original_off";
+			return data.Origin is null ? "blueprint.refuse.no_origin" : null;
 		}
 
-		if ( request.Point is not { } point )
-		{
-			refused = "blueprint.refuse.no_target";
-			return global::Transform.Zero;
-		}
+		if ( request.Point is not { } point ) return "blueprint.refuse.no_target";
+		if ( !request.Player.IsValid() ) return "blueprint.refuse.unavailable";
+		if ( request.Player.WorldPosition.Distance( point ) > policy.MaxPasteDistance ) return "blueprint.refuse.too_far";
+		return null;
+	}
 
-		if ( !request.Player.IsValid() ) refused = "blueprint.refuse.unavailable";
-		else if ( request.Player.WorldPosition.Distance( point ) > policy.MaxPasteDistance ) refused = "blueprint.refuse.too_far";
-
-		return BlueprintPlacement.OnSurface( point, request.Yaw, data.Bounds );
+	// Where the blueprint's origin goes, once PlacementRefusal has passed.
+	static Transform Placement( BlueprintPasteRequest request, BlueprintData data )
+	{
+		if ( request.AtOriginal ) return data.Origin ?? global::Transform.Zero;
+		return BlueprintPlacement.OnSurface( request.Point ?? Vector3.Zero, request.Yaw, data.Bounds );
 	}
 
 	/// <summary>
@@ -160,7 +160,7 @@ public static class BlueprintServerHost
 	/// </summary>
 	public static BlueprintResult Progress( Connection caller )
 	{
-		var job = BlueprintSessions.For( caller )?.Job;
+		var job = BlueprintCallers.For( caller )?.Job;
 		if ( job is null ) return new BlueprintResult { Done = true };
 
 		return new BlueprintResult { Count = job.Spawned, Total = job.Total, Done = job.IsDone };
@@ -171,7 +171,7 @@ public static class BlueprintServerHost
 	/// </summary>
 	public static BlueprintResult Clear( Connection caller )
 	{
-		var session = BlueprintSessions.For( caller );
+		var session = BlueprintCallers.For( caller );
 		if ( session is null ) return BlueprintResult.Refuse( "blueprint.refuse.unavailable" );
 
 		session.Clip = null;

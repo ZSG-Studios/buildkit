@@ -82,7 +82,7 @@ public sealed class BlueprintPasteJob
 		Roots.RemoveAll( x => !x.IsValid() );
 		if ( BlueprintBlocklist.FindBlocked( Roots ) is not null )
 		{
-			Cancel();
+			Discard();
 			return "blueprint.refuse.blocked";
 		}
 
@@ -119,13 +119,14 @@ public sealed class BlueprintPasteJob
 		return go;
 	}
 
+	// Transforms are written as "x,y,z" and "x,y,z,w" strings.
 	static Vector3 ReadVector( JsonNode node, Vector3 fallback )
 	{
 		if ( node is null ) return fallback;
 
 		try
 		{
-			return Json.FromNode<Vector3>( node );
+			return Vector3.Parse( node.ToString() );
 		}
 		catch ( Exception )
 		{
@@ -139,7 +140,7 @@ public sealed class BlueprintPasteJob
 
 		try
 		{
-			return Json.FromNode<Rotation>( node );
+			return Rotation.Parse( node.ToString() );
 		}
 		catch ( Exception )
 		{
@@ -203,6 +204,19 @@ public sealed class BlueprintPasteJob
 			if ( go.IsValid() && !go.IsDestroyed ) go.Destroy();
 		}
 
+		IsCancelled = true;
+		IsDone = true;
+	}
+
+	// A refused paste never reached the world or the network, so it goes at once.
+	void Discard()
+	{
+		foreach ( var go in Roots )
+		{
+			if ( go.IsValid() ) go.DestroyImmediate();
+		}
+
+		Roots.Clear();
 		IsCancelled = true;
 		IsDone = true;
 	}

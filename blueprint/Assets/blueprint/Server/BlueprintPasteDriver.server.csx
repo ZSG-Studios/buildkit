@@ -3,10 +3,12 @@
 // networked, and removes itself when its paste is done.
 //
 
+using Sandbox.UI;
+
 /// <summary>
 /// Runs one <see cref="BlueprintPasteJob"/> a few roots per tick.
 /// </summary>
-public sealed class BlueprintPasteRunner : Component
+public sealed class BlueprintPasteDriver : Component
 {
 	BlueprintPasteJob job;
 	Connection owner;
@@ -15,13 +17,13 @@ public sealed class BlueprintPasteRunner : Component
 	/// Starts running <paramref name="paste"/> in <paramref name="scene"/>, telling <paramref name="pastedBy"/>
 	/// when it is done.
 	/// </summary>
-	public static BlueprintPasteRunner Start( Scene scene, BlueprintPasteJob paste, Connection pastedBy )
+	public static BlueprintPasteDriver Start( Scene scene, BlueprintPasteJob paste, Connection pastedBy )
 	{
 		var go = scene.CreateObject( true );
 		go.Name = "blueprint paste";
 		go.NetworkMode = NetworkMode.Never;
 
-		var runner = go.AddComponent<BlueprintPasteRunner>();
+		var runner = go.AddComponent<BlueprintPasteDriver>();
 		runner.job = paste;
 		runner.owner = pastedBy;
 		return runner;
@@ -34,7 +36,7 @@ public sealed class BlueprintPasteRunner : Component
 	{
 		if ( !scene.IsValid() ) return;
 
-		foreach ( var runner in scene.GetAllComponents<BlueprintPasteRunner>().ToList() )
+		foreach ( var runner in scene.GetAllComponents<BlueprintPasteDriver>().ToList() )
 			runner.GameObject.Destroy();
 	}
 
@@ -50,7 +52,7 @@ public sealed class BlueprintPasteRunner : Component
 
 		if ( !job.IsCancelled )
 		{
-			Sandbox.UI.Notices.SendLocalizedNotice( owner, "check_circle", BlueprintLook.Accent, "#blueprint.pasted",
+			Notices.SendLocalizedNotice( owner, "check_circle", BlueprintLook.Accent, "#blueprint.pasted",
 				new() { { "count", job.Total.ToString() } }, 3 );
 		}
 
