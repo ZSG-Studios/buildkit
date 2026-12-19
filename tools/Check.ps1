@@ -105,6 +105,7 @@ if ( $Compile ) {
 
 	Enter-Harness "check-compile:$( ( $selected.Folder ) -join ',' )"
 	try {
+		Confirm-HarnessEditor
 		$report = Invoke-HarnessScript ( Join-Path $PSScriptRoot 'CompileScripts.cs' ) @{ ROOT = $root; ADDONS = ( $selected.Folder -join ',' ) }
 		foreach ( $item in $selected ) {
 			$result = $report.( $item.Folder )

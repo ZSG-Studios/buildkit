@@ -43,6 +43,50 @@ function Enter-Harness( [string] $Owner = 'check', [int] $TimeoutSeconds = 900 )
 	}
 }
 
+# The harness editor's process, or $null. Matched by its command line so other editors
+# (another project's) are never touched.
+function Get-HarnessProcess {
+	Get-CimInstance Win32_Process -Filter "Name = 'sbox-dev.exe'" |
+		Where-Object { $_.CommandLine -like '*harness.sbproj*' -and $_.CommandLine -like "*$script:BuildkitRoot*" } |
+		ForEach-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue } |
+		Select-Object -First 1
+}
+
+# Starts the harness editor minimized at below-normal priority, so it never takes focus or
+# starves the rest of the PC, and waits until it answers. Call it only while holding the lock.
+function Start-HarnessEditor {
+	$engine = Split-Path -Parent ( Split-Path -Parent ( Split-Path -Parent ( Get-SboxCli ) ) )
+	$project = Join-Path $script:HarnessFolder 'harness.sbproj'
+	$process = Start-Process -FilePath ( Join-Path $engine 'sbox-dev.exe' ) -ArgumentList @( '-project', "`"$project`"", '-mcp' ) -WindowStyle Minimized -PassThru
+	Start-Sleep -Seconds 5
+	try { $process.PriorityClass = 'BelowNormal' } catch {}
+	$cli = Get-SboxCli
+	Push-Location $script:HarnessFolder
+	try {
+		for ( $i = 0; $i -lt 60; $i++ ) {
+			& $cli --call editor_status *> $null
+			if ( $LASTEXITCODE -eq 0 ) { return }
+			Start-Sleep -Seconds 10
+		}
+		throw 'The harness editor did not start within 10 minutes.'
+	}
+	finally { Pop-Location }
+}
+
+# Script loading in the editor leaks a little memory on every run. Before a run, while holding
+# the lock: start the editor if it is gone, and restart it if it has grown past the limit.
+function Confirm-HarnessEditor( [int] $MaxMemoryMB = 10240 ) {
+	$process = Get-HarnessProcess
+	if ( $process -and ( $process.PrivateMemorySize64 / 1MB ) -gt $MaxMemoryMB ) {
+		Write-Host "Harness editor uses $( [int]( $process.PrivateMemorySize64 / 1MB ) ) MB; restarting it."
+		Stop-Process -Id $process.Id -Force
+		Start-Sleep -Seconds 5
+		$process = $null
+	}
+	if ( -not $process ) { Start-HarnessEditor; return }
+	try { if ( $process.PriorityClass -ne 'BelowNormal' ) { $process.PriorityClass = 'BelowNormal' } } catch {}
+}
+
 function Exit-Harness {
 	Remove-Item -LiteralPath $script:HarnessLock -ErrorAction SilentlyContinue
 }
@@ -78,6 +122,9 @@ function Invoke-HarnessTool( [string] $Tool, [hashtable] $Arguments = $null ) {
 function Invoke-HarnessScript( [string] $BodyFile, [hashtable] $Replace = @{} ) {
 	$body = Get-Content $BodyFile -Raw
 	foreach ( $key in $Replace.Keys ) { $body = $body.Replace( "__${key}__", $Replace[$key] ) }
+	# Sandbox's own scripts, which the bodies keep loaded (see CompileScripts.cs).
+	$engine = Split-Path -Parent ( Split-Path -Parent ( Split-Path -Parent ( Get-SboxCli ) ) )
+	$body = $body.Replace( '__SANDBOX__', ( Join-Path $engine 'addons\sandbox\Assets' ) )
 	$path = Join-Path ( [IO.Path]::GetTempPath() ) ( 'buildkit-' + [guid]::NewGuid() + '.cs' )
 	[IO.File]::WriteAllText( $path, $body, [Text.UTF8Encoding]::new( $false ) )
 	try {

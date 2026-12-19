@@ -34,6 +34,7 @@ $passed = 0
 
 Enter-Harness "test:$( $selected -join ',' )"
 try {
+	Confirm-HarnessEditor
 	$status = Invoke-HarnessTool 'editor_status' | ConvertFrom-Json
 	if ( -not $status.IsPlaying ) {
 		Invoke-HarnessTool 'play_start' | Out-Null

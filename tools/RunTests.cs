@@ -6,32 +6,24 @@
 // Sandbox's systems. For each addon it loads the addon's scripts and its Tests/*.csx, then calls
 // every test class: a file Tests/<Name>.csx declares `public static class <Name>` with
 // `public static string Run()`, which returns "" when every check passed, or the failures.
-// Scripts are removed again afterwards, so runs don't leak into each other.
+// Scripts are removed again afterwards, so runs don't leak into each other. As in
+// CompileScripts.cs, loading and unloading are one LoadFiles call each, together with Sandbox's
+// own scripts (__SANDBOX__), because every publication leaves an assembly behind.
 
 var root = @"__ROOT__";
 var addons = "__ADDONS__".Split( ',', StringSplitOptions.RemoveEmptyEntries );
 var filter = "__FILTER__";
 var report = new Dictionary<string, object>();
 
-if ( !Game.IsPlaying ) return new { error = "The harness editor must be in play mode (tools/Test.ps1 starts it)." };
+var sandbox = new Dictionary<string, string>();
+foreach ( var file in System.IO.Directory.GetFiles( @"__SANDBOX__", "*.csx", System.IO.SearchOption.AllDirectories ) )
+	sandbox[System.IO.Path.GetRelativePath( @"__SANDBOX__", file ).Replace( '\\', '/' ).ToLowerInvariant()] = await System.IO.File.ReadAllTextAsync( file, cancellationToken );
 
-// Removes the given script files. RemoveFile refuses while another loaded file depends on a
-// file's types, so keep sweeping until a pass removes nothing. Returns the files still loaded.
-List<string> Unload( IEnumerable<string> names )
-{
-	var left = names.Reverse().ToList();
-	while ( left.Count > 0 )
-	{
-		var next = left.Where( n => !Game.Scripting.RemoveFile( n ).Success ).ToList();
-		if ( next.Count == left.Count ) break;
-		left = next;
-	}
-	return left;
-}
+if ( !Game.IsPlaying ) return new { error = "The harness editor must be in play mode (tools/Test.ps1 starts it)." };
 
 foreach ( var addon in addons )
 {
-	var sources = new List<(string Name, string Text)>();
+	var files = new Dictionary<string, string>( sandbox );
 	var tests = new List<string>();
 
 	foreach ( var folder in new[] { "Assets", "Tests" } )
@@ -42,7 +34,7 @@ foreach ( var addon in addons )
 		foreach ( var file in System.IO.Directory.GetFiles( path, "*.csx", System.IO.SearchOption.AllDirectories ) )
 		{
 			var name = "buildkit_test/" + addon + "/" + System.IO.Path.GetRelativePath( root, file ).Replace( '\\', '/' );
-			sources.Add( (name, await System.IO.File.ReadAllTextAsync( file, cancellationToken )) );
+			files[name] = await System.IO.File.ReadAllTextAsync( file, cancellationToken );
 
 			var className = System.IO.Path.GetFileNameWithoutExtension( file );
 			if ( folder == "Tests" && className.EndsWith( "Tests" ) && (filter.Length == 0 || className.Contains( filter )) )
@@ -50,19 +42,12 @@ foreach ( var addon in addons )
 		}
 	}
 
-	// Clear what an earlier check or test run of this addon may have left loaded.
-	Unload( sources.Select( s => s.Name ).Concat( sources.Select( s => s.Name.Replace( "buildkit_test/", "buildkit_check/" ) ) ) );
-
-	foreach ( var (name, text) in sources ) Game.Scripting.LoadFile( name, text );
-
-	var problems = new List<string>();
-	foreach ( var (name, text) in sources )
-		problems.AddRange( Game.Scripting.LoadFile( name, text ).Diagnostics.Select( d => d.ToString() ) );
+	var problems = Game.Scripting.LoadFiles( files ).Diagnostics.Select( d => d.ToString() ).Distinct().ToList();
 
 	var results = new Dictionary<string, object>();
 	if ( problems.Count > 0 )
 	{
-		results["compile"] = problems.Distinct().ToList();
+		results["compile"] = problems;
 	}
 	else
 	{
@@ -80,8 +65,9 @@ foreach ( var addon in addons )
 		}
 	}
 
-	var stuck = Unload( sources.Select( s => s.Name ) );
-	if ( stuck.Count > 0 ) results["unload"] = "could not unload " + string.Join( ", ", stuck );
+	// Back to Sandbox's scripts alone. This also clears anything an earlier run left behind.
+	var reset = Game.Scripting.LoadFiles( sandbox );
+	if ( !reset.Success ) results["unload"] = "could not unload: " + string.Join( " | ", reset.Diagnostics.Take( 5 ) );
 
 	report[addon] = results;
 }
