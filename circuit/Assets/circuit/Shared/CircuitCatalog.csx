@@ -18,6 +18,7 @@ public static class CircuitCatalog
 	const string Sensors = "#circuit.category.sensor";
 	const string Physics = "#circuit.category.physics";
 	const string Comms = "#circuit.category.comms";
+	const string Chips = "#circuit.category.chip";
 
 	static readonly List<CircuitCatalogEntry> entries = new()
 	{
@@ -112,6 +113,7 @@ public static class CircuitCatalog
 		new( "comms.radio", "#circuit.component.radio", Comms, "settings_input_antenna", ( GameObject go ) => go.AddComponent<CircuitWirelessRadio>() ),
 		new( "comms.plug", "#circuit.component.plug", Comms, "power", ( GameObject go ) => go.AddComponent<CircuitDataPlug>() ),
 		new( "comms.socket", "#circuit.component.socket", Comms, "electrical_services", ( GameObject go ) => go.AddComponent<CircuitDataSocket>() ),
+		new( "chip", "#circuit.chip.title", Chips, "developer_board", ( GameObject go ) => CircuitChipComponent.Create( go ) ),
 	};
 
 	/// <summary>

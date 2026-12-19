@@ -1,0 +1,138 @@
+// The chip editor. Colours and sizes come from Sandbox's theme.
+@import "/UI/Theme.scss";
+
+.circuit-chip-editor
+{
+	flex-direction: column;
+	width: 100%;
+	flex-shrink: 0;
+	gap: 6px;
+	font-size: $ui-settings-font;
+	color: $ui-text;
+
+	.row
+	{
+		flex-direction: row;
+		align-items: center;
+		gap: 4px;
+	}
+
+	.heading
+	{
+		margin-top: $ui-section-gap;
+		color: $ui-sidebar-heading-text;
+	}
+
+	.status, .none
+	{
+		color: $ui-text-muted;
+	}
+
+	.name, .source
+	{
+		background-color: $ui-control-bg;
+		border: 1px solid $ui-control-border;
+		border-radius: $hud-radius-sm;
+		padding: 4px 6px;
+	}
+
+	.name
+	{
+		flex-grow: 1;
+	}
+
+	.source
+	{
+		width: 100%;
+		min-height: 320px;
+		max-height: 640px;
+		white-space: pre;
+		align-items: flex-start;
+	}
+
+	.icon
+	{
+		font-family: $ui-icon;
+		font-variation-settings: $ui-icon-filled-axes;
+	}
+
+	.button
+	{
+		flex-direction: row;
+		align-items: center;
+		gap: 4px;
+		padding: 4px 8px;
+		border-radius: $hud-radius-sm;
+		background-color: $ui-button-bg;
+		color: $ui-text-strong;
+		cursor: pointer;
+		pointer-events: all;
+
+		&:hover
+		{
+			background-color: $ui-hover-fill;
+		}
+	}
+
+	.list, .problems, .preview
+	{
+		flex-direction: column;
+		max-height: 240px;
+		overflow-y: scroll;
+		background-color: $ui-well;
+		border-radius: $hud-radius-sm;
+	}
+
+	.preview
+	{
+		max-height: 480px;
+		padding: 4px 6px;
+	}
+
+	.entry, .problem
+	{
+		flex-direction: row;
+		align-items: center;
+		gap: 6px;
+		padding: 4px 6px;
+		cursor: pointer;
+		pointer-events: all;
+
+		.text
+		{
+			flex-grow: 1;
+		}
+
+		&:hover
+		{
+			background-color: $ui-hover-fill;
+		}
+	}
+
+	.problem .icon
+	{
+		color: $ui-danger;
+	}
+
+	// The coloured view: one row per line, one label per run of same-kind text.
+	.line
+	{
+		flex-direction: row;
+		flex-wrap: wrap;
+		min-height: 1.2em;
+
+		label
+		{
+			white-space: pre;
+		}
+
+		.kw { color: $ui-blue; font-weight: bold; }
+		.var { color: $ui-text-strong; }
+		.fn { color: $ui-selected-text; }
+		.num { color: $ui-danger; }
+		.str { color: $ui-hover-border; }
+		.com { color: $ui-text-placeholder; }
+		.dir { color: $color-accent; font-weight: bold; }
+		.op, .plain { color: $ui-text-muted; }
+	}
+}
