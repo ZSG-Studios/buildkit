@@ -91,7 +91,7 @@ Each component is one file under `Shared/Components/`, catalogue id `<category>.
 | `display.text_screen` | `CircuitTextScreen` | Text, Value → | Colour, TextSize. Text drawn on its face, cut to 1024 characters. [`Shown`] |
 | `display.console_screen` | `CircuitConsoleScreen` | Text, Write↑, Clear↑ → | Lines 1–16; lines cut to 80. [`Written`] |
 | `display.digital_screen` | `CircuitDigitalScreen` | X, Y, Color, Draw↑, Clear↑ → | Resolution 1–32, Width. Synced as hex (`Picture`). [`Pixel( x, y )`] |
-| `display.sound` | `CircuitSoundEmitter` | Play↑↓, Volume, Pitch → | Sound (a `.sound` path; no `..` or drive), Volume, Pitch. At most `SoundsPerSecond` per emitter. [`Start( now )`, `Allowed( path )`] |
+| `display.sound_emitter` | `CircuitSoundEmitter` | Play↑↓, Volume, Pitch → | Sound (a `.sound` path; no `..` or drive), Volume, Pitch. At most `SoundsPerSecond` per emitter. [`Start( now )`, `Allowed( path )`] |
 | `sensor.gps` | `CircuitGps` | → Position, X, Y, Z | Every tick. |
 | `sensor.gyroscope` | `CircuitGyroscope` | → Angle, Pitch, Yaw, Roll | Every tick. |
 | `sensor.speedometer` | `CircuitSpeedometer` | → Speed, Velocity | Relative. From movement between ticks. |

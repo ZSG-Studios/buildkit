@@ -152,7 +152,7 @@ public static class CircuitDisplayComponentTests
 		check.True( !CircuitSoundEmitter.Allowed( "c:/x.sound" ), "nor drives" );
 		check.True( !CircuitSoundEmitter.Allowed( new string( 'a', 300 ) + ".sound" ), "nor long paths" );
 
-		var emitter = (CircuitSoundEmitter)rig.Spawn( "display.sound" );
+		var emitter = (CircuitSoundEmitter)rig.Spawn( "display.sound_emitter" );
 		var before = emitter.Sound;
 		emitter.Sound = "../x.sound";
 		check.Equal( before, emitter.Sound, "a refused path keeps the old one" );

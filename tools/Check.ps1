@@ -90,6 +90,8 @@ foreach ( $addon in $addons ) {
 	if ( -not ( Test-Path $langPath ) ) { Fail "${name}: missing $name/$name.lang"; continue }
 	$lang = Get-Content $langPath -Raw | ConvertFrom-Json
 	$keys = @( $lang.PSObject.Properties.Name | Where-Object { $_ -ne '@prefix' } | ForEach-Object { "$name.$_" } )
+	# A key ending in a resource extension (".sound", ".model" …) is read as a file path in .sent files.
+	foreach ( $key in $keys ) { if ( $key -match '\.(sound|model|material|prefab|scene|sent|vpcf|vmdl|vmat|vsnd|shader|json|png|jpg)$' ) { Fail "${name}: phrase $key ends like a resource file; rename it" } }
 	foreach ( $script in $scripts ) {
 		$text = Get-Content $script.FullName -Raw
 		foreach ( $match in [regex]::Matches( $text, "`"#?($name\.[a-z0-9_.]+)`"" ) ) {

@@ -42,7 +42,7 @@
         "__type": "CircuitSoundEmitter",
         "__guid": "4bdf4137-3ee0-40bb-8e0e-74e165c113f1",
         "__enabled": true,
-        "CatalogId": "display.sound"
+        "CatalogId": "display.sound_emitter"
       }
     ],
     "Children": []

@@ -1,6 +1,6 @@
 {
   "Prefab": "entity/circuit/circuit_display_sound.prefab",
-  "Title": "#circuit.component.sound",
+  "Title": "#circuit.component.sound_emitter",
   "Description": "#circuit.sent.description",
   "Category": "Circuit/Display",
   "IncludeCode": false,

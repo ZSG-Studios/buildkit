@@ -3,7 +3,7 @@
 /// turns off. Volume (0–1) and Pitch (0.5–2) inputs override its settings while above 0.
 /// The host plays at most the policy's SoundsPerSecond per emitter. Play is also a Sandbox signal input.
 /// </summary>
-[Title( "#circuit.component.sound" ), Icon( "volume_up" )]
+[Title( "#circuit.component.sound_emitter" ), Icon( "volume_up" )]
 public sealed class CircuitSoundEmitter : CircuitComponent
 {
 	/// <summary>
@@ -21,7 +21,7 @@ public sealed class CircuitSoundEmitter : CircuitComponent
 	/// <summary>
 	/// The sound event it plays (a ".sound" path).
 	/// </summary>
-	[Property, ClientEditable, Title( "#circuit.setting.sound" )]
+	[Property, ClientEditable, Title( "#circuit.setting.sound_file" )]
 	public string Sound
 	{
 		get => sound;

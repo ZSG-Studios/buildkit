@@ -98,7 +98,7 @@ public static class CircuitCatalog
 		new( "display.text_screen", "#circuit.component.text_screen", Displays, "text_fields", ( GameObject go ) => go.AddComponent<CircuitTextScreen>() ),
 		new( "display.digital_screen", "#circuit.component.digital_screen", Displays, "grid_on", ( GameObject go ) => go.AddComponent<CircuitDigitalScreen>() ),
 		new( "display.console_screen", "#circuit.component.console_screen", Displays, "terminal", ( GameObject go ) => go.AddComponent<CircuitConsoleScreen>() ),
-		new( "display.sound", "#circuit.component.sound", Displays, "volume_up", ( GameObject go ) => go.AddComponent<CircuitSoundEmitter>() ),
+		new( "display.sound_emitter", "#circuit.component.sound_emitter", Displays, "volume_up", ( GameObject go ) => go.AddComponent<CircuitSoundEmitter>() ),
 		new( "sensor.gps", "#circuit.component.gps", Sensors, "my_location", ( GameObject go ) => go.AddComponent<CircuitGps>() ),
 		new( "sensor.gyroscope", "#circuit.component.gyroscope", Sensors, "explore", ( GameObject go ) => go.AddComponent<CircuitGyroscope>() ),
 		new( "sensor.speedometer", "#circuit.component.speedometer", Sensors, "speed", ( GameObject go ) => go.AddComponent<CircuitSpeedometer>() ),

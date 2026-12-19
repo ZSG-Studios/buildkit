@@ -60,6 +60,11 @@ function Start-HarnessEditor {
 	$process = Start-Process -FilePath ( Join-Path $engine 'sbox-dev.exe' ) -ArgumentList @( '-project', "`"$project`"", '-mcp' ) -WindowStyle Minimized -PassThru
 	Start-Sleep -Seconds 5
 	try { $process.PriorityClass = 'BelowNormal' } catch {}
+	Wait-HarnessEditor
+}
+
+# Waits until the harness editor answers (it takes a few minutes to load after starting).
+function Wait-HarnessEditor {
 	$cli = Get-SboxCli
 	Push-Location $script:HarnessFolder
 	try {
@@ -68,7 +73,7 @@ function Start-HarnessEditor {
 			if ( $LASTEXITCODE -eq 0 ) { return }
 			Start-Sleep -Seconds 10
 		}
-		throw 'The harness editor did not start within 10 minutes.'
+		throw 'The harness editor did not answer within 10 minutes.'
 	}
 	finally { Pop-Location }
 }
@@ -85,6 +90,7 @@ function Confirm-HarnessEditor( [int] $MaxMemoryMB = 10240 ) {
 	}
 	if ( -not $process ) { Start-HarnessEditor; return }
 	try { if ( $process.PriorityClass -ne 'BelowNormal' ) { $process.PriorityClass = 'BelowNormal' } } catch {}
+	Wait-HarnessEditor
 }
 
 # The editor console's current position. Pass it to Get-HarnessConsoleProblems after a run.
