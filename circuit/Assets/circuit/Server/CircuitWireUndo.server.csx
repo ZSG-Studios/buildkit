@@ -305,15 +305,30 @@ public sealed class CircuitWireUndo
 	}
 
 	/// <summary>
+	/// How many tokens one <see cref="Sweep"/> rotates (dequeues, and re-enqueues while their wires
+	/// live), whatever the token count: 256, one player's full default cap
+	/// (CircuitPolicySettings.MaxWireUndosPerPlayer). Each visit walks the token's records and each
+	/// record does a linear <c>WireInto</c> on its target, so uncapped the walk grew with every
+	/// token on the server (64 players at the cap is 16,384 tokens a step). Capped, a step visits
+	/// 256 tokens at most, and even at that worst case the whole set still gets its turn every 64
+	/// steps (about a second at 64 tick) — the longest a dead token's destruction waits for its
+	/// turn (its wires are already gone, so nothing else changes). Tokens past the cap keep their
+	/// place in the rotation.
+	/// </summary>
+	public const int SweepVisits = 256;
+
+	/// <summary>
 	/// Destroys up to <paramref name="max"/> tokens whose wires are all dead (the wires were
-	/// replaced, unwired or pruned some other way). Called a slice per tick from
-	/// <see cref="CircuitSystem.Step"/>. Returns how many were destroyed.
+	/// replaced, unwired or pruned some other way), visiting at most <see cref="SweepVisits"/>
+	/// tokens a call — the rest get a later step's turn, so the walk's cost is bounded whatever
+	/// the token count. Called a slice per tick from <see cref="CircuitSystem.Step"/>. Returns how
+	/// many were destroyed.
 	/// </summary>
 	public int Sweep( int max )
 	{
 		var removed = 0;
-		var pops = all.Count;
-		while ( all.Count > 0 && removed < max && pops-- > 0 )
+		var visits = Math.Min( SweepVisits, all.Count );
+		while ( all.Count > 0 && removed < max && visits-- > 0 )
 		{
 			var token = all.Dequeue();
 			if ( !token.IsValid() || token.Undone ) continue;

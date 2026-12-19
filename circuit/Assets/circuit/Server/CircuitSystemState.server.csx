@@ -263,9 +263,11 @@ public sealed class CircuitSystemState
 	public readonly HashSet<GameObject> GroupQueued = new();
 
 	/// <summary>
-	/// Per wired component: the root's joint-count hash at its last grouping-verified sweep visit.
-	/// Unchanged since then means grouping was verified and the visit skips the checks; changed
-	/// means the checks run again. Kept in step with <see cref="GroupStable"/>.
+	/// Per wired component: the root's joint-count hash at its last grouping sweep visit. It never
+	/// skips anything: every visit re-ensures the pairs regardless, because a root with pairs still
+	/// missing has an unchanged stamp, and skipping on it would deadlock the missing pairs. The
+	/// stamp only feeds <see cref="GroupStable"/> — its run of unchanged visits tells the migration
+	/// lane the root has settled.
 	/// </summary>
 	public readonly Dictionary<CircuitComponent, int> GroupVerified = new();
 

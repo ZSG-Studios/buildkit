@@ -55,6 +55,28 @@ public static class CircuitWireUndoTests
 
 			check.True( !stranger.IsValid() || stranger.GameObject.IsDestroyed, "a departed player's token is pruned within a step or two" );
 			check.True( c.WireInto( "A" ) is not null && c.WireInto( "A" ).IsLive, "and their wires stay" );
+
+			// The sweep's rotation is capped at SweepVisits tokens a call: past it, tokens wait for
+			// later steps, so one call's walk (each token an AllDead pass over its records, each
+			// record a linear WireInto) is bounded whatever the token count. Two players at 200
+			// tokens each (400 listed, none holding a wire, so all dead) are not drained in one call.
+			check.True( CircuitWiring.Unlink( Connection.Local, c, "A" ) is null, "unwired the stranger block's wire" );
+			rig.Run( 2, 0 );
+			check.Equal( 0, undo.Count, "the wire's own token is swept too, leaving none" );
+			policy.MaxWireUndosPerPlayer = 200;
+			var playerA = new Guid( "00000000-0000-0000-0000-00000000a001" );
+			var playerB = new Guid( "00000000-0000-0000-0000-00000000b002" );
+			for ( var i = 0; i < 200; i++ )
+			{
+				undo.Make( a.GameObject.Scene, playerA, i );
+				undo.Make( a.GameObject.Scene, playerB, 1000 + i );
+			}
+
+			check.Equal( 400, undo.Count, "400 tokens listed" );
+			check.Equal( CircuitWireUndo.SweepVisits, undo.Sweep( int.MaxValue ), "one sweep destroys at most SweepVisits dead tokens" );
+			check.Equal( 400 - CircuitWireUndo.SweepVisits, undo.Count, "the rest keep their place and wait for a later step" );
+			check.Equal( 400 - CircuitWireUndo.SweepVisits, undo.Sweep( int.MaxValue ), "the next sweep takes the rest" );
+			check.Equal( 0, undo.Count, "nothing left over" );
 		}
 		finally
 		{
