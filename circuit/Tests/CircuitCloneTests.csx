@@ -28,7 +28,8 @@ public static class CircuitCloneTests
 			var wire = copyTarget?.WireInto( "A" );
 			check.True( wire is not null, "the wire is copied" );
 			check.True( wire?.Source == copySource, "the copied wire reads the copied source" );
-			check.True( wire?.Link.IsValid() == true && copy.IsDescendant( wire.Link ), "the copied wire's link is the copy's own" );
+			check.Equal( 1, wire?.Format ?? 0, "the copied wire is still data (format 1)" );
+			check.True( wire?.Link is null, "and keeps no link of its own" );
 			check.Equal( "gate.negate", copyTarget?.CatalogId, "catalogue id is saved" );
 			check.Equal( 0.0, copyTarget is null ? -1 : CircuitTestRig.Number( copyTarget ), "values aren't saved: the copy settles from its own unwired inputs" );
 

@@ -120,7 +120,8 @@ public static class CircuitLimitsTests
 			check.True( link.Ok, "first wire this second" );
 			var fast = CircuitHost.Hooks().Link( new CircuitLinkRequest { Caller = Connection.Local, Source = a, Output = "Out", Target = b, Input = "A" } );
 			check.Equal( "circuit.refuse.too_fast", fast.Reason, "the link hook checks the rate" );
-			check.True( b.WireInto( "A" )?.Link == link.Object, "the refused wire changed nothing" );
+			check.True( b.WireInto( "A" )?.Source == a && b.Wires.Count == 1, "the refused wire changed nothing" );
+			check.True( link.New && link.Object.IsValid(), "a first wire of a click group makes the group's undo token" );
 			check.Equal( "circuit.refuse.unavailable", CircuitLimits.CheckLink( null ), "a wire needs a player" );
 			check.True( rig.Wire( a, "Out", b, "A" ) is null, "host code calling CircuitWiring directly isn't rate limited" );
 

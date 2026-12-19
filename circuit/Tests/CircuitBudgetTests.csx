@@ -396,16 +396,18 @@ public static class CircuitBudgetTests
 		}
 	}
 
-	// A catch-up step (the engine running a second step in one frame) runs no removal, but the
-	// gate lane opens as usual.
+	// A catch-up step (the engine running a second step in one frame) runs no removal and no
+	// migration (a Bulk lane), but the gate and grouping lanes open as usual.
 	static void CatchUp( CircuitCheck check )
 	{
 		var state = CircuitSystem.State();
 		CircuitSystem.Step( 0.02f, true );
 		check.True( state.Removal.Skipped && !state.Removal.Has(), "the removal lane is skipped on a catch-up step" );
+		check.True( state.Migration.Skipped && !state.Migration.Has(), "the migration lane is skipped too" );
 		check.True( !state.Gates.Skipped, "the gate lane isn't" );
+		check.True( !state.Grouping.Skipped, "nor the grouping lane" );
 		CircuitSystem.Step( 0.02f );
-		check.True( !state.Removal.Skipped, "and runs again on the next step" );
+		check.True( !state.Removal.Skipped && !state.Migration.Skipped, "and both run again on the next step" );
 	}
 
 	// A root flagged NotSaved that isn't Circuit's own hologram (another addon's removal queue has

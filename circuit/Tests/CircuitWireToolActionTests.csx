@@ -1,10 +1,9 @@
 /// <summary>
 /// The wire tool's host RPCs run the whole action chain for the local player. Link: a cancelled
-/// action wires nothing; a wire's link pair gets its owner before it's spawned, is enabled,
-/// tracked and undone by the player's undo; refusals (not a component, kinds that don't match,
-/// the wire rate) wire and post nothing. Unlink: cancelled keeps the wire, otherwise it goes
-/// (within the wire rate);
-/// an unwired input posts nothing.
+/// action wires nothing; the wires are data and land on one hidden, unnetworked undo token per
+/// click group, which the player's undo removes along with exactly its wires; refusals (not a
+/// component, kinds that don't match, the wire rate) wire and post nothing. Unlink: cancelled
+/// keeps the wire, otherwise it goes (within the wire rate); an unwired input posts nothing.
 /// </summary>
 public static class CircuitWireToolActionTests
 {
@@ -36,19 +35,38 @@ public static class CircuitWireToolActionTests
 
 			tool.Link( a, "Out", b, "A", 2 );
 			var wire = b.WireInto( "A" );
-			check.True( wire is not null, "the link RPC wires" );
+			check.True( wire is not null && wire.Format == 1 && wire.Link is null, "the link RPC wires data (format 1, no link)" );
 			check.Equal( 1, listener.Posted, "and posts one tool action" );
-			var targetLink = wire?.Link;
-			var sourceLink = targetLink?.Components.Get<ManualLink>( FindMode.EverythingInSelf )?.Body;
-			check.True( targetLink?.Enabled == true && sourceLink?.Enabled == true, "both ends of the link are on" );
-			check.Equal( Connection.Local.Id, targetLink?.Components.Get<Ownable>( FindMode.EverythingInSelf )?.Owner?.Id, "the target end is owned" );
-			check.Equal( Connection.Local.Id, sourceLink?.Components.Get<Ownable>( FindMode.EverythingInSelf )?.Owner?.Id, "the source end is owned" );
-			check.True( listener.Created is not null && listener.Created.Contains( targetLink ) && listener.Created.Contains( sourceLink ), "both ends are tracked" );
+			check.True( listener.Created is null, "the tool tracks no objects for a wire (none are made)" );
+
+			// One undo entry per click, and its object is the hidden token.
+			var token = CircuitSystem.State().UndoTokens.TokenFor( Connection.Local.Id, 2 );
+			check.True( token.IsValid(), "the click group has its undo token" );
+			check.True( (token.GameObject.Flags & GameObjectFlags.NotNetworked) != 0, "the token isn't networked" );
+			check.True( (token.GameObject.Flags & GameObjectFlags.NotSaved) != 0, "the token isn't saved" );
+			check.True( (token.GameObject.Flags & GameObjectFlags.Hidden) != 0, "the token is hidden" );
+			check.True( token.GameObject.Parent.IsValid() && token.GameObject.Parent.Tags.Has( "circuit_undo" ), "the token hangs under the hidden undo root" );
+
+			// A second click on the same group records onto the same token (no new entry), so the
+			// group can't undo twice.
+			var bTwo = rig.Spawn( "gate.negate", new Vector3( 0, 80, 600 ) );
+			tool.Link( a, "Out", bTwo, "A", 2 );
+			check.True( CircuitSystem.State().UndoTokens.TokenFor( Connection.Local.Id, 2 ) == token, "a second wire of the same group records onto the same token" );
+			check.True( bTwo.WireInto( "A" ) is not null, "and its wire is made" );
+
 			rig.Feed( a, "A", 2.0 );
 			check.Equal( -2.0, CircuitTestRig.Number( b ), "values flow down the tool's wire" );
 
+			// The undo takes the token and exactly the wires it holds.
 			Player.RunUndo( Connection.Local );
-			check.True( listener.Undone?.Contains( targetLink ) == true, "the player's undo removes the wire's link" );
+			check.True( listener.Undone?.Contains( token.GameObject ) == true, "the player's undo removes the token" );
+			check.True( b.WireInto( "A" ) is null && bTwo.WireInto( "A" ) is null, "and takes exactly its wires off" );
+			check.Equal( 0.0, CircuitTestRig.Number( b ), "the inputs went back to their defaults" );
+
+			// A group whose token was undone makes a new one next time.
+			tool.Link( a, "Out", b, "A", 2 );
+			var secondToken = CircuitSystem.State().UndoTokens.TokenFor( Connection.Local.Id, 2 );
+			check.True( secondToken.IsValid() && secondToken != token, "an undone group's next click makes a new token" );
 
 			// Refusals.
 			var posted = listener.Posted;

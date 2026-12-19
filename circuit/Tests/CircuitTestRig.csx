@@ -39,26 +39,14 @@ public sealed class CircuitTestRig
 	}
 
 	/// <summary>
-	/// Wires <c>source.output</c> into <c>target.input</c> as the local player and turns the link
-	/// pair on, as the wire tool does. Returns the refusal reason, or null.
+	/// Wires <c>source.output</c> into <c>target.input</c> as the local player, on the local
+	/// player's plain undo group (0), the way the host does. A wire is data: there is no link pair
+	/// to turn on. Returns the refusal reason, or null.
 	/// </summary>
 	public string Wire( CircuitComponent source, string output, CircuitComponent target, string input )
 	{
 		var result = CircuitWiring.Link( new CircuitLinkRequest { Caller = Connection.Local, Source = source, Output = output, Target = target, Input = input } );
-		if ( result.Ok ) Enable( result.Object );
 		return result.Reason;
-	}
-
-	/// <summary>
-	/// Turns on a link pair the host made disabled: the target side and its other end.
-	/// </summary>
-	public static void Enable( GameObject link )
-	{
-		if ( !link.IsValid() ) return;
-
-		var other = link.Components.Get<ManualLink>( FindMode.EverythingInSelf )?.Body;
-		if ( other.IsValid() ) other.Enabled = true;
-		link.Enabled = true;
 	}
 
 	/// <summary>
@@ -125,7 +113,8 @@ public sealed class CircuitTestRig
 	public static Vector3 Vector( CircuitComponent component, string output = "Out" ) => component.Output( output )?.Vector ?? Vector3.Zero;
 
 	/// <summary>
-	/// Destroys everything the rig made and lets the host forget it.
+	/// Destroys everything the rig made and lets the host forget it. The wire-undo tokens this
+	/// rig's wires went into go too (their wires are gone with the roots).
 	/// </summary>
 	public void Dispose()
 	{
@@ -135,6 +124,7 @@ public sealed class CircuitTestRig
 		}
 
 		made.Clear();
+		CircuitSystem.State().UndoTokens.Clear();
 		CircuitSystem.Prune();
 	}
 }

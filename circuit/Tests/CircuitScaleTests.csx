@@ -50,22 +50,30 @@ public static class CircuitScaleTests
 		settings.PruneComponentsPerTick = 4;
 		settings.MaxComponentsTotal = 5;
 		settings.MaxWiresPerPlayer = 6;
+		settings.GroupChecksPerTick = 7;
+		settings.MigrationsPerTick = 8;
+		settings.MaxWireUndosPerPlayer = 9;
 		var caps = settings.Components;
-		caps.FinderMaxRange = 7;
-		caps.RangerTracesPerSecond = 8;
-		caps.SocketScansPerSecond = 9;
-		caps.PhysicsQueriesPerTick = 10;
-		caps.PhysicsQueriesPerOwnerPerTick = 11;
-		caps.SoundsPerSecondTotal = 12;
-		caps.ScreenUpdatesPerSecond = 13;
-		caps.DisplayCharsPerPlayerPerSecond = 14;
-		caps.MaxPressDistance = 15;
-		caps.PressesPerSecond = 16;
+		caps.FinderMaxRange = 10;
+		caps.RangerTracesPerSecond = 11;
+		caps.SocketScansPerSecond = 12;
+		caps.PhysicsQueriesPerTick = 13;
+		caps.PhysicsQueriesPerOwnerPerTick = 14;
+		caps.SoundsPerSecondTotal = 15;
+		caps.ScreenUpdatesPerSecond = 16;
+		caps.DisplayCharsPerPlayerPerSecond = 17;
+		caps.MaxPressDistance = 18;
+		caps.PressesPerSecond = 19;
+		settings.GroupByJoints = false;
+		settings.MigrateLegacyWires = false;
 		settings.Reset();
 		var fresh = defaults.Components;
 		check.True( settings.MaxWorkPerOwnerPerTick == defaults.MaxWorkPerOwnerPerTick && settings.MaxReadoutChars == defaults.MaxReadoutChars
 			&& settings.ReadoutWatchesPerSecond == defaults.ReadoutWatchesPerSecond && settings.PruneComponentsPerTick == defaults.PruneComponentsPerTick
-			&& settings.MaxComponentsTotal == defaults.MaxComponentsTotal && settings.MaxWiresPerPlayer == defaults.MaxWiresPerPlayer, "Reset puts the host budgets back" );
+			&& settings.MaxComponentsTotal == defaults.MaxComponentsTotal && settings.MaxWiresPerPlayer == defaults.MaxWiresPerPlayer
+			&& settings.GroupChecksPerTick == defaults.GroupChecksPerTick && settings.MigrationsPerTick == defaults.MigrationsPerTick
+			&& settings.MaxWireUndosPerPlayer == defaults.MaxWireUndosPerPlayer && settings.GroupByJoints == defaults.GroupByJoints
+			&& settings.MigrateLegacyWires == defaults.MigrateLegacyWires, "Reset puts the host budgets back" );
 		check.True( caps.FinderMaxRange == fresh.FinderMaxRange && caps.RangerTracesPerSecond == fresh.RangerTracesPerSecond
 			&& caps.SocketScansPerSecond == fresh.SocketScansPerSecond && caps.PhysicsQueriesPerTick == fresh.PhysicsQueriesPerTick
 			&& caps.PhysicsQueriesPerOwnerPerTick == fresh.PhysicsQueriesPerOwnerPerTick && caps.SoundsPerSecondTotal == fresh.SoundsPerSecondTotal
@@ -227,11 +235,11 @@ public static class CircuitScaleTests
 		check.Equal( owned + 1, CircuitLimits.Owned( local ), "a component owned after it attached counts for its owner" );
 	}
 
-	// Wires through the host's Link hook as the local player, as the wire tool does.
+	// Wires through the host's Link hook as the local player, as the wire tool does. A wire is
+	// data: there is no link pair to turn on.
 	static string Link( CircuitComponent source, string output, CircuitComponent target, string input )
 	{
 		var result = CircuitLimits.Link( new CircuitLinkRequest { Caller = Connection.Local, Source = source, Output = output, Target = target, Input = input } );
-		if ( result.Ok ) CircuitTestRig.Enable( result.Object );
 		return result.Reason;
 	}
 
@@ -268,13 +276,17 @@ public static class CircuitScaleTests
 		CircuitSystem.Step( 0 );
 		check.Equal( (cursor + Math.Min( 5, total )) % Math.Max( 1, state.Order.Count ), state.SweepCursor, "one tick sweeps PruneComponentsPerTick components" );
 
-		// A wire whose link goes away is still dropped once the sweep reaches it.
+		// A legacy wire whose pair goes away is dropped once the sweep reaches it (a data wire has
+		// no pair to lose; losing its source is the lifecycle test's check).
 		var a = Owned( rig, "gate.negate", new Vector3( 0, 580, 0 ) );
 		var b = Owned( rig, "gate.abs", new Vector3( 20, 580, 0 ) );
 		rig.Wire( a, "Out", b, "A" );
 		rig.Feed( a, "A", 2.0 );
 		var wire = b.Wires.First( x => x is not null );
-		wire.Link.DestroyImmediate();
+		var standIn = rig.Object( "circuit_test_legacy_pair" );
+		wire.Format = 0;
+		wire.Link = standIn;
+		standIn.DestroyImmediate();
 		for ( var i = 0; i <= state.Order.Count / 5 + 1; i++ ) CircuitSystem.Step( 0 );
 		check.True( b.Wires.Count( x => x is not null ) == 0, "the dead wire is swept" );
 		check.Equal( 0.0, CircuitTestRig.Number( b ), "and its input resets" );
