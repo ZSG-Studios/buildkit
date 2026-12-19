@@ -1,6 +1,12 @@
 # Circuit changelog
 
 ## Unreleased
+- Component catalogue: Button, Constant, Numpad input/output, Pod and Camera controllers; Lamp, Indicator, Text/Console/Digital screens, Sound emitter; GPS, Gyroscope, Speedometer, Ranger, Target finder; Forcer, Vector thruster, Hoverball, Hydraulic controller, Weight, Weld latch; Wireless radio, Data plug and socket. Each in the Spawn tool and Sandbox's spawn menu (`.sent`/`.prefab`), with host tests.
+- Host channel bus for wireless components (radios, numpads).
+- Policy: per-player component cap, spawn and wire rates (`component_limit`, `too_fast` refusals), and component limits (acceleration, range, mass, hover speed, camera distance, sounds per second).
+- Wire links are owned before they're network-spawned, like Sandbox's link tool.
+- Spawn and Gate tools draw a tinted placement ghost.
+- Tests for the tools' host halves: cancel, settings, owner, undo, refusals.
 - Values: Number, Bool, String, Vector, Angle, Entity, Array, Table, with cleaning, conversion and deep comparison.
 - Ports and `CircuitComponent`: declared ports, typed readers, change-detecting outputs, Number/Bool ports mirrored as stock Sandbox signal ports.
 - Host system: immediate delivery with change detection, per-component and per-tick loop guard, thinking components, native re-send, readouts, pruning of dead wires.

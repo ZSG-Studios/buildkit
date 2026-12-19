@@ -32,19 +32,29 @@ A wire is a `CircuitWire` in the target's `[Property] Wires` list: input id, sou
 | `CircuitWire` | Shared | `Input`, `Source` (a `CircuitComponent`, typed `Component`), `Output`, `Link`, `IsLive` | See Wires. |
 | `CircuitWireBeam` | Shared | `Component`; `[Sync] From`, `To` | Draws a wire. |
 | `CircuitCatalogEntry` | Shared | `Id`, `Title`, `Category`, `Icon`, `Create`, `IsGate`, `Matches( search )` | `Create` adds the component to a GameObject. |
-| `CircuitCatalog` | Shared | `All()`, `Gates()`, `Find( id )`, category consts | Everything the spawn tools can place. Ids are `gate.<name>`. |
+| `CircuitCatalog` | Shared | `All()`, `Gates()`, `Find( id )`, category consts | Everything the spawn tools can place. Ids are `gate.<name>` or `<category>.<name>` for components. |
 | `CircuitWireTool` | Shared | `ToolMode`, ClassName `circuit_wire` | Pick inputs (primary, hold sprint for several), then an output (primary). Secondary cycles ports, reload clears picks or unwires. RPCs `Link`, `Unlink`. |
 | `CircuitInspectTool` | Shared | `ToolMode`, ClassName `circuit_inspect` | Shows `Readout` of the aimed (or pinned) component. |
 | `CircuitSpawnTool` | Shared | `ToolMode`, ClassName `circuit_spawn`; `Entry`, `Settings`, `Choices`, `Chosen`, `Offers( id )`, `Choose( id )` | Places any catalogue entry; secondary copies an existing one with its settings. |
 | `CircuitGateTool` | Shared | `CircuitSpawnTool`, ClassName `circuit_gate` | Gates only. |
 | `CircuitCatalogSheet` | Client | `Panel` | The searchable catalogue list in the spawn tools' settings. |
-| `CircuitHostHooks` | Shared (set on host) | `Attach`, `Detach`, `InputChanged` (`Action<CircuitComponent>`), `OutputChanged` (`Action<CircuitComponent, CircuitPort>`), `Tick` (`Action`), `Link` (`Func<CircuitLinkRequest, CircuitHostResult>`), `Unlink` (`Func<Connection, CircuitComponent, string, string>`), `Spawn` (`Func<CircuitSpawnRequest, CircuitHostResult>`) | Null on clients. |
+| `CircuitHostHooks` | Shared (set on host) | `Attach`, `Detach`, `InputChanged` (`Action<CircuitComponent>`), `OutputChanged` (`Action<CircuitComponent, CircuitPort>`), `Tick` (`Action`), `Link` (`Func<CircuitLinkRequest, CircuitHostResult>`), `Unlink` (`Func<Connection, CircuitComponent, string, string>`), `Spawn` (`Func<CircuitSpawnRequest, CircuitHostResult>`), `Limits` (`Func<CircuitComponentLimits>`), `Join` (`Action<CircuitComponent, string>`), `Leave` (`Action<CircuitComponent>`), `Send` (`Action<CircuitComponent, CircuitMessage>`) | Null on clients. `Link` and `Spawn` go through `CircuitLimits` (cap and rates) before acting. |
+| `CircuitHost.Limits()` | Shared | `CircuitComponentLimits` | The host's component limits, or the defaults where there's no host hook. |
+| `CircuitComponent.Owner` / `Hear` / `Refresh` / `Clean` | Shared | `Connection Owner`, `virtual void Hear( channel, slot, CircuitValue )`, `protected void Refresh()`, `protected static float Clean( value, min, max, fallback )` | Owner from Sandbox's `Ownable`; `Hear` receives channel messages; `Refresh` re-evaluates after a setting changed; `Clean` clamps a setting and rejects NaN/∞. |
 | `CircuitHost.Hooks()` | Shared | `CircuitHostHooks` | Filled in by `Server/CircuitServerHost.server.csx`. |
 | `CircuitLinkRequest` / `CircuitSpawnRequest` | Shared | `Caller, Source, Output, Target, Input` / `Caller, Entry, Surface, WeldTo` | Hook arguments. |
 | `CircuitHostResult` | Shared | `Reason`, `Object`, `Ok`; `Refuse( reason )`, `Done( go )` | Hook result. |
 | `CircuitSystem` | Host | `Attach`, `Detach`, `OutputChanged`, `InputChanged`, `Listen`, `MarkDirty`, `Flush`, `Step( float )`, `TickIfDue()`, `SendReadouts()`, `Prune()`, `ResetInput`, `State()` | See How a value flows. Tests drive `Step` directly. |
 | `CircuitSystemState` | Host | `Live`, `Listeners`, `Dirty`, `Queued`, `Deferred`, `Evaluations`, `Readouts`, `Tick`, `Work` | Bookkeeping, for tests and diagnostics. |
-| `CircuitPolicy.Current()` | Host | `CircuitPolicySettings` | `MaxEvaluationsPerTick` (4), `MaxWorkPerTick` (20000), `MaxWiresPerComponent` (64), `ReadoutEveryTicks` (5). `CircuitPolicy.Current().MaxWiresPerComponent = 16;` |
+| `CircuitPolicy.Current()` | Host | `CircuitPolicySettings` | `MaxEvaluationsPerTick` (4), `MaxWorkPerTick` (20000), `MaxWiresPerComponent` (64), `ReadoutEveryTicks` (5), `MaxComponentsPerPlayer` (1000), `SpawnsPerSecond` (10), `LinksPerSecond` (30), `Components` (a `CircuitComponentLimits`). 0 or less means no limit. `CircuitPolicy.Current().MaxWiresPerComponent = 16;` |
+| `CircuitComponentLimits` | Shared | `MaxAcceleration` (10000 u/s²), `MaxRange` (4096), `MinMass` (0.1), `MaxMass` (50000), `MaxHoverSpeed` (1000), `MaxCameraDistance` (4096), `SoundsPerSecond` (4) | Caps the components apply to themselves. `CircuitPolicy.Current().Components.MaxAcceleration = 2000;` |
+| `CircuitLimits` | Host | `Owned( Connection )`, `CheckSpawn( Connection )`, `CheckLink( Connection )`, `Spawn( request )`, `Link( request )`, `Reset()` | The per-player component cap and spawn/link rates, checked before `CircuitSpawner`/`CircuitWiring` (which stay unlimited for host code). Counts components whose `Ownable` owner is the player. |
+| `CircuitRateLimit` | Host | `bool TryUse( Guid who, double now, int perSecond )`, `Count( who )`, `Clear()` | A per-player sliding one-second window; refused uses aren't recorded. |
+| `CircuitBus` / `CircuitBusState` | Host | `Join( component, channel )`, `Leave( component )`, `Send( sender, channel, slot, value )`, `Others( channel, except )`, `State()` | Named channels for wireless components. Joining delivers each slot's latest value; leaving resets the slots the leaver last sent to their default for the rest; a sender must be on the channel. Detach leaves. |
+| `CircuitMessage` | Shared | `Channel`, `Slot`, `Value` | The `Send` hook's argument (four-argument `Action`s aren't available to scripts). |
+| `CircuitChannelComponent` | Shared | `CircuitComponent`; `Joined`, `Tune()`, `protected virtual string ChannelName()`, `protected Transmit( slot, value )`, `protected virtual Retuned()`, `protected static Scope( owner, shared )` | Base of components on a channel: joins `ChannelName()` on the host whenever it changes (each tick), leaves when disabled. `Scope` is the owner's id, or `*` when shared. |
+| `CircuitPlacement` | Shared | `ModelPath`, `Scale`, `BoxModel()`, `HalfDepth( model )`, `Place( surface, model )`, `IsFinite( Vector3 / Rotation )` | Where a spawned box sits on a surface; the spawner and the placement ghost use the same maths. |
+| `CircuitPhysics` | Shared (used on host) | `Welded( component )`, `Body( component )`, `Beam( component, length )`, `Cap( accel )`, `Range( length )`, `Push( body, accel )`, `Join( anchor, target, weld )`, `Drop( join )` | Shared by physics and sensor components: the prop a component is welded to, its beam out of its face, pushes capped by `MaxAcceleration` × mass, welds/no-collides held by a not-saved child. |
 | `CircuitWiring.Check` / `Link` / `Unlink` | Host | `string Check( source, outputId, target, inputId )`, `CircuitHostResult Link( CircuitLinkRequest )`, `string Unlink( Connection, CircuitComponent, string )` | Link replaces any wire into the same input and delivers the current value at once. |
 | `CircuitSpawner.Spawn` | Host | `CircuitHostResult Spawn( CircuitSpawnRequest )` | A disabled, removable box (`ModelPath`, `Scale`) with the component; welded to `WeldTo` (a `FixedJoint`) or frozen. The tool configures, owns and enables it. |
 | `CircuitLook` | Shared | `Valid`, `Invalid`, `Accent`, `GhostValid`, `GhostInvalid`, `Ghost( bool )` | Shared look (generated from `shared/Kit.csx.tmpl`). |
@@ -65,11 +75,50 @@ Each gate is a `CircuitComponent` named `Circuit<Name>Gate`, catalogue id `gate.
 | Vector | `vector_compose` (X, Y, Z → Vector), `vector_split`, `vector_add`, `vector_subtract`, `vector_cross`, `vector_scale` (Vector, Scale), `vector_normalize`, `vector_dot`, `vector_distance`, `vector_length` (→ Number); `angle_compose` (Pitch, Yaw, Roll), `angle_split` |
 | String | `string_concat`, `string_length`, `string_upper`, `string_lower`, `string_substring` (Text, Start 1-based, Length; 0 = rest), `string_find` (1-based, 0 = none), `string_replace` (Text, Find, With), `string_equal`, `number_to_string` (setting Decimals 0–10), `string_to_number` (→ Out, Valid) |
 
+## Components
+Each component is one file under `Shared/Components/`, catalogue id `<category>.<name>`, with a `.sent`/`.prefab` pair in `Assets/entity/circuit/` for Sandbox's spawn menu (category `Circuit/<Category>`). Number/Bool ports are also stock signal ports. Host-side methods the tests drive are listed in brackets.
+
+| Id | Class | Inputs → outputs | Settings / notes |
+|---|---|---|---|
+| `input.button` | `CircuitButton` (`IPressable`) | → Out | Toggle, OnValue, OffValue. Pressed with Sandbox's use key. [`Push( down )`] |
+| `input.constant` | `CircuitConstant` | → Out, Text | Value, Message. |
+| `input.numpad` | `CircuitNumpadInput` (`IPlayerControllable`) | → Out | Key (a Sandbox `ClientInput`), Pad 0–9, Toggle, OnValue. Pressed by the key of the seated player (or owner), or by a numpad output on the same pad of the same owner. [`PressKey( down )`] |
+| `input.numpad_output` | `CircuitNumpadOutput` | On → | Pad 0–9. Presses its owner's numpad inputs on that pad over the bus. |
+| `input.pod` | `CircuitPodController` (`IPlayerControllable`) | → Driving, Forward…Use (12 keys), Aim, Driver | Read from the player seated in a chair linked to its contraption. [`Drive( driver, down, aim )`] |
+| `input.camera` | `CircuitCameraController` (`IPlayerControllable`, `Local.IPlayerEvents`) | Activate, Position, Angle → Viewing | Relative, Fov. The seated player (or owner) sees from it in `OnCameraPostSetup`; kept within `MaxCameraDistance`. [`See( connection )`, `View()`] |
+| `display.lamp` | `CircuitLamp` (+ `PointLight`) | On, Color → | Colour, Radius 16–1024, Brightness. [`Show()`] |
+| `display.indicator` | `CircuitIndicator` | A → | OffValue, OnValue, OffColor, OnColor; tints its model. [`Level`, `Current`] |
+| `display.text_screen` | `CircuitTextScreen` | Text, Value → | Colour, TextSize. Text drawn on its face, cut to 1024 characters. [`Shown`] |
+| `display.console_screen` | `CircuitConsoleScreen` | Text, Write↑, Clear↑ → | Lines 1–16; lines cut to 80. [`Written`] |
+| `display.digital_screen` | `CircuitDigitalScreen` | X, Y, Color, Draw↑, Clear↑ → | Resolution 1–32, Width. Synced as hex (`Picture`). [`Pixel( x, y )`] |
+| `display.sound` | `CircuitSoundEmitter` | Play↑↓, Volume, Pitch → | Sound (a `.sound` path; no `..` or drive), Volume, Pitch. At most `SoundsPerSecond` per emitter. [`Start( now )`, `Allowed( path )`] |
+| `sensor.gps` | `CircuitGps` | → Position, X, Y, Z | Every tick. |
+| `sensor.gyroscope` | `CircuitGyroscope` | → Angle, Pitch, Yaw, Roll | Every tick. |
+| `sensor.speedometer` | `CircuitSpeedometer` | → Speed, Velocity | Relative. From movement between ticks. |
+| `sensor.ranger` | `CircuitRanger` | Range → Hit, Distance, Position, Normal, Entity | Range (≤ `MaxRange`). [`Measure()`, `Reach`] |
+| `sensor.target_finder` | `CircuitTargetFinder` | → Found, Target, Position, Distance, Count | Range, Players, Props; never its own contraption. [`Search()`, `Wants( root )`] |
+| `physics.forcer` | `CircuitForcer` | Force, Length → Hit | Length. Pushes what its beam touches along the beam. [`Push()`, `LastForce`, `LastTarget`] |
+| `physics.vector_thruster` | `CircuitVectorThruster` | Force, Multiplier → | Relative. Multiplier counts as 1 until wired. [`Push()`, `Wanted()`, `Scale`, `LastForce`] |
+| `physics.hoverball` | `CircuitHoverball` | On, ZVelocity → TargetZ, Z | Strength 1–20. Holds a height against gravity. [`Hold()`, `Target`, `LastForce`] |
+| `physics.hydraulic` | `CircuitHydraulicController` | Length → Count | Sets Sandbox hydraulics/winches/muscles (`LengthConstraintEntity`) on its own and its welded prop's objects, once Length is wired. [`Targets()`, `Fraction( hydraulic, units )`] |
+| `physics.weight` | `CircuitWeight` | Mass → Mass | BaseMass; within `MinMass`…`MaxMass`. [`Wanted()`] |
+| `physics.latch` | `CircuitWeldLatch` | Weld, NoCollide → Welded, NoCollided, Target | Range 1–256. Joins what its beam touches. [`Find()`, `WeldJoint`, `FilterJoint`, `Joined()`] |
+| `comms.radio` | `CircuitWirelessRadio` | A–D → OutA–OutD | Channel 1–9999, Shared. Owner's channel `radio:<owner>:<n>`, or `radio:*:<n>` when shared. Sends only changed slots. |
+| `comms.plug` | `CircuitDataPlug` | A–D → OutA–OutD, Connected | [`Socket`, `Carry( from )`] |
+| `comms.socket` | `CircuitDataSocket` | A–D, Eject↑ → OutA–OutD, Connected | Range 1–128, Weld. Takes the nearest free plug in range; lets go on Eject or beyond twice its range. [`Nearest()`, `Connect( plug )`, `Release()`, `Plug`, `Hold`] |
+
+Physics outputs are capped by `CircuitPolicy.Current().Components`. Components placed from Sandbox's spawn menu are owned and limited by Sandbox's own entity limits, not `CircuitLimits`.
+
+## Tool host halves
+`CircuitWireTool.Link`/`Unlink` and `CircuitSpawnTool.Spawn` are public `[Rpc.Host( NetFlags.OwnerOnly )]` methods so the tests can call them on the host. Order: `FireToolAction()` (a listener may cancel) → `CanTarget` → hook (which checks `CircuitLimits`) → `SetOwner` → network spawn → `Track` → `AddUndoObject` → `FirePostToolAction()`. `CircuitWiring.CreateLink` makes the link pair disabled and un-networked so the tool sets the owner first, like Sandbox's link tool. The spawn and gate tools draw a placement ghost (`DebugOverlay.Model`, tinted `CircuitLook.Ghost( valid )`).
+
+Wire beams stay `DebugOverlay` lines: wirebox's `wire.vpcf` uses the legacy particle system, which wirebox itself marks as broken, and addon assets can't be tested in the harness (it mounts no addon).
+
 ## Refusal reason codes
-`circuit.refuse.unavailable`, `circuit.refuse.no_target`, `circuit.refuse.not_yours`, `circuit.refuse.no_port`, `circuit.refuse.no_wire`, `circuit.refuse.type_mismatch`, `circuit.refuse.too_many_wires`, `circuit.refuse.unknown_component`.
+`circuit.refuse.unavailable`, `circuit.refuse.no_target`, `circuit.refuse.not_yours`, `circuit.refuse.no_port`, `circuit.refuse.no_wire`, `circuit.refuse.type_mismatch`, `circuit.refuse.too_many_wires`, `circuit.refuse.unknown_component`, `circuit.refuse.component_limit`, `circuit.refuse.too_fast`.
 
 ## Adding a component
 1. A class `Circuit<Name>` deriving `CircuitComponent` (or a gate base) with `[Title( "#circuit..." ), Icon( "..." )]`.
 2. Declare ports in `DefinePorts`. For each Number/Bool input add a `[SignalInput] float/bool` property whose setter calls `Receive( id, value )`; for each Number/Bool output a `[Property, Sync( SyncFlags.FromHost ), Hide, SignalOutput.Analog]` (or `.Bool`) property, declared with `native: true` and returned from `NativeOutput`.
 3. Compute in `Evaluate` with the readers and `Set`. Time-based components return true from `Thinks` and work in `Think( delta )`.
-4. Add a catalogue entry and its phrase, and a test.
+4. Add a catalogue entry and its phrase, a `.sent`/`.prefab` pair in `Assets/entity/circuit/` for a component, and a test.
