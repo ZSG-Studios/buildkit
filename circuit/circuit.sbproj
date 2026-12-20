@@ -1,5 +1,5 @@
 {
-  "Title": "Circuit",
+  "Title": "Buildkit | Circuit",
   "Type": "addon",
   "Org": "local",
   "OrgTitle": null,
@@ -17,6 +17,7 @@
   },
   "Metadata": {
     "StartupScene": "scenes/testing_scene.scene",
-    "ParentPackage": "facepunch.sandbox"
+    "ParentPackage": "facepunch.sandbox",
+    "WorkshopId": 3858906407
   }
 }

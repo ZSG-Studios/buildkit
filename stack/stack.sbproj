@@ -1,17 +1,23 @@
 {
-  "Title": "Stack",
+  "Title": "Buildkit | Stack",
   "Type": "addon",
   "Org": "local",
+  "OrgTitle": null,
   "Ident": "stack",
   "Schema": 1,
   "IncludeSourceFiles": false,
   "Resources": "stack/*\nstack/*/*\n*.csx\n*.lang\n*.sent\n*.scss",
+  "PublishUsedAssetsOnly": false,
   "PackageReferences": [],
   "EditorReferences": null,
   "Mounts": null,
   "IsStandaloneOnly": false,
+  "AI": {
+    "EnableMcpCommunication": true
+  },
   "Metadata": {
     "StartupScene": "scenes/testing_scene.scene",
-    "ParentPackage": "facepunch.sandbox"
+    "ParentPackage": "facepunch.sandbox",
+    "WorkshopId": 3858907174
   }
 }

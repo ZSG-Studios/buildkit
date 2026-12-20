@@ -1,17 +1,23 @@
 {
-  "Title": "Blueprint",
+  "Title": "Buildkit | Blueprint",
   "Type": "addon",
   "Org": "local",
+  "OrgTitle": null,
   "Ident": "blueprint",
   "Schema": 1,
   "IncludeSourceFiles": false,
   "Resources": "blueprint/*\nblueprint/*/*\n*.csx\n*.lang\n*.sent\n*.scss",
+  "PublishUsedAssetsOnly": false,
   "PackageReferences": [],
   "EditorReferences": null,
   "Mounts": null,
   "IsStandaloneOnly": false,
+  "AI": {
+    "EnableMcpCommunication": true
+  },
   "Metadata": {
     "StartupScene": "scenes/testing_scene.scene",
-    "ParentPackage": "facepunch.sandbox"
+    "ParentPackage": "facepunch.sandbox",
+    "WorkshopId": 3858906846
   }
 }
