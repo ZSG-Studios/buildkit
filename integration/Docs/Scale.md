@@ -20,6 +20,62 @@ number moved between three runs, the range is shown.
 
 ## Results
 
+### Simulated 64-owner crowd (`BuildkitScaleCrowdTests`)
+
+The default crowd size is 16. For the acceptance run, temporarily set
+`BuildkitScale.Crowd64 = true` and run
+`tools/Test.ps1 -Only integration -Scale -Filter BuildkitScaleCrowd`.
+Restore the default after the run. The 64-owner fairness fixture runs in the ordinary integration suite.
+The 64-owner crowd now runs once per invocation. Earlier results below include retries.
+Only the default 16-owner crowd can still select the better of two attempts. A fresh script load
+creates new chips in the running editor. It does not measure a fresh process or a live connection.
+
+The scale test loads 2,560 gates and 128 chips, then runs sixteen 100-root pastes, sixteen
+50-copy stacks, sixteen 20-wire bursts and sixteen Align moves. Undo starts after the build
+requests finish. The harness measures timed fixed steps after each phase's warm-up and separately
+logs burst submission and undo hand-over. Object counts are taken before undo using network
+flags. Bandwidth, real connections, physics steps and frame pacing require a separate run.
+
+The 2026-12-19 local run finished the build burst in 261 ticks, drained the undo queues in
+100 ticks and completed the timeline in 424 ticks. All jobs finished, the queued roots were
+removed, and the cleanup assertions passed. The passing attempt counted 11,463 network-eligible
+objects just before undo, about 179 per simulated owner, including 512 holograms and zero
+network-eligible grouping link objects.
+
+| Measure | First attempt | Passing retry |
+|---|---:|---:|
+| Mean sampled fixed-step work | 8.56 ms | 8.53 ms |
+| p99 sampled fixed-step work | 13.33 ms | 12.25 ms |
+| Worst sampled fixed step | 22.98 ms | 13.87 ms |
+| Sampled fixed steps above 20 ms | 2 of 344 | 0 of 344 |
+| Burst submission | 118.21 ms | 14.52 ms |
+| Undo storm hand-over | 119.55 ms | 88.35 ms |
+
+The first attempt exceeded the fixture's 0.5% threshold for sampled fixed steps above 20 ms.
+The retry passed the fixture's timing thresholds. Both attempts exceeded the plan's 8 ms
+fixed-step target, and the same-step undo hand-over remains a stall. The measured hand-over
+includes submitting all owners' removals synchronously. Scene counting overhead is tracked separately.
+The 64-player performance gate and the manual local join check remain open.
+
+The follow-up run required progress on all 64 busy chips and all 512 holograms. One attempt
+counted only 504 holograms. The passing retry completed in 424 ticks with cleanup verified.
+Across 344 samples the mean was 8.545 ms and p99 was 11.759 ms, with none above 20 ms.
+The 20 steady samples averaged 7.28 ms. Undo submission took 85.787 ms, including 58.987 ms
+for Circuit, 10.231 ms for Stack and 16.341 ms for Blueprint. These are simulated host timings.
+
+The split timing run verified one real local gate undo against its exact history entry.
+It took 0.247 ms. The following synthetic teardown submitted 2,560 gates, 800 stack copies
+and 1,600 pasted roots directly to the removal queues in 101.852 ms. Together they took
+102.100 ms. These timings do not establish how long a player undo of a large paste takes.
+The main cost in a separate instrumented run was disabling roots. Destruction stays deferred
+to keep every accepted removal inert immediately.
+
+After the Blueprint sanitizer change, this 64-owner simulation averaged 7.195 ms across
+335 sampled steps with a 9.132 ms p99. The six steady lanes charged 6.317 ms on average
+and event lanes charged 0.034 ms. Charges can include work carried from outside a tick.
+The benchmark logs each attempt and the persisted chip counters for missing holograms.
+A passing retry does not rule out a first-turn timeout.
+
 ### 2000 wired gates (`BuildkitScaleCircuitTests`)
 100 chains of 20 `gate.add` gates on bare owned objects (no model or physics, so the numbers are
 Circuit's own), each gate's `A` wired from the previous gate's `Out` with `CircuitWiring.Link` (1900
@@ -128,9 +184,8 @@ compile cache stays within `CompileCacheEntries`.
   without sending anything, and there is only the host's own connection. Snapshot sizes for a joining
   player, `[Sync]` traffic (readouts, chip outputs, screens), the cost of networking pasted and stacked
   objects and their constraints, and Blueprint's paced transfers to many players aren't measured.
-- **Many owners.** Every benchmark runs as one connection. Stack's round-robin is exercised over separate
-  jobs, but per-owner budgets (Circuit's `MaxWorkPerOwnerPerTick`, Chip's `OwnerTimePerTickMs`,
-  Blueprint's and Stack's per-player state) can't be split across real players here.
+- **Many owners.** The crowd tests use simulated owner IDs for scheduler fairness and a single
+  local connection. Real per-player requests, replication and client load require real connections.
 - **Physics and rendering.** Physics never steps inside a test, so the cost of simulating 1000 welded
   bodies, of pasted constraints settling, or of rendering wire beams and holograms isn't included.
 - **Frame pacing.** The benchmarks call the tick functions directly, back to back, inside one frame.

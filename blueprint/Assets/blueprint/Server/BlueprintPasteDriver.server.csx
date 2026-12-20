@@ -47,6 +47,7 @@ public sealed class BlueprintPasteDriver : Component
 	public const int RemovingNotice = 32;
 
 	readonly List<BlueprintPasteJob> waiting = new();
+	readonly object runnerToken = new();
 	readonly List<BlueprintPasteJob> running = new();
 	readonly List<BlueprintCopyJob> copying = new();
 	readonly List<BlueprintCaller> downloads = new();
@@ -424,7 +425,18 @@ public sealed class BlueprintPasteDriver : Component
 	/// </summary>
 	public void Enqueue( BlueprintPasteJob job )
 	{
-		if ( job is not null && !waiting.Contains( job ) && !running.Contains( job ) ) waiting.Add( job );
+		if ( job is null || waiting.Contains( job ) || running.Contains( job ) ) return;
+		job.RunnerToken = runnerToken;
+		waiting.Add( job );
+	}
+
+	protected override void OnDestroy()
+	{
+		// Stop releases only a matching session.CopyJob. Avoid Cancel here because
+		// removing a large paste can create another runner during teardown.
+		foreach ( var job in copying ) job.Stop();
+		BlueprintCallers.DetachPastes( runnerToken );
+		base.OnDestroy();
 	}
 
 	protected override void OnFixedUpdate()
@@ -608,8 +620,8 @@ public sealed class BlueprintPasteDriver : Component
 			var owner = first != Guid.Empty && ring.Contains( first ) ? first : ring.At( skip );
 			first = Guid.Empty;
 
-			var acted = Turn( owner, server, ref readBlocked, ref finished );
-			var gone = !byOwner.TryGetValue( owner, out var jobs ) || AllDone( jobs );
+			var acted = byOwner.TryGetValue( owner, out var jobs ) && Turn( owner, jobs, server, ref readBlocked, ref finished );
+			var gone = jobs is null || AllDone( jobs );
 			if ( acted )
 			{
 				ring.Served( owner );
@@ -678,10 +690,8 @@ public sealed class BlueprintPasteDriver : Component
 	}
 
 	// One owner's turn: the first of its pastes that can do an item does one. True when one did.
-	bool Turn( Guid owner, int server, ref bool readBlocked, ref bool finished )
+	bool Turn( Guid owner, List<BlueprintPasteJob> jobs, int server, ref bool readBlocked, ref bool finished )
 	{
-		if ( !byOwner.TryGetValue( owner, out var jobs ) ) return false;
-
 		foreach ( var job in jobs )
 		{
 			if ( job.IsDone ) continue;

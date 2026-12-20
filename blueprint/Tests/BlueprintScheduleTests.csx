@@ -67,6 +67,28 @@ public static class BlueprintScheduleTests
 			check.True( ticks >= 4 && ticks <= 6, "18 objects at 5 a tick take four ticks, give or take the finish (" + ticks + ")" );
 			check.Equal( 0, driver.RunningCount, "finished pastes leave the runner" );
 
+			// Each owner keeps its slot across capped rounds until its final item.
+			var crowd = new List<BlueprintPasteJob>();
+			for ( var i = 0; i < 16; i++ )
+			{
+				var job = new BlueprintPasteJob( scene, world.Caller, single, new Transform( world.Base + new Vector3( 0f, 100f * (i + 1), 700f ) ), true, true ) { OwnerId = Owner() };
+				check.Equal( null, job.Prepare(), "crowd paste reads" );
+				world.Track( job.Roots );
+				driver.Run( job );
+				crowd.Add( job );
+			}
+
+			driver.StepPastes( true );
+			check.True( crowd.All( x => x.Spawned == 0 ) && driver.Owners.Count == 16, "catch-up retains every owner without spawning" );
+			for ( var round = 0; round < 128 && crowd.Any( x => !x.IsDone ); round++ )
+			{
+				var previous = crowd.Select( x => x.Spawned ).ToList();
+				check.True( driver.StepPastes() <= 5, "crowd respects server cap" );
+				check.True( crowd.Select( (job, i) => job.Spawned - previous[i] ).All( delta => delta <= 2 ), "crowd respects paste cap" );
+				check.Equal( crowd.Count( x => !x.IsDone ), driver.Owners.Count, "only unfinished owners remain" );
+			}
+			check.True( crowd.All( x => x.IsDone && !x.IsCancelled && x.Spawned == 6 ), "all sixteen pastes finish" );
+
 			// A root bigger than every budget still comes in: alone, on the turn its paste is first.
 			var a = world.Prop( new Vector3( 0f, 400f, 0f ) );
 			var b = world.Prop( new Vector3( 60f, 400f, 0f ) );

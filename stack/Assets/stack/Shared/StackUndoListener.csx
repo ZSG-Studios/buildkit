@@ -15,6 +15,12 @@ public sealed class StackUndoListener : Component, Global.IUndoEvents
 	/// </summary>
 	public const string RootTag = "stack_undo_root";
 
+	protected override void OnDestroy()
+	{
+		StackUndoBundle.ReleaseRoot( GameObject );
+		base.OnDestroy();
+	}
+
 	/// <summary>
 	/// An undo has run: the bundles it removed remove their copies.
 	/// </summary>

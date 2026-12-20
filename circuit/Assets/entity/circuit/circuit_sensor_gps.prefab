@@ -6,7 +6,7 @@
     "Name": "circuit_sensor_gps",
     "Position": "0,0,0",
     "Rotation": "0,0,0,1",
-    "Scale": "0.2,0.2,0.2",
+    "Scale": "0.109375,0.109375,0.109375",
     "Tags": "removable",
     "Enabled": true,
     "NetworkMode": 2,
@@ -19,16 +19,16 @@
         "__type": "Sandbox.ModelRenderer",
         "__guid": "4047baad-4651-49d6-999a-9c7dee5a79e9",
         "__enabled": true,
-        "Model": "models/dev/box.vmdl",
+        "Model": "models/dev/sphere.vmdl",
         "RenderType": "On",
-        "Tint": "1,1,1,1"
+        "Tint": "0.247059,0.560784,0.788235,1"
       },
       {
         "__type": "Sandbox.BoxCollider",
         "__guid": "9825ad19-e6ad-4773-8c91-60b24abb243d",
         "__enabled": true,
         "Center": "0,0,0",
-        "Scale": "50,50,50",
+        "Scale": "64,64,64",
         "Static": false
       },
       {

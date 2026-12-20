@@ -161,6 +161,63 @@ public sealed class BlueprintLibrary
 	}
 
 	/// <summary>
+	/// Lists only local Duplicator files dropped into the library root.
+	/// </summary>
+	public List<string> ImportFiles()
+	{
+		if ( !FileSystem.Data.DirectoryExists( Root ) ) FileSystem.Data.CreateDirectory( Root );
+		return FileSystem.Data.FindFile( Root, "*" )
+			.Where( x => x.EndsWith( ".dup", StringComparison.OrdinalIgnoreCase ) &&
+				!x.Contains( "/" ) && !x.Contains( "\\" ) && !x.Contains( ":" ) )
+			.OrderBy( x => x, StringComparer.OrdinalIgnoreCase ).ToList();
+	}
+
+	/// <summary>
+	/// Copies a listed .dup into the current folder, retaining the original and refusing collisions.
+	/// </summary>
+	public string Import( string folder, string file, int maxChars )
+	{
+		if ( !ImportFiles().Contains( file ) ) return "blueprint.refuse.missing";
+		var name = CleanName( file.Substring( 0, file.Length - 4 ) );
+		if ( name is null || CleanFolder( folder ) is null ) return "blueprint.refuse.bad_name";
+		var path = Root + "/" + file;
+		if ( FileSystem.Data.FileSize( path ) > 4L * maxChars + 4 ) return "blueprint.refuse.too_big";
+		var text = FileSystem.Data.ReadAllText( path );
+		if ( text is null ) return "blueprint.refuse.missing";
+		if ( text.Length > maxChars ) return "blueprint.refuse.too_big";
+		var data = BlueprintData.Read( text );
+		if ( data is null || data.Count == 0 ) return "blueprint.refuse.bad_file";
+		foreach ( var root in data.Objects )
+			if ( root is not System.Text.Json.Nodes.JsonObject ) return "blueprint.refuse.bad_file";
+		return WriteNew( CleanFolder( folder ), name, text );
+	}
+
+	string WriteNew( string folder, string name, string text )
+	{
+		if ( Exists( folder, name ) ) return "blueprint.refuse.exists";
+		FileSystem.Data.CreateDirectory( FolderPath( folder ) );
+		FileSystem.Data.WriteAllText( FilePath( folder, name ), text );
+		return null;
+	}
+
+	/// <summary>
+	/// Moves an existing file without replacing another save. Verify the copy before removing the source.
+	/// </summary>
+	public string Move( string folder, string name, string destination )
+	{
+		var target = CleanFolder( destination );
+		var clean = CleanName( name );
+		if ( target is null || clean is null || CleanFolder( folder ) is null ) return "blueprint.refuse.bad_name";
+		var text = Load( folder, clean );
+		if ( text is null ) return "blueprint.refuse.missing";
+		if ( target == CleanFolder( folder ) ) return null;
+		var reason = WriteNew( target, clean, text );
+		if ( reason is not null ) return reason;
+		if ( Load( target, clean ) != text ) return "blueprint.refuse.bad_file";
+		return Delete( folder, clean );
+	}
+
+	/// <summary>
 	/// Renames a blueprint within its folder.
 	/// </summary>
 	public string Rename( string folder, string name, string newName )

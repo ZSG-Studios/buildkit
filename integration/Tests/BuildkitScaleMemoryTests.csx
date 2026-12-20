@@ -54,8 +54,9 @@ public static class BuildkitScaleMemoryTests
 		return scale.Finish( check );
 	}
 
-	// The size of every host collection that could keep removed objects reachable.
-	static Dictionary<string, double> Counts()
+	// The size of every host collection that could keep removed objects reachable. Shared with
+	// BuildkitScaleCrowdTests, whose drain phase asserts the same list back at its baseline.
+	public static Dictionary<string, double> Counts()
 	{
 		var circuit = CircuitSystem.State();
 		var chip = CircuitChipSystem.State();
@@ -73,6 +74,26 @@ public static class BuildkitScaleMemoryTests
 			["circuit owned"] = circuit.OwnedCount.Values.Sum(),
 			["circuit wires by owner"] = circuit.WiresByOwner.Values.Sum(),
 			["circuit chips by owner"] = circuit.ChipsByOwner.Values.Sum( x => x.Count ),
+			["circuit ring order"] = circuit.Order.Count,
+			["circuit ring thinkers"] = circuit.Thinkers.Count,
+			["circuit ring emitters"] = circuit.Emitters.Count,
+			["circuit ring inert"] = circuit.Inert.Count,
+			["circuit group queue"] = circuit.GroupQueue.Count,
+			["circuit group queued"] = circuit.GroupQueued.Count,
+			["circuit group verified"] = circuit.GroupVerified.Count,
+			["circuit group stable"] = circuit.GroupStable.Count,
+			["circuit group scratch"] = circuit.GroupScratch.Count,
+			["circuit neighbour scratch"] = circuit.NeighbourScratch.Count,
+			["circuit neighbour scratch b"] = circuit.NeighbourScratchB.Count,
+			["circuit connected scratch"] = circuit.ConnectedScratch.Count,
+			// The undo-token holder: `all` (Count) and the objects it still tracks (TrackedObjects, by
+			// CircuitWireUndo's public accessors). A drained run ends at zero in both, which empties
+			// its byOwner and latestByOwnerGroup maps with it; DepartedCount is a prune-time scratch
+			// list, so it must read zero between prunes.
+			["circuit undo tokens"] = circuit.UndoTokens.Count,
+			["circuit undo token objects"] = circuit.UndoTokens.TrackedObjects,
+			["circuit undo departed"] = circuit.UndoTokens.DepartedCount,
+			["circuit wire registry"] = CircuitWireRegistry.State().Objects.Count,
 			["chip machines"] = chip.Machines.Count,
 			["chip failed"] = chip.Failed.Count,
 			["chip fresh"] = chip.Fresh.Count,
@@ -80,15 +101,22 @@ public static class BuildkitScaleMemoryTests
 			["chip turns"] = chip.Turns.Values.Sum( x => x.Count ),
 			["stack queue"] = StackServerHost.State().Queue.Count,
 			["stack players"] = StackServerHost.State().Players.Count,
+			["stack removal pending"] = StackRemoval.Queue().PendingCount,
+			["stack removal owners"] = StackRemoval.Queue().OwnerCount,
 			["blueprint sessions"] = BlueprintCallers.Count(),
 			["blueprint running"] = BlueprintPasteDriver.Running( scene ),
 			["blueprint queued"] = BlueprintPasteDriver.Queued( scene ),
+			["blueprint removal pending"] = BlueprintRemoval.Queue().PendingCount,
+			["blueprint removal owners"] = BlueprintRemoval.Queue().OwnerCount,
+			["circuit removal pending"] = CircuitRemoval.Queue().PendingCount,
+			["circuit removal owners"] = CircuitRemoval.Queue().OwnerCount,
 			["scene objects"] = scene.GetAllObjects( false ).Count( x => !x.IsDestroyed )
 		};
 	}
 
-	// How many live (not marked for removal) scene objects carry each name.
-	static Dictionary<string, int> Names()
+	// How many live (not marked for removal) scene objects carry each name. Shared with
+	// BuildkitScaleCrowdTests like Counts.
+	public static Dictionary<string, int> Names()
 	{
 		var names = new Dictionary<string, int>();
 		foreach ( var go in Game.ActiveScene.GetAllObjects( false ) )
@@ -134,9 +162,15 @@ public static class BuildkitScaleMemoryTests
 			// A stack of 50 welded, no-collided copies.
 			var source = rig.Prop( new Vector3( -300f, 0f, 0f ), "bk_scale_mem_stack" );
 			var request = new StackRequest { Count = 50, Weld = StackWeld.Chain, NoCollide = true, Freeze = true };
-			var job = new StackJob( rig.Caller, source, request, StackServerHost.Placements( source, request ), null );
-			for ( var i = 0; i < 100 && !job.Done; i++ ) job.Step( 4 );
+			var job = StackServerHost.Begin( rig.Caller, source, request, null, out var refusal );
+			check.True( job is not null, "the host accepted the stack: " + refusal?.Reason );
+			if ( job is null ) return BuildkitScale.Ms( watch );
+			for ( var i = 0; i < 100 && !job.Done; i++ ) StackServerHost.Tick( RealTime.Now );
 			rig.Track( job.Copies() );
+			check.True( job.Done && job.Copies().Count == 50, "all 50 copies finished through the host" );
+			var stack = StackServerHost.State();
+			check.True( !stack.Queue.Contains( job ) && !stack.JobsByOwner.ContainsKey( rig.Caller.Id )
+				&& !stack.Owners.Contains( rig.Caller.Id ), "the completed job left the queue and owner ring before cleanup" );
 
 			for ( var i = 0; i < 10; i++ ) CircuitSystem.Step( 0.015f );
 
@@ -146,15 +180,9 @@ public static class BuildkitScaleMemoryTests
 				for ( var y = 0; y < 10; y++ ) rig.Prop( new Vector3( x * 60f, y * 60f, 2400f ), "bk_scale_mem_prop" );
 			}
 
-			var copy = BlueprintHost.Hooks().Copy( new BlueprintSelection
-			{
-				Caller = rig.Caller,
-				Player = rig.Player,
-				Point = rig.Base + new Vector3( 270f, 270f, 2400f ),
-				Area = true,
-				AreaSize = 800f
-			} );
-			check.True( !copy.Refused && copy.Count == 100, $"the area copy holds 100 props: {copy.Reason} {copy.Count}" );
+			var text = rig.CopyArea( new Vector3( 270f, 270f, 2400f ), 800f, true );
+			check.True( text is not null && rig.LastCount == 100, $"the area copy holds 100 props: {rig.LastReason} {rig.LastCount}" );
+			if ( text is null ) return BuildkitScale.Ms( watch );
 			var pasted = rig.Paste( new Vector3( 0f, 0f, 3600f ) );
 			check.Equal( 100, pasted.Count, "the paste brings 100 props: " + rig.LastReason );
 		}

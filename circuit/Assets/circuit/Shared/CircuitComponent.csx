@@ -133,6 +133,18 @@ public class CircuitComponent : Component
 	public string WireSources { get; set; } = "";
 
 	/// <summary>
+	/// Every wire touching this component, as the wire tool's markers, listing line and settings
+	/// pane read them (see <see cref="CircuitWireEnds"/>): one item per wire, space separated —
+	/// <c>in:&lt;input&gt;=&lt;sourceId&gt;/&lt;output&gt;</c> for wires arriving into an input
+	/// here and <c>out:&lt;output&gt;=&lt;targetId&gt;/&lt;input&gt;</c> for wires leaving an
+	/// output of this component. Set by the host whenever wires change, at most
+	/// <see cref="CircuitWireEnds.Max"/> ends per direction, so an output port can show that it
+	/// has wires (a plain input can already from <see cref="WiredInputs"/>).
+	/// </summary>
+	[Sync( SyncFlags.FromHost )]
+	public string WireEnds { get; set; } = "";
+
+	/// <summary>
 	/// Whether input <paramref name="inputId"/> has a wire: from <see cref="Wires"/> on the host,
 	/// from the synced <see cref="WiredInputs"/> on clients.
 	/// </summary>
@@ -448,6 +460,8 @@ public class CircuitComponent : Component
 
 		// The client drawer reads synced WireSources ids against this machine's objects.
 		CircuitWireRegistry.Register( this );
+		// The client panel pool draws parts' names and screens' faces near the camera.
+		CircuitLookPanels.Ensure( GameObject.Scene );
 		if ( Networking.IsHost ) CircuitHost.Hooks().Attach?.Invoke( this );
 	}
 

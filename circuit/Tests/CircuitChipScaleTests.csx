@@ -93,6 +93,17 @@ public static class CircuitChipScaleTests
 		rig.Run( 6, 0.02f );
 		check.True( CircuitChipTestRig.Number( theirs, "N" ) > before, "the other owner isn't starved by the first" );
 
+		// Start with the local owner. Only that owner has turns after the first round.
+		policy.Reset();
+		policy.OwnerTimePerTickMs = 0;
+		policy.ServerTimePerTickMs = 0;
+		var other = CircuitSystem.OwnerOf( theirs );
+		state.Ring.Served( other );
+		ran = state.TurnsRun;
+		rig.Run( 1, 0.02f );
+		check.Equal( 5L, state.TurnsRun - ran, "all five turns run without owner or server caps" );
+		check.True( state.Ring.At( 0 ) == other, "rotation follows the last turn across uneven rounds" );
+
 		// An interval keeps its time across waits.
 		policy.Reset();
 		var timed = rig.Chip( "@persist N\nif (first()) { interval(100) }\nif (clk()) { N++ }", new Vector3( 0, 80, 900 ) );

@@ -43,6 +43,16 @@ public sealed class StackUndoBundle : Component
 	public GameObject Holder => holder;
 
 	/// <summary>
+	/// Remember the original root even after the engine detaches this bundle.
+	/// </summary>
+	public GameObject UndoRoot { get; private set; }
+
+	/// <summary>
+	/// Release only the closing root and its batches.
+	/// </summary>
+	public static void ReleaseRoot( GameObject closing ) => sweep.ReleaseRoot( closing );
+
+	/// <summary>
 	/// The connection id of the player whose stack this is (set by the tool on the host). The removal
 	/// queue takes turns by it.
 	/// </summary>
@@ -54,13 +64,15 @@ public sealed class StackUndoBundle : Component
 	/// </summary>
 	public static StackUndoBundle Create( Scene scene )
 	{
-		var go = new GameObject( sweep.Root( scene ), true, ObjectName );
+		var parent = sweep.Root( scene );
+		var go = new GameObject( parent, true, ObjectName );
 		go.Flags |= GameObjectFlags.NotNetworked | GameObjectFlags.NotSaved | GameObjectFlags.Hidden;
 		go.NetworkMode = NetworkMode.Never;
 		go.Tags.Add( "stack_undo" );
 
 		var bundle = go.AddComponent<StackUndoBundle>();
 		bundle.holder = go;
+		bundle.UndoRoot = parent;
 		sweep.Add( bundle );
 		return bundle;
 	}

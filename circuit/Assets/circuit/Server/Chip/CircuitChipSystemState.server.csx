@@ -139,22 +139,6 @@ public sealed class CircuitChipSystemState
 	public HashSet<CircuitChipComponent> Loads { get; set; } = new();
 
 	/// <summary>
-	/// Each connection's pawn object, read once per Circuit tick (<see cref="PlayersAt"/>) so owner()
-	/// and chat lookups don't walk every player each call.
-	/// </summary>
-	public Dictionary<Guid, GameObject> Players { get; set; } = new();
-
-	/// <summary>
-	/// The Circuit tick <see cref="Players"/> was read in.
-	/// </summary>
-	public long PlayersAt { get; set; } = -1;
-
-	/// <summary>
-	/// The scene <see cref="Players"/> was read from.
-	/// </summary>
-	public Scene PlayersScene { get; set; }
-
-	/// <summary>
 	/// How many times the player list was read, for tests and diagnostics.
 	/// </summary>
 	public long PlayerScans { get; set; }

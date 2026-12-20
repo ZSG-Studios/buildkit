@@ -80,6 +80,16 @@ public static class BuildkitScaleChipTests
 			check.True( steady.Ticks.Average() < SteadyTickBudget, $"a steady tick of 200 busy chips averages {steady.Ticks.Average():0.0} ms (budget {SteadyTickBudget})" );
 			check.Equal( Chips, chips.Count( x => x.Running ), "a chip under the soft quota runs on" );
 
+			// The ring's wait bound: over a full rotation, no chip waits longer for its next turn than
+			// ceil(chips / turns per tick) + 1 ticks — the lateness the 64-player promise is about.
+			var rotation = Measure( chips, Chips, false, perTurn );
+			scale.Series( "rotation_tick_ms", rotation.Ticks );
+			scale.Add( "rotation_turns_per_tick", rotation.TurnsPerTick );
+			scale.Add( "rotation_max_gap_ticks", rotation.MaxGap );
+			check.True( rotation.EveryChipRan > 0, "every chip ran during the measured rotation" );
+			var gapBound = (int)Math.Ceiling( Chips / Math.Max( 1.0, rotation.TurnsPerTick ) ) + 1;
+			check.True( rotation.MaxGap <= gapBound, $"no chip waits longer than {gapBound} ticks between turns (worst {rotation.MaxGap})" );
+
 			// Burst: the heavy input switches every chip to the long loop.
 			foreach ( var chip in chips )
 			{
@@ -124,6 +134,7 @@ public static class BuildkitScaleChipTests
 		public int EveryChipRan = -1;
 		public double MinRuns;
 		public double MaxRuns;
+		public int MaxGap;
 	}
 
 	// Runs up to <paramref name="ticks"/> ticks, timing each (stopping early once every chip has run
@@ -136,13 +147,28 @@ public static class BuildkitScaleChipTests
 		var turnsBefore = state.TurnsRun;
 		var startTurns = chips.Select( x => Global( x, "Turns" ) ).ToList();
 		var startLoops = chips.Select( x => Global( x, "N" ) ).ToList();
+		var previousTurns = startTurns.ToArray();
+		var lastRun = new int[chips.Count];
+		var remaining = chips.Count;
 		for ( var t = 0; t < ticks; t++ )
 		{
 			var watch = BuildkitScale.Start();
 			CircuitSystem.Step( 0.015f );
 			sample.Ticks.Add( BuildkitScale.Ms( watch ) );
 
-			if ( sample.EveryChipRan < 0 && Enumerable.Range( 0, chips.Count ).All( i => Global( chips[i], "Turns" ) > startTurns[i] ) )
+			// Read the program counters outside the timed tick. Include the wait for the first
+			// turn and any unfinished wait at the end of the sample.
+			for ( var i = 0; i < chips.Count; i++ )
+			{
+				sample.MaxGap = Math.Max( sample.MaxGap, t + 1 - lastRun[i] );
+				var turns = Global( chips[i], "Turns" );
+				if ( turns <= previousTurns[i] ) continue;
+				if ( lastRun[i] == 0 ) remaining--;
+				previousTurns[i] = turns;
+				lastRun[i] = t + 1;
+			}
+
+			if ( sample.EveryChipRan < 0 && remaining == 0 )
 			{
 				sample.EveryChipRan = t + 1;
 				if ( untilEveryChipRan ) break;

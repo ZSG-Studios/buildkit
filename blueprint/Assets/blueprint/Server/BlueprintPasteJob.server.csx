@@ -28,6 +28,11 @@ using System.Text.Json.Nodes;
 public sealed class BlueprintPasteJob
 {
 	readonly Scene scene;
+	// Identity only. A retained job must not keep its runner alive through this token.
+	internal object RunnerToken { get; set; }
+
+	internal bool CanDetach( object token ) =>
+		RunnerToken == token && (IsDone || !scene.IsValid() || scene.IsDestroyed);
 	readonly Connection owner;
 	readonly JsonArray source;
 	readonly int totalObjects;
@@ -445,6 +450,7 @@ public sealed class BlueprintPasteJob
 	void SetOwner( GameObject root )
 	{
 		Ownable.Set( root, owner );
+		root.Name = BlueprintOwners.HierarchyName( owner, root.Name, root.GetComponent<Prop>( true )?.Model?.Name );
 
 		// Constraints can have their own owner, which takes priority over the root.
 		foreach ( var child in root.GetComponentsInChildren<Ownable>( true, false ) )

@@ -5,20 +5,23 @@ Wire gates, sensors, screens, controls and physics components together so they d
 Part of [Buildkit](../README.md). Status: Phase 5 (core, tools, gates and the component catalogue) and Phase 4 (the Expression Chip; see [Docs/Plan.md](../Docs/Plan.md)).
 
 ## Where to find it
-Circuit is an addon for Sandbox: it loads only in a Sandbox game that has the addon. The tools are in the spawn menu (**Q**), **Tools** tab, **Circuit** group: Wire, Gate, Inspect, Component and Chip. Locally, `tools/Open-Play.ps1` from the repository opens Buildkit Play with all four addons. On a server, the server must run the addon. Wire and Inspect have no settings panel by design; the other three show their panels in the tool settings.
+Open **Q → Tools → Circuit**. Choose **Gate** for logic and maths, or **Component** for controls, displays, sensors, physics parts, communications and Chip. Search the list, select a row, close the menu and left-click a surface. Choose **Wire** to connect two labelled ports.
+
+Circuit is an addon for Sandbox: it loads only in a Sandbox game that has the addon. The tools are in the spawn menu (**Q**), **Tools** tab, **Circuit** group: Wire, Gate, Inspect, Component and Chip. Locally, `tools/Open-Play.ps1` from the repository opens Buildkit Play with all four addons. On a server, the server must run the addon. Every tool shows its panel in the tool settings: Wire's lists the three steps of wiring and the aimed part's ports, Inspect's lists the shown part's ports and their live values.
 
 ## Tools
 All of them are in the toolgun's **Circuit** group.
 
 ### Wire (`circuit_wire`)
+Wiring is three steps: aim at a part to see its ports, click one port, click the port on the other end.
+
 | Input | Does |
 |---|---|
-| Primary | On an input: pick it (again: un-pick it). With inputs picked and sprint let go, on an output: wire every picked input to it |
-| Sprint + Primary | Pick another input, to wire several at once |
-| Secondary | Next port of the component you aim at; the hint shows the port and its kind |
-| Reload | Clear your picks, or with nothing picked unwire the input you aim at |
+| Primary | Click a port to start a wire from it; click a port on the other end to finish. Output first or input first, both work |
+| Secondary | On a port that has wires: unwire it — an output takes every wire it fed off in one click |
+| Reload | While a wire is being made: cancel it |
 
-An input takes one wire: wiring it again replaces the old wire. Kinds must match, except numbers and on/off, which convert (non-zero is on; on is 1). The crosshair turns red over a port that wouldn't fit or a component that isn't yours. Wires are drawn as lines and are saved, duplicated and undone with your contraption (one undo per click, however many inputs it wired).
+The part under the crosshair shows every port as a labelled marker: inputs in one row, outputs in another above it, each named and coloured by the kind of value it carries (blue numbers, green on/off, and so on), with a dot under the ports that already have wires. While a wire is being made, a line runs from its port to your crosshair and the ports that would take the other end glow green; the crosshair turns red over ports that wouldn't. Aiming at a wired port lists where its wires go ("A ← Button/Out") in the status line and in the tool's pane. Clicking the port a wire starts on again cancels it, as does reload. An input takes one wire: wiring it again replaces the old wire. Kinds must match, except numbers and on/off, which convert (non-zero is on; on is 1). Turn off "Show port names" to show coloured dots without labels. Wires are drawn as lines and are saved, duplicated and undone with your contraption (one undo per wire).
 
 ### Gate (`circuit_gate`)
 | Input | Does |
@@ -34,7 +37,7 @@ Choose the gate from the searchable list in the tool settings (the chosen one ha
 | Primary | Place the chosen component on what you aim at: welded onto a prop, frozen on the world |
 | Secondary | On a placed component: copy its kind and settings, so the next one placed matches |
 
-The same as Gate, for everything in the Circuit catalogue.
+Component lists the 27 non-gate parts. Gate lists the 65 gates. Expression Chip also has its own programming tool.
 
 ### Inspect (`circuit_inspect`)
 | Input | Does |
@@ -42,7 +45,7 @@ The same as Gate, for everything in the Circuit catalogue.
 | Primary | Pin the component you aim at (again: unpin), so you can watch it from anywhere |
 | Reload | Unpin (shown only while something is pinned) |
 
-The status line shows the aimed (else the pinned) component's inputs and outputs live, for example `A = 1, B = 2 → Out = 3`. The pinned one is marked with an accent dot.
+The status line shows the aimed (else the pinned) component's inputs and outputs live, for example `A = 1, B = 2 → Out = 3`. The pinned one is marked with an accent dot. The tool's pane lists the same ports with their values, one row each; "Follow the aimed part" (on) keeps it on what you aim at, off pins it to the pinned component.
 
 ### Expression Chip (`circuit_chip`)
 | Input | Does |
@@ -57,7 +60,7 @@ The editor and the language are described below.
 Arithmetic, comparison, logic, memory (latch, toggle, counter), time (timer, pulse, delay), selection (if, select), trigonometry in degrees, vectors and angles, and text. See [Docs/Architecture.md](Docs/Architecture.md#gates) for every gate and its ports.
 
 ## Components
-Place them with the **Component** tool or from Sandbox's spawn menu (**Circuit** categories). Each is a small box; wire it like a gate. Every component and its ports is listed in [Docs/Architecture.md](Docs/Architecture.md#components).
+Choose a part in the **Component** or **Gate** tool settings, then click a surface to place it. Circuit parts have no direct entries in **Entities**. See [What parts look like](#what-parts-look-like) and [Components and their ports](Docs/Architecture.md#components).
 
 - **Input:** Button (press with use; hold or toggle), Constant (a fixed number and text), Numpad input (a key of the seated player, or a numpad output on the same pad of yours), Numpad output (presses your numpad inputs without a wire), Pod controller (the keys, aim and driver of whoever sits in a seat on the contraption), Camera controller (while Activate is on, the seated player sees from it).
 - **Display:** Lamp, Indicator (fades between two colours), Text screen, Console screen (scrolling lines), Digital screen (a grid of up to 32×32 pixels), Sound emitter.
@@ -67,8 +70,20 @@ Place them with the **Component** tool or from Sandbox's spawn menu (**Circuit**
 
 The face of a component is the side facing away from the surface it was placed on: beams, screens and thrust use it.
 
+## What parts look like
+Every part is shaped like what it is, coloured, and carries its name on its face, so a board can be read without the inspect tool. One table (`CircuitLooks`) decides it, and the placement ghost shows the part's own look before you place it.
+
+- **Gates** are flat chips, coloured by family: arithmetic blue, comparison orange, logic green, memory purple, time yellow, selection teal, trigonometry pink, vectors cyan, text sand — the gate's name is on the chip.
+- **Screens** are monitors with a lit face: the text screen shows its text white on black, the console screen shows its lines as a green terminal, and the digital screen glows amber with its pixels over it.
+- **Light:** the lamp is a bulb that glows in its colour while On is wired on (a real light, up to one per part); the indicator is a small dome that fades between its off and on colours.
+- **Controls:** the button is a box with a red cap; constant and the numpads are keypads; the pod controller and camera are bigger bodies (the camera wears a camera shape).
+- **Sensors and physics** are small instruments in their own colours (GPS and target finder are spheres, the ranger is a thin wand, the thruster is a long block, the hoverball is a red ball, the weight a heavy slab, and so on).
+- **Comms:** the radio is a slim body that stands off the wall like a mast; the plug is small and bright amber, the socket flat and dark amber, so a pair is easy to spot.
+
+Names and screen text are drawn by one pool of at most 48 text panels shared over everything within about 12 metres of your view, so a map full of parts costs no more than a handful of panels; beyond that distance parts keep their shape and colour, and screens keep their face. One model renderer and at most one light per part — nothing extra is networked per part: the look rides the part's own saved, networked state, so dupes, saves and late joiners all see it.
+
 ## Expression Chip
-The **Expression Chip** tool programs chips in a language that follows Wiremod's Expression 2. Its settings panel is the editor: write a program (or start from the Counter, Hologram Spinner or Chat Command sample), press **Check** to list problems with their lines (click one to jump to it), and **Save**/**Delete** named files in your library (`circuit/chips/` in your data folder; `lib/math` makes a folder). The open file has the accent border and a check in the list; a bad name or a missing file shows a red notice. Saved files can be pulled into other programs with `#include "lib/math"`.
+The **Expression Chip** tool programs chips in a language that follows Wiremod's Expression 2. The editor highlights code as you type. Click a suggestion to complete a name or insert a function call. Lexer errors appear locally. Use **Check** for full host diagnostics. To get started, write a program (or start from the Counter, Hologram Spinner or Chat Command sample), press **Check** to list problems with their lines (click one to jump to it), and **Save**/**Delete** named files in your library (`circuit/chips/` in your data folder; `lib/math` makes a folder). The open file has the accent border and a check in the list; a bad name or a missing file shows a red notice. Saved files can be pulled into other programs with `#include "lib/math"`.
 
 `@inputs`/`@outputs` become ports that wire like any gate; number ports also appear as Sandbox signals. A chip that runs too long, keeps too much data, recurses too deeply or calls `error()` halts and shows the reason in red above it; the server and other chips keep running. Checking, uploading and resetting more than a few times a second is refused ("Slow down a little"). `hideChat` only hides your own chat lines. The language guide, every function and every limit are in [Docs/Chip.md](Docs/Chip.md).
 
@@ -143,18 +158,15 @@ With the lanes (same machine): 2000 gates all changing at once settle over 27–
 Accepted trade-offs, with the reason:
 - **One wire per input.** Wiring an input again replaces its wire, as in Wiremod; to combine several sources, put a gate in between.
 - **Inspect shows numbers and port ids only.** The tool's status line isn't translated, so it carries no component names (the aimed component is what you're looking at).
-- **The chip editor has no in-place syntax colouring.** Scripts can't colour text inside a text entry, so the coloured view is a separate read-only panel under the editor.
 - **Wire beams are plain lines** in the accent colour (a debug line), not wirebox's `wire.vpcf` rope: that effect uses the legacy particle system, which wirebox itself marks as broken. They may not show in every view mode.
 - **The Circuit wire tool wires Circuit to Circuit only.** Scripts can't find stock components' signal ports (attribute reflection is blocked), so use Sandbox's own link tool between Circuit and stock entities; it works because Circuit's number and on/off ports are real signal ports.
 - **Port values aren't saved.** After a duplicate, a save or a Blueprint paste, unwired inputs start at their defaults and wired inputs are pulled fresh from their sources.
 - **Catalogue search matches English names.** Scripts can't translate text, so the search compares against English search words kept with each entry (its shown name and common synonyms, such as "join" or "concat" for Join text) and the last part of its phrase key, not the translated titles. A player searching in another language finds entries only by those English words.
-- **Components placed from Sandbox's spawn menu** are owned and limited by Sandbox's own entity limits, not Circuit's per-player cap and spawn rate, which only the Circuit tools apply.
 - **Secondary (copy settings) isn't rate limited.** It changes only your own tool, on your machine; nothing reaches the server until you place.
 - **Chip memory counts a string each time it is stored.** Scripts can't tell one string object from an equal copy, so an array holding the same long string many times counts it many times; counting equal text once would let a chip keep many real copies. A legal chip that keeps one long string in thousands of slots can therefore reach `MaxChipMemoryCells`; server owners can raise that budget in `CircuitChipPolicy`. Data built and thrown away within one tick isn't counted by the memory budget (the size-based op costs and the per-tick ops quota limit it instead).
 - **A target finder's outputs can be up to a tenth of a second old** (it looks 10 times a second, so many finders don't each run a physics query every tick).
 - **Components nobody owns share one sound rate.** Sound emitters whose owner has left (or that were never owned) count together as one player for `SoundsPerPlayerPerSecond`, so between them they start at most 20 sounds a second. Giving each one its own window would let orphaned emitters escape the per-owner limit.
 - **The chip memory walk's time isn't asserted by tests.** The walk after each run is timed into the tick's CPU time, so the soft time quota covers it, but how long it takes depends on the host; the tests check only that its timer is stopped afterwards.
-- **Unused chip editor phrases.** `circuit.chip.editor.saved` and `circuit.chip.editor.deleted` are no longer shown (saving and deleting are silent) but stay in the phrase files, because released phrase keys stay stable.
 - **Readouts are cut and per watcher.** The inspect and wire tools show at most `MaxReadoutChars` (256) characters of a component's ports, ending in "…", and only for what you aim at or pinned; a chip's readout starts with its ops and CPU µs. Syncing every readout to everyone cost megabytes a second on a full server.
 - **A screen shows its newest content at most 8 times a second.** Faster changes in between are skipped, not queued; a player whose screens send more than `DisplayCharsPerPlayerPerSecond` characters in a second sees updates wait for the next second. Same-colour pixel runs aren't merged into one draw (the look can't be checked by the automated tests).
 - **Busy circuits run a tick late under load.** When an owner passes `MaxWorkPerOwnerPerTick` or `MaxWorkMsPerOwnerPerTick` (or the server `MaxWorkPerTick` or `MaxWorkMsPerTick`), the rest of their components evaluate next tick; when chips pass `OwnerTimePerTickMs` or `ServerTimePerTickMs`, their timers and intervals run on a later tick (late, not lost), and input changes and chat lines are handled on the chip's next turn. Within one owner the chips that waited longest go first, so with many busy chips each runs about every (chips / turns per tick) ticks. The time budgets are measured, so how much fits in a tick depends on the host's speed.
@@ -181,7 +193,7 @@ Accepted trade-offs, with the reason:
 
 ## Not automated
 These need a person with mouse and keyboard in a real game:
-- Wire tool input flow: picking, sprint multi-pick, port cycling, reload clear/unwire, hint text (Next port only while aiming at a component), the pending-wire lines, the crosshair turning red over a port that doesn't fit or another player's component.
+- Wire tool in the world: the port markers on the aimed part (names, signal colours, the wired dots, spread over the part's top, legible from two to eight metres), the green glow on ports that would take the wire being made and the dim on the rest, the line from the started port to the crosshair, the hint line at each step ("Click an output or an input", "Click a compatible port", "Cancel wire", "Right-click to unwire"), the listing of where a port's wires go in the status line, and the crosshair turning red over a port that doesn't fit. The pick, the flow and the hints are tested on the host; what the markers look like is not.
 - A wire's link pair getting its owner before it is network spawned: the test sees both ends owned and enabled afterwards, but can't see the order (read `CircuitWireTool.Link`).
 - Wire beams drawing between components and following them as they move; beams on a client that joined later.
 - Gate/Component tool: placing on props and the world, the placement ghost (shape, position and green/red tint), secondary copy, undo removes the gate, the catalogue sheet (search, category headings, selection highlight, theme look), the tools' icons in the tool list.
@@ -192,9 +204,9 @@ These need a person with mouse and keyboard in a real game:
 - Tool RPC refusal `not_yours` (aiming at someone else's prop): the host has access to everything, so it can't be triggered in a single-player test.
 - Forcers, latches and sockets leaving a second player's props (and that player) alone: tested with a component nobody owns against a prop of yours, since the host has access to everything.
 - Components in play: pressing a Button with use; numpad keys, the pod controller and the camera view from a real seat (Sandbox's ControlSystem and camera events); lamps, indicators and screens drawing on clients; sound emitters being heard; forces, hoverballs, hydraulics, latches and plug welds behaving physically over time.
-- Spawn-menu entries (`.sent`/`.prefab`): the harness mounts no addon, so they're only checked as valid JSON.
+- Confirm the Entities menu has no Circuit entries. Check that Gate and Component have separate lists under Tools and that placement and undo work after a script reload.
 - The time lanes under real frames: the tests call the step directly and time it, so how a full server feels (frame pacing, catch-up steps, the deferred destroy cost landing next frame) needs a real 64-player session.
-- Expression Chip editor: typing in the multi-line editor, the coloured view, the problems list and jumping to a line, the sample list, Save/Delete/New in the file library (the open file's accent border and check, the red notice for a bad name or a missing file, the buttons' look), and the tool's primary/secondary/reload input with real traces and its Upload program / Place chip hint (the host halves of upload, check, copy and reset are tested).
+- Expression Chip editor: typing in the multi-line editor, inline syntax colours, clicking completions, the problems list and jumping to a line, the sample list, Save/Delete/New in the file library (the open file's accent border and check, the red notice for a bad name or a missing file, the buttons' look), and the tool's primary/secondary/reload input with real traces and its Upload program / Place chip hint (the host halves of upload, check, copy and reset are tested).
 - Chips in play: the red error label over a halted chip; `print` reaching the owner's chat and `hint` notices; real chat messages reaching `event chat` and `hideChat` hiding them (the host path is tested with direct calls); holograms drawing on clients (the synced model and colour are tested on the host); sounds being heard; `applyForce` moving props physically over time (the capped force is tested); chip native signals in Sandbox's link tool.
 - Copying or uploading to someone else's chip (`not_yours`): the host has access to everything in a single-player test.
 - Owner RPCs refusing other clients: the chip tool's `Answer` and `Receive` are `[Rpc.Owner( NetFlags.HostOnly )]`, so another player can't swap your program or fake results; a single-player test has no second client to try.

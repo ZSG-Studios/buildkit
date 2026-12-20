@@ -21,6 +21,8 @@ public sealed class CircuitWireRegistryState
 	/// This machine's wire drawer (made once, when the first component registers).
 	/// </summary>
 	public CircuitWireDrawer Drawer;
+
+	public int Revision;
 }
 
 /// <summary>
@@ -43,6 +45,7 @@ public static class CircuitWireRegistry
 		if ( component is null || !component.IsValid() ) return;
 
 		state.Objects[component.GameObject.Id] = component.GameObject;
+		state.Revision++;
 
 		// One drawer for the scene, made when the first component on this machine comes on. (On a
 		// dedicated server it is made too — hidden, unsaved and unnetworked — but its update
@@ -57,7 +60,10 @@ public static class CircuitWireRegistry
 	{
 		if ( component is null || !component.IsValid() ) return;
 
-		state.Objects.Remove( component.GameObject.Id );
+		// A replacement scene can register the same saved id before the old object leaves.
+		var go = component.GameObject;
+		if ( state.Objects.TryGetValue( go.Id, out var current ) && current == go && state.Objects.Remove( go.Id ) )
+			state.Revision++;
 	}
 
 	/// <summary>
@@ -72,6 +78,7 @@ public static class CircuitWireRegistry
 	public static void Clear()
 	{
 		state.Objects.Clear();
+		state.Revision++;
 		state.Drawer = null;
 	}
 }

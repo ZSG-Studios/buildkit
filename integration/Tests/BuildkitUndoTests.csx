@@ -17,7 +17,7 @@ public static class BuildkitUndoTests
 		if ( !player.IsValid() ) return check.Result();
 
 		var holder = new GameObject( player.GameObject, true, "buildkit_test_undo_tools" );
-		var spawnTool = holder.AddComponent<CircuitSpawnTool>( false );
+		var spawnTool = holder.AddComponent<CircuitGateTool>( false );
 		var wireTool = holder.AddComponent<CircuitWireTool>( false );
 		var stackTool = holder.AddComponent<StackTool>( false );
 		var blueprintTool = holder.AddComponent<BlueprintTool>( false );

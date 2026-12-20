@@ -23,10 +23,11 @@ public sealed class BlueprintCopyJob
 	readonly List<GameObject> objects;
 	readonly Transform origin;
 	readonly System.Func<BlueprintChunk, bool> send;
-	readonly BlueprintCopyMerge merge = new();
-	readonly BlueprintClusters groups = new();
-	readonly List<GameObject> slice = new();
-	readonly List<string> texts = new();
+	BlueprintCopyMerge merge;
+	BlueprintShape shape;
+	BlueprintClusters groups;
+	List<GameObject> slice;
+	List<string> texts;
 	int next;
 
 	/// <summary>
@@ -84,7 +85,15 @@ public sealed class BlueprintCopyJob
 		if ( IsDone ) return true;
 
 		var policy = BlueprintPolicy.Current();
-		groups.GroupCap = policy.MaxGroupObjects;
+		// Only a copy that gets a turn needs serialization buffers. The driver
+		// charges their creation to this slice. A failed shape append stays null.
+		if ( merge is null )
+		{
+			shape = new BlueprintShape();
+			slice = new List<GameObject>( Math.Min( objects.Count, Math.Max( 0, sliceRoots ) ) );
+			texts = new List<string>();
+			merge = new BlueprintCopyMerge();
+		}
 
 		// The next batch of roots that are still there; the rest are dropped.
 		slice.Clear();
@@ -99,12 +108,16 @@ public sealed class BlueprintCopyJob
 			Slices++;
 			var made = DuplicationData.CreateFromObjects( slice, origin );
 			texts.Add( made.Objects.ToJsonString() );
+			// Append before the merge moves the nodes out of this slice.
+			if ( shape is not null && !shape.Append( made.Objects, policy.MaxGroupObjects ) ) shape = null;
 			merge.Append( made );
 		}
 
 		if ( next < objects.Count ) return false;
 
 		// Every root is serialized: the groups walk spreads over the next steps too.
+		groups ??= new BlueprintClusters();
+		groups.GroupCap = policy.MaxGroupObjects;
 		if ( !groups.IsComplete && !groups.Step( merge.Data.Objects, null, Math.Max( 1, policy.CopySliceRoots ) ) ) return false;
 
 		// A group no read order can split (a cycle of roots, or one root alone) that is bigger than the
@@ -125,7 +138,11 @@ public sealed class BlueprintCopyJob
 		refused = BlueprintServerHost.ContentRefusal( data, policy );
 		if ( refused is not null ) return Finish( refused );
 
-		session.Clip = new BlueprintClip( data );
+		// Sandbox lazily parses the entire JSON for BuilderPolicy. Populate that cache
+		// in the metered copy lane. All spawn listeners still run on every paste.
+		var clip = new BlueprintClip( data, shape );
+		var blocks = clip.Spawner.BuilderBlocks;
+		session.Clip = clip;
 
 		if ( send is not null )
 		{

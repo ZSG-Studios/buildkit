@@ -1,10 +1,9 @@
 /// <summary>
-/// A screen that shows text just off its face: the host decides the text (<see cref="Shown"/>),
-/// every machine draws it each frame in the screen's colour and size (only within
-/// <see cref="CircuitView.DrawDistance"/> of the camera, and never on a dedicated server).
-/// The host sends a changed text at most ScreenUpdatesPerSecond times a second per screen and
-/// within its owner's DisplayCharsPerPlayerPerSecond; changes in between are batched into the
-/// next send, so a screen fed every tick doesn't re-send every tick.
+/// A screen that shows text on its face: the host decides the text (<see cref="Shown"/>) and the
+/// client panel pool (<c>CircuitLookPanels</c>) draws it, white on this machine's part by default,
+/// near the camera only. The host sends a changed text at most ScreenUpdatesPerSecond times a
+/// second per screen and within its owner's DisplayCharsPerPlayerPerSecond; changes in between
+/// are batched into the next send, so a screen fed every tick doesn't re-send every tick.
 /// </summary>
 [Hide]
 public class CircuitScreen : CircuitComponent
@@ -90,14 +89,4 @@ public class CircuitScreen : CircuitComponent
 	}
 
 	protected override void Think( float delta ) => Send( Time.NowDouble );
-
-	protected override void OnUpdate()
-	{
-		if ( string.IsNullOrEmpty( Shown ) ) return;
-
-		var face = WorldPosition + WorldRotation.Forward * (CircuitPlacement.HalfDepth( null ) + 0.5f);
-		if ( !CircuitView.Near( face ) ) return;
-
-		DebugOverlay.Text( face, Shown, TextSize, TextFlag.Center, Colour, 0, false );
-	}
 }

@@ -7,7 +7,7 @@
 	flex-direction: column;
 	width: 100%;
 	flex-shrink: 0;
-	gap: $hud-radius-sm;
+	gap: 5px;
 	font-size: $ui-settings-font;
 	color: $ui-text;
 
@@ -15,51 +15,108 @@
 	{
 		flex-direction: row;
 		align-items: center;
-		gap: $hud-radius-sm;
+		gap: 5px;
 	}
 
-	.holding, .path
+	.holding
 	{
 		color: $ui-text-muted;
 	}
 
-	.heading
+	.entry .icon { color: $ui-text-muted; }
+	.folder .icon { color: $color-accent; }
+	.entry .text
 	{
-		@include ui-section-header;
-		margin-top: $ui-section-gap;
+		flex-grow: 1;
+		min-width: 0;
+		white-space: normal;
+
+		flex-shrink: 1;
+		padding: 4px 0;
+	}
+
+	&.in-folder .crumbs { display: flex; }
+	.crumbs
+	{
+		display: none;
+		flex-direction: row;
+		align-items: center;
+		flex-wrap: wrap;
+		flex-grow: 1;
+		flex-shrink: 1;
+		min-width: 0;
+		gap: 4px;
+	}
+
+	.folder-link
+	{
+		color: $color-accent;
+		cursor: pointer;
+		pointer-events: all;
+		max-width: 100%;
+		padding: 4px 0;
+		&:hover { color: $ui-text-strong; }
+		&.current { color: $ui-text-strong; cursor: default; }
+	}
+
+	.separator { color: $ui-text-muted; }
+	.file-actions { flex-wrap: wrap; }
+	.file-actions > .button { flex-grow: 1; justify-content: center; }
+	.import-hint { white-space: normal; }
+
+	.picker, .import-hint,
+	&.moving .edit-row,
+	&.importing .edit-row, &.importing .move-here, &.importing .crumbs
+	{
+		display: none;
+	}
+
+	&.moving .picker, &.importing .picker, &.importing .import-hint
+	{
+		display: flex;
 	}
 
 	.name
 	{
 		@include ui-text-entry;
+		min-height: 34px;
 		flex-grow: 1;
+		min-width: 0;
 	}
 
 	.list
 	{
 		flex-direction: column;
-		max-height: $ui-menu-control-height * 10;
+		min-height: 152px;
+		max-height: 304px;
 		overflow-y: scroll;
+		scrollbar-width: auto;
+		scrollbar-color: $color-accent $ui-well;
+		scrollbar-gutter: stable;
+		pointer-events: all;
 		background-color: $ui-well;
 		border-radius: $hud-radius-sm;
+	}
+
+	.entries
+	{
+		flex-direction: column;
+		flex-shrink: 0;
+		width: 100%;
 	}
 
 	.entry
 	{
 		flex-direction: row;
 		align-items: center;
-		gap: $hud-radius-sm;
+		gap: 5px;
 		padding: 0px $hud-radius-sm;
 		min-height: $ui-menu-control-height;
+		flex-shrink: 0;
 		border: 1px solid transparent;
 		border-radius: $ui-menu-radius;
 		cursor: pointer;
 		pointer-events: all;
-
-		.text
-		{
-			flex-grow: 1;
-		}
 
 		// The check takes its space even when hidden, so selecting never moves anything.
 		.check

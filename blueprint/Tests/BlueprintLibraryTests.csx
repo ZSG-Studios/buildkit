@@ -58,6 +58,22 @@ public static class BlueprintLibraryTests
 			check.Equal( "blueprint.refuse.missing", library.DeleteFolder( "planes/jets" ), "deleting it again is refused" );
 			check.Equal( "blueprint.refuse.bad_name", library.DeleteFolder( "" ), "the top can't be deleted" );
 			check.Equal( null, library.Load( "", "nothing" ), "loading a missing blueprint gives null" );
+
+			FileSystem.Data.WriteAllText( Root + "/plane.dup", text );
+			FileSystem.Data.WriteAllText( Root + "/script.txt", text );
+			check.Equal( "plane.dup", string.Join( ",", library.ImportFiles() ), "only .dup files are listed" );
+			check.Equal( "blueprint.refuse.missing", library.Import( "", "script.txt", text.Length ), "other extensions are refused" );
+			check.Equal( "blueprint.refuse.missing", library.Import( "", "../plane.dup", text.Length ), "import stays in the library" );
+			FileSystem.Data.WriteAllText( Root + "/invalid.dup", "print(1)" );
+			check.Equal( "blueprint.refuse.bad_file", library.Import( "", "invalid.dup", 100 ), "renamed script text is refused" );
+			check.Equal( "blueprint.refuse.too_big", library.Import( "", "plane.dup", 1 ), "oversize import refused" );
+			check.Equal( null, library.Import( "planes", "plane.dup", text.Length ), "import into a folder" );
+			check.Equal( "blueprint.refuse.exists", library.Import( "planes", "plane.dup", text.Length ), "no overwrite" );
+			check.Equal( null, library.Move( "planes", "plane", "planes/jets" ), "move to nested folder" );
+			check.True( !library.Exists( "planes", "plane" ) && library.Load( "planes/jets", "plane" ) == text, "only the destination holds the moved save" );
+			check.Equal( null, library.Import( "", "plane.dup", text.Length ), "original .dup remains available" );
+			check.Equal( "blueprint.refuse.exists", library.Move( "", "plane", "planes/jets" ), "move refuses collision" );
+			check.Equal( text, library.Load( "", "plane" ), "failed move retains the source" );
 		}
 		finally
 		{

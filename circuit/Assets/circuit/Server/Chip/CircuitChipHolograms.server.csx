@@ -106,10 +106,15 @@ public sealed class CircuitChipHolograms
 	public GameObject Get( double index )
 	{
 		var key = Key( index );
-		if ( key is null || !holograms.TryGetValue( key.Value, out var go ) ) return null;
+		return key is null ? null : GetByKey( key.Value );
+	}
+
+	GameObject GetByKey( int key )
+	{
+		if ( !holograms.TryGetValue( key, out var go ) ) return null;
 		if ( go.IsValid() ) return go;
 
-		holograms.Remove( key.Value );
+		holograms.Remove( key );
 		Changed( -1 );
 		return null;
 	}
@@ -123,35 +128,47 @@ public sealed class CircuitChipHolograms
 		var key = Key( index );
 		if ( key is null ) return null;
 
-		var existing = Get( index );
+		GameObject existing = holograms.Count == 0 ? null : GetByKey( key.Value );
 		if ( existing is null && CantCreate() is not null ) return null;
 
 		var loaded = LoadModel( model );
 		if ( loaded is null ) return null;
 
-		var spawn = existing is null;
-		if ( spawn )
+		if ( existing is null )
 		{
 			existing = new GameObject( true, "circuit_chip_hologram" );
 			existing.Flags |= GameObjectFlags.NotSaved;
-			existing.AddComponent<ModelRenderer>();
-			existing.AddComponent<CircuitChipHologram>();
+			var renderer = existing.AddComponent<ModelRenderer>();
+			var look = existing.AddComponent<CircuitChipHologram>();
 			var owner = Owner;
 			if ( owner is not null ) Ownable.Set( existing, owner );
-			existing.WorldTransform = new Transform( chip.WorldPosition );
-			var had = holograms.ContainsKey( key.Value );
+			// Set the unparented root once, before the first snapshot. Invalid parts of the
+			// request retain the original spawn defaults (chip centre, identity, unit scale).
+			var center = chip.WorldPosition;
+			// Exact neutral values need no distance, Euler conversion or axis clamps.
+			// Test each independently so a custom position can still use the default scale.
+			var atCenter = position.x == center.x && position.y == center.y && position.z == center.z && policy.MaxHologramDistance >= 0f;
+			var zeroAngles = angles.pitch == 0f && angles.yaw == 0f && angles.roll == 0f;
+			var unit = scale.x == 1f && scale.y == 1f && scale.z == 1f && policy.MaxHologramScale >= 1f;
+			if ( !atCenter ) position = CircuitChipEntityLib.IsFinite( position ) ? InReach( position, center ) : center;
+			var rotation = zeroAngles || !FiniteAngles( angles ) ? Rotation.Identity : angles.ToRotation();
+			if ( !unit ) scale = CircuitChipEntityLib.IsFinite( scale ) ? LimitedScale( scale ) : Vector3.One;
+			existing.WorldTransform = new Transform( position, rotation, scale );
+			// Only a new slot changes quotas, even if creation callbacks populated this key.
+			var before = holograms.Count;
 			holograms[key.Value] = existing;
-			if ( !had ) Changed( 1 );
+			if ( holograms.Count > before ) Changed( 1 );
 			createdThisTick++;
+			ApplyLook( renderer, look, model, loaded, color );
+			existing.NetworkSpawn();
+			return existing;
 		}
 
-		// Model, colour and placement first, then the network spawn, so the first snapshot clients
-		// get already shows them; later changes go through the synced look.
+		// A reused index may already have a parent or non-default values. Keep partial updates.
 		Look( existing, model, loaded, color );
 		SetPosition( existing, position );
 		SetAngles( existing, angles );
 		SetScale( existing, scale );
-		if ( spawn ) existing.NetworkSpawn();
 		return existing;
 	}
 
@@ -164,10 +181,15 @@ public sealed class CircuitChipHolograms
 		if ( !hologram.IsValid() ) return;
 
 		var renderer = hologram.GetComponent<ModelRenderer>();
+		var look = hologram.GetComponent<CircuitChipHologram>() ?? hologram.AddComponent<CircuitChipHologram>();
+		ApplyLook( renderer, look, name, loaded, color );
+	}
+
+	static void ApplyLook( ModelRenderer renderer, CircuitChipHologram look, string name, Model loaded, Color color )
+	{
 		if ( renderer is not null && loaded is not null && renderer.Model != loaded ) renderer.Model = loaded;
 		if ( renderer is not null && renderer.Tint != color ) renderer.Tint = color;
 
-		var look = hologram.GetComponent<CircuitChipHologram>() ?? hologram.AddComponent<CircuitChipHologram>();
 		var shape = string.IsNullOrEmpty( name ) ? "cube" : name;
 		if ( loaded is not null && look.ModelName != shape ) look.ModelName = shape;
 		if ( look.Tint != color ) look.Tint = color;
@@ -190,11 +212,15 @@ public sealed class CircuitChipHolograms
 	{
 		if ( !hologram.IsValid() || !CircuitChipEntityLib.IsFinite( position ) ) return;
 
-		var center = chip.WorldPosition;
+		hologram.WorldPosition = InReach( position, chip.WorldPosition );
+	}
+
+	Vector3 InReach( Vector3 position, Vector3 center )
+	{
 		var reach = policy.MaxHologramDistance;
 		if ( position.Distance( center ) > reach ) position = center + (position - center).Normal * reach;
 
-		hologram.WorldPosition = position;
+		return position;
 	}
 
 	/// <summary>
@@ -202,9 +228,11 @@ public sealed class CircuitChipHolograms
 	/// </summary>
 	public void SetAngles( GameObject hologram, Angles angles )
 	{
-		if ( !hologram.IsValid() || !float.IsFinite( angles.pitch ) || !float.IsFinite( angles.yaw ) || !float.IsFinite( angles.roll ) ) return;
+		if ( !hologram.IsValid() || !FiniteAngles( angles ) ) return;
 		hologram.WorldRotation = angles.ToRotation();
 	}
+
+	static bool FiniteAngles( Angles angles ) => float.IsFinite( angles.pitch ) && float.IsFinite( angles.yaw ) && float.IsFinite( angles.roll );
 
 	/// <summary>
 	/// Scales a hologram, each axis kept within ±MaxHologramScale. Non-finite scales are ignored.
@@ -213,8 +241,13 @@ public sealed class CircuitChipHolograms
 	{
 		if ( !hologram.IsValid() || !CircuitChipEntityLib.IsFinite( scale ) ) return;
 
+		hologram.WorldScale = LimitedScale( scale );
+	}
+
+	Vector3 LimitedScale( Vector3 scale )
+	{
 		var max = policy.MaxHologramScale;
-		hologram.WorldScale = new Vector3( Math.Clamp( scale.x, -max, max ), Math.Clamp( scale.y, -max, max ), Math.Clamp( scale.z, -max, max ) );
+		return new Vector3( Math.Clamp( scale.x, -max, max ), Math.Clamp( scale.y, -max, max ), Math.Clamp( scale.z, -max, max ) );
 	}
 
 	/// <summary>

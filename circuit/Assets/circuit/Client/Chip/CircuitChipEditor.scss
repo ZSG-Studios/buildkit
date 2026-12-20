@@ -1,5 +1,3 @@
-// The chip editor. Colours and sizes come from Sandbox's theme only; the buttons are Sandbox's
-// own UIButton, so they bring their own styles.
 @import "/UI/Theme.scss";
 
 .circuit-chip-editor
@@ -7,126 +5,127 @@
 	flex-direction: column;
 	width: 100%;
 	flex-shrink: 0;
-	gap: $hud-radius-sm;
+	gap: 5px;
 	font-size: $ui-settings-font;
 	color: $ui-text;
 
-	.row
+	.row, .suggestions
 	{
 		flex-direction: row;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: $hud-radius-sm;
+		gap: 5px;
 	}
+
+	.row > .check, .row > .save, .row > .new, .row > .delete
+	{
+		flex-grow: 1;
+		min-width: 40%;
+		justify-content: center;
+	}
+
+	.row > .check { background-color: $ui-selected-bg; }
+	.row > .delete { color: $ui-danger; }
 
 	.heading
 	{
 		@include ui-section-header;
-		margin-top: $ui-section-gap;
+		flex-grow: 1;
 	}
 
-	.status, .none
-	{
-		color: $ui-text-muted;
-	}
+	.position, .status { color: $ui-text-muted; }
 
-	.name
+	.name, .source
 	{
 		@include ui-text-entry;
-		flex-grow: 1;
+		min-height: 34px;
+		width: 100%;
 	}
 
 	.source
 	{
-		@include ui-text-entry;
-		width: 100%;
-		min-height: $ui-menu-control-height * 10;
-		max-height: $ui-menu-control-height * 20;
-		white-space: pre;
+		height: 336px;
+		padding: 8px;
+		font-size: 15px;
 		align-items: flex-start;
+		white-space: pre;
+		overflow: scroll;
+		scrollbar-width: auto;
+		scrollbar-color: $color-accent $ui-well;
+		flex-shrink: 0;
+		background-color: $ui-well;
+
+		label
+		{
+			white-space: pre;
+			text-transform: none;
+		}
+
+		.swatch
+		{
+			position: absolute;
+			width: 0;
+			height: 0;
+			pointer-events: none;
+		}
+
+		.kw { color: $ui-blue; }
+		.var { color: $ui-text-strong; }
+		.fn { color: $ui-selected-text; }
+		.num { color: $ui-hover-border; }
+		.str { color: $ui-selected-text; }
+		.com { color: $ui-text-placeholder; }
+		.dir { color: $color-accent; }
+		.op { color: $ui-text-muted; }
 	}
 
-	.list, .problems, .preview
+	.completion
+	{
+		background-color: $ui-blue-soft;
+		color: $ui-selected-text;
+		padding: $hud-radius-sm;
+		border-radius: $ui-menu-radius;
+		cursor: pointer;
+		pointer-events: all;
+		&:hover { background-color: $ui-selected-bg; }
+	}
+
+	.list, .problems
 	{
 		flex-direction: column;
-		max-height: $ui-menu-control-height * 8;
+		max-height: 256px;
 		overflow-y: scroll;
+		scrollbar-width: auto;
+		scrollbar-color: $color-accent $ui-well;
+		flex-shrink: 0;
 		background-color: $ui-well;
 		border-radius: $hud-radius-sm;
 	}
 
-	.preview
-	{
-		max-height: $ui-menu-control-height * 16;
-		padding: $hud-radius-sm;
-	}
+	.problems { max-height: 160px; }
 
 	.entry, .problem
 	{
 		flex-direction: row;
 		align-items: center;
-		gap: $hud-radius-sm;
-		padding: 0px $hud-radius-sm;
+		flex-shrink: 0;
+		gap: 5px;
+		padding: 0 $hud-radius-sm;
 		min-height: $ui-menu-control-height;
 		border: 1px solid transparent;
 		border-radius: $ui-menu-radius;
 		cursor: pointer;
 		pointer-events: all;
 
-		.text
-		{
-			flex-grow: 1;
-		}
-
-		&:hover
-		{
-			background-color: $ui-hover-fill;
-		}
+		.text { flex-grow: 1; flex-shrink: 1; min-width: 0; white-space: normal; }
+		&:hover { background-color: $ui-hover-fill; }
 	}
 
-	// The check takes its space even when hidden, so opening a file never moves anything.
-	.entry
+	.entry .check { opacity: 0; }
+	.entry.selected
 	{
-		.check
-		{
-			opacity: 0;
-		}
-
-		&.selected
-		{
-			border-color: $color-accent;
-
-			.check
-			{
-				opacity: 1;
-				color: $color-accent;
-			}
-		}
+		border-color: $color-accent;
+		.check { opacity: 1; color: $color-accent; }
 	}
-
-	.problem .icon
-	{
-		color: $ui-danger;
-	}
-
-	// The coloured view: one row per line, one label per run of same-kind text.
-	.line
-	{
-		flex-direction: row;
-		flex-wrap: wrap;
-		min-height: 1.2em;
-
-		label
-		{
-			white-space: pre;
-		}
-
-		.kw { color: $ui-blue; font-weight: bold; }
-		.var { color: $ui-text-strong; }
-		.fn { color: $ui-selected-text; }
-		.num { color: $ui-blue; }
-		.str { color: $ui-hover-border; }
-		.com { color: $ui-text-placeholder; }
-		.dir { color: $color-accent; font-weight: bold; }
-		.op, .plain { color: $ui-text-muted; }
-	}
+	.problem .icon { color: $ui-danger; }
 }

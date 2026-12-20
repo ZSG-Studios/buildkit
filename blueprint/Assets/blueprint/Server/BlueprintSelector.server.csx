@@ -48,9 +48,12 @@ public static class BlueprintSelector
 			if ( Over( builder, cap ) ) break;
 		}
 
+		// Add takes only the scene roots checked above. AddConnected can introduce other
+		// roots, so a linked selection still needs the full filter. The cap counts builder
+		// entries before player and blocklist filtering in both cases.
 		if ( connected && !Over( builder, cap ) ) FollowJoints( scene, builder, cap, links );
 
-		return Filter( builder.Objects, canAccess );
+		return Filter( builder.Objects, canAccess, checkedAreaRoots: !connected );
 	}
 
 	static bool Over( LinkedGameObjectBuilder builder, int cap ) => cap > 0 && builder.Objects.Count > cap;
@@ -162,18 +165,20 @@ public static class BlueprintSelector
 	// Map objects, the scene's own systems and loose editor objects have no owner record.
 	static bool IsSpawned( GameObject root )
 	{
-		return root.IsValid() && !root.IsDestroyed && !ToolMode.IsWorldObject( root )
+		return !root.IsDestroyed && !ToolMode.IsWorldObject( root )
 			&& !IsLeaving( root ) && root.GetComponent<Ownable>( true ).IsValid();
 	}
 
-	static List<GameObject> Filter( List<GameObject> objects, System.Func<GameObject, bool> canAccess )
+	static List<GameObject> Filter( List<GameObject> objects, System.Func<GameObject, bool> canAccess, bool checkedAreaRoots = false )
 	{
-		var result = new List<GameObject>();
+		var result = new List<GameObject>( objects.Count );
 		foreach ( var go in objects )
 		{
-			if ( !go.IsValid() || go.IsDestroyed || ToolMode.IsWorldObject( go ) || IsLeaving( go ) ) continue;
+			if ( !go.IsValid() || go.IsDestroyed ) continue;
+			if ( !checkedAreaRoots && (ToolMode.IsWorldObject( go ) || IsLeaving( go )) ) continue;
 			if ( go.Tags.Has( "player" ) || OwnableExtensions.FindPlayer( go ).IsValid() ) continue;
-			if ( !canAccess( go ) || BlueprintBlocklist.FindBlocked( go ) is not null ) continue;
+			if ( !checkedAreaRoots && !canAccess( go ) ) continue;
+			if ( BlueprintBlocklist.FindBlocked( go ) is not null ) continue;
 
 			result.Add( go );
 		}

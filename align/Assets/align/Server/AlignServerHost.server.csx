@@ -3,10 +3,42 @@
 // Every Align rule and action is decided here. Startup code below plugs it into AlignHost.
 //
 
-AlignHost.Hooks().Pick = ( Connection caller, AlignPickRequest request ) => AlignServerHost.Pick( caller, request );
-AlignHost.Hooks().Average = ( Connection caller, AlignConstructSet set ) => AlignServerHost.Average( caller, set );
-AlignHost.Hooks().Act = ( Connection caller, AlignActionRequest request ) => AlignServerHost.Act( caller, request );
-AlignHost.Hooks().Edit = ( Connection caller ) => AlignServerHost.Edit( caller );
+new AlignHostAdapter().Bind();
+
+/// <summary>
+/// Bind one stateless instance so every startup hook uses a named instance method.
+/// </summary>
+public sealed class AlignHostAdapter
+{
+	public void Bind()
+	{
+		var hooks = AlignHost.Hooks();
+		hooks.Pick = Pick;
+		hooks.Average = Average;
+		hooks.Act = Act;
+		hooks.Edit = Edit;
+	}
+
+	/// <summary>
+	/// Forward the click and its construct set.
+	/// </summary>
+	public string Pick( Connection caller, AlignPickRequest request ) => AlignServerHost.Pick( caller, request );
+
+	/// <summary>
+	/// Forward the caller's construct set for averaging.
+	/// </summary>
+	public string Average( Connection caller, AlignConstructSet set ) => AlignServerHost.Average( caller, set );
+
+	/// <summary>
+	/// Return the host action result, including any refusal or undo marker.
+	/// </summary>
+	public AlignActionResult Act( Connection caller, AlignActionRequest request ) => AlignServerHost.Act( caller, request );
+
+	/// <summary>
+	/// Ask the host to admit a construct edit.
+	/// </summary>
+	public string Edit( Connection caller ) => AlignServerHost.Edit( caller );
+}
 
 /// <summary>
 /// The host side of Align: the entry points behind <see cref="AlignHost.Hooks"/>, and the policy.

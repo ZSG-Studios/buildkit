@@ -6,7 +6,7 @@
     "Name": "circuit_sensor_target_finder",
     "Position": "0,0,0",
     "Rotation": "0,0,0,1",
-    "Scale": "0.2,0.2,0.2",
+    "Scale": "0.109375,0.109375,0.109375",
     "Tags": "removable",
     "Enabled": true,
     "NetworkMode": 2,
@@ -19,16 +19,16 @@
         "__type": "Sandbox.ModelRenderer",
         "__guid": "9148632e-fb28-43df-9ea3-6ce43ee684ad",
         "__enabled": true,
-        "Model": "models/dev/box.vmdl",
+        "Model": "models/dev/sphere.vmdl",
         "RenderType": "On",
-        "Tint": "1,1,1,1"
+        "Tint": "0.811765,0.309804,0.266667,1"
       },
       {
         "__type": "Sandbox.BoxCollider",
         "__guid": "bf109d34-072b-42ea-a260-21f2fd66b935",
         "__enabled": true,
         "Center": "0,0,0",
-        "Scale": "50,50,50",
+        "Scale": "64,64,64",
         "Static": false
       },
       {

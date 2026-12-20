@@ -122,6 +122,27 @@ public static class BlueprintCopySliceTests
 		check.True( readBack is not null, "its text reads back as a blueprint" );
 		check.Equal( data.TotalObjects, readBack is null ? -1 : readBack.TotalObjects, "the text holds the same objects" );
 		check.True( data.Text.Length > 100000, $"a {count}-prop copy is real text ({data.Text.Length} characters)" );
+
+		// Compare the sliced cache before any paste with the one-shot read of the saved copy.
+		check.True( session.Clip.HasShape, "the copy lane populated the shape before first paste" );
+		if ( readBack is null ) return;
+		var cached = session.Clip.Shape;
+		var whole = BlueprintShape.Read( readBack.Objects );
+		check.Equal( whole.Roots, cached.Roots, "all slices contribute their roots" );
+		check.Equal( whole.Count, cached.Count, "all transforms are retained" );
+		var placement = new Transform( world.Base );
+		check.Equal( "blueprint.refuse.too_large", cached.Check( placement, world.Base, 10000f, 0.5f ), "cached bounds honor a tightened scale" );
+		check.Equal( "blueprint.refuse.too_far", cached.Check( placement, world.Base, 1f, 10f ), "cached bounds honor a tightened reach" );
+		check.Equal( null, cached.Check( placement, world.Base, 10000f, 10f ), "the whole copy fits within generous bounds" );
+		foreach ( var distance in new[] { 1f, 10000f } )
+		{
+			foreach ( var scale in new[] { 0.5f, 10f } )
+			{
+				check.Equal( whole.Check( placement, world.Base, distance, scale ),
+					cached.Check( placement, world.Base, distance, scale ), "sliced reach and scale checks match the saved copy" );
+			}
+		}
+		check.True( cached == session.Clip.Shape, "the clip reuses its shape across checks" );
 	}
 
 	// A welded and wired contraption with component references copies through the lane and pastes whole.

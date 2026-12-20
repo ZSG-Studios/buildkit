@@ -25,6 +25,14 @@ public sealed class AlignUndoIndex
 	GameObject root;
 
 	/// <summary>
+	/// A previous scene can close after its replacement has created a root.
+	/// </summary>
+	public void ReleaseRoot( GameObject closing )
+	{
+		if ( (object)root == (object)closing ) root = null;
+	}
+
+	/// <summary>
 	/// How many markers are listed, server-wide.
 	/// </summary>
 	public int Count => live;
@@ -250,7 +258,8 @@ public sealed class AlignUndoIndex
 			if ( byOwner.TryGetValue( owner, out var queue ) && queue.Count > left * 2 + CompactSlack ) byOwner[owner] = Compact( queue );
 		}
 
-		if ( all.Count > live * 2 + CompactSlack )
+		if ( live == 0 ) all.Clear();
+		else if ( all.Count > live * 2 + CompactSlack )
 		{
 			var kept = Compact( all );
 			all.Clear();

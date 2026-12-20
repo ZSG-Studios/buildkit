@@ -13,6 +13,8 @@
 	.circuit-search
 	{
 		@include ui-text-entry;
+		min-height: 36px;
+		flex-shrink: 0;
 		width: 100%;
 	}
 
@@ -20,11 +22,18 @@
 	{
 		flex-direction: column;
 		gap: $hud-radius-sm;
+		max-height: 624px;
+		overflow-y: scroll;
+		scrollbar-width: auto;
+		scrollbar-gutter: stable;
+		scrollbar-color: $color-accent $ui-well;
+		pointer-events: all;
 	}
 
 	.circuit-category
 	{
 		@include ui-section-header;
+		flex-shrink: 0;
 	}
 
 	.circuit-row
@@ -32,8 +41,9 @@
 		flex-direction: row;
 		align-items: center;
 		gap: $hud-radius-sm;
-		padding: 0px $hud-radius-sm;
-		min-height: $ui-menu-control-height;
+		padding: 0px 8px;
+		min-height: 34px;
+		flex-shrink: 0;
 		border: 1px solid transparent;
 		border-radius: $ui-menu-radius;
 		color: $ui-text;

@@ -6,7 +6,7 @@
     "Name": "circuit_display_console_screen",
     "Position": "0,0,0",
     "Rotation": "0,0,0,1",
-    "Scale": "0.2,0.2,0.2",
+    "Scale": "0.06,0.44,0.32",
     "Tags": "removable",
     "Enabled": true,
     "NetworkMode": 2,
@@ -21,7 +21,7 @@
         "__enabled": true,
         "Model": "models/dev/box.vmdl",
         "RenderType": "On",
-        "Tint": "1,1,1,1"
+        "Tint": "0.062745,0.090196,0.062745,1"
       },
       {
         "__type": "Sandbox.BoxCollider",

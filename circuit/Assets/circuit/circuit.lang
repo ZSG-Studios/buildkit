@@ -9,7 +9,7 @@
   "tool.gate.name": { "en": "Gate" },
   "tool.gate.description": { "en": "Place logic, maths, memory and timing gates." },
   "tool.spawn.name": { "en": "Component" },
-  "tool.spawn.description": { "en": "Place any Circuit component." },
+  "tool.spawn.description": { "en": "Place controls, sensors, displays and other components." },
 
   "hint.pick_input": { "en": "Pick input" },
   "hint.pick_more": { "en": "Pick another input" },
@@ -28,7 +28,7 @@
   "setting.interval": { "en": "Interval (seconds)" },
   "setting.seconds": { "en": "Delay (seconds)" },
   "setting.decimals": { "en": "Decimals" },
-  "sheet.search": { "en": "Search" },
+  "sheet.search": { "en": "Search by name" },
   "undo.wire": { "en": "Wire" },
 
   "refuse.not_yours": { "en": "That isn't yours" },
@@ -192,7 +192,6 @@
   "setting.volume": { "en": "Volume" },
   "setting.pitch": { "en": "Pitch" },
   "setting.mass": { "en": "Mass (kg)" },
-  "sent.description": { "en": "A Circuit component. Wire it up with the Circuit wire tool." },
 
   "category.chip": { "en": "Chips" },
   "chip.title": { "en": "Expression Chip" },
@@ -222,5 +221,19 @@
   "chip.editor.no_problems": { "en": "No problems found" },
   "chip.editor.preview": { "en": "Coloured view" },
   "chip.editor.unsaved": { "en": "Unsaved changes: click again to discard" },
-  "chip.editor.confirm_delete": { "en": "Click Delete again to delete the file" }
+  "chip.editor.confirm_delete": { "en": "Click Delete again to delete the file" },
+
+  "setting.port_names": { "en": "Show port names" },
+  "setting.follow": { "en": "Follow the aimed part" },
+  "hint.wire_pick": { "en": "Click an output or an input" },
+  "hint.wire_other": { "en": "Click a compatible port" },
+  "hint.wire_cancel": { "en": "Cancel wire" },
+  "hint.unwire_port": { "en": "Right-click to unwire" },
+  "sheet.wiring": { "en": "Wiring" },
+  "sheet.step_pick": { "en": "Click an output or an input" },
+  "sheet.step_other": { "en": "Click a compatible port" },
+  "sheet.step_unwire": { "en": "Right-click a port to disconnect" },
+  "sheet.inspect_hint": { "en": "Click a part to pin its live values here. Press Reload to unpin it." },
+  "sheet.no_part": { "en": "Aim at a Circuit part" },
+  "sheet.unwired": { "en": "No wires" }
 }

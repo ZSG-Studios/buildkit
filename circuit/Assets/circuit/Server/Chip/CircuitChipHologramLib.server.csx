@@ -16,7 +16,8 @@ public static class CircuitChipHologramLib
 	/// </summary>
 	public static void Register( CircuitChipFunctions t )
 	{
-		t.Fn( "holoCreate", "n", "e", ( r, a ) => Create( r, a, 1 ), 10 );
+		t.Fn( "holoCreate", "n", "e", ( r, a ) => r.Holograms.Create(
+			(double)a[0], r.Chip.WorldPosition, Vector3.One, Angles.Zero, Color.White, "cube" ), 10 );
 		t.Fn( "holoCreate", "nv", "e", ( r, a ) => Create( r, a, 2 ), 10 );
 		t.Fn( "holoCreate", "nvv", "e", ( r, a ) => Create( r, a, 3 ), 10 );
 		t.Fn( "holoCreate", "nvva", "e", ( r, a ) => Create( r, a, 4 ), 10 );
@@ -46,8 +47,7 @@ public static class CircuitChipHologramLib
 
 	static object Create( CircuitChipRuntime runtime, object[] a, int given )
 	{
-		var chip = runtime.Chip.WorldPosition;
-		var position = given > 1 ? (Vector3)a[1] : chip;
+		var position = (Vector3)a[1];
 		var scale = given > 2 ? (Vector3)a[2] : Vector3.One;
 		var angles = given > 3 ? (Angles)a[3] : Angles.Zero;
 		var color = given > 4 ? Colour( (Vector3)a[4], 255 ) : Color.White;

@@ -1,10 +1,10 @@
 /// <summary>
-/// Display: a square grid of coloured pixels in front of its face. Each time Draw turns on, the
-/// pixel at X, Y (from 0, top left) takes the Color input (red, green, blue 0–255); Clear turns
-/// every pixel black. Draw and Clear are also Sandbox signal inputs. The host sends the picture
-/// (four base64 characters a pixel) at most ScreenUpdatesPerSecond times a second, within its
-/// owner's DisplayCharsPerPlayerPerSecond, so many draws in a tick cost one send; clients draw it
-/// only near the camera (<see cref="CircuitView"/>).
+/// Display: a square grid of coloured pixels on a black face just off its body. Each time
+/// Draw turns on, the pixel at X, Y (from 0, top left) takes the Color input (red, green, blue
+/// 0–255); Clear turns every pixel black. Draw and Clear are also Sandbox signal inputs. The host
+/// sends the picture (four base64 characters a pixel) at most ScreenUpdatesPerSecond times a
+/// second, within its owner's DisplayCharsPerPlayerPerSecond, so many draws in a tick cost one
+/// send; clients draw it only near the camera (<see cref="CircuitView"/>).
 /// </summary>
 [Title( "#circuit.component.digital_screen" ), Icon( "grid_on" )]
 public sealed class CircuitDigitalScreen : CircuitComponent
@@ -13,6 +13,11 @@ public sealed class CircuitDigitalScreen : CircuitComponent
 	/// The most pixels per side.
 	/// </summary>
 	public const int MaxResolution = 32;
+
+	// Model.Plane carries a development texture. Override it with uniform white
+	// so the model tint supplies the entire colour of each cell and the backing.
+	Material solid;
+	bool triedSolid;
 
 	int resolution = 16;
 	float width = 48;
@@ -83,6 +88,7 @@ public sealed class CircuitDigitalScreen : CircuitComponent
 	/// </summary>
 	public int Pixel( int x, int y )
 	{
+		if ( !Networking.IsHost ) return PublishedPixel( x, y );
 		if ( x < 0 || y < 0 || x >= resolution || y >= resolution ) return -1;
 
 		return pixels[y * resolution + x];
@@ -188,11 +194,16 @@ public sealed class CircuitDigitalScreen : CircuitComponent
 		if ( !RateDue( sentAt, now, CircuitHost.Limits().ScreenUpdatesPerSecond ) ) return false;
 
 		var picture = Encode( pixels );
+		if ( picture == Picture )
+		{
+			dirty = false;
+			return false;
+		}
 		if ( !(CircuitHost.Hooks().Display?.Invoke( this, picture.Length ) ?? true) ) return false;
 
 		sentAt = now;
 		dirty = false;
-		if ( Picture != picture ) Picture = picture;
+		Picture = picture;
 		Sends++;
 		return true;
 	}
@@ -205,7 +216,17 @@ public sealed class CircuitDigitalScreen : CircuitComponent
 		Send( Time.NowDouble );
 	}
 
-	protected override void OnUpdate()
+	/// <summary>
+	/// Read the host snapshot using its own row stride, even if the settings arrive later.
+	/// </summary>
+	public int PublishedPixel( int x, int y )
+	{
+		var side = FrameSide();
+		if ( x < 0 || y < 0 || x >= side || y >= side ) return -1;
+		return decoded.Length == 0 ? 0 : decoded[y * side + x];
+	}
+
+	int FrameSide()
 	{
 		if ( decodedFrom != Picture )
 		{
@@ -213,27 +234,61 @@ public sealed class CircuitDigitalScreen : CircuitComponent
 			decoded = Decode( Picture );
 		}
 
-		if ( decoded.Length == 0 || !CircuitView.Near( WorldPosition ) ) return;
-
+		if ( string.IsNullOrEmpty( Picture ) ) return resolution;
 		var side = (int)Math.Round( Math.Sqrt( decoded.Length ) );
-		var plane = Model.Plane;
-		if ( side <= 0 || plane is null ) return;
+		return side * side == decoded.Length ? side : 0;
+	}
 
-		var facing = Rotation.LookAt( WorldRotation.Forward, WorldRotation.Up );
+	/// <summary>The backing plane sits a quarter unit beyond the front of the body.</summary>
+	public static Transform FacePlane( Transform body, float depth, float width, Model plane )
+	{
+		var centre = body.Position + body.Rotation.Forward * (depth + 0.25f);
+		return new Transform( centre, body.Rotation * Rotation.FromPitch( 90 ), width / Math.Max( 1, plane.Bounds.Size.x ) );
+	}
+
+	/// <summary>Top-left pixel centre and axes as seen looking into the front of the screen.</summary>
+	public static Transform PixelGrid( Transform face, float width, int side )
+	{
+		var view = Rotation.LookAt( -face.Rotation.Up, -face.Rotation.Forward );
+		var inset = (width - width / side) * 0.5f;
+		var corner = face.Position + face.Rotation.Up * 0.25f + (view.Up - view.Right) * inset;
+		return new Transform( corner, view, face.Scale / side );
+	}
+
+	protected override void OnUpdate()
+	{
+		if ( !CircuitView.Near( WorldPosition ) ) return;
+		var side = FrameSide();
+		var plane = Model.Plane;
+		if ( plane is null || plane.IsError ) return;
+		if ( !triedSolid )
+		{
+			triedSolid = true;
+			solid = Material.Load( "materials/dev/primary_white_emissive.vmat" );
+		}
+		if ( solid is null || solid.IsError ) return;
+
+		var look = CircuitLooks.Find( CatalogId );
+		var depth = (look?.Size.y ?? 10) * 0.5f;
+		var face = FacePlane( WorldTransform, depth, Width, plane );
+		// Zero-duration, depth-tested, no shadows. Black pixels need no separate draw.
+		DebugOverlay.Model( plane, Color.Black, 0f, face, false, false, solid );
+
+		if ( side <= 0 || side * side != decoded.Length ) return;
+
 		var pixel = Width / side;
-		var scale = pixel / Math.Max( 1, plane.Bounds.Size.x );
-		var corner = WorldPosition + WorldRotation.Forward * (CircuitPlacement.HalfDepth( null ) + 0.5f)
-			- facing.Right * (Width * 0.5f - pixel * 0.5f) + facing.Up * (Width * 0.5f - pixel * 0.5f);
-		var turn = facing * Rotation.FromPitch( 90 );
+		var grid = PixelGrid( face, Width, side );
+		var across = grid.Rotation.Right * pixel;
+		var down = -grid.Rotation.Up * pixel;
 
 		for ( var i = 0; i < decoded.Length; i++ )
 		{
 			var rgb = decoded[i];
 			if ( rgb == 0 ) continue;
 
-			var position = corner + facing.Right * (pixel * (i % side)) - facing.Up * (pixel * (i / side));
+			var position = grid.Position + across * (i % side) + down * (i / side);
 			var color = new Color( ((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f );
-			DebugOverlay.Model( plane, color: color, transform: new Transform( position, turn, scale ), castShadows: false );
+			DebugOverlay.Model( plane, color, 0f, new Transform( position, face.Rotation, grid.Scale ), false, false, solid );
 		}
 	}
 }

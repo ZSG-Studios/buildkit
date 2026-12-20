@@ -27,7 +27,8 @@ public static class CircuitSpawnerTests
 			check.True( add is not null, "has the component" );
 			check.Equal( "gate.add", add?.CatalogId, "remembers its catalogue id" );
 			check.True( go.WorldPosition.z > 100, "sits on the surface, not inside it" );
-			check.Near( CircuitSpawner.Scale, go.WorldScale.x, 0.0001f, "scaled down" );
+			var look = CircuitLooks.Find( "gate.add" );
+			check.Near( look.Size.y, go.WorldScale.x * look.Model().Bounds.Size.x, 0.001f, "the gate has its catalogue depth" );
 			var body = go.Components.Get<Rigidbody>( FindMode.EverythingInSelf );
 			check.True( body is not null && !body.MotionEnabled, "frozen when not welded" );
 			check.True( go.Components.Get<FixedJoint>( FindMode.EverythingInSelf ) is null, "no weld on the world" );

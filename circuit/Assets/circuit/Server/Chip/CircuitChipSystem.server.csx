@@ -209,6 +209,8 @@ public static class CircuitChipSystem
 			if ( list.Count > 1 ) list.Sort( byLastTurn );
 		}
 
+		// This pass uses a fixed owner order. Only the last successful turn sets the next start.
+		var lastServed = -1;
 		for ( var round = 0; ; round++ )
 		{
 			var any = false;
@@ -232,12 +234,13 @@ public static class CircuitChipSystem
 				machine.Turn( delta );
 				Spend( owner, machine.Runtime.Quota.TickMs - before );
 				state.TurnsRun++;
-				// The next tick starts with the owner after the last one served.
-				ring.Served( owner );
+				lastServed = i;
 			}
 
 			if ( !any ) break;
 		}
+
+		if ( lastServed >= 0 ) ring.Served( owners[lastServed] );
 
 		foreach ( var owner in owners )
 		{
@@ -638,21 +641,25 @@ public static class CircuitChipSystem
 		var scene = Game.ActiveScene;
 		if ( player is null || scene is null ) return null;
 
-		var tick = CircuitSystem.State().Tick;
-		if ( tick != state.PlayersAt || scene != state.PlayersScene || (state.Players.TryGetValue( player.Id, out var known ) && !known.IsValid()) )
+		var host = CircuitSystem.State();
+		var runner = host.Runner;
+		// A removed event can still ask for a pawn after the runner has gone. Never
+		// retain that lookup or put it into the next scene's cache.
+		var cache = runner.IsValid() && runner.Scene == scene;
+		var players = cache ? runner.Players : new Dictionary<Guid, GameObject>();
+		if ( !cache || host.Tick != runner.PlayersAt || (players.TryGetValue( player.Id, out var known ) && !known.IsValid()) )
 		{
-			state.PlayersAt = tick;
-			state.PlayersScene = scene;
+			if ( cache ) runner.PlayersAt = host.Tick;
 			state.PlayerScans++;
-			state.Players.Clear();
+			players.Clear();
 			foreach ( var pawn in scene.GetAllComponents<Player>() )
 			{
 				var owner = pawn.IsValid() ? pawn.Network.Owner : null;
-				if ( owner is not null ) state.Players[owner.Id] = pawn.GameObject;
+				if ( owner is not null ) players[owner.Id] = pawn.GameObject;
 			}
 		}
 
-		return state.Players.TryGetValue( player.Id, out var found ) && found.IsValid() ? found : null;
+		return players.TryGetValue( player.Id, out var found ) && found.IsValid() ? found : null;
 	}
 
 	/// <summary>

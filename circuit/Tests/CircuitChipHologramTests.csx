@@ -31,6 +31,14 @@ public static class CircuitChipHologramTests
 			check.True( two.Parent == one, "holoParent to another hologram" );
 			check.True( CircuitChipSystem.OwnerOf( one ) == Connection.Local, "holograms belong to the chip's owner" );
 
+			var synced = two.GetComponent<CircuitChipHologram>();
+			check.Equal( "sphere", synced.ModelName, "the published shape matches the renderer" );
+			check.True( synced.Tint == renderer.Tint, "published tint includes alpha" );
+			var again = holograms.Create( 2, origin + Vector3.Up * 25, new Vector3( 3 ), new Angles( 0, 45, 0 ), Color.White, "cube" );
+			check.True( again == two && two.Parent == one && holograms.Count == 2, "reusing an index keeps its parent and count" );
+			check.Near( origin + Vector3.Up * 25, two.WorldPosition, 0.01f, "a parented update uses world position" );
+			check.Equal( "cube", synced.ModelName, "the replicated model follows the reused index" );
+
 			var moved = rig.Chip( "holoCreate(1)\nholoPos(1, entity():pos() + vec(1e9, 0, 0))\nholoScale(1, vec(1e6, -1e6, 1))\nholoAng(1, ang(0, 45, 0))\nholoModel(1, \"plane\")\nholoColor(1, vec(0, 255, 0))\nholoColor(1, vec(0, 0, 255), 10)", origin );
 			var far = CircuitChipTestRig.Runtime( moved ).Holograms.Get( 1 );
 			check.Near( policy.MaxHologramDistance, far.WorldPosition.Distance( origin ), 1f, "positions stay within MaxHologramDistance" );

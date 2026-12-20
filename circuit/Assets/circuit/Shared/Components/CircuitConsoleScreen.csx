@@ -23,7 +23,13 @@ public sealed class CircuitConsoleScreen : CircuitScreen
 	public int Lines
 	{
 		get => maxLines;
-		set => maxLines = Math.Clamp( value, 1, 16 );
+		set
+		{
+			var next = Math.Clamp( value, 1, 16 );
+			if ( maxLines == next ) return;
+			maxLines = next;
+			if ( lines.Count > maxLines ) Refresh();
+		}
 	}
 
 	/// <summary>

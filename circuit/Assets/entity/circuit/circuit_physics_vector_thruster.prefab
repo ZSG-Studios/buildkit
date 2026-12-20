@@ -6,7 +6,7 @@
     "Name": "circuit_physics_vector_thruster",
     "Position": "0,0,0",
     "Rotation": "0,0,0,1",
-    "Scale": "0.2,0.2,0.2",
+    "Scale": "0.22,0.12,0.12",
     "Tags": "removable",
     "Enabled": true,
     "NetworkMode": 2,
@@ -21,7 +21,7 @@
         "__enabled": true,
         "Model": "models/dev/box.vmdl",
         "RenderType": "On",
-        "Tint": "1,1,1,1"
+        "Tint": "0.819608,0.498039,0.247059,1"
       },
       {
         "__type": "Sandbox.BoxCollider",

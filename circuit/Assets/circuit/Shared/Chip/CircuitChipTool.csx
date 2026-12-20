@@ -19,6 +19,10 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	readonly List<string> outbox = new();
 	readonly List<double> sentTimes = new();
 	int afterOutbox;
+	int outboxRequest;
+	int nextRequest;
+	int pendingRequest;
+	string editorSource = CircuitChipSamples.Counter;
 	int total;
 	SelectionPoint afterPoint;
 	Model ghostModel;
@@ -28,7 +32,33 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	/// The program in the editor.
 	/// </summary>
 	[Property, Hide]
-	public string Source { get; set; } = CircuitChipSamples.Counter;
+	public string Source
+	{
+		get => editorSource;
+		set
+		{
+			if ( editorSource != value ) InvalidateProgramAnswer();
+			editorSource = value;
+		}
+	}
+
+	/// <summary>Only a reply to the current editor submission may annotate this document.</summary>
+	public bool HasProgramAnswer { get; private set; }
+
+	public void InvalidateProgramAnswer()
+	{
+		pendingRequest = 0;
+		HasProgramAnswer = false;
+	}
+
+	/// <summary>Zero is reserved for actions unrelated to an editor submission.</summary>
+	public int BeginProgramRequest()
+	{
+		nextRequest = nextRequest == int.MaxValue ? 1 : nextRequest + 1;
+		pendingRequest = nextRequest;
+		HasProgramAnswer = false;
+		return pendingRequest;
+	}
 
 	/// <summary>
 	/// The library path the editor saves to and loads from ("" for none). Not [Hide]: Sandbox's
@@ -108,13 +138,17 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 		body.AddChild( new CircuitChipEditor( this ) );
 	}
 
+	string ReadPrimaryHint() => PrimaryHint;
+	string ReadSecondaryHint() => CopyHint;
+	string ReadReloadHint() => ResetHint;
+
 	protected override void OnStart()
 	{
 		base.OnStart();
 
-		RegisterAction( ToolInput.Primary, () => PrimaryHint, OnUpload );
-		RegisterAction( ToolInput.Secondary, () => CopyHint, OnCopy );
-		RegisterAction( ToolInput.Reload, () => ResetHint, OnReset );
+		RegisterAction( ToolInput.Primary, ReadPrimaryHint, OnUpload );
+		RegisterAction( ToolInput.Secondary, ReadSecondaryHint, OnCopy );
+		RegisterAction( ToolInput.Reload, ReadReloadHint, OnReset );
 	}
 
 	/// <summary>
@@ -252,6 +286,7 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	{
 		outbox.Clear();
 		outbox.AddRange( Cut( PackedBundle() ) );
+		outboxRequest = action == 1 || action == 2 ? BeginProgramRequest() : 0;
 		total = outbox.Count;
 		afterOutbox = action;
 		Pump( Time.NowDouble );
@@ -282,8 +317,8 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 
 		var action = afterOutbox;
 		afterOutbox = 0;
-		if ( action == 1 ) Check();
-		else if ( action == 2 ) Upload( afterPoint );
+		if ( action == 1 ) Check( outboxRequest );
+		else if ( action == 2 ) Upload( afterPoint, outboxRequest );
 		return sent;
 	}
 
@@ -392,7 +427,7 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	/// running it there.
 	/// </summary>
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	public void Upload( SelectionPoint point )
+	public void Upload( SelectionPoint point, int requestId = 0 )
 	{
 		var packed = TakeUpload();
 		if ( !FireToolAction( ToolInput.Primary ) ) return;
@@ -400,19 +435,19 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 		var caller = Rpc.Caller;
 		if ( !point.IsValid() )
 		{
-			Refuse( caller, "circuit.refuse.no_surface", "" );
+			Refuse( caller, "circuit.refuse.no_surface", "", requestId );
 			return;
 		}
 
 		if ( !CanTarget( point ) )
 		{
-			Refuse( caller, "circuit.refuse.not_yours", "" );
+			Refuse( caller, "circuit.refuse.not_yours", "", requestId );
 			return;
 		}
 
 		if ( packed is null )
 		{
-			Refuse( caller, "circuit.chip.refuse.bad_upload", "" );
+			Refuse( caller, "circuit.chip.refuse.bad_upload", "", requestId );
 			return;
 		}
 
@@ -422,7 +457,7 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 		var result = hook is null ? CircuitChipResult.Refuse( "circuit.refuse.unavailable" ) : hook( request );
 		if ( !result.Ok )
 		{
-			Refuse( caller, result.Reason, result.Diagnostics );
+			Refuse( caller, result.Reason, result.Diagnostics, requestId );
 			return;
 		}
 
@@ -439,7 +474,7 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 			Track( target.GameObject );
 		}
 
-		Answer( null, result.Diagnostics );
+		Answer( null, result.Diagnostics, requestId );
 		FirePostToolAction( ToolInput.Primary );
 	}
 
@@ -447,7 +482,7 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	/// Compiles the sent program and answers with its errors. Changes nothing in the world.
 	/// </summary>
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	public void Check()
+	public void Check( int requestId = 0 )
 	{
 		var packed = TakeUpload();
 		var caller = Rpc.Caller;
@@ -456,7 +491,7 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 			: hook is null ? CircuitChipResult.Refuse( "circuit.refuse.unavailable" )
 			: hook( new CircuitChipRequest { Caller = caller, Bundle = packed } );
 
-		Answer( result.Reason, result.Diagnostics );
+		Answer( result.Reason, result.Diagnostics, requestId );
 	}
 
 	/// <summary>
@@ -536,10 +571,10 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 		FirePostToolAction( ToolInput.Reload );
 	}
 
-	void Refuse( Connection caller, string reason, string diagnostics )
+	void Refuse( Connection caller, string reason, string diagnostics, int requestId = 0 )
 	{
 		CircuitRefuse.Send( caller, reason );
-		Answer( reason, diagnostics );
+		Answer( reason, diagnostics, requestId );
 	}
 
 	/// <summary>
@@ -547,8 +582,11 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	/// the host may send it, so another player can't fake an answer in this player's editor.
 	/// </summary>
 	[Rpc.Owner( NetFlags.HostOnly )]
-	public void Answer( string reason, string diagnostics )
+	public void Answer( string reason, string diagnostics, int requestId = 0 )
 	{
+		if ( requestId != 0 && requestId != pendingRequest ) return;
+		HasProgramAnswer = requestId != 0;
+		if ( HasProgramAnswer ) pendingRequest = 0;
 		Refusal = reason;
 		Diagnostics = diagnostics ?? "";
 		Answers++;
@@ -582,6 +620,7 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 		download.Clear();
 		if ( bundle is null ) return false;
 
+		InvalidateProgramAnswer();
 		Source = bundle.Source;
 		SavedSource = bundle.Source;
 		CopiedIncludes = bundle.Includes;

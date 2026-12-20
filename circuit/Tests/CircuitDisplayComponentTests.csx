@@ -169,6 +169,9 @@ public static class CircuitDisplayComponentTests
 		rig.Feed( console, "Text", "three" );
 		rig.Feed( console, "Write", true );
 		check.Equal( "two\nthree", console.Shown, "the oldest line scrolls off past Lines" );
+		console.Lines = 1;
+		CircuitSystem.Step( 0.02f );
+		check.Equal( "three", console.Shown, "reducing Lines republishes the idle console without another Write" );
 
 		rig.Feed( console, "Clear", true );
 		check.Equal( "", console.Shown, "Clear empties it" );
@@ -195,6 +198,15 @@ public static class CircuitDisplayComponentTests
 		rig.Feed( screen, "Draw", true );
 		check.Equal( 0xff8000, screen.Pixel( 2, 1 ), "Draw sets the pixel" );
 		check.Equal( 0xff8000, CircuitDigitalScreen.Decode( screen.Picture )[1 * 4 + 2], "and the synced picture" );
+		var replica = (CircuitDigitalScreen)rig.Spawn( "display.digital_screen" );
+		check.Equal( 0, replica.PublishedPixel( 0, 0 ), "a new display starts blank" );
+		replica.Picture = screen.Picture;
+		check.Equal( 0xff8000, replica.PublishedPixel( 2, 1 ), "a snapshot restores the pixel before settings arrive" );
+		check.Equal( -1, replica.PublishedPixel( 4, 1 ), "the frame sets its own bounds" );
+		var sends = screen.Sends;
+		rig.Feed( screen, "Draw", false );
+		rig.Feed( screen, "Draw", true );
+		check.Equal( sends, screen.Sends, "drawing an unchanged pixel needs no extra publication" );
 
 		var pixels = new[] { 0, 0xffffff, 0x123456, 0xabcdef };
 		check.True( CircuitDigitalScreen.Decode( CircuitDigitalScreen.Encode( pixels ) ).SequenceEqual( pixels ), "a picture decodes to what was encoded" );
@@ -207,6 +219,8 @@ public static class CircuitDisplayComponentTests
 
 		rig.Feed( screen, "Clear", true );
 		check.Equal( 0, screen.Pixel( 2, 1 ), "Clear blanks it" );
+		replica.Picture = screen.Picture;
+		check.Equal( 0, replica.PublishedPixel( 2, 1 ), "a same-size clear replaces the cached snapshot" );
 		check.Equal( 0x0000ff, CircuitDigitalScreen.Pack( new Vector3( -5, 0, 999 ) ), "colours are clamped" );
 
 		screen.Resolution = 1000;

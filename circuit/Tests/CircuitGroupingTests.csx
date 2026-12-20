@@ -21,6 +21,7 @@ public static class CircuitGroupingTests
 			StampGuard( check, rig );
 			Hijacked( check, rig );
 			Hub( check, rig, policy, state );
+			BetweenTicks( check, rig, state );
 		}
 		finally
 		{
@@ -29,6 +30,33 @@ public static class CircuitGroupingTests
 		}
 
 		return check.Result();
+	}
+
+	static void BetweenTicks( CircuitCheck check, CircuitTestRig rig, CircuitSystemState state )
+	{
+		var a = Plate( rig, "circuit_test_between_ticks_a", new Vector3( 0, 1400, 0 ) );
+		var b = Plate( rig, "circuit_test_between_ticks_b", new Vector3( 60, 1400, 0 ) );
+		var clock = new double[] { 1000.0 };
+		var previous = CircuitClock.State().Override;
+		CircuitClock.State().Override = () =>
+		{
+			clock[0] += 0.0625;
+			return clock[0];
+		};
+		try
+		{
+			state.GroupChecks = 0;
+			state.Grouping.Clear();
+			state.Grouping.Begin( 0.25, false );
+			CircuitGrouping.Ensure( a, b );
+			check.True( CircuitGrouping.HasPair( a, b, null ), "a between-tick check makes the pair" );
+			check.Equal( 0.0, state.Grouping.Spent, "a between-tick check does not spend the old window" );
+			check.Equal( 0.0625, state.Grouping.Pending, "the next window carries the check's cost once" );
+		}
+		finally
+		{
+			CircuitClock.State().Override = previous;
+		}
 	}
 
 	// Two gates welded to one plate: joint-grouped, no pair, and the same grouping a contraption

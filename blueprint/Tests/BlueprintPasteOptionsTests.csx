@@ -10,6 +10,8 @@ public static class BlueprintPasteOptionsTests
 		var world = new BlueprintTestWorld( 8 );
 		try
 		{
+			var steamId = world.Caller.SteamId.ToString();
+			var hierarchyPrefix = steamId.Length == 17 ? "[" + steamId + "] " : "";
 			var a = world.Prop( Vector3.Zero, "blueprint_opt_a" );
 			var b = world.Prop( new Vector3( 60f, 0f, 0f ), "blueprint_opt_b" );
 			a.WorldRotation = Rotation.FromYaw( 15f );
@@ -31,8 +33,8 @@ public static class BlueprintPasteOptionsTests
 			check.Equal( 2, stripped.Sum( x => x.GetComponentsInChildren<ManualLink>( true, true ).Count() ), "stripping keeps the wire link pair" );
 
 			var original = world.PasteNow( null, original: true );
-			var newA = original.FirstOrDefault( x => x.Name == "blueprint_opt_a" );
-			var newB = original.FirstOrDefault( x => x.Name == "blueprint_opt_b" );
+			var newA = original.FirstOrDefault( x => x.Name == hierarchyPrefix + "blueprint_opt_a" );
+			var newB = original.FirstOrDefault( x => x.Name == hierarchyPrefix + "blueprint_opt_b" );
 			check.True( newA.IsValid() && newB.IsValid(), "an original-position paste needs no aim point" );
 			if ( newA.IsValid() && newB.IsValid() )
 			{
@@ -43,8 +45,8 @@ public static class BlueprintPasteOptionsTests
 
 			// A turned paste turns the whole contraption around the copy origin.
 			var turned = world.PasteNow( new Vector3( 0f, 0f, 900f ), yaw: 90f );
-			var turnedA = turned.FirstOrDefault( x => x.Name == "blueprint_opt_a" );
-			var turnedB = turned.FirstOrDefault( x => x.Name == "blueprint_opt_b" );
+			var turnedA = turned.FirstOrDefault( x => x.Name == hierarchyPrefix + "blueprint_opt_a" );
+			var turnedB = turned.FirstOrDefault( x => x.Name == hierarchyPrefix + "blueprint_opt_b" );
 			check.True( turnedA.IsValid() && turnedB.IsValid(), "the turned paste has both props" );
 			if ( turnedA.IsValid() && turnedB.IsValid() )
 			{

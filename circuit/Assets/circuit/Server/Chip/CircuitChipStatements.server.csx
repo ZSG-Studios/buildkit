@@ -121,18 +121,16 @@ public sealed class CircuitChipStatements
 			case CircuitChipNodeKind.Switch: run = Switch( node ); break;
 			case CircuitChipNodeKind.Break:
 				if ( Body.Breakable == 0 ) throw CircuitChipCompileError.At( node, "'break' is only allowed in a loop or switch" );
-				run = ( CircuitChipFrame f ) => CircuitChipFlow.Break;
-				break;
+				return Transfer( node, CircuitChipFlow.Break );
 			case CircuitChipNodeKind.Continue:
 				if ( Body.Loops == 0 ) throw CircuitChipCompileError.At( node, "'continue' is only allowed in a loop" );
-				run = ( CircuitChipFrame f ) => CircuitChipFlow.Continue;
-				break;
+				return Transfer( node, CircuitChipFlow.Continue );
 			case CircuitChipNodeKind.Return: run = Return( node ); break;
 			case CircuitChipNodeKind.Expression: run = ExpressionStatement( node ); break;
 			case CircuitChipNodeKind.Assign: run = Assign( node ); break;
 			case CircuitChipNodeKind.Local: run = Local( node ); break;
 			case CircuitChipNodeKind.IndexAssign: run = IndexAssign( node ); break;
-			case CircuitChipNodeKind.Increment: run = Increment( node ); break;
+			case CircuitChipNodeKind.Increment: return Increment( node );
 			default: throw CircuitChipCompileError.At( node, "This isn't a statement" );
 		}
 
@@ -145,6 +143,21 @@ public sealed class CircuitChipStatements
 			runtime.File = file;
 			runtime.Spend( 1 );
 			return run( f );
+		};
+	}
+
+	// The transfer itself is constant. Charge at its source location without a second delegate.
+	static System.Func<CircuitChipFrame, int> Transfer( CircuitChipNode node, int flow )
+	{
+		var line = node.Line;
+		var file = node.File;
+		return ( CircuitChipFrame f ) =>
+		{
+			var runtime = f.Runtime;
+			runtime.Line = line;
+			runtime.File = file;
+			runtime.Spend( 1 );
+			return flow;
 		};
 	}
 
@@ -247,6 +260,28 @@ public sealed class CircuitChipStatements
 		};
 	}
 
+	// A numeric index lives only in its loop body. Its frame slot is object-typed, so
+	// storing a double there boxes it even when no statement can observe the index.
+	// Treat any mention (including shadowing) as a use. Bound the extra compiler work
+	// and keep the normal store for larger bodies or indirect source.
+	static bool NeedsIndex( CircuitChipNode block, string name )
+	{
+		var pending = new Stack<CircuitChipNode>();
+		pending.Push( block );
+		var remaining = 64;
+		while ( pending.Count > 0 )
+		{
+			var item = pending.Pop();
+			if ( item is null ) continue;
+			if ( item.Text == name || item.Text2 == name || item.Params.Count > 0 || item.Kind == CircuitChipNodeKind.Include ) return true;
+			if ( item.Children.Count > remaining ) return true;
+			remaining -= item.Children.Count;
+			foreach ( var child in item.Children ) pending.Push( child );
+		}
+
+		return false;
+	}
+
 	System.Func<CircuitChipFrame, int> For( CircuitChipNode node )
 	{
 		var start = Expressions.Typed( node.Child( 0 ), CircuitChipType.Number, "The start of a for loop" ).Run;
@@ -259,6 +294,26 @@ public sealed class CircuitChipStatements
 		{
 			var slot = Body.Declare( node.Text, CircuitChipType.Number ).Slot;
 			var body = Loop( node.Child( 3 ) );
+			var needsIndex = NeedsIndex( node.Child( 3 ), node.Text );
+
+			// Loop already compiled the body, including type, scope and write checks.
+			// An independent counter update cannot break, return or read the index.
+			var block = node.Child( 3 );
+			var update = block is not null && block.Children.Count == 1 ? block.Child( 0 ) : null;
+			var updateSlot = -1;
+			var localUpdate = false;
+			var updateLine = 0;
+			var updateFile = "";
+			var change = 0.0;
+			if ( !needsIndex && update is not null && update.Kind == CircuitChipNodeKind.Increment && compiler.Code.Diagnostics.Count == 0 )
+			{
+				var local = Body.Find( update.Text );
+				localUpdate = local is not null;
+				updateSlot = localUpdate ? local.Slot : compiler.FindGlobal( update.Text ).Slot;
+				updateLine = update.Line;
+				updateFile = update.File;
+				change = update.Op == "++" ? 1.0 : -1.0;
+			}
 
 			return ( CircuitChipFrame f ) =>
 			{
@@ -267,10 +322,30 @@ public sealed class CircuitChipStatements
 				var by = step is null ? 1.0 : (double)step( f );
 				if ( by == 0 || !double.IsFinite( by ) || !double.IsFinite( from ) || !double.IsFinite( to ) ) return CircuitChipFlow.Next;
 
-				for ( var i = from; by > 0 ? i <= to : i >= to; i += by )
+				// The frame owns the same runtime and local array for the entire call.
+				var runtime = f.Runtime;
+				var locals = f.Locals;
+				var ascending = by > 0;
+				if ( updateSlot >= 0 )
 				{
-					f.Runtime.Spend( 1 );
-					f.Locals[slot] = i;
+					// Avoid dispatching a delegate per iteration. The loop and the
+					// statement can fail separately, before the counter is touched.
+					for ( var i = from; ascending ? i <= to : i >= to; i += by )
+					{
+						runtime.Spend( 1 );
+						runtime.Line = updateLine;
+						runtime.File = updateFile;
+						runtime.Spend( 1 );
+						var values = localUpdate ? locals : runtime.Globals;
+						values[updateSlot] = (double)values[updateSlot] + change;
+					}
+					return CircuitChipFlow.Next;
+				}
+
+				for ( var i = from; ascending ? i <= to : i >= to; i += by )
+				{
+					runtime.Spend( 1 );
+					if ( needsIndex ) locals[slot] = i;
 					var flow = body( f );
 					if ( flow == CircuitChipFlow.Break ) break;
 					if ( flow == CircuitChipFlow.Return ) return flow;
@@ -489,12 +564,38 @@ public sealed class CircuitChipStatements
 		var current = Expressions.Read( node.Text, node );
 		if ( current.Type != CircuitChipType.Number ) throw CircuitChipCompileError.At( node, $"'{node.Op}' needs a number, and {node.Text} is a {CircuitChipTypes.Name( current.Type )}" );
 
-		var write = Expressions.Write( node.Text, CircuitChipType.Number, node );
-		var read = current.Run;
+		// Keep the normal assignment checks (including read-only inputs). Read and Write
+		// both resolve the innermost local first, otherwise the same existing global.
+		Expressions.Write( node.Text, CircuitChipType.Number, node );
+		// Fuse the statement prologue with the update. Spend must precede even the slot read.
+		var line = node.Line;
+		var file = node.File;
+		var local = Body.Find( node.Text );
 		var by = node.Op == "++" ? 1.0 : -1.0;
+		if ( local is not null )
+		{
+			var slot = local.Slot;
+			return ( CircuitChipFrame f ) =>
+			{
+				var runtime = f.Runtime;
+				runtime.Line = line;
+				runtime.File = file;
+				runtime.Spend( 1 );
+				var values = f.Locals;
+				values[slot] = (double)values[slot] + by;
+				return CircuitChipFlow.Next;
+			};
+		}
+
+		var globalSlot = compiler.FindGlobal( node.Text ).Slot;
 		return ( CircuitChipFrame f ) =>
 		{
-			write( f, (double)read( f ) + by );
+			var runtime = f.Runtime;
+			runtime.Line = line;
+			runtime.File = file;
+			runtime.Spend( 1 );
+			var values = runtime.Globals;
+			values[globalSlot] = (double)values[globalSlot] + by;
 			return CircuitChipFlow.Next;
 		};
 	}

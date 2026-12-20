@@ -24,7 +24,8 @@ public static class CircuitPlacementTests
 
 			var spawned = CircuitSpawner.Spawn( new CircuitSpawnRequest { Caller = Connection.Local, Entry = "gate.add", Surface = surface } );
 			var go = rig.Keep( spawned.Object );
-			check.Near( placed.Position, go?.WorldPosition ?? Vector3.Zero, 0.01f, "the spawner places it where the ghost is drawn" );
+			var ghost = CircuitLooks.Place( surface, CircuitLooks.Find( "gate.add" ) );
+			check.Near( ghost.Position, go?.WorldPosition ?? Vector3.Zero, 0.01f, "the spawner places it where the ghost is drawn" );
 
 			check.True( CircuitPlacement.IsFinite( Vector3.One ), "a real vector" );
 			check.True( !CircuitPlacement.IsFinite( new Vector3( 0, float.PositiveInfinity, 0 ) ), "an infinite one" );

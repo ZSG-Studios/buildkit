@@ -43,6 +43,12 @@ public sealed class CircuitHostHooks
 	public System.Func<Connection, CircuitComponent, string, string> Unlink { get; set; }
 
 	/// <summary>
+	/// Removes every wire leaving <c>source.output</c> for a player (right-clicking an output in
+	/// the wire tool unwires the port in one click). Returns null, or a refusal reason.
+	/// </summary>
+	public System.Func<Connection, CircuitComponent, string, string> Unwire { get; set; }
+
+	/// <summary>
 	/// Makes a catalogue component on a surface, welded to the object there or frozen on the
 	/// world. The object isn't network spawned yet, so the tool can set its owner first.
 	/// Returns the object, or a refusal reason.

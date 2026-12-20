@@ -8,7 +8,13 @@ using Sandbox.UI;
 /// </summary>
 public static class BlueprintBrowserTests
 {
-	public static string Run()
+	// The script harness can resolve a mixture of cached and untranslated phrases.
+	// Use the separate entry point in an English test scene with this addon's locale mounted.
+	public static string Run() => CheckBrowser( false );
+
+	public static string RunMountedEnglish() => CheckBrowser( true );
+
+	static string CheckBrowser( bool mounted )
 	{
 		var check = new BlueprintCheck();
 		var world = new BlueprintTestWorld( -7 );
@@ -21,15 +27,13 @@ public static class BlueprintBrowserTests
 		var body = new Panel();
 		try
 		{
-			var browser = BlueprintBrowser.Build( body, tool );
+			var browser = BlueprintBrowser.Build( body, tool, "blueprint/__nav11_" + Guid.NewGuid() );
 			check.True( browser is not null && browser.Parent == body, "the browser is built into the sheet" );
 			if ( browser is null ) return check.Result();
 
 			var labels = browser.Descendants.OfType<Label>().ToList();
-			// Phrases resolve to English in a game with Blueprint mounted, and to their key where it isn't (the
-			// test harness): either way the "#" is gone, so the engine took the text as a token.
-			check.True( labels.Any( x => x.Text == "Save" || x.Text == "blueprint.browser.save" ), "the Save button shows its phrase" );
-			check.True( labels.Any( x => x.Text == "Import" || x.Text == "blueprint.browser.import_heading" ), "the import heading shows its phrase" );
+			CheckActions( check, browser, body, mounted );
+			check.True( browser.Descendants.OfType<TextEntry>().Count() == 1, "only the name field accepts text" );
 			check.True( !labels.Any( x => x.Text is not null && x.Text.StartsWith( "#" ) ), "every label's phrase is taken as a token, none shows a raw #key" );
 
 			// Sandbox draws only the custom sheet for a tool with one, so the browser adds the settings rows.
@@ -41,7 +45,7 @@ public static class BlueprintBrowserTests
 			var rows = (sheet?.Target as IEnumerable<object>)?.ToList();
 			check.True( rows is not null && rows.Count == 6, $"the sheet shows the six settings: {rows?.Count}" );
 			CheckSettingsRows( check, sheet, tool );
-			check.True( browser.Descendants.OfType<UIButton>().Count() == 8, $"the browser's eight buttons are Sandbox's themed buttons: {browser.Descendants.OfType<UIButton>().Count()}" );
+			CheckNavigation( check, browser, mounted );
 
 			browser.ShowHolding();
 			var empty = browser.HoldingText;
@@ -78,6 +82,63 @@ public static class BlueprintBrowserTests
 		}
 
 		return check.Result();
+	}
+
+	static void CheckActions( BlueprintCheck check, BlueprintBrowser browser, Panel body, bool mounted )
+	{
+		var buttons = browser.Descendants.OfType<UIButton>().ToList();
+		check.True( buttons.Count == 10, "the browser and picker use ten themed buttons" );
+		check.True( !buttons.Any( x => x.Icon == "arrow_upward" || x.Text == "Up" ||
+			x.Text == "#blueprint.browser.up" || x.Text == "blueprint.browser.up" ), "no Up action" );
+		// RunTests loads .csx only. Resolve each expected token independently using a native label
+		// in that environment. A mounted sheet must also show the exact English translations.
+		var reference = body.AddChild<Label>();
+		var keys = new List<string> { "save", "new_folder", "load", "rename", "move", "import", "export", "delete", "move_here", "cancel" };
+		var english = new List<string> { "Save", "New folder", "Load", "Rename", "Move", "Import .dup", "Copy text", "Delete", "Move here", "Cancel" };
+		var icons = new List<string> { "save", "create_new_folder", "upload", "edit", "drive_file_move", "file_download", "content_copy", "delete", "drive_file_move", "close" };
+		for ( var i = 0; i < keys.Count; i++ )
+		{
+			var icon = icons[i];
+			var moveHere = keys[i] == "move_here";
+			var candidates = buttons.Where( x => x.Icon == icon && x.HasClass( "move-here" ) == moveHere ).ToList();
+			var token = "#blueprint.browser." + keys[i];
+			reference.Text = token;
+			var expected = mounted ? english[i] : reference.Text;
+			var button = candidates.FirstOrDefault();
+			var captions = button is null ? new List<string>() : button.Descendants.OfType<Label>()
+				.Where( x => x.ElementName != "iconpanel" ).Select( x => x.Text ).ToList();
+			check.True( candidates.Count == 1 && !string.IsNullOrWhiteSpace( expected ) && !expected.StartsWith( "#" ) &&
+				reference.Text == expected && captions.Contains( expected ) &&
+				(button.Text == token || button.Text == expected),
+				$"{keys[i]} expected [{expected}] token [{reference.Text}] button [{button?.Text}] captions [{string.Join( "|", captions )}]" );
+		}
+		reference.Delete( true );
+	}
+
+	static void CheckNavigation( BlueprintCheck check, BlueprintBrowser browser, bool mounted )
+	{
+		var crumbs = browser.Descendants.FirstOrDefault( x => x.HasClass( "crumbs" ) );
+		check.True( crumbs is not null && !crumbs.Children.Any() && !browser.HasClass( "in-folder" ),
+			"the library starts without a path or breadcrumb links" );
+		if ( crumbs is null ) return;
+		browser.Open( "Vehicles/Trains" );
+		var links = crumbs.Children.OfType<Label>().Where( x => x.HasClass( "folder-link" ) ).ToList();
+		check.True( browser.HasClass( "in-folder" ) && links.Count == 3 &&
+			(links[0].Text == "Library" || (!mounted && links[0].Text == "blueprint.browser.library")) &&
+			links[1].Text == "Vehicles" && links[2].Text == "Trains" &&
+			!links[0].HasClass( "current" ) && !links[1].HasClass( "current" ) && links[2].HasClass( "current" ),
+			"Library and parent precede the current nested folder" );
+		check.True( crumbs.Children.OfType<IconPanel>().Count( x => x.Text == "chevron_right" ) == 2,
+			"chevrons separate folder names" );
+		check.True( !browser.Descendants.Any( x => x.HasClass( "path-row" ) || x.HasClass( "path" ) ) &&
+			!browser.Descendants.OfType<Label>().Any( x => (x.Text ?? "").StartsWith( "/" ) ),
+			"the old slash path is absent" );
+		browser.Select( "engine" );
+		browser.Delete();
+		check.True( browser.ConfirmingDelete, "a first delete only arms the selection" );
+		browser.Open( "" );
+		check.True( !browser.ConfirmingDelete && browser.Selected is null && !browser.HasClass( "in-folder" ) &&
+			!crumbs.Children.Any(), "returning to the library clears selection, confirmation and breadcrumbs" );
 	}
 
 	/// <summary>

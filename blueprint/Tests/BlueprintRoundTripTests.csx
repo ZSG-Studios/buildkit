@@ -13,7 +13,9 @@ public static class BlueprintRoundTripTests
 		var world = new BlueprintTestWorld( 0 );
 		try
 		{
-			var a = world.Prop( Vector3.Zero, "blueprint_rt_a" );
+			var steamId = world.Caller.SteamId.ToString();
+			var hierarchyPrefix = steamId.Length == 17 ? "[" + steamId + "] " : "";
+			var a = world.Prop( Vector3.Zero, hierarchyPrefix + hierarchyPrefix + "blueprint_rt_a" );
 			var b = world.Prop( new Vector3( 80f, 0f, 0f ), "blueprint_rt_b" );
 			b.WorldRotation = Rotation.FromYaw( 30f );
 			b.WorldScale = new Vector3( 1f, 2f, 0.5f );
@@ -61,8 +63,8 @@ public static class BlueprintRoundTripTests
 			job.RunToEnd();
 			check.True( job.IsDone && !job.IsCancelled, "the paste finishes" );
 
-			var newA = job.Roots.FirstOrDefault( x => x.Name == "blueprint_rt_a" );
-			var newB = job.Roots.FirstOrDefault( x => x.Name == "blueprint_rt_b" );
+			var newA = job.Roots.FirstOrDefault( x => x.Name == hierarchyPrefix + "blueprint_rt_a" );
+			var newB = job.Roots.FirstOrDefault( x => x.Name == hierarchyPrefix + "blueprint_rt_b" );
 			check.True( newA.IsValid() && newB.IsValid(), "both props are pasted" );
 			if ( !newA.IsValid() || !newB.IsValid() ) return check.Result();
 

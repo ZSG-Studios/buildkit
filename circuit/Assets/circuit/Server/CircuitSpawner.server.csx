@@ -3,7 +3,8 @@
 //
 
 /// <summary>
-/// Makes catalogue components on the host: a small chip-sized box carrying the component,
+/// Makes catalogue components on the host: a part carrying the component, its own shape, size and
+/// colour from <see cref="CircuitLooks"/> (so the look rides the object's saved, networked state),
 /// welded to the prop it was placed on, or frozen in place on the world.
 /// </summary>
 public static class CircuitSpawner
@@ -34,14 +35,17 @@ public static class CircuitSpawner
 		if ( !CircuitPlacement.IsFinite( transform.Position ) || !CircuitPlacement.IsFinite( transform.Rotation ) )
 			return CircuitHostResult.Refuse( "circuit.refuse.no_surface" );
 
-		var model = CircuitPlacement.BoxModel();
-		var placed = CircuitPlacement.Place( transform, model );
+		var look = CircuitLooks.Find( entry.Id );
+		var model = look is not null ? look.Model() : CircuitPlacement.BoxModel();
+		var placed = look is not null ? CircuitLooks.Place( transform, look ) : CircuitPlacement.Place( transform, model );
 
-		var go = new GameObject( false, "circuit_" + entry.Id.Replace( '.', '_' ) );
+		var go = new GameObject( false, CircuitOwners.HierarchyName( request.Caller, "circuit_" + entry.Id.Replace( '.', '_' ) ) );
 		go.WorldTransform = placed;
 		go.Tags.Add( "removable" );
 
-		go.AddComponent<ModelRenderer>().Model = model;
+		var renderer = go.AddComponent<ModelRenderer>();
+		renderer.Model = model;
+		if ( look is not null ) renderer.Tint = look.Tint;
 		var collider = go.AddComponent<BoxCollider>();
 		collider.Scale = model?.Bounds.Size ?? new Vector3( 50 );
 		collider.Center = model?.Bounds.Center ?? Vector3.Zero;

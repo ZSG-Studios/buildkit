@@ -58,6 +58,14 @@ public sealed class CircuitWireDrawer : Component
 		return go.AddComponent<CircuitWireDrawer>();
 	}
 
+	protected override void OnDestroy()
+	{
+		var registry = CircuitWireRegistry.State();
+		if ( registry.Drawer == this ) registry.Drawer = null;
+		targets.Clear();
+		base.OnDestroy();
+	}
+
 	protected override void OnUpdate()
 	{
 		if ( Game.ActiveScene?.Camera is null || !CircuitWirePrefs.State().WantsWires ) return;
@@ -67,9 +75,9 @@ public sealed class CircuitWireDrawer : Component
 
 		// The walk list follows the registry (cheap to rebuild when something registered or left);
 		// a rebuild also drops the parse caches, so entries for gone components don't linger.
-		if ( registryStamp != registry.Objects.Count )
+		if ( registryStamp != registry.Revision )
 		{
-			registryStamp = registry.Objects.Count;
+			registryStamp = registry.Revision;
 			parsed.Clear();
 			sourceIds.Clear();
 			targets.Clear();

@@ -113,9 +113,9 @@ public sealed class BlueprintRemovalQueue
 				{
 					list = new List<GameObject>();
 					byOwner[owner] = list;
+					ring.Add( owner );
 				}
 				list.Add( root );
-				ring.Add( owner );
 				taken++;
 			}
 		}

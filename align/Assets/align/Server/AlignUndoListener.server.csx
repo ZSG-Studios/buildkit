@@ -5,6 +5,12 @@
 /// </summary>
 public sealed class AlignUndoListener : Component, Global.IUndoEvents
 {
+	protected override void OnDestroy()
+	{
+		AlignServerHost.Undo().ReleaseRoot( GameObject );
+		base.OnDestroy();
+	}
+
 	/// <summary>
 	/// An undo has run: the markers it removed put their objects back.
 	/// </summary>

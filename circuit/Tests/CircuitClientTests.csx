@@ -75,16 +75,11 @@ public static class CircuitClientTests
 			chipRig.Dispose();
 		}
 
-		var input = gate.Ports.FindInput( "A" );
-		var output = gate.Ports.FindOutput( "Out" );
-		check.Equal( "#circuit.hint.clear", CircuitWireTool.ReloadHint( 1, gate, input ), "wire: Clear while something is picked" );
-		check.Equal( null, CircuitWireTool.ReloadHint( 0, gate, input ), "no Unwire on an unwired input" );
-		check.Equal( null, CircuitWireTool.ReloadHint( 0, gate, output ), "nor on an output" );
-		check.Equal( null, rig.Wire( other, "Out", gate, "A" ), "wired" );
-		check.Equal( "#circuit.hint.unwire", CircuitWireTool.ReloadHint( 0, gate, input ), "Unwire on a wired input" );
+		// The wire tool's step hints are its own tests (CircuitWireToolTests); the unwire hint
+		// needs its aimed port, which needs a real crosshair.
 
 		var holder = rig.Object( "circuit_test_place_tool" );
-		var place = holder.AddComponent<CircuitPlaceTool>( false );
+		var place = holder.AddComponent<CircuitSpawnTool>( false );
 		check.Equal( null, place.ResetHint, "place: no reload hint without copied settings" );
 		place.Settings = "{}";
 		check.Equal( "#circuit.hint.reset_settings", place.ResetHint, "Reset settings once copied" );

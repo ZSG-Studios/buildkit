@@ -2,10 +2,12 @@
 /// Scale: 2000 Circuit add gates in 100 wired chains of 20, made and wired the host's way. Measures
 /// building and wiring them, a CircuitSystem tick with nothing changing (the per-tick floor every
 /// server pays for placed gates), a tick where every gate's free input changes (each gate evaluates
-/// once and the change ripples down its chain, under Circuit's default work and time budgets, which
-/// hold the rest for later ticks), how many ticks the held-back work takes to settle, and removing
-/// them all. Budgets are several times the measured numbers (integration/Docs/Scale.md), so a busy
-/// machine doesn't fail it.
+/// once and the change ripples down its chain, held back by the 2 ms gate lane), how many ticks the
+/// held-back work takes to settle, and removing them all. The lane bound is exact: every busy and
+/// settling tick stays within MaxWorkMsPerTick plus its largest item (Within, with half a
+/// millisecond of clock jitter) — the wall-clock averages are recorded, not asserted
+/// (integration/Docs/Scale.md). The other budgets are several times the measured numbers, so a busy
+/// machine doesn't fail them.
 /// </summary>
 public static class BuildkitScaleCircuitTests
 {
@@ -14,9 +16,8 @@ public static class BuildkitScaleCircuitTests
 	const int Ticks = 20;
 	const int SettleTicks = 500;
 
-	// Budgets, milliseconds.
+	// Budgets, milliseconds. The lane bound itself is asserted through Within, not through these.
 	const double IdleTickBudget = 3;
-	const double BusyTickBudget = 150;
 	const double BuildBudget = 2000;
 	const double CleanBudget = 300;
 
@@ -76,15 +77,18 @@ public static class BuildkitScaleCircuitTests
 			check.True( idle.Average() < IdleTickBudget, $"an idle tick of 2000 gates averages {idle.Average():0.00} ms (budget {IdleTickBudget})" );
 
 			// Busy ticks: every gate's B input changes, as if each were fed by a changing wire. One owner,
-			// so Circuit's per-owner work and time budgets hold the rest for later ticks.
+			// so Circuit's per-owner work and time budgets hold the rest for later ticks. The lane bound
+			// is exact, so it is asserted through Within; the wall-clock average is recorded only.
 			var busy = new List<double>();
 			var evaluations = new List<double>();
 			var held = new List<double>();
+			var laneOver = 0;
 			for ( var t = 0; t < Ticks; t++ )
 			{
 				var value = CircuitValue.Of( (double)(t + 1) );
 				var watch = BuildkitScale.Start();
-				CircuitSystem.Step( 0.015f );
+				// Queue inputs before Step so the gate lane times their evaluation. A separate
+				// Flush after Step spends the between-step allowance and carries it into the next tick.
 				foreach ( var chain in chains )
 				{
 					foreach ( var gate in chain )
@@ -93,8 +97,9 @@ public static class BuildkitScaleCircuitTests
 					}
 				}
 
-				CircuitSystem.Flush();
+				CircuitSystem.Step( 0.015f );
 				busy.Add( BuildkitScale.Ms( watch ) );
+				if ( !CircuitSystem.State().Gates.Within( 0.5 ) ) laneOver++;
 				evaluations.Add( CircuitSystem.State().Work );
 				held.Add( Waiting() );
 			}
@@ -102,22 +107,23 @@ public static class BuildkitScaleCircuitTests
 			scale.Series( "busy_tick_ms", busy );
 			scale.Add( "busy_evaluations_per_tick", evaluations.Average() );
 			scale.Add( "busy_held_back_per_tick", held.Average() );
-			check.True( busy.Average() < BusyTickBudget, $"a tick where every input changes averages {busy.Average():0.00} ms (budget {BusyTickBudget})" );
+			check.Equal( 0, laneOver, $"every busy tick's gate lane stays within MaxWorkMsPerTick ({policy.MaxWorkMsPerTick}) plus its largest item + 0.5 ms" );
 
-			// What the budgets held back runs on later ticks until nothing waits.
+			// What the budgets held back runs on later ticks until nothing waits, still inside the lane.
 			var settleMs = new List<double>();
+			var settleOver = 0;
 			while ( settleMs.Count < SettleTicks && Waiting() > 0 )
 			{
 				var watch = BuildkitScale.Start();
 				CircuitSystem.Step( 0.015f );
 				settleMs.Add( BuildkitScale.Ms( watch ) );
+				if ( !CircuitSystem.State().Gates.Within( 0.5 ) ) settleOver++;
 			}
 
 			scale.Add( "settle_ticks", settleMs.Count );
 			if ( settleMs.Count > 0 ) scale.Series( "settle_tick_ms", settleMs );
 			check.Equal( 0, Waiting(), $"the held-back work settles within {SettleTicks} ticks ({settleMs.Count})" );
-			var slowest = settleMs.Count > 0 ? settleMs.Max() : 0;
-			check.True( slowest < BusyTickBudget, $"no settling tick passes the busy budget ({slowest:0.00} ms)" );
+			check.Equal( 0, settleOver, "every settling tick stays inside the gate lane's Within bound too" );
 
 			// Every chain settled: gate i outputs i+1 times the last value (A carries the sum down).
 			var last = (double)Ticks;

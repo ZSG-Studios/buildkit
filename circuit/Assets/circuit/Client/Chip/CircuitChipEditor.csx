@@ -1,99 +1,85 @@
 using Sandbox.UI;
 
-/// <summary>
-/// The chip tool's settings sheet: a file row (name, new, save, delete, check), the player's
-/// saved programs and the samples, the program text, the host's errors for the last check or
-/// upload (click one to jump to it), and a coloured read-only view of the program. Files live
-/// on this machine under <c>circuit/chips/</c>; nothing here changes the world.
-/// </summary>
+/// <summary>Local editing and completion. Check sends an explicit compile request to the host.</summary>
 public sealed class CircuitChipEditor : Panel
 {
 	readonly CircuitChipTool tool;
 	readonly CircuitChipFiles files = new();
 	readonly TextEntry nameEntry;
-	readonly TextEntry source;
+	readonly CircuitChipSource source;
 	readonly Label status;
+	readonly Label position;
 	readonly Panel fileList;
 	readonly Panel problems;
-	readonly Panel preview;
+	readonly Panel suggestions;
+	CircuitChipLexResult lexed;
 	int shownAnswers = -1;
+	bool showingProgramAnswer;
+	int shownCaret = -1;
 	string shownSource;
 	string shownName;
-	string previewSource;
+	string analysed;
+	string prefix;
+	bool painted;
 	RealTimeSince sinceEdit;
 
-	/// <summary>
-	/// Makes the editor for <paramref name="tool"/>.
-	/// </summary>
 	public CircuitChipEditor( CircuitChipTool tool )
 	{
 		this.tool = tool;
 		AddClass( "circuit-chip-editor" );
 		StyleSheet.Load( "/circuit/Client/Chip/CircuitChipEditor.scss" );
 
-		var fileRow = AddChild<Panel>( "row" );
-		nameEntry = fileRow.AddChild<TextEntry>( "name" );
+		nameEntry = AddChild<TextEntry>( "name" );
 		nameEntry.Placeholder = "#circuit.chip.editor.name";
-		nameEntry.Text = tool.FileName ?? "";
-		AddButton( fileRow, "note_add", "circuit.chip.editor.new", New );
-		AddButton( fileRow, "save", "circuit.chip.editor.save", Save );
-		AddButton( fileRow, "delete", "circuit.chip.editor.delete", Delete );
-		AddButton( fileRow, "fact_check", "circuit.chip.editor.check", Check );
+		shownName = tool.FileName ?? "";
+		nameEntry.Text = shownName;
+		var actions = AddChild<Panel>( "row" );
+		AddButton( actions, "fact_check", "check", Check );
+		AddButton( actions, "save", "save", Save );
+		AddButton( actions, "note_add", "new", New );
+		AddButton( actions, "delete", "delete", Delete );
 
-		status = AddChild<Label>( "status" );
-
-		AddChild<Label>( "heading" ).Text = "#circuit.chip.editor.files";
-		fileList = AddChild<Panel>( "list" );
-
-		AddChild<Label>( "heading" ).Text = "#circuit.chip.editor.program";
-		source = AddChild<TextEntry>( "source" );
-		source.Multiline = true;
+		var heading = AddChild<Panel>( "row" );
+		heading.AddChild<Label>( "heading" ).Text = "#circuit.chip.editor.program";
+		position = heading.AddChild<Label>( "position" );
+		source = new CircuitChipSource();
+		AddChild( source );
 		source.Text = tool.Source ?? "";
 		shownSource = source.Text;
-
-		AddChild<Label>( "heading" ).Text = "#circuit.chip.editor.problems";
+		suggestions = AddChild<Panel>( "suggestions" );
+		status = AddChild<Label>( "status" );
 		problems = AddChild<Panel>( "problems" );
-
-		AddChild<Label>( "heading" ).Text = "#circuit.chip.editor.preview";
-		preview = AddChild<Panel>( "preview" );
-
+		AddChild<Label>( "heading" ).Text = "#circuit.chip.editor.files";
+		fileList = AddChild<Panel>( "list" );
 		RefreshFiles();
-		RefreshPreview();
 	}
 
-	static void AddButton( Panel row, string icon, string phrase, System.Action action )
+	static void AddButton( Panel row, string icon, string action, System.Action<PanelEvent> click )
 	{
 		var button = row.AddChild<UIButton>();
-		button.Text = "#" + phrase;
+		button.AddClass( action );
+		button.Text = "#circuit.chip.editor." + action;
 		button.Icon = icon;
-		button.AddEventListener( "onclick", ( PanelEvent e ) =>
-		{
-			action();
-			e.StopPropagation();
-		} );
+		button.AddEventListener( "onclick", click );
 	}
 
 	public override void Tick()
 	{
 		base.Tick();
-
-		if ( source.Text != shownSource )
+		if ( source.Text != shownSource || (tool.Source ?? "") != shownSource )
 		{
-			shownSource = source.Text;
-			tool.Source = shownSource;
-			sinceEdit = 0;
-		}
-		else if ( tool.Source != shownSource )
-		{
-			// The program changed from outside (copied from a chip).
-			source.Text = tool.Source ?? "";
+			if ( source.Text != shownSource ) tool.Source = source.Text;
+			else source.Text = tool.Source ?? "";
 			shownSource = source.Text;
 			sinceEdit = 0;
+			analysed = null;
+			painted = false;
+			shownCaret = -1;
+			suggestions.DeleteChildren( true );
+			problems.DeleteChildren( true );
+			status.Text = "";
 		}
 
-		// The file name changed from outside (a preset or a chip copy applied while the editor is
-		// open), whether or not the program text changed with it. Only what the editor put there
-		// is overwritten, so a name the player is typing (not saved yet) stays.
 		var name = tool.FileName ?? "";
 		if ( shownName != name )
 		{
@@ -101,13 +87,72 @@ public sealed class CircuitChipEditor : Panel
 			nameEntry.Text = name;
 		}
 
-		if ( previewSource != shownSource && sinceEdit > 0.4f ) RefreshPreview();
-
-		if ( tool.Answers != shownAnswers )
+		if ( analysed != shownSource && (lexed is null || sinceEdit > 0.12f) )
+		{
+			analysed = shownSource;
+			lexed = CircuitChipLexer.Lex( analysed, "", true );
+			if ( !tool.HasProgramAnswer && lexed.Diagnostics.Count > 0 ) ShowProblems( lexed.Diagnostics );
+		}
+		if ( analysed == shownSource && lexed is not null )
+		{
+			if ( !painted ) painted = source.Highlight( lexed );
+			if ( shownCaret != source.CaretPosition ) RefreshSuggestions();
+		}
+		if ( tool.Answers != shownAnswers || showingProgramAnswer != tool.HasProgramAnswer )
 		{
 			shownAnswers = tool.Answers;
-			RefreshProblems();
+			showingProgramAnswer = tool.HasProgramAnswer;
+			if ( showingProgramAnswer ) RefreshProblems();
+			else
+			{
+				status.Text = "";
+				if ( analysed == shownSource && lexed is not null ) ShowProblems( lexed.Diagnostics );
+				else problems.DeleteChildren( true );
+			}
 		}
+	}
+
+	void RefreshSuggestions()
+	{
+		shownCaret = Math.Clamp( source.CaretPosition, 0, analysed.Length );
+		var line = 1;
+		var start = 0;
+		for ( var i = 0; i < shownCaret; i++ )
+		{
+			if ( analysed[i] != '\n' ) continue;
+			line++;
+			start = i + 1;
+		}
+		position.Text = $"{line} : {shownCaret - start + 1}";
+		suggestions.DeleteChildren( true );
+		prefix = CircuitChipSuggestions.Prefix( analysed, shownCaret, lexed );
+		foreach ( var word in CircuitChipSuggestions.Matches( prefix, lexed ) )
+		{
+			var option = suggestions.AddChild<Label>( "completion" );
+			option.Tokenize = false;
+			option.Text = word;
+			option.AddEventListener( "onclick", Complete );
+		}
+	}
+
+	void Complete( PanelEvent e )
+	{
+		e.StopPropagation();
+		if ( e.Target is not Label item || source.Text != analysed || source.HasRange() ||
+			source.CaretPosition != shownCaret || string.IsNullOrEmpty( prefix ) ||
+			!item.Text.StartsWith( prefix, StringComparison.Ordinal ) ) return;
+		var tail = item.Text.Substring( prefix.Length );
+		var call = tail.EndsWith( "()", StringComparison.Ordinal );
+		if ( call && shownCaret < analysed.Length && analysed[shownCaret] == '(' )
+		{
+			tail = tail.Substring( 0, tail.Length - 2 );
+			call = false;
+		}
+		source.Focus();
+		source.CaretPosition = shownCaret;
+		source.InsertText( tail );
+		if ( call ) source.CaretPosition = shownCaret + tail.Length - 1;
+		tool.Source = source.Text;
 	}
 
 	// Unsaved changes (or any Delete) need a second click within a few seconds.
@@ -119,20 +164,24 @@ public sealed class CircuitChipEditor : Panel
 		return false;
 	}
 
-	void New()
+	void New( PanelEvent e )
 	{
+		e.StopPropagation();
 		if ( !Confirm( "new", false ) ) return;
 
+		tool.InvalidateProgramAnswer();
 		tool.FileName = "";
 		tool.CopiedIncludes = new Dictionary<string, string>();
 		nameEntry.Text = "";
 		source.Text = "@name \n@inputs \n@outputs \n\n";
+		tool.Source = source.Text;
 		tool.SavedSource = source.Text;
 		status.Text = "";
 	}
 
-	void Save()
+	void Save( PanelEvent e )
 	{
+		e.StopPropagation();
 		var path = CircuitChipFiles.CleanPath( nameEntry.Text );
 		var refusal = path is null ? "circuit.chip.refuse.bad_name" : files.Save( path, source.Text, CircuitChipPolicy.Current().MaxSourceChars );
 		if ( refusal is not null )
@@ -145,12 +194,13 @@ public sealed class CircuitChipEditor : Panel
 		tool.SavedSource = source.Text;
 		tool.Discard.Clear();
 		nameEntry.Text = path;
-		status.Text = "";
+		status.Text = "#circuit.chip.editor.saved";
 		RefreshFiles();
 	}
 
-	void Delete()
+	void Delete( PanelEvent e )
 	{
+		e.StopPropagation();
 		if ( !Confirm( "delete:" + nameEntry.Text, true ) ) return;
 
 		var refusal = files.Delete( nameEntry.Text );
@@ -161,13 +211,16 @@ public sealed class CircuitChipEditor : Panel
 		}
 
 		tool.FileName = "";
-		status.Text = "";
+		status.Text = "#circuit.chip.editor.deleted";
 		RefreshFiles();
 	}
 
-	void Check()
+	void Check( PanelEvent e )
 	{
+		e.StopPropagation();
 		tool.Source = source.Text;
+		showingProgramAnswer = false;
+		problems.DeleteChildren( true );
 		tool.CheckProgram();
 		status.Text = "#circuit.chip.editor.checking";
 	}
@@ -177,10 +230,12 @@ public sealed class CircuitChipEditor : Panel
 		if ( text is null ) return;
 		if ( text != source.Text && !Confirm( "open:" + path + ":" + text.Length, false ) ) return;
 
+		tool.InvalidateProgramAnswer();
 		tool.FileName = path;
 		tool.CopiedIncludes = new Dictionary<string, string>();
 		nameEntry.Text = path;
 		source.Text = text;
+		tool.Source = text;
 		tool.SavedSource = text;
 		status.Text = "";
 		RefreshFiles();
@@ -193,43 +248,60 @@ public sealed class CircuitChipEditor : Panel
 		foreach ( var name in CircuitChipSamples.Names )
 		{
 			var sample = name;
-			AddEntry( "auto_awesome", sample, false, () => Open( "", CircuitChipSamples.Find( sample ) ) );
+			AddEntry( "auto_awesome", sample, false, OpenSample );
 		}
 
 		foreach ( var path in files.List() )
 		{
 			var file = path;
-			AddEntry( "description", file, file == tool.FileName, () => Open( file, files.Load( file ) ) );
+			AddEntry( "description", file, file == tool.FileName, OpenFile );
 		}
 	}
 
-	void AddEntry( string icon, string text, bool isSelected, System.Action action )
+	string EntryName( PanelEvent e )
+	{
+		e.StopPropagation();
+		for ( var p = e.Target; p != null && p != fileList; p = p.Parent )
+			if ( p.HasClass( "entry" ) ) return p.UserData as string;
+		return null;
+	}
+
+	void OpenSample( PanelEvent e )
+	{
+		var sample = EntryName( e );
+		if ( sample is not null ) Open( "", CircuitChipSamples.Find( sample ) );
+	}
+
+	void OpenFile( PanelEvent e )
+	{
+		var file = EntryName( e );
+		if ( file is not null ) Open( file, files.Load( file ) );
+	}
+
+	void AddEntry( string icon, string text, bool isSelected, System.Action<PanelEvent> action )
 	{
 		var entry = fileList.AddChild<Panel>( "entry" );
 		entry.SetClass( "selected", isSelected );
 		entry.AddChild<IconPanel>( "icon" ).Text = icon;
 		entry.AddChild<Label>( "text" ).Text = text;
 		entry.AddChild<IconPanel>( "check" ).Text = "check";
-		entry.AddEventListener( "onclick", ( PanelEvent e ) =>
-		{
-			action();
-			e.StopPropagation();
-		} );
+		entry.UserData = text;
+		entry.AddEventListener( "onclick", action );
 	}
 
 	void RefreshProblems()
 	{
-		problems.DeleteChildren( true );
-
 		if ( tool.Refusal is not null && tool.Refusal != "circuit.chip.refuse.errors" ) status.Text = "#" + tool.Refusal;
 		else if ( shownAnswers > 0 ) status.Text = "";
 
 		var list = CircuitChipDiagnostic.Unpack( tool.Diagnostics );
-		if ( list.Count == 0 )
-		{
-			problems.AddChild<Label>( "none" ).Text = "#circuit.chip.editor.no_problems";
-			return;
-		}
+		if ( list.Count == 0 && tool.Refusal is null ) status.Text = "#circuit.chip.editor.no_problems";
+		ShowProblems( list );
+	}
+
+	void ShowProblems( IEnumerable<CircuitChipDiagnostic> list )
+	{
+		problems.DeleteChildren( true );
 
 		foreach ( var diagnostic in list )
 		{
@@ -237,25 +309,21 @@ public sealed class CircuitChipEditor : Panel
 			var row = problems.AddChild<Panel>( "problem" );
 			row.AddChild<IconPanel>( "icon" ).Text = "error";
 			row.AddChild<Label>( "text" ).Text = found.ToString();
-			row.AddEventListener( "onclick", ( PanelEvent e ) =>
-			{
-				JumpTo( found );
-				e.StopPropagation();
-			} );
+			row.UserData = found;
+			row.AddEventListener( "onclick", JumpTo );
 		}
 	}
 
-	void JumpTo( CircuitChipDiagnostic diagnostic )
+	void JumpTo( PanelEvent e )
 	{
+		e.StopPropagation();
+		if ( source.Text != shownSource || (tool.Source ?? "") != shownSource ) return;
+		var row = e.Target;
+		while ( row != null && row != problems && !row.HasClass( "problem" ) ) row = row.Parent;
+		if ( row?.UserData is not CircuitChipDiagnostic diagnostic ) return;
 		if ( diagnostic.File.Length > 0 || diagnostic.Line <= 0 ) return;
 
 		source.Focus();
 		source.CaretPosition = CircuitChipEditorText.Offset( source.Text, diagnostic.Line, diagnostic.Column );
-	}
-
-	void RefreshPreview()
-	{
-		previewSource = shownSource;
-		CircuitChipEditorText.Colour( preview, previewSource ?? "" );
 	}
 }

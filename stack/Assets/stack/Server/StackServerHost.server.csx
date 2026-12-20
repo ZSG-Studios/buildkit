@@ -3,9 +3,79 @@
 // Every Stack rule and action is decided here. Startup code below plugs it into StackHost.
 //
 
-StackHost.Hooks().Start = ( StackStart start ) => StackServerHost.Start( start.Caller, start.Target, start.Request, start.Events );
-StackHost.Hooks().MaxPerStack = () => StackServerHost.Policy().MaxPerStack;
-StackHost.Hooks().Removed = ( StackUndoBundle bundle ) => StackServerHost.Removed( bundle );
+new StackHostAdapter().Bind();
+
+/// <summary>
+/// Bind one stateless instance so every startup hook uses a named instance method.
+/// </summary>
+public sealed class StackHostAdapter
+{
+	public void Bind()
+	{
+		var hooks = StackHost.Hooks();
+		hooks.Start = Start;
+		hooks.MaxPerStack = MaxPerStack;
+		hooks.Removed = Removed;
+	}
+
+	/// <summary>
+	/// Forward the complete request for host admission.
+	/// </summary>
+	public StackRefusal Start( StackStart start ) => StackServerHost.Start( start.Caller, start.Target, start.Request, start.Events );
+
+	/// <summary>
+	/// Read the current policy on every update.
+	/// </summary>
+	public int MaxPerStack() => StackServerHost.Policy().MaxPerStack;
+
+	/// <summary>
+	/// Return whether the host handled the undo bundle.
+	/// </summary>
+	public bool Removed( StackUndoBundle bundle ) => StackServerHost.Removed( bundle );
+}
+
+/// <summary>
+/// Forwards one job's copy reports through named methods across script reloads.
+/// </summary>
+public sealed class StackJobForwarder
+{
+	readonly StackServerState state;
+	readonly StackPlayerState player;
+	readonly Connection caller;
+	readonly StackJobEvents events;
+
+	public StackJobForwarder( StackServerState state, StackPlayerState player, Connection caller, StackJobEvents events )
+	{
+		this.state = state;
+		this.player = player;
+		this.caller = caller;
+		this.events = events;
+	}
+
+	/// <summary>
+	/// Keep the tool's lifetime and completion delegates as supplied at admission.
+	/// </summary>
+	public StackJobEvents Bind() => new StackJobEvents
+	{
+		Alive = events?.Alive,
+		Spawned = Spawned,
+		Placed = Placed,
+		Finished = events?.Finished
+	};
+
+	void Spawned( GameObject copy, int remaining )
+	{
+		state.AddCopy( player, copy );
+		events?.Spawned?.Invoke( copy, remaining );
+	}
+
+	void Placed( List<GameObject> copies )
+	{
+		// Count this step before reporting it so later spawns see the updated limits.
+		StackSandboxLimits.Count( caller, copies );
+		events?.Placed?.Invoke( copies );
+	}
+}
 
 /// <summary>
 /// The host side of Stack: checks a stack against the rules and the policy, then queues it.
@@ -154,23 +224,8 @@ public static class StackServerHost
 
 		var source = StackSource.Find( target );
 		var player = state.For( caller );
-		var job = new StackJob( caller, source, request, Placements( source, request ), new StackJobEvents
-		{
-			Alive = events?.Alive,
-			Spawned = ( GameObject copy, int remaining ) =>
-			{
-				state.AddCopy( player, copy );
-				events?.Spawned?.Invoke( copy, remaining );
-			},
-			// Each step's copies count toward Sandbox's limits at once, so other spawns can't use
-			// their room while the stack runs (Sandbox skips them when the post tool action fires).
-			Placed = ( List<GameObject> copies ) =>
-			{
-				StackSandboxLimits.Count( caller, copies );
-				events?.Placed?.Invoke( copies );
-			},
-			Finished = events?.Finished
-		} );
+		var forwarder = new StackJobForwarder( state, player, caller, events );
+		var job = new StackJob( caller, source, request, Placements( source, request ), forwarder.Bind() );
 
 		StackRate.Record( player.Starts, now );
 		player.Active = job;

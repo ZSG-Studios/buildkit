@@ -6,7 +6,7 @@
     "Name": "circuit_comms_plug",
     "Position": "0,0,0",
     "Rotation": "0,0,0,1",
-    "Scale": "0.2,0.2,0.2",
+    "Scale": "0.1,0.1,0.1",
     "Tags": "removable",
     "Enabled": true,
     "NetworkMode": 2,
@@ -21,7 +21,7 @@
         "__enabled": true,
         "Model": "models/dev/box.vmdl",
         "RenderType": "On",
-        "Tint": "1,1,1,1"
+        "Tint": "0.878431,0.658824,0.235294,1"
       },
       {
         "__type": "Sandbox.BoxCollider",

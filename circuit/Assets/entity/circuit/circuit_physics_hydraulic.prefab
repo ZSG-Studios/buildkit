@@ -6,7 +6,7 @@
     "Name": "circuit_physics_hydraulic",
     "Position": "0,0,0",
     "Rotation": "0,0,0,1",
-    "Scale": "0.2,0.2,0.2",
+    "Scale": "0.24,0.08,0.08",
     "Tags": "removable",
     "Enabled": true,
     "NetworkMode": 2,
@@ -21,7 +21,7 @@
         "__enabled": true,
         "Model": "models/dev/box.vmdl",
         "RenderType": "On",
-        "Tint": "1,1,1,1"
+        "Tint": "0.603922,0.643137,0.678431,1"
       },
       {
         "__type": "Sandbox.BoxCollider",

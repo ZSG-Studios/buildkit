@@ -180,6 +180,11 @@ public sealed class CircuitLamp : CircuitComponent
 		shown = Lit;
 		shownTint = Tint;
 		if ( !model.IsValid() ) model = GameObject.Components.Get<ModelRenderer>( FindMode.EverythingInSelf );
-		if ( model is not null ) model.Tint = Lit ? Tint : Color.White;
+		if ( model is not null ) model.Tint = Lit ? Tint : BulbTint();
 	}
+
+	/// <summary>
+	/// The unlit bulb's colour: this lamp's look (the warm bulb), or white for a lamp without one.
+	/// </summary>
+	public Color BulbTint() => CircuitLooks.Find( CatalogId )?.Tint ?? Color.White;
 }

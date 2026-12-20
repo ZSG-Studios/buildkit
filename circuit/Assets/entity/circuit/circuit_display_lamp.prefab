@@ -6,7 +6,7 @@
     "Name": "circuit_display_lamp",
     "Position": "0,0,0",
     "Rotation": "0,0,0,1",
-    "Scale": "0.2,0.2,0.2",
+    "Scale": "0.140625,0.140625,0.140625",
     "Tags": "removable",
     "Enabled": true,
     "NetworkMode": 2,
@@ -19,16 +19,16 @@
         "__type": "Sandbox.ModelRenderer",
         "__guid": "c6567632-e376-4d61-8c5b-aa1c41719d68",
         "__enabled": true,
-        "Model": "models/dev/box.vmdl",
+        "Model": "models/dev/sphere.vmdl",
         "RenderType": "On",
-        "Tint": "1,1,1,1"
+        "Tint": "1,0.945098,0.811765,1"
       },
       {
         "__type": "Sandbox.BoxCollider",
         "__guid": "28666207-f8f3-4eb8-a18e-55d5581d4260",
         "__enabled": true,
         "Center": "0,0,0",
-        "Scale": "50,50,50",
+        "Scale": "64,64,64",
         "Static": false
       },
       {

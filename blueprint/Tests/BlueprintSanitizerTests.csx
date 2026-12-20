@@ -43,6 +43,26 @@ public static class BlueprintSanitizerTests
 			check.True( snapshot.Contains( outsiderBody.Id.ToString() ), "and a live component" );
 			check.True( !snapshot.Contains( Guid.NewGuid().ToString() ), "an unknown id is not" );
 			check.Equal( 1, snapshot.Walks, "asking again walks no more" );
+
+			// Multiple writes on either side of a nested object, including exclusions.
+			var local = a.Id.ToString();
+			var remote = outsider.Id.ToString();
+			var fresh = Guid.NewGuid();
+			var sample = new JsonObject
+			{
+				["__guid"] = local,
+				["Asset"] = new JsonObject { ["Path"] = "model", ["Id"] = local, ["Target"] = local },
+				["Outside"] = remote,
+				["IdValue"] = remote,
+				["Again"] = local
+			};
+			BlueprintSanitizer.Rewrite( sample, new Dictionary<string, Guid> { [local] = fresh }, snapshot );
+			check.Equal( fresh, sample["__guid"].GetValue<Guid>(), "first replacement is a typed id" );
+			check.Equal( fresh, sample["Asset"]["Target"].GetValue<Guid>(), "nested reference follows the paste" );
+			check.Equal( local, sample["Asset"]["Id"].GetValue<string>(), "resource id is preserved" );
+			check.Equal( Guid.Empty, sample["Outside"].GetValue<Guid>(), "outside sibling clears" );
+			check.Equal( remote, sample["IdValue"].GetValue<string>(), "prefab id is preserved" );
+			check.Equal( fresh, sample["Again"].GetValue<Guid>(), "last sibling follows the paste" );
 			var driver = BlueprintPasteDriver.For( Game.ActiveScene );
 			driver.NewTick();
 			var shared = driver.SceneIds;

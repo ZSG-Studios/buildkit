@@ -25,6 +25,12 @@ public static class CircuitPlacement
 	public static float HalfDepth( Model model ) => (model?.Bounds.Size.x ?? 50) * Scale * 0.5f;
 
 	/// <summary>
+	/// Half a look's depth: how far a part of that look sits off the surface
+	/// (see <see cref="CircuitLooks"/>, whose entries place with this).
+	/// </summary>
+	public static float HalfDepth( float depth ) => depth * 0.5f;
+
+	/// <summary>
 	/// The placed box's transform for a surface point whose rotation's forward points out of the
 	/// surface: resting on the surface, facing out of it, scaled down.
 	/// </summary>

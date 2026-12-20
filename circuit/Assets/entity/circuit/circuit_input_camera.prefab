@@ -6,7 +6,7 @@
     "Name": "circuit_input_camera",
     "Position": "0,0,0",
     "Rotation": "0,0,0,1",
-    "Scale": "0.2,0.2,0.2",
+    "Scale": "0.225164,3.577818,0.880699",
     "Tags": "removable",
     "Enabled": true,
     "NetworkMode": 2,
@@ -19,16 +19,16 @@
         "__type": "Sandbox.ModelRenderer",
         "__guid": "64f092b7-8a18-4acc-a794-d107910c35cd",
         "__enabled": true,
-        "Model": "models/dev/box.vmdl",
+        "Model": "models/editor/camera.vmdl",
         "RenderType": "On",
-        "Tint": "1,1,1,1"
+        "Tint": "0.72549,0.745098,0.768627,1"
       },
       {
         "__type": "Sandbox.BoxCollider",
         "__guid": "7b79d8c6-4e4a-4602-8aa8-348fc6434294",
         "__enabled": true,
         "Center": "0,0,0",
-        "Scale": "50,50,50",
+        "Scale": "17.7648,4.472,14.761",
         "Static": false
       },
       {

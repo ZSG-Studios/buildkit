@@ -181,6 +181,74 @@ public static class CircuitLimits
 	}
 
 	/// <summary>
+	/// The Unwire hook: removes every wire leaving <paramref name="source"/>'s output for a player,
+	/// one rate use for the whole port (one click, however many inputs it fed). Refused before the
+	/// rate when the output has no live wire, so clicking a quiet output uses none. Targets come
+	/// from CircuitSystem's listener map, so the walk costs the output's own fan-out.
+	/// </summary>
+	public static string Unwire( Connection caller, CircuitComponent source, string output )
+	{
+		if ( IsPendingTarget( source ) ) return "circuit.refuse.no_target";
+		if ( caller is not null && !HasLiveOutgoing( source, output ) ) return "circuit.refuse.no_wire";
+
+		return CheckLink( caller ) ?? UnwireNow( source, output );
+	}
+
+	/// <summary>
+	/// Whether any live wire leaves <paramref name="source"/>'s <paramref name="output"/>.
+	/// </summary>
+	public static bool HasLiveOutgoing( CircuitComponent source, string output )
+	{
+		if ( !source.IsValid() || string.IsNullOrEmpty( output ) ) return false;
+
+		var listeners = CircuitSystem.State().Listeners;
+		if ( !listeners.TryGetValue( source, out var targets ) ) return false;
+
+		foreach ( var target in targets )
+		{
+			if ( !target.IsValid() ) continue;
+
+			foreach ( var wire in target.Wires )
+			{
+				if ( wire is null || wire.Source != source ) continue;
+				if ( string.Equals( wire.Output, output, StringComparison.OrdinalIgnoreCase ) ) return true;
+			}
+		}
+
+		return false;
+	}
+
+	// Removes every wire leaving source.output, through CircuitWiring (which releases group pairs
+	// and recounts), then evaluates once. The target list is copied first: removal mutates it.
+	static string UnwireNow( CircuitComponent source, string output )
+	{
+		var listeners = CircuitSystem.State().Listeners;
+		if ( !listeners.TryGetValue( source, out var targets ) ) return "circuit.refuse.no_wire";
+
+		var fed = new List<CircuitComponent>();
+		foreach ( var target in targets )
+		{
+			if ( target.IsValid() && target.Wires.Any( x => x is not null && x.Source == source && string.Equals( x.Output, output, StringComparison.OrdinalIgnoreCase ) ) )
+				fed.Add( target );
+		}
+
+		var removed = 0;
+		foreach ( var target in fed )
+		{
+			foreach ( var wire in target.Wires.ToList() )
+			{
+				if ( wire is null || wire.Source != source || !string.Equals( wire.Output, output, StringComparison.OrdinalIgnoreCase ) ) continue;
+
+				CircuitWiring.RemoveWire( target, wire );
+				removed++;
+			}
+		}
+
+		if ( removed > 0 ) CircuitSystem.Flush();
+		return null;
+	}
+
+	/// <summary>
 	/// Whether <paramref name="component"/> may start a sound at <paramref name="now"/>: under its
 	/// owner's sound rate (SoundsPerPlayerPerSecond, all of one player's emitters and chips together;
 	/// components nobody owns share one window) and the server's (SoundsPerSecondTotal). Counts the

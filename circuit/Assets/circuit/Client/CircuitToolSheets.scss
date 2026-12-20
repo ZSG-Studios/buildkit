@@ -1,0 +1,155 @@
+// The Wire and Inspect tools' settings panes. Colours and sizes come from Sandbox's theme only.
+@import "/UI/Theme.scss";
+
+.circuit-sheet-help
+{
+	flex-direction: column;
+	width: 100%;
+	flex-shrink: 0;
+	gap: $hud-radius-sm;
+	font-size: $ui-settings-font;
+	color: $ui-text;
+
+	.inspect-hint
+	{
+		white-space: normal;
+		padding: 8px;
+		background-color: $ui-well;
+		border-radius: $ui-menu-radius;
+		color: $ui-text;
+	}
+
+	.circuit-port-row, .circuit-value-row
+	{
+		flex-wrap: wrap;
+		flex-shrink: 0;
+	}
+
+	.circuit-section
+	{
+		@include ui-section-header;
+	}
+
+	// The three steps of wiring; the current one is marked with the accent.
+	.circuit-step
+	{
+		flex-direction: row;
+		align-items: center;
+		gap: $hud-radius-sm;
+		padding: 0px $hud-radius-sm;
+		min-height: $ui-menu-control-height;
+		border: 1px solid transparent;
+		border-radius: $ui-menu-radius;
+		opacity: 0.82;
+
+		.circuit-step-num
+		{
+			color: $ui-text-muted;
+		}
+
+		.circuit-step-text
+		{
+			flex-grow: 1;
+		}
+
+		&.on
+		{
+			opacity: 1;
+			border-color: $color-accent;
+
+			.circuit-step-num
+			{
+				color: $color-accent;
+			}
+		}
+	}
+
+	// One port of the aimed part: its name, its kind, then where its wires go.
+	.circuit-port-row
+	{
+		flex-direction: row;
+		align-items: center;
+		gap: $hud-radius-sm;
+		padding: 0px $hud-radius-sm;
+		min-height: $ui-menu-control-height;
+		border: 1px solid transparent;
+		border-radius: $ui-menu-radius;
+
+		&.wire
+		{
+			background-color: $ui-hover-fill;
+		}
+
+		&.pending
+		{
+			border-color: $color-accent;
+		}
+
+		.circuit-port-name
+		{
+			min-width: 42px;
+			color: $ui-text-strong;
+		}
+
+		.circuit-port-kind
+		{
+			color: $ui-text-muted;
+		}
+
+		.circuit-port-ends
+		{
+			color: $ui-text-muted;
+			flex-grow: 1;
+			text-align: right;
+		}
+
+		.circuit-port-arrow
+		{
+			color: $ui-text-muted;
+		}
+
+		.circuit-end-part
+		{
+			flex-grow: 1;
+			text-align: right;
+		}
+
+		.circuit-end-port
+		{
+			color: $ui-text-muted;
+		}
+	}
+
+	// One port of the inspected part: name, kind, live value.
+	.circuit-value-row
+	{
+		flex-direction: row;
+		align-items: center;
+		gap: $hud-radius-sm;
+		padding: 0px $hud-radius-sm;
+		min-height: $ui-menu-control-height;
+		border-radius: $ui-menu-radius;
+
+		&.output
+		{
+			background-color: $ui-hover-fill;
+		}
+
+		.circuit-port-name
+		{
+			min-width: 42px;
+			color: $ui-text-strong;
+		}
+
+		.circuit-port-kind
+		{
+			color: $ui-text-muted;
+		}
+
+		.circuit-port-value
+		{
+			flex-grow: 1;
+			text-align: right;
+		}
+	}
+}

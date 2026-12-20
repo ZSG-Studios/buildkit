@@ -51,6 +51,38 @@ public static class BlueprintSelectorTests
 			var areaBlocked = BlueprintSelector.Area( Game.ActiveScene, box, false, all );
 			check.True( !areaBlocked.Contains( blocked ), "area leaves objects with blocked components" );
 
+			// Establish scene order before changing eligibility. The first two builder entries
+			// exceed a cap of one even though the final blocklist removes the first.
+			var offset = new Vector3( 0f, 900f, 0f );
+			var isolated = BlueprintSelector.AreaBox( world.Base + offset, 500f, 4096f );
+			var candidates = new HashSet<GameObject>();
+			for ( var i = 0; i < 7; i++ )
+				candidates.Add( world.Prop( offset + new Vector3( (i - 3) * 60f, 0f, 0f ) ) );
+			var ordered = BlueprintSelector.Area( Game.ActiveScene, isolated, false, ( GameObject go ) => candidates.Contains( go ) );
+			check.Equal( 7, ordered.Count, "the isolated roots begin eligible" );
+			if ( ordered.Count == 7 )
+			{
+				var child = new GameObject( ordered[0], false, "blocked_parent" );
+				var nested = new GameObject( child, false, "blocked_grandchild" );
+				nested.AddComponent<SpawnPoint>().Enabled = false;
+				var capped = BlueprintSelector.Area( Game.ActiveScene, isolated, false, ( GameObject go ) => candidates.Contains( go ), 1 );
+				check.True( capped.Count == 1 && capped[0] == ordered[1], "disabled descendants filter after the cap without backfill" );
+
+				new GameObject( ordered[2], false, "player_child" ).Tags.Add( "player" );
+				ordered[3].Tags.Add( "world" );
+				ordered[4].Flags |= GameObjectFlags.NotSaved;
+				var calls = new List<GameObject>();
+				var kept = BlueprintSelector.Area( Game.ActiveScene, isolated, false, go =>
+				{
+					if ( !candidates.Contains( go ) ) return false;
+					calls.Add( go );
+					return go != ordered[5];
+				} );
+				check.True( calls.SequenceEqual( new[] { ordered[0], ordered[1], ordered[2], ordered[5], ordered[6] } ),
+					"access runs once per spawned root before descendant checks, skipping world and leaving roots" );
+				check.True( kept.SequenceEqual( new[] { ordered[1], ordered[6] } ), "only eligible roots remain in scene order" );
+			}
+
 			// A selection stops once it is over its cap, so a copy that is too big is refused early.
 			var chain = new List<GameObject> { world.Prop( new Vector3( 0f, -300f, 0f ) ) };
 			for ( var i = 1; i < 6; i++ )

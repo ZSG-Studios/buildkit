@@ -16,7 +16,7 @@ The family name is **Buildkit**. Our code is original and MIT-licensed, and `THI
 ## Facts checked (no open questions left)
 | Question | Answer | Evidence |
 |---|---|---|
-| How does an addon plug into Sandbox? | Addon project with `"Type": "addon"` and `Metadata.ParentPackage: "facepunch.sandbox"`. Logic lives in **`.csx` scripts under `Assets/`**, because addons can't ship a `Code/` folder. Spawn-menu entries are `.sent` + `.prefab`. | Engine template `sbox/templates/sandbox.addon/` (`$ident.sbproj`, `Assets/entity/PetMelon.csx`, `pet_melon.sent`) |
+| How does an addon plug into Sandbox? | Addon project with `"Type": "addon"` and `Metadata.ParentPackage: "facepunch.sandbox"`. Logic lives in **`.csx` scripts under `Assets/`**, because addons can't ship a `Code/` folder. Circuit uses separate Gate and Component tool sheets. | Engine template `sbox/templates/sandbox.addon/` (`$ident.sbproj`, `Assets/entity/PetMelon.csx`) and `CircuitCatalogSheet.csx` |
 | Can a script be a toolgun tool? | Yes. Subclass `ToolMode`. Tools are found by `TypeLibrary.GetTypes<ToolMode>()`. | Sandbox ships `Assets/tools/decals/DecalTool.csx`, `FingerPoser.csx`, `EyePoser.csx` |
 | Does networking work in scripts? | Yes: `[Sync]`, `[Rpc.Host( NetFlags.OwnerOnly )]` and `[Rpc.Broadcast]` all work. | Used in `DecalTool.csx:80,267,307`, `FingerPoser.csx:477,967` |
 | Host action pattern | Owner input → `[Rpc.Host(OwnerOnly)]` → `FireToolAction()` (cancellable) → `CanTarget()` (ownership) → act → `SetOwner`, `Track`, `AddUndoObject` → `FirePostToolAction()`. | `ToolMode.cs:150-275`, `IToolActionEvents.cs` |
@@ -49,12 +49,12 @@ buildkit/
   harness/           empty Sandbox addon the checks and tests open (mounts no addon, so all four compile side by side)
   tools/             Sync-Shared.ps1 (stamps shared/* into each addon as CircuitHud.csx, StackHud.csx, …), Check.ps1 (offline compile + tests)
   tests/             .NET test project that compiles every addon's .csx as C# against the engine assemblies, plus Chip lexer/parser/runtime tests
-  circuit/   circuit.sbproj    Assets/circuit/{Shared,Server,Client}/  Assets/{models,materials,particles}/circuit/  Assets/entity/circuit/*.sent|*.prefab  Localization/en/circuit.json  Docs/  Assets/scenes/test.scene
+  circuit/   circuit.sbproj    Assets/circuit/{Shared,Server,Client}/  Assets/{models,materials,particles}/circuit/  Assets/entity/circuit/*.prefab  Localization/en/circuit.json  Docs/  Assets/scenes/test.scene
   blueprint/ blueprint.sbproj  Assets/blueprint/{Shared,Server,Client}/ …
   stack/     stack.sbproj      Assets/stack/{Shared,Server,Client}/ …
   align/     align.sbproj      Assets/align/{Shared,Server,Client}/ …
 ```
-Each project starts as a copy of the `sandbox.addon` template: `ParentPackage: facepunch.sandbox`, a test scene, and `Resources` rules covering `.scss` and `.sent`. The four addons never reference each other's types. Blueprint carries Circuit wires and Chip source because they are serialized `[Property]` data.
+Each project starts as a copy of the `sandbox.addon` template: `ParentPackage: facepunch.sandbox`, a test scene, and `Resources` rules for addon assets. The four addons never reference each other's types. Blueprint carries Circuit wires and Chip source because they are serialized `[Property]` data.
 
 ## Phase 0: Scaffold and smoke test
 - Create the repo, the four projects from the template, `shared/`, `tools/Sync-Shared.ps1`, `tools/Check.ps1`, and the tests project.
@@ -85,7 +85,7 @@ Each project starts as a copy of the `sandbox.addon` template: `ParentPackage: f
   - `WireTool`: output → input with a type check and multi-select. The wire beam uses wirebox's `wire.vpcf`.
   - `InspectTool`: live port values.
   - `GateTool`: a searchable gate list in a custom sheet.
-  - `CircuitSpawnTool`: one spawner for every component, with its settings taken from the component's `[Property]`.
+  - `CircuitSpawnTool`: one spawner for non-gate components, with its settings taken from the component's `[Property]`.
 - **Gates:** arithmetic, comparison, logic, memory (latch, counter), time (timer, pulse, delay), selection, trig, vector, string.
 
 ## Phase 3: Blueprint (AdvDupe2 on top of the built-in Duplicator)
@@ -113,7 +113,7 @@ Port and extend wirebox's set, using `Code/wirebox/components/*.cs` as the refer
 - Movement/physics: Forcer, Vector thruster, Hoverball and Hydraulic controllers, Weight, Weld/No-collide latch.
 - Comms: Wireless radio, Data plug/socket.
 
-Each component is one file containing its ports and `[Property]` settings and nothing else. Each is spawnable from `CircuitSpawnTool` and listed in the spawn menu through a `.sent`.
+Each component is one file containing its ports and `[Property]` settings and nothing else. The Gate and Component tool sheets split the 92 parts by `IsGate`. Each part appears in exactly one searchable list. Placement goes through tool actions. Keep the 26 existing component prefabs for saved builds and omit direct Entities listings.
 
 ## Phase 6: DarkRP Next (later, as a separate task)
 - Mount the same four addons with `ParentPackage: local.darkrp_next`. No fork is needed, because BuildAccess's `IToolActionEvents` checks already apply.
@@ -147,3 +147,7 @@ Migration order:
 3. Integration alongside step 2: crowd fairness tests as each addon's owner seam lands.
 4. After C1 and B1: Circuit C2 (wires as data, grouping, token undo, drawer, migration) with its integration test changes in the same series; Blueprint B2 (split reads, sliced copy) rebased on C2's wire format.
 5. Last: the scale crowd benchmark and `Scale.md` numbers with `-Scale`, then the manual `-joinlocal` run.
+
+The [64-owner harness run](../integration/Docs/Scale.md#simulated-64-owner-crowd-buildkitscalecrowdtests)
+verified job completion and cleanup. The measured fixed-step cost and synchronous undo hand-over
+keep the performance gate open. The manual join remains pending.

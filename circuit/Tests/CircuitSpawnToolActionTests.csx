@@ -32,13 +32,13 @@ public static class CircuitSpawnToolActionTests
 
 			// A host game cancelling the action stops it before anything is made.
 			listener.Cancel = true;
-			tool.Spawn( point, "gate.counter", null );
+			gateTool.Spawn( point, "gate.counter", null );
 			check.Equal( 1, listener.Started, "the tool action fired" );
 			check.Equal( 0, listener.Posted, "a cancelled action posts nothing" );
 			listener.Cancel = false;
 
 			// Placed, configured, owned, enabled, tracked.
-			tool.Spawn( point, "gate.counter", "{\"Step\":5}" );
+			gateTool.Spawn( point, "gate.counter", "{\"Step\":5}" );
 			check.Equal( 1, listener.Posted, "a placement posts one tool action" );
 			check.Equal( 1, listener.Created?.Count ?? 0, "and reports the one object it made" );
 			var go = listener.Created?.FirstOrDefault();
@@ -50,36 +50,40 @@ public static class CircuitSpawnToolActionTests
 			check.Equal( Connection.Local.Id, counter?.Owner?.Id, "its owner is the player" );
 			check.True( CircuitSystem.State().Live.Contains( counter ), "it joined the system" );
 
-			// Undo removes it.
+			// Refusals on a valid surface leave the counter as the next undo entry.
+			var posted = listener.Posted;
+			tool.Spawn( point, "gate.add", null );
+			check.Equal( posted, listener.Posted, "Component refuses a gate" );
+			gateTool.Spawn( point, "input.constant", null );
+			check.Equal( posted, listener.Posted, "the gate tool won't place a non-gate" );
+			check.True( go.IsValid() && !go.IsDestroyed, "both refusals leave the counter in place" );
 			Player.RunUndo( Connection.Local );
-			check.True( listener.Undone?.Contains( go ) == true, "the player's undo removes it" );
+			check.True( listener.Undone is { Count: 1 } && listener.Undone[0] == go, "one undo targets only the counter after both refusals" );
+			check.True( !go.IsValid() || go.IsDestroyed, "the player's undo removes the counter" );
 
 			// Refusals place and post nothing.
-			var posted = listener.Posted;
-			tool.Spawn( default, "gate.add", null );
+			tool.Spawn( default, "input.button", null );
 			check.Equal( posted, listener.Posted, "no surface" );
 			tool.Spawn( point, "gate.nope", null );
 			check.Equal( posted, listener.Posted, "unknown entry" );
-			gateTool.Spawn( point, "input.constant", null );
-			check.Equal( posted, listener.Posted, "the gate tool won't place a non-gate" );
 			var nowhere = new ToolMode.SelectionPoint { GameObject = surface, LocalTransform = new Transform( new Vector3( float.NaN, 0, 0 ) ) };
-			tool.Spawn( nowhere, "gate.add", null );
+			tool.Spawn( nowhere, "input.button", null );
 			check.Equal( posted, listener.Posted, "a position that isn't a number" );
 
 			// One owned component makes sure the limit below is at least 1 (0 would mean no limit).
 			var owned = rig.Spawn( "gate.add" );
 			Ownable.Set( owned.GameObject, Connection.Local );
 			policy.MaxComponentsPerPlayer = CircuitLimits.Owned( Connection.Local );
-			tool.Spawn( point, "gate.add", null );
+			tool.Spawn( point, "input.button", null );
 			check.Equal( posted, listener.Posted, "at the component limit" );
 			policy.MaxComponentsPerPlayer = maxComponents;
 
 			CircuitLimits.Reset();
 			policy.SpawnsPerSecond = 1;
-			tool.Spawn( point, "gate.add", null );
+			tool.Spawn( point, "input.button", null );
 			check.Equal( posted + 1, listener.Posted, "first spawn this second" );
 			rig.Keep( listener.Created?.FirstOrDefault() );
-			tool.Spawn( point, "gate.add", null );
+			tool.Spawn( point, "input.button", null );
 			check.Equal( posted + 1, listener.Posted, "the second is too fast" );
 
 			// The gate tool places gates the same way.

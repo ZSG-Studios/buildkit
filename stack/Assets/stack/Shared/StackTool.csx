@@ -264,12 +264,7 @@ public sealed class StackTool : ToolMode
 
 		var group = ++undoGroup;
 		var undo = new StackUndoTarget { Group = group };
-		var events = new StackJobEvents
-		{
-			Alive = () => IsPresent() && undo.IsOpen(),
-			Spawned = ( GameObject copy, int remaining ) => OnSpawned( copy, remaining, undo ),
-			Finished = ( List<GameObject> copies ) => OnFinished( copies, undo )
-		};
+		var events = new StackToolJobCallbacks( undo, IsPresent, OnSpawned, OnFinished ).Bind();
 
 		var refusal = start( new StackStart { Caller = caller, Target = target, Request = request, Events = events } );
 		if ( refusal is null )
@@ -332,4 +327,41 @@ public sealed class StackTool : ToolMode
 		Track( copies.ToArray() );
 		FirePostToolAction( ToolInput.Primary );
 	}
+}
+
+/// <summary>
+/// One queued tool action. Keep its original undo target across ticks, including the
+/// bundle that the tool attaches after admission. Bind named methods instead of closures.
+/// </summary>
+public sealed class StackToolJobCallbacks
+{
+	readonly StackUndoTarget undo;
+	readonly System.Func<bool> present;
+	readonly System.Action<GameObject, int, StackUndoTarget> spawned;
+	readonly System.Action<List<GameObject>, StackUndoTarget> finished;
+
+	public StackToolJobCallbacks( StackUndoTarget undo, System.Func<bool> present,
+		System.Action<GameObject, int, StackUndoTarget> spawned, System.Action<List<GameObject>, StackUndoTarget> finished )
+	{
+		this.undo = undo;
+		this.present = present;
+		this.spawned = spawned;
+		this.finished = finished;
+	}
+
+	/// <summary>
+	/// Leave per-batch accounting to the host. The tool receives each copy and the final list.
+	/// </summary>
+	public StackJobEvents Bind() => new StackJobEvents
+	{
+		Alive = Alive,
+		Spawned = Spawned,
+		Finished = Finished
+	};
+
+	bool Alive() => present() && undo.IsOpen();
+
+	void Spawned( GameObject copy, int remaining ) => spawned( copy, remaining, undo );
+
+	void Finished( List<GameObject> copies ) => finished( copies, undo );
 }

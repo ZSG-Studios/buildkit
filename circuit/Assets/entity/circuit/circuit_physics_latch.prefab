@@ -6,7 +6,7 @@
     "Name": "circuit_physics_latch",
     "Position": "0,0,0",
     "Rotation": "0,0,0,1",
-    "Scale": "0.2,0.2,0.2",
+    "Scale": "0.1,0.14,0.14",
     "Tags": "removable",
     "Enabled": true,
     "NetworkMode": 2,
@@ -21,7 +21,7 @@
         "__enabled": true,
         "Model": "models/dev/box.vmdl",
         "RenderType": "On",
-        "Tint": "1,1,1,1"
+        "Tint": "0.435294,0.682353,0.372549,1"
       },
       {
         "__type": "Sandbox.BoxCollider",

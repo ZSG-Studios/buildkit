@@ -90,9 +90,10 @@ public sealed class BuildkitRig
 	/// <summary>
 	/// A prop carrying the Circuit catalogue component <paramref name="id"/>.
 	/// </summary>
-	public CircuitComponent Circuit( string id, Vector3 offset, string name )
+	public CircuitComponent Circuit( string id, Vector3 offset, string name, Guid owner = default )
 	{
 		var go = Prop( offset, name );
+		if ( owner != Guid.Empty ) Assign( go, owner );
 		var component = CircuitCatalog.Find( id ).Create( go );
 		component.CatalogId = id;
 		return component;
@@ -101,7 +102,7 @@ public sealed class BuildkitRig
 	/// <summary>
 	/// A prop carrying a chip that runs <paramref name="bundle"/>, programmed as the chip tool does.
 	/// </summary>
-	public CircuitChipComponent Chip( CircuitChipBundle bundle, Vector3 offset, string name )
+	public CircuitChipComponent Chip( CircuitChipBundle bundle, Vector3 offset, string name, Guid owner = default )
 	{
 		var go = new GameObject( false, name );
 		go.WorldPosition = Base + offset;
@@ -110,6 +111,7 @@ public sealed class BuildkitRig
 		go.AddComponent<Rigidbody>().MotionEnabled = false;
 		Ownable.Set( go, Caller );
 		made.Add( go );
+		if ( owner != Guid.Empty ) Assign( go, owner );
 
 		var chip = go.AddComponent<CircuitChipComponent>();
 		chip.Source = bundle.Source;
@@ -170,14 +172,70 @@ public sealed class BuildkitRig
 
 	/// <summary>
 	/// Copies <paramref name="target"/> and everything connected to it through Blueprint's host hook.
-	/// Returns the blueprint JSON, or null when refused (the reason goes in <see cref="LastReason"/>).
+	/// The copy is made in the runner's Copy lane (the RPC only checks and selects), so this runs the
+	/// lane to the end, then reads the held blueprint. Returns the blueprint JSON, or null when
+	/// refused (the reason goes in <see cref="LastReason"/>, whatever the lane refused).
 	/// </summary>
 	public string Copy( GameObject target )
 	{
 		var result = BlueprintHost.Hooks().Copy( new BlueprintSelection { Caller = Caller, Player = Player, Target = target, Point = target.WorldPosition } );
 		LastReason = result.Reason;
-		LastCount = result.Count;
-		return result.Refused ? null : result.Text;
+		if ( result.Refused ) return null;
+
+		FinishCopy();
+		var clip = BlueprintCallers.For( Caller )?.Clip?.Data;
+		LastCount = clip?.Count ?? 0;
+		LastText = clip?.Text;
+		return LastText;
+	}
+
+	/// <summary>
+	/// Copies an area around <paramref name="offset"/> from <see cref="Base"/> through Blueprint's host
+	/// hook, running the copy lane to the end like <see cref="Copy"/>. Returns the blueprint JSON, or
+	/// null when refused.
+	/// </summary>
+	public string CopyArea( Vector3 offset, float size, bool connected )
+	{
+		var result = BlueprintHost.Hooks().Copy( new BlueprintSelection
+		{
+			Caller = Caller,
+			Player = Player,
+			Point = Base + offset,
+			Area = true,
+			AreaSize = size,
+			AreaConnected = connected
+		} );
+
+		LastReason = result.Reason;
+		if ( result.Refused ) return null;
+
+		FinishCopy();
+		var clip = BlueprintCallers.For( Caller )?.Clip?.Data;
+		LastCount = clip?.Count ?? 0;
+		LastText = clip?.Text;
+		return LastText;
+	}
+
+	/// <summary>
+	/// Runs the caller's copy lane to the end, the way the engine does one <c>StepCopies</c> per step.
+	/// A copy is asynchronous since Blueprint's sliced copy: the RPC only checks and selects and answers
+	/// <c>Copying</c>, and <see cref="BlueprintCopyJob"/> serializes the selection a slice a step. The
+	/// one helper every test shares (mirrors <c>BlueprintTestWorld.FinishCopy</c>): after it, the held
+	/// blueprint is in <c>BlueprintCallers.For( Caller ).Clip</c>, and a refusal found in the lane (too
+	/// big, no room, a group that can't be split) is in <see cref="LastReason"/> and
+	/// <c>job.Refusal</c>. While a job is out, a later copy is refused <c>blueprint.refuse.downloading</c>.
+	/// </summary>
+	public void FinishCopy()
+	{
+		var session = BlueprintCallers.For( Caller );
+		var job = session?.CopyJob;
+		if ( job is null ) return;
+
+		var driver = BlueprintPasteDriver.For( Game.ActiveScene );
+		var guard = 0;
+		while ( job is not null && !job.IsDone && driver is not null && guard++ < 2000 ) driver.StepCopies( false );
+
+		if ( job.Refusal is not null ) LastReason = job.Refusal;
 	}
 
 	/// <summary>
@@ -231,9 +289,53 @@ public sealed class BuildkitRig
 	}
 
 	/// <summary>
+	/// The simulated owner number <paramref name="i"/>: 00000000-0000-0000-0000-0000000000NN, so test
+	/// logs and counts can name one. <see cref="Simulate"/> puts these in every Owners seam.
+	/// </summary>
+	public static Guid Owner( int i ) => new Guid( "00000000-0000-0000-0000-" + (i + 1).ToString( "000000000000" ) );
+
+	/// <summary>
+	/// Adds <paramref name="n"/> simulated owners to all four addons' Owners seams, so the schedulers
+	/// count them as connected players. Returns their ids in order (see <see cref="Owner"/>). Clear
+	/// them again through <see cref="Clean"/>.
+	/// </summary>
+	public static List<Guid> Simulate( int n )
+	{
+		var owners = new List<Guid>();
+		for ( var i = 0; i < n; i++ )
+		{
+			var id = Owner( i );
+			owners.Add( id );
+			CircuitOwners.State().Simulated.Add( id );
+			BlueprintOwners.State().Simulated.Add( id );
+			StackOwners.State().Simulated.Add( id );
+			AlignOwners.State().Simulated.Add( id );
+		}
+
+		return owners;
+	}
+
+	/// <summary>
+	/// Keys <paramref name="root"/>'s root to <paramref name="owner"/> in Circuit's seam, so Circuit
+	/// counts its components under that owner. Must run before any Circuit component attaches to it.
+	/// </summary>
+	public static void Assign( GameObject root, Guid owner )
+	{
+		if ( root.IsValid() ) CircuitOwners.State().Keys[root.Root] = owner;
+	}
+
+	/// <summary>
+	/// A spot on an 8-column grid of <paramref name="cell"/>-sized cells at <paramref name="origin"/>:
+	/// where the crowd world puts owner <paramref name="index"/>'s plot (owner 0 at the origin, the
+	/// next one to its right, wrapping to the next row).
+	/// </summary>
+	public static Vector3 Grid( Vector3 origin, int columns, Vector3 cell, int index )
+		=> origin + new Vector3( cell.x * (index % columns), cell.y * (index / columns), 0f );
+
+	/// <summary>
 	/// The root among <paramref name="roots"/> named <paramref name="name"/>, or null.
 	/// </summary>
-	public static GameObject Named( IEnumerable<GameObject> roots, string name ) => roots.FirstOrDefault( x => x.IsValid() && x.Name == name );
+	public static GameObject Named( IEnumerable<GameObject> roots, string name ) => roots.FirstOrDefault( x => x.IsValid() && x.Name == BlueprintOwners.HierarchyName( Connection.Local, name ) );
 
 	/// <summary>
 	/// The Circuit component on the root named <paramref name="name"/>, or null.
@@ -311,6 +413,23 @@ public sealed class BuildkitRig
 		BlueprintPolicy.Current().Reset();
 		StackServerHost.Policy().Reset();
 		CircuitChipPolicy.Current().Reset();
+
+		// The test seams, whatever a test (or an earlier one) left in them.
+		CircuitOwners.Clear();
+		BlueprintOwners.Clear();
+		StackOwners.Clear();
+		AlignOwners.Clear();
+
+		// Queued removal roots (an undo nobody drained) go now, so nothing pends into the next test.
+		CircuitRemoval.Flush();
+		BlueprintRemoval.Flush();
+		StackRemoval.Flush();
+
+		// A driven clock never outlives the test that set it.
+		CircuitClock.State().Override = null;
+		BlueprintClock.State().Override = null;
+		StackClock.State().Override = null;
+		AlignClock.State().Override = null;
 
 		var circuit = CircuitPolicy.Current();
 		circuit.SpawnsPerSecond = circuitSpawns;

@@ -66,11 +66,14 @@ public sealed class BlueprintCaller
 	{
 		get
 		{
-			if ( Job is not { IsDone: false } ) return false;
-			if ( !Job.IsOrphaned ) return true;
+			var job = Job;
+			if ( job is not { IsDone: false } ) return false;
+			if ( !job.IsOrphaned ) return true;
 
-			Job.Cancel();
-			return false;
+			job.Cancel();
+			// Removal callbacks can install another paste during cancellation.
+			if ( Job == job ) Job = null;
+			return Job is { IsDone: false };
 		}
 	}
 
@@ -112,6 +115,15 @@ public sealed class BlueprintCaller
 public static class BlueprintCallers
 {
 	static readonly Dictionary<Guid, BlueprintCaller> sessions = new();
+
+	// A replacement runner may already own this caller's next job.
+	internal static void DetachPastes( object token )
+	{
+		foreach ( var session in sessions.Values )
+		{
+			if ( session.Job?.CanDetach( token ) == true ) session.Job = null;
+		}
+	}
 
 	/// <summary>
 	/// <paramref name="player"/>'s state, created on first use. Null for no player.

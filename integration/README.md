@@ -9,6 +9,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/Check.ps1 -Compile -On
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/Test.ps1 -Only integration
 ```
 Add `-Filter <substring>` to `Test.ps1` to run only some test classes.
+The real-session gate (`tools/LiveCheck.ps1`) runs a scripted scenario in a real game session and fails on any unexpected console line — see [Docs/LiveCheck.md](../Docs/LiveCheck.md).
 
 ## What is covered
 | Test | Scenario |
@@ -19,7 +20,7 @@ Add `-Filter <substring>` to `Test.ps1` to run only some test classes.
 | `BuildkitBlueprintLibraryTests` | A wired contraption (Circuit and stock wires) is copied, saved to the file library, dropped on the host, loaded from the file, uploaded and pasted. The copy's wires are remapped and it lights up by itself. |
 | `BuildkitAlignCircuitTests` | Align moves and rotates props of a wired contraption through `AlignTool.RunAction`. The Circuit wire, its link pair and a stock wire stay attached and keep carrying values. Each player undo takes back one move, newest first. |
 | `BuildkitStackBlueprintTests` | Stack makes chain-welded, no-collided copies, and Blueprint copies and pastes the stack. Every weld and no-collide comes back between the pasted props, turned on and owned by the paster, with the layout kept. A stack held together only by no-collides is still copied whole. |
-| `BuildkitToolsTests` | All eight tools (`circuit_wire`, `circuit_inspect`, `circuit_spawn`, `circuit_gate`, `circuit_chip`, `blueprint`, `stack`, `align`) resolve through Sandbox's class-name lookup to the right `ToolMode`. Sandbox's toolgun builds each one exactly once, alongside its own tools (this caught the component tool going missing when the gate tool derived from it). Every phrase and refusal code an addon passes to the engine starts with that addon's own prefix. |
+| `BuildkitToolsTests` | All eight tools (`circuit_wire`, `circuit_inspect`, `circuit_spawn`, `circuit_gate`, `circuit_chip`, `blueprint`, `stack`, `align`) resolve through Sandbox's class-name lookup to the right `ToolMode`, are unrelated where it matters (the component and gate tools are neither's subclass — a tool derived from another tool is left off the gun, which once made the component tool disappear), and the toolgun holds exactly Circuit's five named tools with each of the eight once, alongside Sandbox's own. Sandbox's tool menu hides every tool that carries `[HiddenToolMode]`, attributes inherited, which is how the old hidden shared base of the component and gate tools hid both of them. The marker itself can't be read from a script (every attribute-reflection form is unavailable; the test records the probed forms), so the test pins what it can: the old base's class name `circuit_place` no longer resolves (the one check that fails on the old code), the two tools are unrelated, and the gun holds exactly Circuit's five named tools (a guard against an extra Circuit tool type; it did not change on the old code, whose base was a sixth instance that no named type matches). A hidden base renamed to anything else is not detectable from a script: whether the menu lists a tool is checked in a real game session. Every phrase and refusal code an addon passes to the engine starts with that addon's own prefix. |
 | `BuildkitPolicyTests` | With all four addons loaded, each one's limits still apply: Stack's per-stack limit, Blueprint's object limit, Circuit's wire limit and Align's move distance. Each refuses with its own code, and tightening one addon leaves the others unaffected. Circuit components pasted by Blueprint count toward the owner's Circuit cap. |
 | `BuildkitUndoTests` | One player places a gate, wires two gates, stacks a prop, pastes a blueprint and moves a prop with Align, using each tool's host half. Each `Player.RunUndo` reverses exactly one of those actions, newest first, under that addon's undo name, and leaves every other action's objects alone. For the wire, the entry holds the target end of the link pair, and the test checks that the source end is tied to it both ways (see Known limits). |
 | `BuildkitRigTests` | The rig's own cleanup: after an Align move lists an undo marker, `BuildkitRig.Clean` leaves no marker listed, no player in the index and no hidden `align undo` root in the scene, so later tests start from a clean Align state. |
@@ -59,11 +60,24 @@ reloads in the harness editor leave roots the index no longer knows). `BuildkitR
   prefix, so keys can't collide across addons), and a top-level type name declared in two addons fails.
 - Real input, wire beams, ghosts, sheets and second clients. See each addon's README.
 
+### Multiplayer display checks for an authorized session
+
+1. Have a builder wire a text screen, digital screen, lamp and indicator. Change the text,
+   draw an asymmetric pattern, switch the lamp and vary the indicator level. Have an observer
+   check the values, pixel orientation, colours, text size, picture width and light radius.
+2. Change the appearance settings while the signals stay constant. Have the observer reconnect
+   and approach the displays without another signal change. Confirm that the latest state appears.
+3. Move and rotate the display with Align, then undo both actions. Change its input after each
+   action. Check that both players see the updates and no labels remain at old positions.
+4. Copy the wired assembly with Blueprint and paste it nearby. Change each assembly's input
+   separately. Confirm that only its own outputs change for both players. Undo the paste and
+   verify that the original still works.
+
 ## Known limits
-- A Blueprint paste doesn't check Circuit's `MaxComponentsPerPlayer` beforehand. Like components placed
-  from Sandbox's spawn menu, pasted components are limited by Sandbox's spawn rules (`ISpawnEvents`). They
+- A Blueprint paste doesn't check Circuit's `MaxComponentsPerPlayer` beforehand.
+  Sandbox applies its spawn rules to pasted components (`ISpawnEvents`). They
   still belong to the paster and count toward the Circuit cap afterwards, so the next Circuit tool
-  placement is refused.
+  placement is refused if it would exceed the cap.
 - Pasted ownership is checked against the one connection the harness has. The originals and the copy
   both belong to the host, so the tests show that each pasted root gets an `Ownable` naming the paster,
   not that ownership changes hands between two players (that needs a second client).

@@ -18,7 +18,7 @@ public static class StackCopier
 	{
 		var sourceProp = source.GetComponent<Prop>();
 
-		var go = new GameObject( false, source.Name );
+		var go = new GameObject( false, StackOwners.HierarchyName( owner, source.Name, sourceProp.Model?.Name ) );
 		go.Tags.Add( "removable" );
 		if ( source.Tags.Has( NoPropCollisionsTag ) ) go.Tags.Add( NoPropCollisionsTag );
 		go.WorldTransform = at;

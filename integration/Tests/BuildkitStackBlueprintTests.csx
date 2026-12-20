@@ -17,6 +17,10 @@ public static class BuildkitStackBlueprintTests
 			var request = new StackRequest { Count = 3, Weld = StackWeld.Chain, NoCollide = true, Freeze = true };
 			var copies = Stack( rig, source, request );
 			check.Equal( 3, copies.Count, "Stack placed three copies" );
+			var steamId = rig.Caller.SteamId.ToString();
+			var expected = (steamId.Length == 17 ? "[" + steamId + "] " : "") + "bk_stack_source";
+			check.True( copies.All( x => x.Name == expected ), "Stack names each copy once for its owner" );
+			check.Equal( "bk_stack_source", source.Name, "Stack leaves its source alone" );
 			var stack = new List<GameObject> { source };
 			stack.AddRange( copies );
 			check.Equal( 3, Welds( stack ).Count, "three chain welds" );
@@ -31,6 +35,7 @@ public static class BuildkitStackBlueprintTests
 			check.Equal( 4, roots.Count, "the paste brings four props: " + rig.LastReason );
 			check.True( roots.All( x => !stack.Contains( x ) ), "the pasted props are new" );
 
+			check.True( roots.All( x => x.Name == expected ), "pasting stacked copies keeps just one owner prefix" );
 			var welds = Welds( roots );
 			check.Equal( 3, welds.Count, "every weld survives" );
 			foreach ( var weld in welds )
@@ -83,7 +88,10 @@ public static class BuildkitStackBlueprintTests
 			}
 
 			// The layout comes along: each pasted prop sits where its original sat, shifted by one offset.
-			var shift = roots.FirstOrDefault( x => x.Name == "bk_stack_source" )?.WorldPosition - source.WorldPosition;
+			// Each copy owns a weld to its predecessor. Only the source has no outgoing weld.
+			var sources = roots.Where( x => !welds.Any( joint => joint.GameObject.Root == x ) ).ToList();
+			check.Equal( 1, sources.Count, "one pasted source regardless of root order" );
+			var shift = sources.FirstOrDefault()?.WorldPosition - source.WorldPosition;
 			check.True( shift is not null, "the pasted original is there" );
 			if ( shift is { } by )
 			{

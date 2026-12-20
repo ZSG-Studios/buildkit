@@ -6,6 +6,9 @@
 public sealed class CircuitChipTestRig
 {
 	readonly CircuitTestRig circuit = new();
+	readonly List<CircuitChipComponent> chips = new();
+	readonly int initialTotal = CircuitChipSystem.State().HologramsTotal;
+	readonly int initialLocal = CircuitChipSystem.HologramsOf( Connection.Local );
 
 	/// <summary>
 	/// The Circuit rig underneath, for gates, wires and feeding inputs.
@@ -23,6 +26,7 @@ public sealed class CircuitChipTestRig
 		circuit.Keep( go );
 
 		var chip = go.AddComponent<CircuitChipComponent>();
+		chips.Add( chip );
 		chip.Source = source;
 		chip.CatalogId = "chip";
 		if ( owned ) Ownable.Set( go, Connection.Local );
@@ -44,6 +48,7 @@ public sealed class CircuitChipTestRig
 		circuit.Keep( go );
 
 		var chip = go.AddComponent<CircuitChipComponent>();
+		chips.Add( chip );
 		chip.Source = source;
 		chip.CatalogId = "chip";
 		CircuitOwners.State().Simulated.Add( owner );
@@ -88,6 +93,7 @@ public sealed class CircuitChipTestRig
 	{
 		var chip = Chip( source );
 		var result = Get( chip, "R" );
+		chip.Enabled = false;
 		chip.GameObject.Destroy();
 		CircuitSystem.Prune();
 		return result;
@@ -145,5 +151,35 @@ public sealed class CircuitChipTestRig
 	/// <summary>
 	/// Destroys everything the rig made.
 	/// </summary>
-	public void Dispose() => circuit.Dispose();
+	public void Dispose()
+	{
+		var retained = 0;
+		try
+		{
+			foreach ( var chip in chips )
+			{
+				var runtime = Runtime( chip );
+				// Destroy is deferred past the next synchronous test. Let OnDisabled
+				// release the slots before the underlying rig schedules destruction.
+				if ( chip.IsValid() && chip.GameObject.IsValid() && !chip.GameObject.IsDestroyed )
+					chip.Enabled = false;
+				else if ( runtime is not null && runtime.Holograms.Count > 0 )
+					// An earlier explicit Destroy can leave a machine awaiting OnDisabled.
+					// The normal hook forgets it, so later teardown cannot fire it twice.
+					CircuitChipHost.Hooks().Removed?.Invoke( chip );
+
+				if ( runtime is not null ) retained += runtime.Holograms.Count;
+			}
+		}
+		finally
+		{
+			chips.Clear();
+			circuit.Dispose();
+		}
+
+		var total = CircuitChipSystem.State().HologramsTotal;
+		var local = CircuitChipSystem.HologramsOf( Connection.Local );
+		if ( retained != 0 || total != initialTotal || local != initialLocal )
+			throw new Exception( $"Chip fixture retained {retained} slots, total {initialTotal} to {total}, local {initialLocal} to {local}" );
+	}
 }

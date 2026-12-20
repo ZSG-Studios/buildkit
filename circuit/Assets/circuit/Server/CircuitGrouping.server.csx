@@ -84,17 +84,10 @@ public static class CircuitGrouping
 	{
 		if ( a is null || b is null || a == b || a.Scene is null ) return;
 
-		var state = State();
-		var budget = state.Grouping;
-		var mark = budget.Mark();
-		EnsureChecked( a, b, state );
-		var took = Math.Max( 0.0, CircuitClock.Now() - mark );
-
-		if ( state.Stepping ) budget.Charge( mark );
-		else budget.ChargeOutside( took );
+		EnsureChecked( a, b, State() );
 	}
 
-	// Ensure without the charging, so the sweep can count checks and refuse them by budget.
+	// Charge once to the current or next window, depending on where the check ran.
 	static void EnsureChecked( GameObject a, GameObject b, CircuitSystemState state )
 	{
 		var policy = CircuitPolicy.Current();
@@ -109,17 +102,16 @@ public static class CircuitGrouping
 			// Making a pair costs about a millisecond and a half (two new objects). The step's
 			// first pair always goes — it is the lane's one admitted item, and cheap re-checks
 			// must not starve it — later pairs only while the lane still has time.
-			if ( state.Stepping && state.GroupPairs > 0 && !state.Grouping.Has() )
+			if ( !state.Stepping || state.GroupPairs == 0 || state.Grouping.Has() )
 			{
-				state.Grouping.Charge( mark );
-				return;
+				state.GroupPairs++;
+				MakePair( a, b );
 			}
-
-			state.GroupPairs++;
-			MakePair( a, b );
 		}
 
-		state.Grouping.Charge( mark );
+		var took = Math.Max( 0.0, CircuitClock.Now() - mark );
+		if ( state.Stepping ) state.Grouping.ChargeMs( took );
+		else state.Grouping.ChargeOutside( took );
 	}
 
 	/// <summary>

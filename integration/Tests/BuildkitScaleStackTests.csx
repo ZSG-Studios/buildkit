@@ -1,7 +1,6 @@
 /// <summary>
-/// Scale: 20 stacks of 50 chain-welded, no-collided copies queued at once, as if 20 players each
-/// started one in the same tick (each job is its own queue entry, the way StackServerHost.Begin
-/// queues one per player; the harness has one connection, so every job is owned by it). Runs
+/// Scale: 20 stacks of 50 chain-welded, no-collided copies queued at once, one per simulated owner.
+/// Runs
 /// StackServerHost.Tick until the queue is empty and measures the spawn work per tick: copies placed,
 /// milliseconds, and the total. No tick places more than the policy's per-stack and server-wide
 /// spawn budgets allow, and every stack gets its first turn within a round of the shared budget.
@@ -27,10 +26,21 @@ public static class BuildkitScaleStackTests
 			var policy = StackServerHost.Policy();
 			var request = new StackRequest { Count = PerStack, Weld = StackWeld.Chain, NoCollide = true, Freeze = true };
 			var jobs = new List<StackJob>();
+			var owners = BuildkitRig.Simulate( Players );
+			var started = new HashSet<Guid>();
+			var repeatedEarly = false;
 			for ( var i = 0; i < Players; i++ )
 			{
 				var source = rig.Prop( new Vector3( (i % 5) * 120f, (i / 5) * 120f, 0f ), "bk_scale_stack" );
-				var job = new StackJob( rig.Caller, source, request, StackServerHost.Placements( source, request ), null );
+				var owner = owners[i];
+				var job = new StackJob( rig.Caller, source, request, StackServerHost.Placements( source, request ), new StackJobEvents
+				{
+					// Placed reports one batch per turn, even when time cuts a turn short.
+					Placed = batch =>
+					{
+						if ( started.Count < Players && !started.Add( owner ) ) repeatedEarly = true;
+					}
+				} ) { OwnerId = owner };
 				jobs.Add( job );
 				state.Queue.Add( job );
 			}
@@ -43,7 +53,9 @@ public static class BuildkitScaleStackTests
 			// all of them together when the policy sets one (shared round-robin).
 			var cap = Players * Math.Max( 1, policy.SpawnsPerTick );
 			if ( policy.SpawnsPerTickTotal > 0 ) cap = Math.Min( cap, policy.SpawnsPerTickTotal );
-			var turn = (int)Math.Ceiling( Players * Math.Max( 1, policy.SpawnsPerTick ) / (double)cap );
+			// A timed tick guarantees one copy. Count-only ticks may end with a partial turn.
+			var turnsPerTick = policy.CopyMsPerTick > 0 ? 1 : (int)Math.Ceiling( cap / (double)Math.Max( 1, policy.SpawnsPerTick ) );
+			var roundTicks = (int)Math.Ceiling( Players / (double)turnsPerTick );
 
 			var total = BuildkitScale.Start();
 			var guard = PerStack * Players + 10;
@@ -63,7 +75,9 @@ public static class BuildkitScaleStackTests
 			check.Equal( 0, state.Queue.Count, "every stack finished" );
 			check.Equal( Players * PerStack, jobs.Sum( x => x.Copies().Count( c => c.IsValid() ) ), "every copy was placed" );
 			check.True( placed.Max() <= cap, $"no tick places more than the policy allows ({placed.Max()}, at most {cap})" );
-			check.True( everyStackStarted > 0 && everyStackStarted <= turn + 1, $"every stack gets a turn within {turn + 1} ticks (took {everyStackStarted})" );
+			check.Equal( Players, started.Count, "all simulated owners received a batch" );
+			check.True( !repeatedEarly, "no owner receives a second turn before all owners start" );
+			check.True( everyStackStarted > 0 && everyStackStarted <= roundTicks, $"every stack gets a turn within {roundTicks} ticks (took {everyStackStarted})" );
 			scale.Add( "spawns_per_tick_per_stack", policy.SpawnsPerTick );
 			scale.Add( "spawns_per_tick_total", policy.SpawnsPerTickTotal );
 			scale.Add( "ticks_until_every_stack_started", everyStackStarted );

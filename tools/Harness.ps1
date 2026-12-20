@@ -153,7 +153,10 @@ function Invoke-HarnessTool( [string] $Tool, [hashtable] $Arguments = $null ) {
 		# Those are transient, so retry them a few times before giving up.
 		for ( $attempt = 1; $attempt -le 6; $attempt++ ) {
 			if ( $Arguments ) {
-				$json = ( $Arguments | ConvertTo-Json -Compress ).Replace( '"', '\"' )
+				$json = $Arguments | ConvertTo-Json -Compress
+				if ( $PSVersionTable.PSVersion -lt [version]'7.3' -or $PSNativeCommandArgumentPassing -eq 'Legacy' ) {
+					$json = $json.Replace( '"', '\"' )
+				}
 				$output = & $cli --call $Tool $json 2>&1
 			}
 			else {

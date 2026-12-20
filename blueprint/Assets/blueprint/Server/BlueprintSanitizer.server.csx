@@ -102,13 +102,33 @@ public static class BlueprintSanitizer
 		// A resource reference (a model, a material) is {Id, Path}: its Id names a resource, not an object.
 		var resource = obj.ContainsKey( "Path" );
 
-		// Read the keys first: the object can't change while it's being enumerated.
-		foreach ( var key in obj.Select( x => x.Key ).ToList() )
+		// Recurse into children now, but defer writes to this object until enumeration ends.
+		// A component with only its own id needs no list.
+		string firstKey = null;
+		JsonNode firstValue = null;
+		List<KeyValuePair<string, JsonNode>> more = null;
+		foreach ( var pair in obj )
 		{
-			var replaced = resource && key == "Id" ? null : Replacement( key, obj[key], ids, scene );
-			if ( replaced is not null ) obj[key] = replaced;
-			else Rewrite( obj[key], ids, scene );
+			var replaced = resource && pair.Key == "Id" ? null : Replacement( pair.Key, pair.Value, ids, scene );
+			if ( replaced is null )
+			{
+				Rewrite( pair.Value, ids, scene );
+			}
+			else if ( firstKey is null )
+			{
+				firstKey = pair.Key;
+				firstValue = replaced;
+			}
+			else
+			{
+				more ??= new List<KeyValuePair<string, JsonNode>>();
+				more.Add( new KeyValuePair<string, JsonNode>( pair.Key, replaced ) );
+			}
 		}
+
+		if ( firstKey is not null ) obj[firstKey] = firstValue;
+		if ( more is null ) return;
+		foreach ( var change in more ) obj[change.Key] = change.Value;
 	}
 
 	// The new value for one id-looking string, or null to leave it. New values hold a Guid, not a string:

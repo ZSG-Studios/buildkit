@@ -3,12 +3,28 @@
 // Every Blueprint rule and action is decided here. Startup code below plugs it into BlueprintHost.
 //
 
-BlueprintHost.Hooks().Copy = ( BlueprintSelection request ) => BlueprintServerHost.Copy( request );
-BlueprintHost.Hooks().UploadBegin = ( Connection caller, int length, int count ) => BlueprintServerHost.UploadBegin( caller, length, count );
-BlueprintHost.Hooks().UploadChunk = ( Connection caller, int index, string chunk ) => BlueprintServerHost.UploadChunk( caller, index, chunk );
-BlueprintHost.Hooks().Paste = ( BlueprintPasteRequest request ) => BlueprintServerHost.Paste( request );
-BlueprintHost.Hooks().Progress = ( Connection caller ) => BlueprintServerHost.Progress( caller );
-BlueprintHost.Hooks().Clear = ( Connection caller ) => BlueprintServerHost.Clear( caller );
+new BlueprintHostCallbacks().Bind( BlueprintHost.Hooks() );
+
+// Bind named instance methods so the hooks do not retain startup script closures.
+public sealed class BlueprintHostCallbacks
+{
+	public void Bind( BlueprintHostHooks hooks )
+	{
+		hooks.Copy = Copy;
+		hooks.UploadBegin = UploadBegin;
+		hooks.UploadChunk = UploadChunk;
+		hooks.Paste = Paste;
+		hooks.Progress = Progress;
+		hooks.Clear = Clear;
+	}
+
+	public BlueprintResult Copy( BlueprintSelection request ) => BlueprintServerHost.Copy( request );
+	public BlueprintResult UploadBegin( Connection caller, int length, int count ) => BlueprintServerHost.UploadBegin( caller, length, count );
+	public BlueprintResult UploadChunk( Connection caller, int index, string chunk ) => BlueprintServerHost.UploadChunk( caller, index, chunk );
+	public BlueprintResult Paste( BlueprintPasteRequest request ) => BlueprintServerHost.Paste( request );
+	public BlueprintResult Progress( Connection caller ) => BlueprintServerHost.Progress( caller );
+	public BlueprintResult Clear( Connection caller ) => BlueprintServerHost.Clear( caller );
+}
 
 /// <summary>
 /// The host side of Blueprint: copy, transfer and paste, each checked against <see cref="BlueprintPolicy"/>.
@@ -65,7 +81,7 @@ public static class BlueprintServerHost
 		// walking the rest of it.
 		var cap = Math.Max( 0, policy.MaxObjects ) + 1;
 		// Connected copies share one index of the scene's joints, built at most once a second.
-		var links = driver?.JointLinks();
+		var links = request.Area && !request.AreaConnected ? null : driver.JointLinks();
 		var objects = request.Area
 			? BlueprintSelector.Area( Game.ActiveScene, BlueprintSelector.AreaBox( request.Point, request.AreaSize, policy.MaxAreaSize ), request.AreaConnected, canAccess, cap, links )
 			: BlueprintSelector.Connected( request.Target, canAccess, cap, links );

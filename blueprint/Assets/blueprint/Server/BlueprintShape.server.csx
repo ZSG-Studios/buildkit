@@ -1,6 +1,6 @@
 //
-// Host only. Where every object of a blueprint sits, read once from its JSON when it is first pasted
-// and kept with the held blueprint. A paste checks reach, scale and real numbers on it before the host
+// Host only. Read transforms from each copy slice or on the first paste of an upload.
+// A paste checks reach, scale and real numbers on them before the host
 // reads (deserializes) a single object, so a paste that would be refused costs no reading at all.
 //
 
@@ -14,6 +14,9 @@ public sealed class BlueprintShape
 	readonly List<Transform> locals = new();
 	readonly List<int> parents = new();
 	Transform[] world = new Transform[0];
+	bool flat = true;
+	Vector3 extent;
+	float largestRoot;
 
 	/// <summary>
 	/// How many objects the blueprint holds, children included (entries that aren't objects don't count).
@@ -31,31 +34,58 @@ public sealed class BlueprintShape
 	public static BlueprintShape Read( JsonArray objects )
 	{
 		var shape = new BlueprintShape();
-		if ( objects is null ) return shape;
+		shape.Append( objects, 0 );
+		return shape;
+	}
+
+	// Preserve absolute parent indices across slices. Discard this cache on overflow
+	// and leave refusal to the normal groups walk, which uses the current policy.
+	internal bool Append( JsonArray objects, int rootCap )
+	{
+		if ( objects is null ) return true;
 
 		foreach ( var entry in objects )
 		{
 			if ( entry is not JsonObject obj ) continue;
 
-			shape.Roots++;
-			shape.Add( obj, -1 );
+			Roots++;
+			var start = locals.Count;
+			if ( !Add( obj, -1, start, rootCap ) ) return false;
 		}
 
-		return shape;
+		return true;
 	}
 
-	void Add( JsonObject obj, int parent )
+	bool Add( JsonObject obj, int parent, int start, int rootCap )
 	{
 		var index = locals.Count;
+		if ( rootCap > 0 && index - start >= rootCap ) return false;
 		locals.Add( new Transform( ReadVector( obj["Position"], Vector3.Zero ), ReadRotation( obj["Rotation"] ), ReadVector( obj["Scale"], Vector3.One ) ) );
 		parents.Add( parent );
 
-		if ( obj["Children"] is not JsonArray children ) return;
+		// Accumulate bounds during serialization. Keep the exact walk for nested objects,
+		// malformed rotations and transforms that might overflow arithmetic.
+		var local = locals[index];
+		var r = local.Rotation;
+		if ( parent >= 0 || !BlueprintPlacement.IsFinite( local )
+			|| Math.Abs( r.x ) > 1 || Math.Abs( r.y ) > 1 || Math.Abs( r.z ) > 1 || Math.Abs( r.w ) > 1 )
+			flat = false;
+		if ( flat )
+		{
+			extent = new Vector3( Math.Max( extent.x, Math.Abs( local.Position.x ) ),
+				Math.Max( extent.y, Math.Abs( local.Position.y ) ), Math.Max( extent.z, Math.Abs( local.Position.z ) ) );
+			largestRoot = Math.Max( largestRoot, Math.Max( Math.Abs( local.Scale.x ),
+				Math.Max( Math.Abs( local.Scale.y ), Math.Abs( local.Scale.z ) ) ) );
+		}
+
+		if ( obj["Children"] is not JsonArray children ) return true;
 
 		foreach ( var child in children )
 		{
-			if ( child is JsonObject childObject ) Add( childObject, index );
+			if ( child is JsonObject childObject && !Add( childObject, index, start, rootCap ) ) return false;
 		}
+
+		return true;
 	}
 
 	/// <summary>
@@ -66,6 +96,20 @@ public sealed class BlueprintShape
 	/// </summary>
 	public string Check( Transform placement, Vector3 from, float maxDistance, float maxScale )
 	{
+		// For a pure translation, the farthest corner bounds every root. Only use
+		// the shortcut to accept. The exact walk decides all borderline cases.
+		var rotation = placement.Rotation;
+		if ( flat && largestRoot <= maxScale && rotation.x == 0 && rotation.y == 0 && rotation.z == 0 && rotation.w == 1
+			&& placement.Scale.x == 1 && placement.Scale.y == 1 && placement.Scale.z == 1
+			&& BlueprintPlacement.IsFinite( placement ) && BlueprintPlacement.IsFinite( from ) && float.IsFinite( maxDistance ) )
+		{
+			var a = placement.Position - extent - from;
+			var b = placement.Position + extent - from;
+			var corner = new Vector3( Math.Max( Math.Abs( a.x ), Math.Abs( b.x ) ),
+				Math.Max( Math.Abs( a.y ), Math.Abs( b.y ) ), Math.Max( Math.Abs( a.z ), Math.Abs( b.z ) ) );
+			if ( corner.Length < maxDistance ) return null;
+		}
+
 		if ( world.Length < locals.Count ) world = new Transform[locals.Count];
 
 		var finite = true;

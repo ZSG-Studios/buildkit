@@ -20,6 +20,22 @@ public sealed class StackUndoSweep
 	public int Count => bundles.Count;
 
 	/// <summary>
+	/// No more sweep ticks are needed to release bundles from a closing scene.
+	/// </summary>
+	public void ReleaseRoot( GameObject closing )
+	{
+		if ( closing is null ) return;
+		if ( (object)root == (object)closing ) root = null;
+		bundles.RemoveAll( bundle =>
+		{
+			if ( (object)bundle.UndoRoot != (object)closing ) return false;
+			Forget( bundle );
+			return true;
+		} );
+		if ( cursor >= bundles.Count ) cursor = 0;
+	}
+
+	/// <summary>
 	/// How many bundles can be found by their object.
 	/// </summary>
 	public int Indexed => byObject.Count;

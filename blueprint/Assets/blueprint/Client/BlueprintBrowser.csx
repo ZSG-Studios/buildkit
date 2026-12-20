@@ -3,8 +3,8 @@ using Sandbox.UI;
 /// <summary>
 /// The blueprint browser sheet: the player's library (folders and files), saving the held blueprint,
 /// loading, renaming and deleting (in two clicks: the first arms Delete, a second within a few seconds
-/// deletes), exporting a blueprint's text to the clipboard and importing text
-/// pasted in. Presentation only: files live on this machine, and loading hands the blueprint to the
+/// deletes), exporting to the clipboard and importing local .dup files.
+/// Presentation only: files live on this machine, and loading hands the blueprint to the
 /// tool, which uploads it to the host.
 /// </summary>
 public sealed class BlueprintBrowser : Panel
@@ -22,11 +22,14 @@ public sealed class BlueprintBrowser : Panel
 	string folder = "";
 	string selected;
 	TextEntry nameEntry;
-	TextEntry importEntry;
+	bool importing;
+	string moveFrom;
+	string moving;
 	Label holding;
 	Label holdingCount;
-	Label path;
+	Panel breadcrumbs;
 	Panel list;
+	Panel entries;
 	int lastCount = -1;
 
 	/// <summary>
@@ -60,29 +63,32 @@ public sealed class BlueprintBrowser : Panel
 		holding = holdingRow.AddChild<Label>( "holding" );
 		holdingCount = holdingRow.AddChild<Label>( "holding" );
 
-		var nameRow = AddChild<Panel>( "row" );
+		var nameRow = AddChild<Panel>( "row edit-row" );
 		nameEntry = nameRow.AddChild<TextEntry>( "name" );
 		nameEntry.Placeholder = "#blueprint.browser.name";
 		AddButton( nameRow, "save", "blueprint.browser.save", Save );
 		AddButton( nameRow, "create_new_folder", "blueprint.browser.new_folder", NewFolder );
 
-		var pathRow = AddChild<Panel>( "row path-row" );
-		AddButton( pathRow, "arrow_upward", "blueprint.browser.up", Up );
-		path = pathRow.AddChild<Label>( "path" );
+		breadcrumbs = AddChild<Panel>( "crumbs" );
+
+		AddChild<Label>( "import-hint" ).Text = "#blueprint.browser.import_hint";
 
 		list = AddChild<Panel>( "list" );
+		entries = list.AddChild<Panel>( "entries" );
 
-		var fileRow = AddChild<Panel>( "row" );
+		var fileRow = AddChild<Panel>( "row edit-row file-actions" );
 		AddButton( fileRow, "upload", "blueprint.browser.load", Load );
 		AddButton( fileRow, "edit", "blueprint.browser.rename", Rename );
-		deleteButton = AddButton( fileRow, "delete", "blueprint.browser.delete", Delete );
-		AddButton( fileRow, "content_copy", "blueprint.browser.export", Export );
+		AddButton( fileRow, "drive_file_move", "blueprint.browser.move", BeginMove );
 
-		AddChild<Label>( "heading" ).Text = "#blueprint.browser.import_heading";
-		var importRow = AddChild<Panel>( "row" );
-		importEntry = importRow.AddChild<TextEntry>( "name" );
-		importEntry.Placeholder = "#blueprint.browser.import_hint";
-		AddButton( importRow, "content_paste", "blueprint.browser.import", Import );
+		var actions = AddChild<Panel>( "row edit-row file-actions" );
+		AddButton( actions, "file_download", "blueprint.browser.import", BeginImport );
+		AddButton( actions, "content_copy", "blueprint.browser.export", Export );
+		deleteButton = AddButton( actions, "delete", "blueprint.browser.delete", Delete );
+
+		var picker = AddChild<Panel>( "row picker" );
+		AddButton( picker, "drive_file_move", "blueprint.browser.move_here", MoveHere ).AddClass( "move-here" );
+		AddButton( picker, "close", "blueprint.browser.cancel", CancelPicker );
 
 		// Sandbox draws only the custom sheet for a tool that has one, so the [Property] rows go here.
 		SettingsSheet = AddChild<UISheet>( "blueprint-settings" );
@@ -135,25 +141,40 @@ public sealed class BlueprintBrowser : Panel
 
 	void Refresh()
 	{
-		path.Text = "/" + folder;
-		list.DeleteChildren( true );
+		RefreshFolders();
+		SetClass( "importing", importing );
+		SetClass( "moving", moving is not null );
+		// Keep the scrolling panel and its native scrollbar alive across selection changes.
+		entries.DeleteChildren( true );
+
+		if ( importing )
+		{
+			foreach ( var file in library.ImportFiles() )
+			{
+				var source = file;
+				AddEntry( entries, "file_download", source, false, () => Import( source ) );
+			}
+			return;
+		}
 
 		foreach ( var name in library.Folders( folder ) )
 		{
 			var child = BlueprintLibrary.Join( folder, name );
-			AddEntry( list, "folder", name, false, () => Open( child ) );
+			AddEntry( entries, "folder", name, false, () => Open( child ) );
 		}
 
+		if ( moving is not null ) return;
 		foreach ( var name in library.Blueprints( folder ) )
 		{
 			var file = name;
-			AddEntry( list, "description", name, file == selected, () => Select( file ) );
+			AddEntry( entries, "description", name, file == selected, () => Select( file ) );
 		}
 	}
 
 	static void AddEntry( Panel parent, string icon, string text, bool isSelected, System.Action action )
 	{
 		var entry = parent.AddChild<Panel>( "entry" );
+		entry.SetClass( "folder", icon == "folder" );
 		entry.SetClass( "selected", isSelected );
 		entry.AddChild<IconPanel>( "icon" ).Text = icon;
 		entry.AddChild<Label>( "text" ).Text = text;
@@ -173,10 +194,42 @@ public sealed class BlueprintBrowser : Panel
 		CancelDelete();
 		folder = child;
 		selected = null;
+		list.ScrollOffset = Vector2.Zero;
 		Refresh();
 	}
 
-	void Up() => Open( BlueprintLibrary.Parent( folder ) );
+	void RefreshFolders()
+	{
+		breadcrumbs.DeleteChildren( true );
+		SetClass( "in-folder", folder != "" );
+		if ( folder == "" ) return;
+		AddFolderLink( "#blueprint.browser.library", "" );
+
+		var current = "";
+		foreach ( var part in folder.Split( '/' ) )
+		{
+			current = BlueprintLibrary.Join( current, part );
+			breadcrumbs.AddChild<IconPanel>( "separator" ).Text = "chevron_right";
+			AddFolderLink( part, current );
+		}
+	}
+
+	void AddFolderLink( string title, string destination )
+	{
+		var label = breadcrumbs.AddChild<Label>( "folder-link" );
+		label.Text = title;
+		if ( destination == folder )
+		{
+			label.AddClass( "current" );
+			return;
+		}
+
+		label.AddEventListener( "onclick", ( PanelEvent e ) =>
+		{
+			e.StopPropagation();
+			Open( destination );
+		} );
+	}
 
 	/// <summary>
 	/// Selects the blueprint <paramref name="name"/> in the open folder.
@@ -207,7 +260,11 @@ public sealed class BlueprintBrowser : Panel
 	void NewFolder()
 	{
 		CancelDelete();
-		Done( library.CreateFolder( folder, TypedName() ), selected );
+		var name = TypedName();
+		var reason = library.CreateFolder( folder, name );
+		if ( reason is not null ) { Tell( reason ); return; }
+		nameEntry.Text = "";
+		Open( BlueprintLibrary.Join( folder, name ) );
 	}
 
 	void Load()
@@ -276,7 +333,7 @@ public sealed class BlueprintBrowser : Panel
 			return;
 		}
 
-		Up();
+		Open( BlueprintLibrary.Parent( folder ) );
 	}
 
 	/// <summary>
@@ -313,14 +370,56 @@ public sealed class BlueprintBrowser : Panel
 		Tell( "blueprint.browser.exported" );
 	}
 
-	// Blueprint text pasted into the import field is saved under the typed name.
-	void Import()
+	void BeginMove()
 	{
 		CancelDelete();
-		var name = TypedName();
-		var reason = library.Save( folder, name, importEntry.Text ?? "", false );
-		if ( reason is null ) importEntry.Text = "";
-		Done( reason, name );
+		if ( selected is null ) return;
+		moveFrom = folder;
+		moving = selected;
+		Open( folder );
+	}
+
+	void MoveHere()
+	{
+		if ( moving is null ) return;
+		var reason = library.Move( moveFrom, moving, folder );
+		if ( reason is not null ) { Tell( reason ); return; }
+		var name = moving;
+		moving = null;
+		moveFrom = null;
+		Select( name );
+	}
+
+	void CancelPicker()
+	{
+		importing = false;
+		if ( moving is not null )
+		{
+			folder = moveFrom;
+			selected = moving;
+			moving = null;
+			moveFrom = null;
+		}
+		list.ScrollOffset = Vector2.Zero;
+		Refresh();
+	}
+
+	void BeginImport()
+	{
+		CancelDelete();
+		importing = true;
+		list.ScrollOffset = Vector2.Zero;
+		Refresh();
+	}
+
+	void Import( string file )
+	{
+		var limit = tool.TransferMaxChars > 0 ? tool.TransferMaxChars : BlueprintPolicy.Current().MaxChars;
+		var reason = library.Import( folder, file, limit );
+		if ( reason is not null ) { Tell( reason ); return; }
+		importing = false;
+		list.ScrollOffset = Vector2.Zero;
+		Select( BlueprintLibrary.CleanName( file.Substring( 0, file.Length - 4 ) ) );
 	}
 
 	// After a change: show a refusal, or select what changed and redraw.

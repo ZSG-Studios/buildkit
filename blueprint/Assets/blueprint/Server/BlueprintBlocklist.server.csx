@@ -39,6 +39,9 @@ public static class BlueprintBlocklist
 
 		foreach ( var component in root.GetComponentsInChildren<Component>( true, true ) )
 		{
+			// Avoid a script call for the common stock components. Continue checking
+			// the rest of this root, including disabled siblings and descendants.
+			if ( component is Prop or Rigidbody or BoxCollider or Ownable ) continue;
 			if ( IsBlocked( component ) ) return component;
 		}
 

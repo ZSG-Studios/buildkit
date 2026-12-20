@@ -550,11 +550,92 @@ public static class CircuitSystem
 		var sources = component.ListWireSources();
 		if ( component.WireSources != sources ) component.WireSources = sources;
 
+		// The wire tool reads this: every wire touching the component, both directions, and the
+		// same list on the parts feeding it (their outgoing ends changed with this one's wires).
+		SetWireEnds( component );
+		RefreshSourceEnds( component );
+
 		if ( !state.Entries.TryGetValue( component, out var entry ) ) return;
 
 		var wires = component.Wires.Count;
 		Count( state.WiresByOwner, entry.Owner, wires - entry.Wires );
 		entry.Wires = wires;
+	}
+
+	// The synced ends list of one component: its incoming wires plus the wires leaving its
+	// outputs (the components that listen to it, each walked for its own wires). At most
+	// CircuitWireEnds.Max ends per direction, so a whole server of wires can't bloat one string.
+	static void SetWireEnds( CircuitComponent component )
+	{
+		var ends = ListWireEnds( component );
+		if ( component.WireEnds != ends ) component.WireEnds = ends;
+	}
+
+	// The parts feeding this component list their outgoing ends on themselves — both the sources
+	// of its remaining wires and every source in the reverse map (a listener lingers after its
+	// last wire to this component is removed, so a removed wire's source still gets refreshed).
+	// Refreshes them directly (never through Recount), so a change can't cascade along a chain.
+	static void RefreshSourceEnds( CircuitComponent component )
+	{
+		foreach ( var wire in component.Wires )
+		{
+			if ( wire is null || !wire.IsLive || wire.Source is not CircuitComponent source || !source.IsValid() ) continue;
+			if ( source == component ) continue;
+
+			SetWireEnds( source );
+		}
+
+		if ( !state.Sources.TryGetValue( component, out var sources ) ) return;
+
+		foreach ( var source in sources )
+		{
+			if ( !source.IsValid() || source == component ) continue;
+
+			SetWireEnds( source );
+		}
+	}
+
+	// "in:<input>=<sourceId>/<output>" per incoming wire, then "out:<output>=<targetId>/<input>"
+	// per wire leaving this component's outputs, space separated, at most CircuitWireEnds.Max
+	// items each way.
+	static string ListWireEnds( CircuitComponent component )
+	{
+		var ends = new List<string>();
+		var incoming = 0;
+
+		foreach ( var wire in component.Wires )
+		{
+			if ( incoming >= CircuitWireEnds.Max ) break;
+			if ( wire is null || !wire.IsLive || string.IsNullOrEmpty( wire.Input ) ) continue;
+
+			var source = wire.Source;
+			if ( source is null || source.GameObject is null || source.GameObject.IsDestroyed ) continue;
+
+			ends.Add( $"in:{wire.Input}={source.GameObject.Id}/{wire.Output}" );
+			incoming++;
+		}
+
+		if ( state.Listeners.TryGetValue( component, out var targets ) )
+		{
+			var outgoing = 0;
+			foreach ( var target in targets )
+			{
+				if ( outgoing >= CircuitWireEnds.Max ) break;
+				if ( !target.IsValid() ) continue;
+
+				foreach ( var wire in target.Wires )
+				{
+					if ( outgoing >= CircuitWireEnds.Max ) break;
+					if ( wire is null || wire.Source != component || string.IsNullOrEmpty( wire.Output ) ) continue;
+					if ( target.GameObject is null || target.GameObject.IsDestroyed ) continue;
+
+					ends.Add( $"out:{wire.Output}={target.GameObject.Id}/{wire.Input}" );
+					outgoing++;
+				}
+			}
+		}
+
+		return ends.Count == 0 ? "" : string.Join( " ", ends );
 	}
 
 	/// <summary>

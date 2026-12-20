@@ -17,6 +17,18 @@ public sealed class CircuitTickRunner : Component, IChatEvent, Global.IUndoEvent
 	/// </summary>
 	public const string ObjectName = "circuit_tick";
 
+	// Pawn references belong to this scene only. Chip lookups share them for one tick.
+	public readonly Dictionary<Guid, GameObject> Players = new();
+	public long PlayersAt = -1;
+
+	protected override void OnDestroy()
+	{
+		var host = CircuitSystem.State();
+		if ( host.Runner == this ) host.Runner = null;
+		Players.Clear();
+		base.OnDestroy();
+	}
+
 	protected override void OnFixedUpdate()
 	{
 		if ( !Networking.IsHost ) return;

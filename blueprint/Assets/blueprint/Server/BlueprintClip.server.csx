@@ -32,9 +32,14 @@ public sealed class BlueprintClip
 	public bool IsFailed => !IsReady && Spawner.Loading is { IsCompleted: true };
 
 	/// <summary>
-	/// Where every object sits, read from the JSON on the first paste and kept for the next.
+	/// Where every object sits, cached during copy or read on first paste for uploads.
 	/// </summary>
 	public BlueprintShape Shape => shape ??= BlueprintShape.Read( Data.Objects );
+
+	/// <summary>
+	/// Whether the clip already holds its transforms, without triggering a lazy read.
+	/// </summary>
+	public bool HasShape => shape is not null;
 
 	/// <summary>
 	/// The groups of roots a paste reads together, and every id the blueprint holds: walked by the first
@@ -45,9 +50,11 @@ public sealed class BlueprintClip
 	/// <summary>
 	/// Holds <paramref name="data"/>, and starts installing its packages.
 	/// </summary>
-	public BlueprintClip( BlueprintData data )
+	public BlueprintClip( BlueprintData data, BlueprintShape copiedShape = null )
 	{
 		Data = data;
 		Spawner = new DuplicatorSpawner( data.ToDuplication(), data.Text );
+		if ( copiedShape is not null && copiedShape.Roots == data.Count && copiedShape.Count == data.TotalObjects )
+			shape = copiedShape;
 	}
 }
