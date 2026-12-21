@@ -176,13 +176,23 @@ public sealed class BlueprintPasteJob
 	public double ExpiresAtMs { get; set; } = double.PositiveInfinity;
 	internal BlueprintCaller Admission { get; set; }
 
+	int itemRevision = -1;
+
 	internal string AdmissionRefusal()
 	{
-		if ( Admission is null ) return null;
-		if ( scene != Game.ActiveScene || owner is null || Connection.Find( OwnerId ) != owner ||
-			Admission.Job != this || BlueprintCallers.For( owner ) != Admission ) return "blueprint.refuse.dropped";
-		var reason = BlueprintPolicy.Current().Allow?.Invoke( owner );
-		return IsDone ? Refusal ?? "blueprint.refuse.dropped" : reason;
+		if ( Admission is not null )
+		{
+			if ( scene != Game.ActiveScene || owner is null || Connection.Find( OwnerId ) != owner ||
+				Admission.Job != this || BlueprintCallers.For( owner ) != Admission ) return "blueprint.refuse.dropped";
+			var reason = BlueprintPolicy.Current().Allow?.Invoke( owner );
+			if ( IsDone ) return Refusal ?? "blueprint.refuse.dropped";
+			if ( reason is not null ) return reason;
+		}
+		var revision = BlueprintGameItems.Revision();
+		if ( itemRevision == revision ) return null;
+		if ( !BlueprintCircuitFormat.Allowed( source ) ) return "blueprint.refuse.not_allowed";
+		itemRevision = revision;
+		return null;
 	}
 
 	bool StopIfDenied()
@@ -693,7 +703,11 @@ public sealed class BlueprintPasteJob
 
 		if ( sent > 0 ) budget.Items++;
 		if ( StopIfExpired() ) return true;
-		if ( refreshed >= refresh.Count ) Finish();
+		if ( refreshed >= refresh.Count )
+		{
+			if ( itemRevision != BlueprintGameItems.Revision() && StopIfDenied() ) return true;
+			Finish();
+		}
 		return IsDone;
 	}
 

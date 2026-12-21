@@ -1,5 +1,9 @@
 public sealed class CircuitWire
 {
+	/// <summary>Input combination mode. All wires on the input must agree.</summary>
+	[Property]
+	public int Combine { get; set; }
+
 	// Distinguish replacements with the same endpoints during host confirmation.
 	public Guid ResetId { get; set; } = Guid.NewGuid();
 
@@ -35,6 +39,15 @@ public sealed class CircuitWire
 
 	[Property]
 	public CircuitRoute Route { get; set; }
+
+	/// <summary>At save time, an edge input may have a live sibling after a disabled source.</summary>
+	public static bool HasActiveSource( List<CircuitWire> wires, string input )
+	{
+		foreach ( var wire in wires )
+			if ( wire is not null && string.Equals( wire.Input, input, StringComparison.OrdinalIgnoreCase ) &&
+				wire.IsLive && wire.Source.Active ) return true;
+		return false;
+	}
 
 	public bool IsLive => Format == 1 && Link is null && Source.IsValid() && !Source.GameObject.IsDestroyed;
 }

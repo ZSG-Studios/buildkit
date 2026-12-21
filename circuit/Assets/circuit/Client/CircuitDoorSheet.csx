@@ -175,6 +175,9 @@ public sealed class CircuitDoorSheet : Panel
 
 	void Refresh()
 	{
+		var allowed = !CircuitCatalog.IsExcluded( "control.fading_door" );
+		fading.Style.Display = allowed ? DisplayMode.Flex : DisplayMode.None;
+		if ( !allowed && tool.Fading ) tool.Fading = false;
 		normal.SetClass( "selected", !tool.Fading );
 		fading.SetClass( "selected", tool.Fading );
 		edit.SetClass( "selected", tool.EditingFade );

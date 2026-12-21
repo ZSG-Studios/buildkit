@@ -77,7 +77,7 @@ public class CircuitChannelComponent : CircuitComponent
 	protected override void OnEnabled()
 	{
 		base.OnEnabled();
-		Tune();
+		if ( Active ) Tune();
 	}
 
 	protected override void OnDisabled()

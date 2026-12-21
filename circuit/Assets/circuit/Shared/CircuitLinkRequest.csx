@@ -4,6 +4,9 @@
 /// </summary>
 public sealed class CircuitLinkRequest
 {
+	/// <summary>Input combination mode. All wires on the input must agree.</summary>
+	public int Combine { get; set; }
+
 	/// <summary>
 	/// The player asking.
 	/// </summary>

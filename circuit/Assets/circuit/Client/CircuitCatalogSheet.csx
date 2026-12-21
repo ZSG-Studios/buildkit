@@ -49,7 +49,7 @@ public sealed class CircuitCatalogSheet : Panel
 	{
 		var term = (value ?? "").Trim().Replace( "_", " " );
 		return term.StartsWith( "fad", StringComparison.OrdinalIgnoreCase ) &&
-			CircuitCatalog.Find( "control.fading_door" ).Matches( term );
+			CircuitCatalog.Find( "control.fading_door" )?.Matches( term ) == true;
 	}
 
 	public static string MotionHint( string value )
@@ -385,7 +385,7 @@ public sealed class CircuitCatalogSheet : Panel
 
 	void BuildSize()
 	{
-		bool show = !place.GatesOnly && CircuitTvSize.Screen( place.Entry );
+		bool show = !place.GatesOnly && place.Chosen is not null && CircuitTvSize.Screen( place.Entry );
 		tv.SetClass( "active", show );
 		if ( !show )
 		{
@@ -395,6 +395,7 @@ public sealed class CircuitCatalogSheet : Panel
 			return;
 		}
 
+		if ( slider is not null ) { RefreshSize(); return; }
 		CircuitSheetPhrase.Set( tv.AddChild<Label>( "tv-caption" ), "#circuit.setting.tv_scale" );
 		slider = tv.AddChild<SliderControl>( "tv-slider" );
 		slider.ShowTextEntry = false;
@@ -461,6 +462,7 @@ public sealed class CircuitCatalogSheet : Panel
 	{
 		pendingFields = null;
 		settings.DeleteChildren( true );
+		if ( CircuitCatalog.IsExcluded( place.Entry ) ) return;
 		if ( place.Entry == "physics.servo" || place.Entry == "physics.hydraulic" )
 		{
 			var link = settings.AddChild<Panel>( "part-reset" );

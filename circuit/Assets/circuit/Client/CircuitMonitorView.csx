@@ -1,6 +1,7 @@
 /// <summary>Shared by the two local views. No frame data leaves this client.</summary>
 public sealed class CircuitFeedSchedule
 {
+	public Component Viewer;
 	public CircuitMonitorView Primary;
 	public CircuitMonitorView Previous;
 	public double LastAdmission = -1;
@@ -49,6 +50,7 @@ public sealed class CircuitMonitorView
 	Vector3 modelCenter;
 	Vector3 bodySize;
 	double last = -1;
+	double capturedAt = -1;
 
 	public static bool Visible( Vector3 position, Vector3 normal, Vector3 eye, Vector3 forward )
 		=> InView( position, normal, eye, forward, false );
@@ -135,6 +137,11 @@ public sealed class CircuitMonitorView
 
 	public static void Update( CircuitMonitor target )
 	{
+		if ( schedule.Viewer != null )
+		{
+			if ( schedule.Viewer.IsValid() && schedule.Viewer.Active && schedule.Viewer.Scene == Game.ActiveScene ) return;
+			EndViewer( schedule.Viewer );
+		}
 		var slot = Find( target );
 		if ( slot is null && (active.Count >= Limit || target.FeedId == Guid.Empty) ) return;
 		var scene = Game.ActiveScene;
@@ -193,14 +200,9 @@ public sealed class CircuitMonitorView
 		return go;
 	}
 
-	void Open( Model housing )
+	void OpenLens( string key, Vector2 size )
 	{
-		var bounds = housing.Bounds;
-		bodySize = new Vector3( bounds.Size.y, bounds.Size.x, bounds.Size.z );
-		modelCenter = bounds.Center;
-		baseScale = Vector3.One;
-		var size = new Vector2( FeedWidth, FeedHeight );
-		texture = Texture.CreateRenderTarget( "circuit_feed_" + monitor.GameObject.Id.ToString(), ImageFormat.RGBA8888, size );
+		texture = Texture.CreateRenderTarget( "circuit_feed_" + key, ImageFormat.RGBA8888, size );
 		if ( texture is null ) throw new Exception( "Circuit monitor render target unavailable" );
 		lens = LocalObject( "circuit_feed_lens" );
 		camera = lens.AddComponent<CameraComponent>( false );
@@ -215,6 +217,16 @@ public sealed class CircuitMonitorView
 		excluded.Add( "firstperson" );
 		camera.RenderExcludeTags = excluded;
 		lens.Enabled = true;
+	}
+
+	void Open( Model housing )
+	{
+		var bounds = housing.Bounds;
+		bodySize = new Vector3( bounds.Size.y, bounds.Size.x, bounds.Size.z );
+		modelCenter = bounds.Center;
+		baseScale = Vector3.One;
+		var size = new Vector2( FeedWidth, FeedHeight );
+		OpenLens( monitor.GameObject.Id.ToString(), size );
 
 		surface = LocalObject( "circuit_monitor_surface" );
 		surface.Tags.Add( ScreenTag );
@@ -295,6 +307,11 @@ public sealed class CircuitMonitorView
 		var detail = !detailUnavailable && schedule.Primary == this;
 		var fit = Fit( monitor.WorldTransform, baseScale, bodySize, modelCenter );
 		surface.WorldTransform = PicturePose( fit, displayedDetail );
+		Capture( now, detail );
+	}
+
+	void Capture( double now, bool detail )
+	{
 		var due = Ready( now, detail );
 		var otherDue = false;
 		if ( due && schedule.Previous == this && active.Count == Limit )
@@ -309,6 +326,7 @@ public sealed class CircuitMonitorView
 		if ( detail && !detailed && !CaptureDue( now, last, false ) ) return;
 		schedule.Previous = this;
 		schedule.LastCapture = now;
+		capturedAt = now;
 		last = CaptureStamp( now, detailed ? Math.Max( last, schedule.LastDetail ) : last, detailed );
 		if ( detailed ) schedule.LastDetail = last;
 		lens.WorldTransform = source.FeedPose;
@@ -320,6 +338,83 @@ public sealed class CircuitMonitorView
 	{
 		var slot = Find( target );
 		if ( slot is null ) return;
+		Close( slot );
+	}
+
+	// A local viewer borrows the existing two admissions, cadence and capture clock.
+	// No third render target or independent camera schedule is opened.
+	public static void BeginViewer( Component viewer )
+	{
+		if ( !viewer.IsValid() || !viewer.Active || viewer.Scene != Game.ActiveScene || schedule.Viewer == viewer ) return;
+		while ( active.Count > 0 ) Close( active[0] );
+		schedule.Viewer = viewer;
+	}
+
+	public static void EndViewer( Component viewer )
+	{
+		if ( schedule.Viewer != viewer ) return;
+		while ( active.Count > 0 ) Close( active[0] );
+		schedule.Viewer = null;
+	}
+
+	public static bool Live( CircuitFeedCamera feed ) =>
+		feed.IsValid() && feed.Active && !feed.GameObject.IsDestroyed && feed.Scene == Game.ActiveScene &&
+		Connection.Local != null && Connection.Local.Id != Guid.Empty && feed.Owner == Connection.Local &&
+		feed.Broadcasting && feed.HasPose && CircuitField.Uses( feed.GameObject, "cctv" ) &&
+		feed.GameObject.GetComponent<ModelRenderer>()?.Model?.IsError == false;
+
+	int tile;
+	public static Texture ViewerPicture( Component viewer, int index, CircuitFeedCamera feed )
+	{
+		if ( schedule.Viewer != viewer || !viewer.IsValid() || !viewer.Active || viewer.Scene != Game.ActiveScene || index < 0 || index >= Limit ) return null;
+		CircuitMonitorView slot = null;
+		foreach ( var candidate in active )
+			if ( candidate.tile == index ) slot = candidate;
+		if ( !Live( feed ) )
+		{
+			if ( slot != null ) Close( slot );
+			return null;
+		}
+
+		var now = Time.NowDouble;
+		if ( slot != null && (!slot.lens.IsValid() || !slot.camera.IsValid()) )
+		{
+			Close( slot );
+			slot = null;
+		}
+		if ( slot == null )
+		{
+			if ( active.Count >= Limit || !Due( now, schedule.LastAdmission ) ) return null;
+			schedule.LastAdmission = now;
+			slot = new CircuitMonitorView { tile = index, source = feed };
+			active.Add( slot );
+			try
+			{
+				slot.OpenLens( "viewer_" + viewer.GameObject.Id.ToString() + "_" + index, new Vector2( FeedWidth, FeedHeight ) );
+			}
+			catch
+			{
+				Close( slot );
+				throw;
+			}
+		}
+		if ( slot.source != feed )
+		{
+			slot.camera.Enabled = false;
+			slot.hasPicture = false;
+			slot.source = feed;
+		}
+		if ( slot.camera.Enabled && slot.capturedAt != now )
+		{
+			slot.camera.Enabled = false;
+			slot.hasPicture = true;
+		}
+		slot.Capture( now, false );
+		return slot.hasPicture ? slot.texture : null;
+	}
+
+	static void Close( CircuitMonitorView slot )
+	{
 		active.Remove( slot );
 		if ( schedule.Primary == slot ) schedule.Primary = null;
 		if ( schedule.Previous == slot ) schedule.Previous = null;

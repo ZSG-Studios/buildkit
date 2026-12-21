@@ -22,6 +22,7 @@ public static class CircuitChipUploads
 	/// </summary>
 	public static CircuitChipResult Upload( CircuitChipRequest request )
 	{
+		if ( CircuitCatalog.IsExcluded( Entry ) ) return CircuitChipResult.Refuse( "circuit.refuse.unknown_component" );
 		if ( CircuitLimits.IsPendingTarget( request?.Target ) || CircuitLimits.IsPendingRoot( request?.WeldTo ) ) return CircuitChipResult.Refuse( "circuit.refuse.no_target" );
 
 		var refused = Unpack( request, out var bundle, out var code );
@@ -83,6 +84,7 @@ public static class CircuitChipUploads
 	/// </summary>
 	public static CircuitChipResult Check( CircuitChipRequest request )
 	{
+		if ( CircuitCatalog.IsExcluded( Entry ) ) return CircuitChipResult.Refuse( "circuit.refuse.unknown_component" );
 		var refused = Unpack( request, out _, out var code );
 		if ( refused is not null ) return refused;
 
@@ -94,6 +96,7 @@ public static class CircuitChipUploads
 	/// </summary>
 	public static CircuitChipResult Reset( CircuitChipRequest request )
 	{
+		if ( CircuitCatalog.IsExcluded( Entry ) ) return CircuitChipResult.Refuse( "circuit.refuse.unknown_component" );
 		if ( request?.Caller is null ) return CircuitChipResult.Refuse( "circuit.refuse.unavailable" );
 		if ( !request.Target.IsValid() || CircuitLimits.IsPendingTarget( request.Target ) ) return CircuitChipResult.Refuse( "circuit.refuse.no_target" );
 		if ( !Compiles().TryUse( request.Caller.Id, Time.NowDouble, CircuitChipPolicy.Current().CompilesPerSecond ) ) return CircuitChipResult.Refuse( "circuit.refuse.too_fast" );

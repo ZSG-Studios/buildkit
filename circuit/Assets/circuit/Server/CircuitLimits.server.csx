@@ -154,8 +154,18 @@ public static class CircuitLimits
 	{
 		if ( IsPendingRoot( request?.WeldTo ) ) return CircuitHostResult.Refuse( "circuit.refuse.no_target" );
 
+		if ( request?.Caller is not null && CircuitCatalog.IsExcluded( request.Entry ) )
+			return CircuitHostResult.Refuse( "circuit.refuse.unknown_component" );
 		var reason = CheckSpawn( request?.Caller );
 		return reason is null ? CircuitSpawner.Spawn( request ) : CircuitHostResult.Refuse( reason );
+	}
+
+	internal static bool Full( Connection caller, CircuitComponent target )
+	{
+		var max = CircuitPolicy.Current().MaxWiresPerPlayer;
+		if ( max <= 0 || caller is null ) return false;
+		var owner = target.Owner;
+		return Wires( caller ) >= max || (owner is not null && owner.Id != caller.Id && CircuitSystem.WiresOf( owner.Id ) >= max);
 	}
 
 	/// <summary>
@@ -166,9 +176,8 @@ public static class CircuitLimits
 	{
 		if ( IsPendingTarget( request?.Source ) || IsPendingTarget( request?.Target ) ) return CircuitHostResult.Refuse( "circuit.refuse.no_target" );
 
-		var max = CircuitPolicy.Current().MaxWiresPerPlayer;
-		var adding = request?.Target is { } target && target.IsValid() && target.WireInto( request.Input ) is null;
-		if ( max > 0 && adding && request.Caller is not null && Wires( request.Caller ) >= max ) return CircuitHostResult.Refuse( "circuit.refuse.wire_limit" );
+		if ( request?.Target is { } target && target.IsValid() && (request.Combine != 0 || target.WireInto( request.Input ) is null) &&
+			Full( request.Caller, target ) ) return CircuitHostResult.Refuse( "circuit.refuse.wire_limit" );
 
 		var reason = CheckLink( request?.Caller );
 		return reason is null ? CircuitWiring.Link( request ) : CircuitHostResult.Refuse( reason );

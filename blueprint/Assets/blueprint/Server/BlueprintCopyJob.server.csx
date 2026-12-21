@@ -98,6 +98,7 @@ public sealed class BlueprintCopyJob
 	public bool Step( int sliceRoots )
 	{
 		if ( !Current() ) return true;
+		if ( !BlueprintGameItems.Allows( "blueprint" ) ) return Finish( "blueprint.refuse.not_allowed" );
 
 		var policy = BlueprintPolicy.Current();
 		if ( merge is not null && next >= objects.Count ) return CompleteStep( policy );
@@ -182,6 +183,7 @@ public sealed class BlueprintCopyJob
 		if ( !Attached() ) return true;
 		var refused = policy.Allow?.Invoke( owner );
 		if ( !Attached() ) return true;
+		var revision = BlueprintGameItems.Revision();
 		refused ??= Room( policy ) ?? BlueprintServerHost.ContentRefusal( data, policy );
 		if ( refused is not null ) return Finish( refused );
 
@@ -194,6 +196,8 @@ public sealed class BlueprintCopyJob
 		var clip = new BlueprintClip( data, shape );
 		var blocks = clip.Spawner.BuilderBlocks;
 		if ( !Attached() ) return true;
+		if ( revision != BlueprintGameItems.Revision() && !BlueprintCircuitFormat.Allowed( data.Objects ) )
+			return Finish( "blueprint.refuse.not_allowed" );
 		session.Clip = clip;
 
 		if ( send is not null )

@@ -141,13 +141,16 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 
 		RegisterAction( ToolInput.Primary, () => PrimaryHint(), OnPaste );
 		RegisterAction( ToolInput.Secondary, () => CopyHint(), OnCopy );
-		RegisterAction( ToolInput.Reload, () => Holding ? "#blueprint.hint.clear" : null, OnClear );
+		RegisterAction( ToolInput.Reload, () => Holding && BlueprintGameItems.Allows( "blueprint" ) ? "#blueprint.hint.clear" : null, OnClear );
 	}
 
 	/// <summary>
 	/// Builds the blueprint browser, with the tool's settings rows under it.
 	/// </summary>
-	public void BuildSettingsSheet( Panel body ) => BlueprintBrowser.Build( body, this );
+	public void BuildSettingsSheet( Panel body )
+	{
+		if ( BlueprintGameItems.Allows( "blueprint" ) ) BlueprintBrowser.Build( body, this );
+	}
 
 	/// <summary>
 	/// The paste progress ("3/40"), the copy progress ("12/500"), the download progress ("50%"), or how
@@ -159,6 +162,7 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	{
 		get
 		{
+			if ( !BlueprintGameItems.Allows( "blueprint" ) ) return null;
 			if ( IsPasting ) return new ToolStatus( $"{PasteDone}/{PasteTotal}" );
 			if ( IsCopying ) return new ToolStatus( $"{CopyDone}/{CopyTotal}" );
 
@@ -183,12 +187,14 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 
 	string PrimaryHint()
 	{
+		if ( !BlueprintGameItems.Allows( "blueprint" ) ) return null;
 		if ( IsPasting ) return "#blueprint.hint.pasting";
 		return Holding ? "#blueprint.hint.paste" : null;
 	}
 
 	string CopyHint()
 	{
+		if ( !BlueprintGameItems.Allows( "blueprint" ) ) return null;
 		if ( IsCopying ) return "#blueprint.status.copying";
 		return AreaSelect ? "#blueprint.hint.copy_area" : "#blueprint.hint.copy";
 	}
@@ -198,6 +204,11 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	/// </summary>
 	public override void OnControl()
 	{
+		if ( !BlueprintGameItems.Allows( "blueprint" ) )
+		{
+			IsValidState = false;
+			return;
+		}
 		var select = TraceSelect();
 		IsValidState = Holding ? CanPlace( select ) : CanCopy( select );
 
@@ -229,6 +240,7 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	{
 		base.OnUpdate();
 
+		if ( !BlueprintGameItems.Allows( "blueprint" ) ) return;
 		if ( Networking.IsHost ) ShareHostState();
 		if ( IsProxy )
 		{
@@ -268,7 +280,7 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 		if ( !this.IsValid() || previewWait != ticket ) return;
 		previewWait = null;
 		previewTask = null;
-		if ( !Active || GameObject.IsDestroyed || !scene.IsValid() || scene.IsDestroyed ||
+		if ( !BlueprintGameItems.Allows( "blueprint" ) || !Active || GameObject.IsDestroyed || !scene.IsValid() || scene.IsDestroyed ||
 			Scene != scene || IsProxy || (Network.Owner ?? Connection.Local) != owner ||
 			!clipboard.CanPreview( owner ) ) return;
 		clipboard.Ghost.Prepare( revision );
@@ -346,6 +358,7 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	/// </summary>
 	public string Use( string text )
 	{
+		if ( !BlueprintGameItems.Allows( "blueprint" ) ) return "blueprint.refuse.not_allowed";
 		if ( IsProxy ) return "blueprint.refuse.unavailable";
 
 		var data = BlueprintData.Read( text );
@@ -407,7 +420,7 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	[Rpc.Host( NetFlags.OwnerOnly )]
 	void RequestCopy( SelectionPoint point, float yaw, bool area, float areaSize, bool areaConnected )
 	{
-		if ( !FireToolAction( ToolInput.Secondary ) ) return;
+		if ( !BlueprintGameItems.Allows( "blueprint" ) || !FireToolAction( ToolInput.Secondary ) ) return;
 
 		var caller = Rpc.Caller;
 		if ( !point.IsValid() )
@@ -542,7 +555,7 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	[Rpc.Host( NetFlags.OwnerOnly )]
 	public void RequestPaste( SelectionPoint point, float yaw, bool frozen, bool original, bool constraints )
 	{
-		if ( !FireToolAction( ToolInput.Primary ) ) return;
+		if ( !BlueprintGameItems.Allows( "blueprint" ) || !FireToolAction( ToolInput.Primary ) ) return;
 
 		var caller = Rpc.Caller;
 		var hook = BlueprintHost.Hooks().Paste;

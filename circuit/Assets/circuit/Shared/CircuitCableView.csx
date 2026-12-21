@@ -25,14 +25,29 @@ public sealed class CircuitCableView : Component
 		return true;
 	}
 
+	// Legacy input-only calls must never pick a sibling on a combined input.
+	static CircuitWire FindWire( CircuitComponent part, string input, CircuitComponent source, string output )
+	{
+		if ( (source is null) != (output is null) ) return null;
+		CircuitWire found = null;
+		foreach ( var wire in part.Wires )
+		{
+			if ( wire is null || !string.Equals( wire.Input, input, StringComparison.OrdinalIgnoreCase ) ) continue;
+			if ( source is not null && (wire.Source != source || wire.Output != output) ) continue;
+			if ( found is not null ) return null;
+			found = wire;
+		}
+		return found;
+	}
+
 	// The tool checks access on both ends and all supports before calling.
 	// Replace the route only. The wire and its undo identity stay intact.
-	public static bool SetRoute( CircuitComponent part, string input, string snapshot, CircuitRoute route )
+	public static bool SetRoute( CircuitComponent part, string input, string snapshot, CircuitRoute route, CircuitComponent source = null, string output = null )
 	{
 		if ( !Networking.IsHost || !part.IsValid() || part.GameObject.IsDestroyed || Snapshot( part ) != snapshot ||
 			route?.Points is null || route.Points.Count > 16 || !float.IsFinite( route.Width ) ||
 			route.Width < 0.05f || route.Width > 0.8f ) return false;
-		var wire = part.WireInto( input );
+		var wire = FindWire( part, input, source, output );
 		if ( wire is null || !wire.IsLive ) return false;
 		var copy = new CircuitRoute { Paint = wire.Route?.Paint ?? 0, Visible = route.Visible, Width = route.Width };
 		foreach ( var bend in route.Points )
@@ -49,10 +64,10 @@ public sealed class CircuitCableView : Component
 		return true;
 	}
 
-	public static bool SetVisibility( CircuitComponent part, string input, string snapshot, bool visible )
+	public static bool SetVisibility( CircuitComponent part, string input, string snapshot, bool visible, CircuitComponent source = null, string output = null )
 	{
 		if ( !Networking.IsHost || !part.IsValid() || part.GameObject.IsDestroyed || Snapshot( part ) != snapshot ) return false;
-		var wire = part.WireInto( input );
+		var wire = FindWire( part, input, source, output );
 		if ( wire is null || !wire.IsLive ) return false;
 		if ( wire.Route is null ) wire.Route = new CircuitRoute();
 		wire.Route.Visible = visible;

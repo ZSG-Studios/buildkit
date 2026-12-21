@@ -8,9 +8,10 @@ public sealed class CircuitExtensions
 	readonly List<CircuitCatalogEntry> ordered = new();
 	IReadOnlyList<CircuitCatalogEntry> snapshot;
 	int revision;
+	int itemRevision;
 
-	/// <summary>Changes only after a successful addition or removal.</summary>
-	public static int Revision() => registry.revision;
+	/// <summary>Changes when the available catalog changes.</summary>
+	public static int Revision() => registry.revision + CircuitGameItems.Revision();
 
 	/// <summary>Register a component without invoking its factory or loading any assets.</summary>
 	public static bool Register( int version, string id, string title, string category, string icon,
@@ -21,7 +22,7 @@ public sealed class CircuitExtensions
 		if ( version != Version || !ValidId( id ) || create is null || !ValidModel( modelPath ) ||
 			!Label( title, 64 ) || !Label( category, 48 ) || !Token( icon ) ||
 			(!string.IsNullOrEmpty( keywords ) && !Label( keywords, 160 )) ||
-			CircuitCatalog.Find( id ) is not null ) return false;
+			CircuitCatalog.IsExcluded( id ) || CircuitCatalog.Find( id ) is not null ) return false;
 
 		var entry = new CircuitCatalogEntry( id, title, category, icon, create, modelPath, settings, keywords ?? "" );
 		registry.byId.Add( id, entry );
@@ -69,11 +70,15 @@ public sealed class CircuitExtensions
 	/// <summary>Stable menu order, with built-ins first. Never mutate a previously returned list.</summary>
 	public static IReadOnlyList<CircuitCatalogEntry> Snapshot()
 	{
-		if ( registry.snapshot is null )
+		var revision = CircuitGameItems.Revision();
+		if ( registry.snapshot is null || registry.itemRevision != revision )
 		{
 			var entries = new List<CircuitCatalogEntry>();
-			entries.AddRange( CircuitCatalog.Builtins() );
-			entries.AddRange( registry.ordered );
+			foreach ( var entry in CircuitCatalog.Builtins() )
+				if ( !CircuitCatalog.IsExcluded( entry.Id ) ) entries.Add( entry );
+			foreach ( var entry in registry.ordered )
+				if ( !CircuitCatalog.IsExcluded( entry.Id ) ) entries.Add( entry );
+			registry.itemRevision = revision;
 			registry.snapshot = entries.AsReadOnly();
 		}
 		return registry.snapshot;

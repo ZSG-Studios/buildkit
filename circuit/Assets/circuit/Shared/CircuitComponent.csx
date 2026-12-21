@@ -12,6 +12,47 @@
 [Icon( "memory" )]
 public class CircuitComponent : Component
 {
+	string wireLabel = "";
+
+	/// <summary>Optional device name, independent of Chip source and wire topology.</summary>
+	[Property, Hide, Sync( SyncFlags.FromHost )]
+	public string WireLabel
+	{
+		get => wireLabel;
+		set => wireLabel = CleanLabel( value );
+	}
+
+	/// <summary>A paste receives the new object's identity. Never serialize the original ID as a label.</summary>
+	public string WireUUID => GameObject.Id.ToString( "D" );
+
+	/// <summary>Single-line plain text. Keep complete UTF-16 pairs within the 48-unit limit.</summary>
+	public static string CleanLabel( string value )
+	{
+		if ( string.IsNullOrEmpty( value ) ) return "";
+		var text = new System.Text.StringBuilder();
+		var space = false;
+		for ( var i = 0; i < value.Length && text.Length < 48; i++ )
+		{
+			var ch = value[i];
+			if ( char.IsWhiteSpace( ch ) || char.IsControl( ch ) )
+			{
+				space = text.Length > 0;
+				continue;
+			}
+			if ( ch == '<' || ch == '>' || (ch == '#' && text.Length == 0) ||
+				(ch >= '\u202a' && ch <= '\u202e') || (ch >= '\u2066' && ch <= '\u2069') ||
+				ch == '\u200e' || ch == '\u200f' || ch == '\ufeff' || char.IsLowSurrogate( ch ) ) continue;
+			var pair = char.IsHighSurrogate( ch );
+			if ( pair && (i + 1 == value.Length || !char.IsLowSurrogate( value[i + 1] )) ) continue;
+			if ( text.Length + (space ? 1 : 0) + (pair ? 2 : 1) > 48 ) break;
+			if ( space ) text.Append( ' ' );
+			space = false;
+			text.Append( ch );
+			if ( pair ) text.Append( value[++i] );
+		}
+		return text.ToString();
+	}
+
 	CircuitPorts ports;
 	bool dynamicPorts;
 
@@ -207,6 +248,25 @@ public class CircuitComponent : Component
 	[Sync( SyncFlags.FromHost )]
 	public string WireEnds { get; set; } = "";
 
+	/// <summary>One input=mode per combined port. Missing ports are single.</summary>
+	[Sync( SyncFlags.FromHost )]
+	public string WireModes { get; set; } = "";
+
+	public int InputMode( string input )
+	{
+		if ( string.IsNullOrEmpty( input ) ) return CircuitCombine.Single;
+		if ( Networking.IsHost ) return WireInto( input )?.Combine ?? CircuitCombine.Single;
+		if ( string.IsNullOrEmpty( WireModes ) ) return CircuitCombine.Single;
+		foreach ( var item in WireModes.Split( ' ' ) )
+		{
+			if ( item.Length != input.Length + 2 || item[input.Length] != '=' ||
+				!item.StartsWith( input, StringComparison.OrdinalIgnoreCase ) ) continue;
+			var mode = item[input.Length + 1] - '0';
+			if ( mode >= CircuitCombine.Any && mode <= CircuitCombine.Max ) return mode;
+		}
+		return CircuitCombine.Single;
+	}
+
 	/// <summary>
 	/// Whether input <paramref name="inputId"/> has a wire: from <see cref="Wires"/> on the host,
 	/// from the synced <see cref="WiredInputs"/> on clients.
@@ -277,6 +337,9 @@ public class CircuitComponent : Component
 	/// </summary>
 	public bool Accept( string inputId, CircuitValue value )
 	{
+		// Native signal setters (including expandable gates) must not replace a
+		// named reduction with an individual reading. Singles keep their fast path.
+		if ( !string.IsNullOrEmpty( WireModes ) && InputMode( inputId ) != CircuitCombine.Single ) return false;
 		var port = Ports.FindInput( inputId );
 		if ( port is null || value is null ) return false;
 
@@ -536,7 +599,7 @@ public class CircuitComponent : Component
 		{
 			// Claim the attempt before calling addon code, even on rejection or re-entry.
 			extensionChecked = true;
-			var entry = CircuitExtensions.Find( CatalogId );
+			var entry = CircuitCatalog.IsExcluded( CatalogId ) ? null : CircuitExtensions.Find( CatalogId );
 			if ( entry is not null )
 			{
 				if ( CircuitExtensions.MatchesRestored( entry, this ) ) extensionRegistration = entry;

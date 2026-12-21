@@ -31,6 +31,8 @@ public static class BuildkitTvBlueprintTests
 			check.True( (back - surface.Position).Length < 0.02f, "back of resized TV sits on the requested surface" );
 			var scale = go.WorldScale;
 			var camera = (CircuitFeedCamera)rig.Circuit( "display.camera", Vector3.Zero, "bk_tv_camera" );
+			camera.AimOffset = Rotation.FromYaw( 32f );
+			camera.WireLabel = "North camera";
 			var power = (CircuitConstant)rig.Circuit( "input.constant", new Vector3( 0, 96, 0 ), "bk_tv_power" );
 			power.Message = "TV standby";
 			power.Value = 0;
@@ -63,6 +65,14 @@ public static class BuildkitTvBlueprintTests
 			check.True( control.Message == "TV standby" && control.Value == 0 && feed.WireInto( "Off" )?.Source == control &&
 				copy.WireInto( "Camera" )?.Source == feed && Live( copy, feed, rig.Caller ), "settings and both wires remap" );
 
+			check.True( feed.WireLabel == "North camera" && feed.WireUUID != camera.WireUUID &&
+				(feed.AimOffset.Forward - camera.AimOffset.Forward).Length < 0.001f,
+				"pasted camera retains label and aim with a fresh UUID" );
+			var placedRotation = feed.WorldRotation;
+			feed.WorldRotation = Rotation.FromYaw( 70f ) * placedRotation;
+			check.True( (feed.PhysicalLens().Rotation.Forward - feed.WorldRotation * camera.AimOffset.Forward).Length < 0.001f,
+				"aim follows the pasted housing when rotated" );
+			feed.WorldRotation = placedRotation;
 			power.Value = 1;
 			CircuitSystem.Step( 0 );
 			check.True( tv.FeedId == Guid.Empty && Live( copy, feed, rig.Caller ), "original switch affects only original" );

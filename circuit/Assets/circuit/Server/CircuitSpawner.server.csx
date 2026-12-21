@@ -94,7 +94,7 @@ public static class CircuitSpawner
 				!part.IsValid() || part.GameObject != go || !part.Enabled ||
 				go.Components.GetAll<CircuitComponent>( FindMode.EverythingInSelf ).Count() != 1 ) return null;
 			part.CatalogId = entry.Id;
-			if ( part.Ports is null || go.IsDestroyed || !part.BindFreshExtension( entry ) ) return null;
+			if ( part.Ports is null || go.IsDestroyed || !CircuitCatalog.Allowed( part ) || !part.BindFreshExtension( entry ) ) return null;
 			return part;
 		}
 		catch { return null; }

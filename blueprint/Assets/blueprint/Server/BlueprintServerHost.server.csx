@@ -180,7 +180,11 @@ public static class BlueprintServerHost
 	{
 		var policy = BlueprintPolicy.Current();
 		var refused = CheckCaller( caller, policy );
-		if ( refused is not null ) return BlueprintResult.Refuse( refused );
+		if ( refused is not null )
+		{
+			if ( !BlueprintGameItems.Allows( "blueprint" ) ) BlueprintCallers.DropUpload( caller );
+			return BlueprintResult.Refuse( refused );
+		}
 
 		var session = BlueprintCallers.For( caller );
 		var upload = session.Upload;
@@ -410,12 +414,14 @@ public static class BlueprintServerHost
 	{
 		if ( data.Count > policy.MaxObjects || data.TotalObjects > policy.MaxTotalObjects ) return "blueprint.refuse.too_many";
 		if ( data.Packages.Count > policy.MaxPackages ) return "blueprint.refuse.too_many_packages";
+		if ( !BlueprintCircuitFormat.Allowed( data.Objects ) ) return "blueprint.refuse.not_allowed";
 		return null;
 	}
 
 	static string CheckCaller( Connection caller, BlueprintPolicy policy )
 	{
 		if ( caller is null ) return "blueprint.refuse.unavailable";
+		if ( !BlueprintGameItems.Allows( "blueprint" ) ) return "blueprint.refuse.not_allowed";
 		return policy.Allow?.Invoke( caller );
 	}
 }

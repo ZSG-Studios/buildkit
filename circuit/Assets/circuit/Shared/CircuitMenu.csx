@@ -3,6 +3,16 @@ public static class CircuitMenu
 {
 	public static string Family( string id )
 	{
+		var family = DefaultFamily( id );
+		if ( !CircuitCatalog.IsExcluded( family ) ) return family;
+		// Keep allowed modes reachable when their usual menu row is vetoed.
+		foreach ( var entry in CircuitCatalog.All() )
+			if ( DefaultFamily( entry.Id ) == family ) return entry.Id;
+		return family;
+	}
+
+	static string DefaultFamily( string id )
+	{
 		switch ( id )
 		{
 			case "input.numpad_output": return "input.numpad";
@@ -20,7 +30,7 @@ public static class CircuitMenu
 		}
 	}
 
-	public static bool Visible( string id ) => id != "chip" && id != "control.fading_door" && id == Family( id );
+	public static bool Visible( string id ) => !CircuitCatalog.IsExcluded( id ) && id != "chip" && id != "control.fading_door" && id == Family( id );
 
 	public static string Mode( string id )
 	{
@@ -36,7 +46,7 @@ public static class CircuitMenu
 			case "display.monitor": return "#circuit.mode.monitor";
 			case "display.gauge":
 			case "display.graph":
-			case "display.progress": return CircuitCatalog.Find( id ).Title;
+			case "display.progress": return CircuitCatalog.Find( id )?.Title;
 			default: return null;
 		}
 	}

@@ -51,8 +51,8 @@ public sealed class CircuitWireInk
 				Sources.Add( new CircuitWireInkSource { Source = source, Paint = paint } );
 		}
 
-		// WireSources collapses parallel connections. Count only distinct incoming
-		// ports on existing source rows, never add a source from WireEnds.
+		// WireSources collapses parallel connections. Count each source/output/input triple once.
+		// A bent sibling must not hide a straight wire feeding the same input.
 		if ( string.IsNullOrEmpty( ends ) || Sources.Count == 0 ) return;
 		var inputs = new List<CircuitWireEnd>();
 		CircuitWireEnds.Parse( ends, true, inputs );
@@ -60,7 +60,8 @@ public sealed class CircuitWireInk
 		var seen = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
 		foreach ( var input in inputs )
 		{
-			if ( string.IsNullOrEmpty( input.OtherPort ) || !Guid.TryParse( input.OtherId, out var id ) || !seen.Add( input.Port ) ) continue;
+			if ( string.IsNullOrEmpty( input.OtherPort ) || !Guid.TryParse( input.OtherId, out var id ) ||
+				!seen.Add( $"{id:N}/{input.OtherPort}/{input.Port}" ) ) continue;
 			foreach ( var row in Sources )
 			{
 				if ( row.Source != id ) continue;

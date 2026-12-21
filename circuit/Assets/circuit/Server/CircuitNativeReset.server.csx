@@ -53,6 +53,7 @@ public static class CircuitNativeReset
 		var input = target.Ports.FindInput( wire.Input );
 		if ( loss is not null && !loss.Add( source, output?.Id, target, input?.Id, false ) ) return;
 		Field( fields, wire.ResetId.ToString() );
+		Field( fields, wire.Combine.ToString() );
 		Identity( fields, source );
 		Field( fields, wire.Output );
 		Field( fields, output?.Label );

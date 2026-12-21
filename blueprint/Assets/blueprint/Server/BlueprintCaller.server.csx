@@ -116,6 +116,11 @@ public static class BlueprintCallers
 {
 	static readonly Dictionary<Guid, BlueprintCaller> sessions = new();
 
+	internal static void DropUpload( Connection caller )
+	{
+		if ( caller is not null && sessions.TryGetValue( caller.Id, out var session ) ) session.Upload.Reset();
+	}
+
 	// A replacement runner may already own this caller's next job.
 	internal static void DetachPastes( object token )
 	{

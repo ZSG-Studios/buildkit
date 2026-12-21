@@ -223,6 +223,8 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		FirePostToolAction( ToolInput.Primary );
 	}
 	public bool VisibleCable { get; set; }
+	public bool Advanced { get; set; }
+	public int Combine { get; set; }
 	public bool SnapRoute { get; set; }
 	public float CableWidth { get; set; } = 0.2f;
 	readonly List<GameObject> anchors = new();
@@ -233,6 +235,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 	string editEnds;
 	string editShape;
 	CircuitComponent editSource;
+	string originalOutput;
 	string targetSnapshot;
 	int originalPaint;
 	public CircuitComponent EditFrom { get; private set; }
@@ -292,16 +295,28 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 	}
 
 	public bool EditRoute( CircuitComponent target, string input, string snapshot )
+		=> EditRoute( target, input, snapshot, null, null );
+
+	public bool EditRoute( CircuitComponent target, string input, string snapshot, CircuitComponent source, string output )
 	{
 		if ( Matching || Connecting || !target.IsValid() || CircuitCableView.Snapshot( target ) != snapshot || !target.IsWired( input ) ) return false;
 		var port = target.Ports.FindInput( input );
 		CircuitWireEnds.Parse( target.WireEnds, true, listingScratch );
-		var end = listingScratch.FirstOrDefault( x => x.Port == input );
+		var exact = source is not null || output is not null;
+		if ( exact && (!Available( source ) || string.IsNullOrEmpty( output )) ) return false;
+		CircuitWireEnd end = null;
+		foreach ( var row in listingScratch )
+		{
+			if ( row.Port != input ) continue;
+			if ( exact && (row.OtherPort != output || !Guid.TryParse( row.OtherId, out var other ) || other != source.GameObject.Id) ) continue;
+			if ( end is not null ) return false;
+			end = row;
+		}
 		if ( port is null || end is null || !Guid.TryParse( end.OtherId, out var id ) ) return false;
 		if ( !CircuitWireRegistry.State().Single.TryGetValue( id, out var origin ) || !Available( origin ) ||
-			!Available( target ) || origin.Ports.FindOutput( end.OtherPort ) is null ) return false;
+			(exact && origin != source) || !Available( target ) || origin.Ports.FindOutput( end.OtherPort ) is null ) return false;
 		var view = target.GameObject.GetComponent<CircuitCableView>();
-		var path = view.IsValid() ? view.Paths?.FirstOrDefault( x => x?.Input == input ) : null;
+		var path = view.IsValid() ? view.Paths?.FirstOrDefault( x => x?.Input == input && x.Source == origin && x.Output == end.OtherPort ) : null;
 		if ( path is not null && (path.Route is null || !path.Source.IsValid() || path.Source != origin || path.Output != end.OtherPort) ) return false;
 		var route = path?.Route;
 		if ( route is not null && (route.Points is null || route.Points.Count > 16 || route.Points.Any( x => x is null )) ) return false;
@@ -311,6 +326,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		editEnds = snapshot;
 		editShape = Shape( route );
 		editSource = origin;
+		originalOutput = end.OtherPort;
 		originalPaint = original;
 		editPaint = original;
 		EditFrom = origin;
@@ -387,13 +403,72 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 			bends.Reverse();
 			anchors.Reverse();
 			Rewire( pendingPart, EditFrom, EditTo,
-				new string[] { pendingPort.Id, editEnds, editShape, EditOutput, EditInput, targetSnapshot },
+				new string[] { pendingPort.Id, editEnds, editShape, EditOutput, EditInput, targetSnapshot, editSource.Id.ToString(), originalOutput },
 				++undoGroup, originalPaint, editPaint, VisibleCable, CableWidth, anchors.ToArray(), bends.ToArray() );
 		}
 		finally
 		{
 			ClearPending();
 		}
+	}
+
+	/// <summary>Queue an edit for precisely the device and prior label shown by the sheet.</summary>
+	public bool Rename( CircuitComponent part, string expected, string value )
+	{
+		if ( !Active || IsProxy || !Available( part ) || expected == null || expected != part.WireLabel ||
+			value == null || value.Length > 256 ) return false;
+		var label = CircuitComponent.CleanLabel( value );
+		if ( label == expected ) return false;
+		RenameDevice( part, part.Id, part.GameObject.Id, expected, label );
+		return true;
+	}
+
+	bool LabelMatches( CircuitComponent part, Guid componentId, Guid objectId, string expected ) =>
+		Available( part ) && part.Id == componentId && part.GameObject.Id == objectId &&
+		part.WireLabel == expected && CircuitWireRegistry.State().Single.TryGetValue( objectId, out var current ) &&
+		current == part;
+
+	bool LabelOwner( CircuitComponent part, Connection caller ) =>
+		Active && Player.IsValid() && Player.Active && Player.Network.Owner == caller &&
+		Connection.Find( caller.Id ) == caller && part.Owner == caller && Editable( part.GameObject );
+
+	[Rpc.Host( NetFlags.OwnerOnly )]
+	public void RenameDevice( Component target, Guid componentId, Guid objectId, string expected, string value )
+	{
+		var caller = Rpc.Caller;
+		if ( caller == null || !Active ) return;
+		var part = target as CircuitComponent;
+		if ( expected == null || expected.Length > 48 || value == null || value.Length > 48 ||
+			value != CircuitComponent.CleanLabel( value ) || !LabelMatches( part, componentId, objectId, expected ) )
+		{
+			CircuitFixedNotice.Send( caller, "circuit.refuse.stale_preview" );
+			return;
+		}
+		if ( value == expected ) return;
+		if ( !LabelOwner( part, caller ) )
+		{
+			CircuitRefuse.Send( caller, "circuit.refuse.not_yours" );
+			return;
+		}
+		if ( !FireToolAction( ToolInput.Primary, true ) ) return;
+		if ( !LabelMatches( part, componentId, objectId, expected ) )
+		{
+			CircuitFixedNotice.Send( caller, "circuit.refuse.stale_preview" );
+			return;
+		}
+		if ( !LabelOwner( part, caller ) || CircuitHost.Hooks().CanBuild?.Invoke( caller, part.GameObject ) != true )
+		{
+			CircuitRefuse.Send( caller, "circuit.refuse.not_yours" );
+			return;
+		}
+		// Both the tool event and the optional build veto can synchronously change the target.
+		if ( !LabelMatches( part, componentId, objectId, expected ) || !LabelOwner( part, caller ) )
+		{
+			CircuitFixedNotice.Send( caller, "circuit.refuse.stale_preview" );
+			return;
+		}
+		part.WireLabel = value;
+		FirePostToolAction( ToolInput.Primary );
 	}
 
 	bool Editable( GameObject go ) => go.IsValid() && !go.IsDestroyed && go.Scene == Scene && go.Active &&
@@ -406,14 +481,16 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 	{
 		if ( Rpc.Caller is null || !FireToolAction( ToolInput.Primary ) ) return;
 		if ( original is not CircuitComponent old || from is not CircuitComponent source || to is not CircuitComponent target ||
-			!Available( old ) || !Available( source ) || !Available( target ) || receipt is null || receipt.Length != 6 ||
+			!Available( old ) || !Available( source ) || !Available( target ) || receipt is null || receipt.Length != 8 ||
+			!Guid.TryParse( receipt[6], out var originalId ) || string.IsNullOrEmpty( receipt[7] ) ||
 			string.IsNullOrEmpty( receipt[0] ) || string.IsNullOrEmpty( receipt[3] ) || string.IsNullOrEmpty( receipt[4] ) ||
 			oldPaint < 0 || oldPaint > 9 )
 		{
 			CircuitFixedNotice.Send( Rpc.Caller, "circuit.refuse.stale_preview" );
 			return;
 		}
-		var wire = old.WireInto( receipt[0] );
+		var wire = old.Wires.FirstOrDefault( x => x is not null && x.Input == receipt[0] &&
+			x.Output == receipt[7] && x.Source.IsValid() && x.Source.Id == originalId );
 		if ( wire is null || !wire.IsLive || !Available( wire.Source as CircuitComponent ) )
 		{
 			CircuitFixedNotice.Send( Rpc.Caller, "circuit.refuse.stale_preview" );
@@ -434,6 +511,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		var result = CircuitHost.Hooks().Rewire?.Invoke( new CircuitRewireRequest
 		{
 			Caller = Rpc.Caller, OriginalTarget = old, OriginalInput = receipt[0],
+			OriginalSource = wire.Source as CircuitComponent, OriginalOutput = wire.Output,
 			Snapshot = receipt[1], Shape = receipt[2], OriginalPaint = oldPaint,
 			Source = source, Output = receipt[3], Target = target, Input = receipt[4],
 			TargetSnapshot = receipt[5], Path = route, Group = group
@@ -601,8 +679,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 
 	/// <summary>
 	/// Where the aimed port's wires go, one line: "A ← gate.add/Out" for an input, "Out →
-	/// lamp/A" for an output, ends joined with commas. The part name is its catalogue id (status
-	/// text isn't translated); the settings pane resolves it to the part's name.
+	/// lamp/A" for an output, ends joined with commas. Labels include a short device ID.
 	/// </summary>
 	public static string Listing( string ends, string portId, bool input, List<CircuitWireEnd> scratch )
 	{
@@ -623,7 +700,12 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 	}
 
 	/// <summary>
-	/// The other end's part as the listing names it: its catalogue id, or the object's name.
+	/// Short ID distinguishes equal user names. The sheet exposes the full UUID.
+	/// </summary>
+	static string DeviceName( CircuitComponent part ) => $"{part.WireLabel} [{part.WireUUID.Substring( 0, 8 )}]";
+
+	/// <summary>
+	/// Use a device label when set. Keep the catalogue fallback for unnamed parts.
 	/// </summary>
 	public static string PartName( string objectId )
 	{
@@ -633,9 +715,10 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		if ( go is null || go.IsDestroyed ) return "?";
 
 		var component = go.Components.Get<CircuitComponent>( FindMode.EverythingInSelf );
+		if ( component.IsValid() && !string.IsNullOrEmpty( component.WireLabel ) ) return DeviceName( component );
 		if ( component.IsValid() && !string.IsNullOrEmpty( component.CatalogId ) ) return component.CatalogId;
 
-		return go.Name;
+		return CircuitComponent.CleanLabel( go.Name );
 	}
 
 	/// <summary>
@@ -910,15 +993,21 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 			return false;
 		}
 
+		if ( !CircuitCombine.Valid( Combine, input ) )
+		{
+			CircuitNotice.Show( "circuit.refuse.combine" );
+			return false;
+		}
+
 		undoGroup++;
 		DropLost();
 		if ( VisibleCable || bends.Count != 0 )
 		{
 			if ( pendingPort.IsInput ) { anchors.Reverse(); bends.Reverse(); }
-			LinkPath( source, outputId, target, inputId, undoGroup, WirePaint, VisibleCable, CableWidth, anchors.ToArray(), bends.ToArray() );
+			LinkPath( source, outputId, target, inputId, undoGroup, WirePaint, VisibleCable, CableWidth, anchors.ToArray(), bends.ToArray(), Combine );
 		}
-		else if ( WirePaint == 0 ) Link( source, outputId, target, inputId, undoGroup );
-		else LinkPainted( source, outputId, target, inputId, undoGroup, WirePaint );
+		else if ( WirePaint == 0 && Combine == CircuitCombine.Single ) Link( source, outputId, target, inputId, undoGroup );
+		else LinkPainted( source, outputId, target, inputId, undoGroup, WirePaint, Combine );
 		ClearPending();
 		return true;
 	}
@@ -941,6 +1030,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		editShape = null;
 		editEnds = null;
 		editSource = null;
+		originalOutput = null;
 		targetSnapshot = null;
 		EditFrom = null;
 		EditTo = null;
@@ -967,7 +1057,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 
 		var output = pendingPort.IsInput ? port : pendingPort;
 		var input = pendingPort.IsInput ? pendingPort : port;
-		return CircuitPort.Compatible( output, input );
+		return CircuitPort.Compatible( output, input ) && CircuitCombine.Valid( Combine, input );
 	}
 
 	void SetAimed( CircuitComponent component )
@@ -1052,9 +1142,29 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		if ( Connecting ) { if ( !overCards ) AddBend(); return; }
 		if ( !directPort || pickedMarker is null || !markerPart.IsValid() ) return;
 
-		if ( CanForget() ) ForgetInput( markerPart, pickedMarker.Port.Id );
-		else if ( pickedMarker.Port.IsInput ) Unlink( markerPart, pickedMarker.Port.Id );
-		else Unwire( markerPart, pickedMarker.Port.Id );
+		var port = pickedMarker.Port;
+		if ( CanForget() ) { ForgetInput( markerPart, port.Id ); return; }
+		CircuitWireEnds.Parse( markerPart.WireEnds, port.IsInput, listingScratch );
+		CircuitWireEnd selected = null;
+		foreach ( var row in listingScratch )
+		{
+			if ( row.Port != port.Id ) continue;
+			if ( selected is not null )
+			{
+				CircuitNotice.Show( "circuit.refuse.multiple" );
+				return;
+			}
+			selected = row;
+		}
+		if ( selected is null ) return;
+		if ( !Guid.TryParse( selected.OtherId, out var id ) ||
+			!CircuitWireRegistry.State().Single.TryGetValue( id, out var other ) || !Available( other ) )
+		{
+			CircuitNotice.Show( "circuit.refuse.stale_preview" );
+			return;
+		}
+		if ( port.IsInput ) Disconnect( markerPart, port.Id, CircuitCableView.Snapshot( markerPart ), other, selected.OtherPort );
+		else Disconnect( other, selected.OtherPort, CircuitCableView.Snapshot( other ), markerPart, port.Id );
 	}
 
 	/// <summary>
@@ -1070,6 +1180,8 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 			var listing = shown.IsValid() && shown == markerPart && pickedMarker is not null
 				? Listing( markerPart.WireEnds ?? "", pickedMarker.Port.Id, pickedMarker.Port.IsInput, listingScratch )
 				: null;
+			if ( shown.IsValid() && !string.IsNullOrEmpty( shown.WireLabel ) )
+				return new ToolStatus( DeviceName( shown ), listing, shown.Readout );
 			return new ToolStatus( listing, null, shown.IsValid() ? shown.Readout : null );
 		}
 	}
@@ -1086,17 +1198,17 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 	}
 
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	public void LinkPainted( Component source, string output, Component target, string input, int group, int paint )
+	public void LinkPainted( Component source, string output, Component target, string input, int group, int paint, int combine = 0 )
 	{
-		CommitLink( source, output, target, input, group, paint );
+		CommitLink( source, output, target, input, group, paint, null, combine );
 	}
 
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	public void LinkPath( Component source, string output, Component target, string input, int group, int paint, bool visible, float width, GameObject[] objects, Vector3[] offsets )
+	public void LinkPath( Component source, string output, Component target, string input, int group, int paint, bool visible, float width, GameObject[] objects, Vector3[] offsets, int combine = 0 )
 	{
 		var route = CheckedRoute( objects, offsets, visible, width, paint );
 		if ( route is null ) return;
-		CommitLink( source, output, target, input, group, paint, route );
+		CommitLink( source, output, target, input, group, paint, route, combine );
 	}
 
 	CircuitRoute CheckedRoute( GameObject[] objects, Vector3[] offsets, bool visible, float width, int paint )
@@ -1114,7 +1226,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		return route;
 	}
 
-	void CommitLink( Component source, string output, Component target, string input, int group, int paint, CircuitRoute route = null )
+	void CommitLink( Component source, string output, Component target, string input, int group, int paint, CircuitRoute route = null, int combine = 0 )
 	{
 		if ( !FireToolAction( ToolInput.Primary ) ) return;
 
@@ -1132,7 +1244,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		}
 
 		var link = CircuitHost.Hooks().Link;
-		var result = link is null ? CircuitHostResult.Refuse( "circuit.refuse.unavailable" ) : link( new CircuitLinkRequest { Caller = caller, Source = from, Output = output, Target = to, Input = input, Group = group, WirePaint = paint, Path = route } );
+		var result = link is null ? CircuitHostResult.Refuse( "circuit.refuse.unavailable" ) : link( new CircuitLinkRequest { Caller = caller, Source = from, Output = output, Target = to, Input = input, Group = group, WirePaint = paint, Path = route, Combine = combine } );
 		if ( !result.Ok )
 		{
 			CircuitFixedNotice.Send( caller, result.Reason );
@@ -1147,7 +1259,42 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 	}
 
 	/// <summary>
-	/// Removes the wire into <c>target.input</c> on the host (right-click on an input).
+	/// Disconnect only the selected pair, even if other wires share either end.
+	/// </summary>
+	public void Disconnect( CircuitComponent target, string input, string snapshot, CircuitComponent source, string output )
+	{
+		if ( Matching || Connecting || !Available( target ) || !Available( source ) ) return;
+		DisconnectExact( target, input, snapshot, source, output );
+	}
+
+	[Rpc.Host( NetFlags.OwnerOnly )]
+	public void DisconnectExact( Component target, string input, string snapshot, Component source, string output )
+	{
+		var caller = Rpc.Caller;
+		if ( caller is null || !FireToolAction( ToolInput.Secondary ) ) return;
+		if ( target is not CircuitComponent to || source is not CircuitComponent from || !Available( to ) || !Available( from ) ||
+			string.IsNullOrEmpty( input ) || string.IsNullOrEmpty( output ) || CircuitCableView.Snapshot( to ) != snapshot )
+		{
+			CircuitFixedNotice.Send( caller, "circuit.refuse.stale_preview" );
+			return;
+		}
+		if ( !Editable( to.GameObject ) || !Editable( from.GameObject ) )
+		{
+			CircuitRefuse.Send( caller, "circuit.refuse.not_yours" );
+			return;
+		}
+		var unlink = CircuitHost.Hooks().UnlinkExact;
+		var reason = unlink is null ? "circuit.refuse.unavailable" : unlink( new CircuitRewireRequest
+		{
+			Caller = caller, OriginalTarget = to, OriginalInput = input, Snapshot = snapshot,
+			OriginalSource = from, OriginalOutput = output
+		} );
+		if ( reason is not null ) { CircuitFixedNotice.Send( caller, reason ); return; }
+		FirePostToolAction( ToolInput.Secondary );
+	}
+
+	/// <summary>
+	/// Removes a wire by input only when the host can resolve a unique connection.
 	/// </summary>
 	[Rpc.Host( NetFlags.OwnerOnly )]
 	public void Unlink( Component target, string input )
@@ -1179,8 +1326,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 	}
 
 	/// <summary>
-	/// Removes every wire leaving <c>source.output</c> on the host (right-click on an output):
-	/// one click takes the whole port's wires off.
+	/// Requests removal by output. Interactive clicks use the exact endpoint pair.
 	/// </summary>
 	[Rpc.Host( NetFlags.OwnerOnly )]
 	public void Unwire( Component source, string output )

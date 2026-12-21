@@ -30,6 +30,8 @@ public static class CircuitChipEntityLib
 		t.Method( "e", "angVel", "", "v", ( r, a ) => Body( E( a ) )?.AngularVelocity ?? Vector3.Zero );
 		t.Method( "e", "mass", "", "n", ( r, a ) => (double)(Body( E( a ) )?.Mass ?? 0) );
 		t.Method( "e", "name", "", "s", ( r, a ) => E( a ).IsValid() ? E( a ).Name : "" );
+		t.Method( "e", "wireName", "", "s", ( r, a ) => WirePart( E( a ) )?.WireLabel ?? "" );
+		t.Method( "e", "wireUUID", "", "s", ( r, a ) => WirePart( E( a ) )?.WireUUID ?? "" );
 		t.Method( "e", "isPlayer", "", "n", ( r, a ) => CircuitChipValues.Bool( E( a ).IsValid() && E( a ).Components.Get<Player>() is not null ) );
 		t.Method( "e", "owner", "", "e", ( r, a ) => E( a ).IsValid() ? CircuitChipSystem.PlayerObject( CircuitChipSystem.OwnerOf( E( a ) ) ) : null );
 		t.Method( "e", "toWorld", "v", "v", ( r, a ) => E( a ).IsValid() ? E( a ).WorldTransform.PointToWorld( (Vector3)a[1] ) : Vector3.Zero );
@@ -42,6 +44,13 @@ public static class CircuitChipEntityLib
 	}
 
 	static GameObject E( object[] a ) => a[0] as GameObject;
+
+	static CircuitComponent WirePart( GameObject entity )
+	{
+		if ( !entity.IsValid() ) return null;
+		var part = entity.Components.Get<CircuitComponent>( FindMode.EverythingInSelf );
+		return part.IsValid() ? part : null;
+	}
 
 	/// <summary>
 	/// The physics body of <paramref name="entity"/> (its own or an ancestor's), or null.

@@ -100,11 +100,127 @@ public sealed class CircuitSpawnTool : ToolMode, ICustomSettingsSheet
 		else if ( CircuitExtensions.Find( place.Entry ) is not null ) place.District = 0;
 	}
 
+	readonly CircuitCameraView cameraView = new();
+	Guid requestCamera;
+	Guid pendingRoot;
+	double waitUntil;
+	bool primaryReleased;
+	CircuitFeedCamera granted;
+	Guid grant;
+	Connection recipient;
+
+	public bool AimingCamera => cameraView.Active;
+	public CircuitFeedCamera AimCamera { get; private set; }
+	public Rotation AimRotation => cameraView.Direction;
+	public override bool AbsorbMouseInput => AimingCamera;
+
+	protected override void OnDestroy()
+	{
+		ClearCamera();
+		base.OnDestroy();
+	}
+
+	void ClearCamera()
+	{
+		grant = Guid.Empty;
+		recipient = null;
+		granted = null;
+		CloseView();
+	}
+
+	void CloseView()
+	{
+		requestCamera = Guid.Empty;
+		pendingRoot = Guid.Empty;
+		primaryReleased = false;
+		AimCamera = null;
+		cameraView.End();
+	}
+
+	// Only a completed camera placement can issue a grant. Never accept a
+	// client-selected target on commit, even if the player owns another feed.
+	[Rpc.Host( NetFlags.OwnerOnly )]
+	public void PlaceCamera( SelectionPoint point, string settings, int district, Guid nonce )
+	{
+		var caller = Rpc.Caller;
+		if ( !Active || caller is null || nonce == Guid.Empty ) return;
+		grant = Guid.Empty;
+		granted = null;
+		recipient = null;
+		var feed = place.Spawn( point, "display.camera", settings, Wiring(), 1f, district ) as CircuitFeedCamera;
+		if ( Active && feed.IsValid() && feed.Active && !feed.GameObject.IsDestroyed && feed.Owner == caller )
+		{
+			granted = feed;
+			recipient = caller;
+			grant = nonce;
+			CameraPlaced( nonce, feed.GameObject.Id );
+		}
+		else CameraPlaced( nonce, Guid.Empty );
+	}
+
+	[Rpc.Owner( NetFlags.HostOnly )]
+	public void CameraPlaced( Guid nonce, Guid root )
+	{
+		if ( nonce == Guid.Empty || requestCamera != nonce || pendingRoot != Guid.Empty ) return;
+		if ( root == Guid.Empty ) { CloseView(); return; }
+		pendingRoot = root;
+	}
+
+	[Rpc.Host( NetFlags.OwnerOnly )]
+	public void FinishCamera( Guid nonce, bool save, Rotation direction )
+	{
+		var caller = Rpc.Caller;
+		if ( caller is null || caller != recipient || nonce == Guid.Empty || nonce != grant ) return;
+		var feed = granted;
+		granted = null;
+		grant = Guid.Empty;
+		recipient = null;
+		if ( !save || !Active ) return;
+		if ( !feed.IsValid() || !Offers( "display.camera" ) || !feed.SetAim( caller, direction ) )
+			CircuitRefuse.Send( caller, "circuit.refuse.no_target" );
+	}
+
+	void LeaveCamera( bool save )
+	{
+		var nonce = requestCamera;
+		var direction = cameraView.Direction;
+		CloseView();
+		FinishCamera( nonce, save, direction );
+	}
+
+	void ControlCamera()
+	{
+		IsValidState = false;
+		if ( IsProxy || !Player.IsValid() || !Player.IsLocalPlayer ) { CloseView(); return; }
+		if ( Entry != "display.camera" || place.Editing || place.Linking || !Offers( Entry ) ||
+			Game.IsMainMenuVisible || InspectCursor.IsOpen || Input.Pressed( "attack2" ) || Input.Pressed( "reload" ) )
+		{
+			LeaveCamera( false );
+			return;
+		}
+		if ( !Input.Down( "attack1" ) ) primaryReleased = true;
+		if ( AimCamera is null )
+		{
+			// The authenticated receipt can arrive before the networked root or its owner.
+			if ( Time.NowDouble >= waitUntil ) { LeaveCamera( false ); return; }
+			if ( pendingRoot == Guid.Empty ) return;
+			var root = CircuitWireRegistry.Find( pendingRoot );
+			if ( !root.IsValid() || root.IsDestroyed ) return;
+			var feed = root.GetComponent<CircuitFeedCamera>();
+			if ( !feed.IsValid() || !feed.Active || feed.Owner is null ) return;
+			if ( !cameraView.Begin( feed ) ) { LeaveCamera( false ); return; }
+			AimCamera = feed;
+			return;
+		}
+		if ( !cameraView.Update() ) { LeaveCamera( false ); return; }
+		if ( primaryReleased && Input.Pressed( "attack1" ) ) LeaveCamera( true );
+	}
+
 	CircuitComponent controller;
 	Guid highlighted;
-	string ReadPrimaryHint() => place.Linking ? (controller.IsValid() ? actionCaptions.For( this, "#circuit.hint.toggle_target" ) : actionCaptions.For( this, "#circuit.hint.select_controller" )) : place.Editing ? (place.Preview.Waiting ? actionCaptions.For( this, "#circuit.edit.confirm" ) : actionCaptions.For( this, "#circuit.hint.edit" )) : "#circuit.hint.place";
-	string ReadSecondaryHint() => "#circuit.hint.copy";
-	string ReadReloadHint() => place.Editing ? actionCaptions.For( this, "#circuit.edit.cancel" ) : ResetHint;
+	string ReadPrimaryHint() => AimingCamera ? "#circuit.camera.set" : place.Linking ? (controller.IsValid() ? actionCaptions.For( this, "#circuit.hint.toggle_target" ) : actionCaptions.For( this, "#circuit.hint.select_controller" )) : place.Editing ? (place.Preview.Waiting ? actionCaptions.For( this, "#circuit.edit.confirm" ) : actionCaptions.For( this, "#circuit.hint.edit" )) : "#circuit.hint.place";
+	string ReadSecondaryHint() => AimingCamera ? "#circuit.camera.leave" : "#circuit.hint.copy";
+	string ReadReloadHint() => AimingCamera ? "#circuit.camera.leave" : place.Editing ? actionCaptions.For( this, "#circuit.edit.cancel" ) : ResetHint;
 
 	string sameExtensionCaption;
 	public override ToolStatus? Status
@@ -132,6 +248,7 @@ public sealed class CircuitSpawnTool : ToolMode, ICustomSettingsSheet
 
 	protected override void OnDisabled()
 	{
+		ClearCamera();
 		actionCaptions.Release();
 		controller = null;
 		highlighted = Guid.Empty;
@@ -162,6 +279,11 @@ public sealed class CircuitSpawnTool : ToolMode, ICustomSettingsSheet
 	/// </summary>
 	public override void OnControl()
 	{
+		if ( requestCamera != Guid.Empty )
+		{
+			ControlCamera();
+			return;
+		}
 		var select = TraceSelect();
 		IsValidState = place.Validity( select );
 		if ( place.Editing && !IsProxy ) IsValidState = place.DrawEdit( this, select, IsValidState );
@@ -169,6 +291,7 @@ public sealed class CircuitSpawnTool : ToolMode, ICustomSettingsSheet
 
 		// Dispatch uses the last yellow highlight. Only publish the next one after the click.
 		base.OnControl();
+		if ( requestCamera != Guid.Empty ) return;
 		highlighted = Guid.Empty;
 
 		if ( place.Linking )
@@ -222,7 +345,7 @@ public sealed class CircuitSpawnTool : ToolMode, ICustomSettingsSheet
 	[Rpc.Host( NetFlags.OwnerOnly )]
 	public void Link( SelectionPoint point, CircuitComponent device, Guid expected )
 	{
-		if ( !FireToolAction( ToolInput.Primary ) || !device.IsValid() || device.Scene != Scene || !point.IsValid() ||
+		if ( !FireToolAction( ToolInput.Primary ) || !device.IsValid() || device.Scene != Scene || !CircuitCatalog.Allowed( device ) || !point.IsValid() ||
 			point.IsPlayer || Rpc.Caller is null || !CanTarget( point ) || !OwnableExtensions.HasAccess( device.GameObject, Rpc.Caller ) ) return;
 		var root = point.GameObject.Root;
 		var at = point.WorldTransform().Position;
@@ -270,7 +393,13 @@ public sealed class CircuitSpawnTool : ToolMode, ICustomSettingsSheet
 		}
 		if ( !select.IsValid() ) return;
 
-		if ( CircuitTvSize.Screen( Entry ) ) SpawnScreen( select, Entry, Settings, TvScale, place.District );
+		if ( Entry == "display.camera" )
+		{
+			requestCamera = Guid.NewGuid();
+			waitUntil = Time.NowDouble + 5;
+			PlaceCamera( select, Settings, place.District, requestCamera );
+		}
+		else if ( CircuitTvSize.Screen( Entry ) ) SpawnScreen( select, Entry, Settings, TvScale, place.District );
 		else Spawn( select, Entry, Settings, place.District );
 		ShootEffects( select );
 	}

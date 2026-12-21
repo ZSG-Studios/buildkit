@@ -23,6 +23,7 @@ public sealed class CircuitDoorInstaller
 
 	public string EditFade( CircuitFadeEdit request )
 	{
+		if ( CircuitCatalog.IsExcluded( "control.fading_door" ) ) return "circuit.refuse.unknown_component";
 		var caller = request?.Caller;
 		var door = request?.Door;
 		if ( !Networking.IsHost || caller is null || caller.Id == Guid.Empty || !door.IsValid() || !door.Active ||

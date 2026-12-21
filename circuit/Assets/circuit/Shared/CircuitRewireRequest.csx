@@ -3,6 +3,9 @@ public sealed class CircuitRewireRequest
 {
 	public Connection Caller { get; set; }
 	public CircuitComponent OriginalTarget { get; set; }
+	/// <summary>Required together for an exact disconnect or when an input has multiple wires.</summary>
+	public CircuitComponent OriginalSource { get; set; }
+	public string OriginalOutput { get; set; }
 	public string OriginalInput { get; set; }
 	public string Snapshot { get; set; }
 	public string Shape { get; set; }

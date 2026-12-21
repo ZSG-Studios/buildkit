@@ -6,6 +6,14 @@ public static class BlueprintCircuitFormat
 	public const int Version = 2;
 	public const string Refusal = "blueprint.refuse.circuit_format";
 
+	/// <summary>Exclude these catalog IDs from copy and paste for this script session.</summary>
+	public static void ExcludeParts( string[] ids )
+	{
+		if ( ids is null ) return;
+		foreach ( var id in ids )
+			if ( !string.IsNullOrEmpty( id ) ) BlueprintGameItems.Exclude( new[] { id } );
+	}
+
 	// Each id must name its actual serialized class, including modes that share one class.
 	// Keep this wire-format contract in step with CircuitCatalog and CircuitCatalogFactory.
 	static readonly Dictionary<string, string> types = new()
@@ -112,17 +120,73 @@ public static class BlueprintCircuitFormat
 		["chip"] = "CircuitChipComponent",
 	};
 
+	// Cache only whether rules exist. Never cache an authorization by mutable JSON identity.
+	sealed class Restrictions
+	{
+		public int Revision;
+		public bool Active;
+	}
+
+	static readonly Restrictions rules = new();
+
+	public static bool Allowed( JsonArray roots )
+	{
+		if ( !BlueprintGameItems.Allows( "blueprint" ) ) return false;
+		var revision = BlueprintGameItems.Revision();
+		if ( rules.Revision != revision )
+		{
+			rules.Active = false;
+			foreach ( var id in types.Keys )
+			{
+				if ( BlueprintGameItems.Allows( id ) ) continue;
+				rules.Active = true;
+				break;
+			}
+			rules.Revision = revision;
+		}
+		if ( !rules.Active || roots is null ) return true;
+		foreach ( var node in roots )
+			if ( node is JsonObject root && Check( root ) < 0 ) return false;
+		return true;
+	}
+
 	// An unwired component may omit the list. Every saved entry must be a data wire,
 	// never a legacy link object, even when the containing component has a new marker.
 	static bool DataWires( JsonNode node )
 	{
 		if ( node is null ) return true;
-		if ( node is not JsonArray wires ) return false;
+		if ( node is not JsonArray wires || wires.Count > 64 ) return false;
+		if ( wires.Count == 0 ) return true;
+
+		// Each list belongs to one receiving component. Port IDs resolve case-insensitively.
+		// Paths may contain only the styled subset, so a combined input may have one row.
+		var modes = new Dictionary<string, int>( StringComparer.OrdinalIgnoreCase );
+		var ends = new Dictionary<string, HashSet<string>>( StringComparer.OrdinalIgnoreCase );
 		foreach ( var item in wires )
 		{
 			if ( item is not JsonObject wire || wire["Link"] is not null ||
 				wire["Format"] is not JsonValue value || !value.TryGetValue<int>( out var format ) || format != 1 )
 				return false;
+
+			// Existing single wires omit Combine. An explicit null or non-integer is malformed.
+			var mode = 0;
+			if ( wire.ContainsKey( "Combine" ) && (wire["Combine"] is not JsonValue saved ||
+				!saved.TryGetValue<int>( out mode ) || mode < 0 || mode > 5) ) return false;
+			if ( wire["Input"] is not JsonValue pin || !pin.TryGetValue<string>( out var input ) || string.IsNullOrWhiteSpace( input ) ||
+				wire["Output"] is not JsonValue port || !port.TryGetValue<string>( out var output ) || string.IsNullOrWhiteSpace( output ) ||
+				wire["Source"] is not JsonObject source || source["_type"]?.ToString() != "component" ||
+				BlueprintSanitizer.ReadGuid( source["component_id"] ) is not { } id ||
+				BlueprintSanitizer.ReadGuid( source["go"] ) is null ) return false;
+
+			if ( modes.TryGetValue( input, out var previous ) && (mode == 0 || previous != mode) ) return false;
+			modes[input] = mode;
+			if ( mode == 0 ) continue;
+			if ( !ends.TryGetValue( input, out var sources ) )
+			{
+				sources = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
+				ends[input] = sources;
+			}
+			if ( !sources.Add( id + ":" + output ) ) return false;
 		}
 		return true;
 	}
@@ -157,7 +221,7 @@ public static class BlueprintCircuitFormat
 				if ( component["CircuitFormat"] is not JsonValue marker ||
 					!marker.TryGetValue<int>( out var version ) || version != Version ) return -1;
 				var id = component["CatalogId"]?.ToString();
-				if ( id is null || !types.TryGetValue( id, out var expected ) || expected != type ) return -1;
+				if ( id is null || !BlueprintGameItems.Allows( id ) || !types.TryGetValue( id, out var expected ) || expected != type ) return -1;
 				if ( !DataWires( component["Wires"] ) || !DataWires( component["Paths"] ) ) return -1;
 				required?.Add( expected );
 				result = 1;

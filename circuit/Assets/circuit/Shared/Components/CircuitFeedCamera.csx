@@ -4,6 +4,30 @@ public sealed class CircuitFeedCamera : CircuitComponent
 {
 	bool local = true;
 	float fov;
+	bool aimCommitted;
+
+	/// <summary>Housing-local rotation survives saves and rotated Blueprint pastes. No client settings write it.</summary>
+	[Property, Sync( SyncFlags.FromHost ), Hide]
+	public Rotation AimOffset { get; set; } = Rotation.Identity;
+
+	static bool Unit( Rotation r ) => CircuitPlacement.IsFinite( r ) &&
+		Math.Abs( r.x * r.x + r.y * r.y + r.z * r.z + r.w * r.w - 1f ) <= 0.001f;
+
+	/// <summary>The placement tool consumes its host session before calling this with a world direction.</summary>
+	public bool SetAim( Connection caller, Rotation direction )
+	{
+		if ( !Networking.IsHost || aimCommitted || !Unit( direction ) || !this.IsValid() ||
+			CircuitHost.Hooks().CanAimCamera?.Invoke( caller, this ) != true ) return false;
+		if ( aimCommitted || !this.IsValid() || !Active || GameObject.IsDestroyed || Owner != caller ||
+			IsWired( "Angle" ) || IsWired( "Position" ) ) return false;
+		var offset = WorldRotation.Inverse * direction;
+		if ( !Unit( offset ) ) return false;
+		aimCommitted = true;
+		AimOffset = Rotation.LookAt( offset.Forward, offset.Up );
+		recipient = Guid.Empty;
+		UpdateFeed();
+		return true;
+	}
 
 	/// <summary>
 	/// Whether Position and Angle are relative to the controller (else world space).
@@ -52,7 +76,7 @@ public sealed class CircuitFeedCamera : CircuitComponent
 		var hasPosition = IsWired( "Position" );
 		var hasAngle = IsWired( "Angle" );
 		if ( hasPosition && hasAngle ) return Bounded( view );
-		var physical = PhysicalLens();
+		var physical = hasAngle ? PhysicalLens( view.Rotation ) : PhysicalLens();
 		return Bounded( new Transform( hasPosition ? view.Position : physical.Position, hasAngle ? view.Rotation : physical.Rotation ) );
 	}
 
@@ -68,45 +92,88 @@ public sealed class CircuitFeedCamera : CircuitComponent
 		return new Transform( WorldPosition + offset, turned );
 	}
 
-	// The authored lens looks along local +X, including the housing scale.
-	public Transform PhysicalLens() =>
-		new Transform( WorldTransform.PointToWorld( new Vector3( 3.43f, 0, 0 ) ), WorldRotation );
+	Rotation RestDirection() => Unit( AimOffset ) ? WorldRotation * AimOffset : WorldRotation;
+
+	// Use the same pivot as the authored placement ghost. Only the lens rotates, never the welded base.
+	static Vector3 Pivot( Transform mount ) => mount.PointToWorld( new Vector3( 2.40f, 0, 0 ) );
+
+	public Transform PhysicalLens() => PhysicalLens( RestDirection() );
+
+	/// <summary>Preview a world direction without changing the saved or broadcast pose.</summary>
+	public Transform PhysicalLens( Rotation direction )
+	{
+		if ( !Unit( direction ) ) direction = RestDirection();
+		return new Transform( Pivot( WorldTransform ) + direction.Forward * (1.03f * WorldScale.x), direction );
+	}
 
 	protected override void Think( float delta ) => UpdateFeed();
 
 	GameObject lens;
-	Vector3 travel;
+	ModelRenderer housingRenderer;
+	ModelRenderer lensRenderer;
+	Model housingModel;
+
+	// A refresh can replace the renderer while retaining the same housing.
+	public static ModelRenderer ResolveRenderer( GameObject part, ModelRenderer cached )
+	{
+		if ( !part.IsValid() || part.IsDestroyed ) return null;
+		if ( cached.IsValid() && cached.Active && cached.GameObject == part ) return cached;
+		return part.GetComponent<ModelRenderer>();
+	}
+
+	// Compare the actual transform so a displaced visual is repaired even on a stationary mount.
+	public static bool PositionLens( GameObject visual, Transform mount, Rotation direction )
+	{
+		var pivot = Pivot( mount );
+		var current = visual.WorldTransform;
+		if ( current.Position == pivot && current.Rotation == direction && current.Scale == mount.Scale ) return false;
+		visual.WorldTransform = new Transform( pivot, direction, mount.Scale );
+		return true;
+	}
+
+	void ReleaseLens()
+	{
+		if ( lens.IsValid() && !lens.IsDestroyed ) lens.Destroy();
+		lens = null;
+		lensRenderer = null;
+	}
 
 	protected override void OnUpdate()
 	{
-		if ( !Scene.Camera.IsValid() || !CircuitField.Uses( GameObject, "cctv" ) ||
-			GameObject.GetComponent<ModelRenderer>()?.Model?.IsError != false ||
-			(lens.IsValid() && lens.GetComponent<ModelRenderer>()?.Model?.IsError != false) )
+		if ( !Scene.Camera.IsValid() ) { ReleaseLens(); return; }
+		housingRenderer = ResolveRenderer( GameObject, housingRenderer );
+		var body = housingRenderer?.Model;
+		if ( body is null || body.IsError ||
+			(body != housingModel && !CircuitDistrict.Matches( body, CircuitField.Root + "cctv.vmdl" )) )
 		{
-			if ( lens.IsValid() ) lens.Destroy();
-			lens = null;
+			housingModel = null;
+			ReleaseLens();
 			return;
 		}
-		if ( !lens.IsValid() )
+		housingModel = body;
+		if ( lens.IsValid() && !lens.IsDestroyed )
 		{
-			if ( !CircuitField.Available( "cctv_lens" ) ) return;
+			lensRenderer = ResolveRenderer( lens, lensRenderer );
+			if ( lensRenderer?.Model?.IsError != false ) { ReleaseLens(); return; }
+		}
+		else
+		{
 			var model = CircuitLooks.Model( CircuitField.Root + "cctv_lens.vmdl" );
 			if ( model is null || model.IsError ) return;
 			lens = new GameObject( true, "Circuit camera lens" );
 			lens.NetworkMode = NetworkMode.Never;
 			lens.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked | GameObjectFlags.Hidden;
-			lens.AddComponent<ModelRenderer>().Model = model;
+			lensRenderer = lens.AddComponent<ModelRenderer>();
+			lensRenderer.Model = model;
 		}
-		var aim = HasPose ? FeedPose.Rotation.Forward : WorldRotation.Forward;
-		var local = WorldRotation.Inverse * aim;
-		var desired = new Vector3( 0, local.y, local.z ) * 0.26f;
-		travel += (desired - travel) * Math.Clamp( Time.Delta * 16f, 0, 1 );
-		lens.WorldTransform = new Transform( WorldTransform.PointToWorld( new Vector3( 2.40f, 0, 0 ) + travel ), WorldRotation, WorldScale );
+		PositionLens( lens, WorldTransform, HasPose ? FeedPose.Rotation : RestDirection() );
 	}
 
 	protected override void OnDisabled()
 	{
-		if ( lens.IsValid() ) lens.Destroy();
+		ReleaseLens();
+		housingRenderer = null;
+		housingModel = null;
 		poseOwner = Guid.Empty;
 		recipient = Guid.Empty;
 		base.OnDisabled();

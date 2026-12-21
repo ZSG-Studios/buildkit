@@ -15,7 +15,7 @@ public static class CircuitEdit
 			return "circuit.refuse.not_yours";
 		var entry = CircuitCatalog.Find( request.Entry );
 		var previous = CircuitCatalog.Find( old.CatalogId );
-		if ( entry is null || previous is null || previous.IsGate != entry.IsGate ||
+		if ( entry is null || previous is null || !CircuitCatalog.Allowed( old ) || previous.IsGate != entry.IsGate ||
 			entry.Id == "chip" || previous.Id == "chip" || previous.Id == "control.fading_door" || entry.Id == "control.fading_door" )
 			return "circuit.refuse.unknown_component";
 		var reason = CircuitLimits.CheckEdit( request.Caller );
@@ -135,6 +135,7 @@ public static class CircuitEdit
 		var joint = go.GetComponent<FixedJoint>();
 		if ( joint.IsValid() && joint.Body is not null && !CircuitServerAdapter.CanBuild( request.Caller, joint.Body ) ) return "circuit.refuse.not_yours";
 		// A staged configuration hook ran after confirmation. Check again before the first live write.
+		if ( CircuitCatalog.IsExcluded( entry.Id ) || !CircuitCatalog.Allowed( old ) ) return "circuit.refuse.unknown_component";
 		if ( CircuitNativeResetPreview.Pair( old, out var currentKind ) != relationship ) return "circuit.refuse.stale_preview";
 		var reset = CircuitNativeReset.Commit( old, request.Caller, expected );
 		if ( reset is not null ) return reset;

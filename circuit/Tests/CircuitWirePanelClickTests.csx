@@ -195,6 +195,20 @@ public sealed class CircuitWirePanelClickTests
 			case 28:
 				if ( !tool.FollowAim || tool.SheetPart != source || Port( sheet, "Out", false ) is null )
 					return "live output did not return";
+				if ( tool.Advanced || tool.Combine != CircuitCombine.Single || Find( sheet, "wire-combine" ) is not null )
+					return "Wire should start in Single with Advanced closed";
+				return Click( Find( sheet, "wire-advanced" ) );
+			case 29:
+				var choices = sheet.Descendants.OfType<Panel>().Where( x => x.HasClass( "wire-combine" ) ).ToList();
+				if ( !tool.Advanced || choices.Count != 6 || !choices[0].HasClass( "wire-selected" ) )
+					return "missing Advanced input choices";
+				return Click( choices[CircuitCombine.Sum] );
+			case 30:
+				if ( tool.Combine != CircuitCombine.Sum || tool.Connecting ) return "Sum did not select independently";
+				return Click( Find( sheet, "wire-advanced" ) );
+			case 31:
+				if ( tool.Advanced || tool.Combine != CircuitCombine.Sum || Find( sheet, "wire-combine" ) is not null )
+					return "Advanced collapse lost the selected mode";
 				return "";
 		}
 		return "invalid phase";

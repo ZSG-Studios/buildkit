@@ -50,6 +50,7 @@ public sealed class CircuitComponentEntry
 /// </summary>
 public sealed class CircuitMemorySample
 {
+	public List<CircuitWire> Combined;
 	public int Inputs;
 	// Store / In / Increment, then Data / unused / Decrement. Reset is always bit 4.
 	public CircuitWire First;

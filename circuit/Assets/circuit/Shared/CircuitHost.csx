@@ -9,6 +9,9 @@ public sealed class CircuitHostHooks
 	/// <summary>Check stock access and the current optional host veto before editing an existing target.</summary>
 	public System.Func<Connection, GameObject, bool> CanBuild { get; set; }
 
+	/// <summary>Revalidate the live placement before the camera accepts its initial direction.</summary>
+	public System.Func<Connection, CircuitFeedCamera, bool> CanAimCamera { get; set; }
+
 	/// <summary>
 	/// A component came alive on the host: start delivering to and from it.
 	/// </summary>
@@ -43,14 +46,16 @@ public sealed class CircuitHostHooks
 	public System.Func<CircuitLinkRequest, CircuitHostResult> Link { get; set; }
 	public System.Func<CircuitRewireRequest, CircuitHostResult> Rewire { get; set; }
 
+	/// <summary>Disconnect one original endpoint pair from the reviewed target snapshot.</summary>
+	public System.Func<CircuitRewireRequest, string> UnlinkExact { get; set; }
+
 	/// <summary>
 	/// Removes the wire into <c>target.input</c> for a player. Returns null, or a refusal reason.
 	/// </summary>
 	public System.Func<Connection, CircuitComponent, string, string> Unlink { get; set; }
 
 	/// <summary>
-	/// Removes every wire leaving <c>source.output</c> for a player (right-clicking an output in
-	/// the wire tool unwires the port in one click). Returns null, or a refusal reason.
+	/// Requests removal by output port. The Wire sheet uses UnlinkExact for individual connections.
 	/// </summary>
 	public System.Func<Connection, CircuitComponent, string, string> Unwire { get; set; }
 

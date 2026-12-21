@@ -32,8 +32,11 @@ public sealed class CircuitWireRecord
 	/// <summary>Transient identity distinguishes re-routes between the same ports.</summary>
 	public CircuitWire Wire { get; set; }
 	public CircuitWire Previous { get; set; }
+	public int AppliedCombine { get; set; }
+	public CircuitWire Promoted { get; set; }
 	// Only an explicit live edit restores across targets. Batch undo stays input-local.
 	public CircuitComponent PreviousTarget { get; set; }
+	public List<CircuitWire> PriorSiblings { get; set; }
 	public string AppliedKey { get; set; }
 	public string PreviousKey { get; set; }
 	// Batch links are initially paint-only. Preserve later cable edits even
@@ -96,15 +99,30 @@ public sealed class CircuitWireUndoToken : Component
 	/// </summary>
 	public void Record( CircuitComponent target, string input, CircuitComponent source, string output )
 	{
-		var wire = target.WireInto( input );
-		if ( wire is not null && wire.Source == source && string.Equals( wire.Output, output, StringComparison.OrdinalIgnoreCase ) )
+		foreach ( var wire in target.Wires )
+		{
+			if ( wire is null || wire.Source != source || !string.Equals( wire.Input, input, StringComparison.OrdinalIgnoreCase ) ||
+				!string.Equals( wire.Output, output, StringComparison.OrdinalIgnoreCase ) ) continue;
 			Remember( target, wire );
+			return;
+		}
 	}
 
 	/// <summary>Keep the instance just added without another search through the inputs.</summary>
 	public void Remember( CircuitComponent target, CircuitWire wire )
 	{
-		Records.Add( new CircuitWireRecord { Target = target, Input = wire.Input, Source = wire.Source as CircuitComponent, Output = wire.Output, Wire = wire } );
+		Records.Add( new CircuitWireRecord { Target = target, Input = wire.Input, Source = wire.Source as CircuitComponent, Output = wire.Output, Wire = wire, AppliedCombine = wire.Combine } );
+	}
+
+	// Only downgrade the exact original singleton. A later member must keep its mode.
+	static bool RestoreSingle( CircuitWireRecord record )
+	{
+		var prior = record.Promoted;
+		if ( prior is null || prior.Combine != record.AppliedCombine || !record.Target.Wires.Contains( prior ) ) return false;
+		foreach ( var other in record.Target.Wires )
+			if ( other is not null && other != prior && other != record.Wire &&
+				string.Equals( other.Input, record.Input, StringComparison.OrdinalIgnoreCase ) ) return false;
+		return true;
 	}
 
 	/// <summary>
@@ -122,17 +140,21 @@ public sealed class CircuitWireUndoToken : Component
 		{
 			if ( record.AppliedKey is not null || !CircuitWireUndo.RecordIsLive( record ) ) continue;
 			if ( !CircuitWiring.CanRemove( caller, record.Target, record.Wire ) ||
+				(record.Promoted is not null && record.Target.Wires.Contains( record.Promoted ) &&
+					!CircuitWiring.CanRemove( caller, record.Target, record.Promoted, true )) ||
 				(record.Previous is not null && !CircuitWiring.CanRemove( caller, record.Target, record.Previous )) ) return 0;
 		}
 		var removed = 0;
-		foreach ( var record in Records )
+		for ( var i = Records.Count - 1; i >= 0; i-- )
 		{
+			var record = Records[i];
 			if ( !CircuitWireUndo.RecordIsLive( record ) ) continue;
 			if ( record.AppliedKey is not null )
 			{
 				if ( CircuitWiring.UndoRewire( record, caller ) ) removed++;
 				continue;
 			}
+			if ( RestoreSingle( record ) ) record.Promoted.Combine = 0;
 			CircuitWiring.RemoveWire( record.Target, record.Wire );
 			var old = record.Previous;
 			if ( old is not null && old.Source is CircuitComponent source && source.IsValid() && caller is not null &&
@@ -145,7 +167,7 @@ public sealed class CircuitWireUndoToken : Component
 				CircuitSystem.Listen( source, record.Target );
 				CircuitSystem.Recount( record.Target );
 				if ( old.Route?.Custom == true ) CircuitWiring.SyncPaths( record.Target );
-				record.Target.Accept( old.Input, source.Output( old.Output ) );
+				CircuitSystem.RefreshInput( record.Target, old.Input );
 				CircuitSystem.MarkDirty( record.Target );
 				CircuitGrouping.Ensure( source.GameObject.Root, record.Target.GameObject.Root );
 			}
@@ -526,8 +548,10 @@ public sealed class CircuitWireUndo
 		var target = record?.Target;
 		if ( !target.IsValid() ) return false;
 
-		var wire = target.WireInto( record.Input );
-		if ( wire is null || wire != record.Wire || wire.Source != record.Source ) return false;
+		var wire = record.Wire;
+		if ( wire is null || !target.Wires.Contains( wire ) || wire.Source != record.Source ||
+			!string.Equals( wire.Input, record.Input, StringComparison.OrdinalIgnoreCase ) ) return false;
+		if ( (record.Batch || record.AppliedKey is not null) && wire.Combine != record.AppliedCombine ) return false;
 		if ( record.AppliedKey is not null && wire.Route != record.AppliedRoute ) return false;
 		if ( record.Batch && (wire.Route != record.AppliedRoute || wire.Route?.Custom == true ||
 			(wire.Route?.Paint ?? 0) != record.AppliedPaint || (wire.Route?.Width ?? 0.2f) != 0.2f) ) return false;

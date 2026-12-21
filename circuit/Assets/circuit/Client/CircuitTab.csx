@@ -122,7 +122,7 @@ public sealed class CircuitTab : Panel, IUtilityTab
 
 	public static bool Available( string id ) =>
 		(id == "circuit_spawn" || id == "circuit_gate" || id == "circuit_wire" ||
-			id == "circuit_chip" || id == "circuit_door") && Game.TypeLibrary.GetType<ToolMode>( id ) is not null;
+			(id == "circuit_chip" && !CircuitCatalog.IsExcluded( "chip" )) || id == "circuit_door") && Game.TypeLibrary.GetType<ToolMode>( id ) is not null;
 
 	void BuildList()
 	{
@@ -180,7 +180,7 @@ public sealed class CircuitTab : Panel, IUtilityTab
 		}
 		if ( term.Length > 0 && !CircuitSheetPhrase.Resolve( title ).Contains( term, StringComparison.OrdinalIgnoreCase )
 			&& !id.Replace( "_", " " ).Contains( term, StringComparison.OrdinalIgnoreCase )
-			&& !(id == "circuit_chip" && CircuitCatalog.Find( "chip" ).Matches( term ))
+			&& !(id == "circuit_chip" && CircuitCatalog.Find( "chip" )?.Matches( term ) == true)
 			&& !(id == "circuit_wire" && "inspect pin unpin follow aim".Contains( term, StringComparison.OrdinalIgnoreCase )) ) return;
 		AddRow( id, title, icon, null );
 	}
@@ -321,7 +321,7 @@ public sealed class CircuitTab : Panel, IUtilityTab
 		if ( mode is CircuitGateTool ) return "#circuit.tool.gate.name";
 		if ( mode is CircuitDoorTool ) return "#circuit.tool.door.name";
 		if ( mode is CircuitWireTool ) return "#circuit.tool.wire.name";
-		if ( mode is CircuitChipTool ) return "#circuit.chip.tool.name";
+		if ( mode is CircuitChipTool && !CircuitCatalog.IsExcluded( "chip" ) ) return "#circuit.chip.tool.name";
 		return null;
 	}
 }

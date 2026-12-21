@@ -65,6 +65,7 @@ public static class CircuitDoorAttach
 	public static CircuitHostResult Attach( CircuitSpawnRequest request )
 	{
 		if ( !Networking.IsHost || request?.Caller is null ) return CircuitHostResult.Refuse( "circuit.refuse.unavailable" );
+		if ( CircuitCatalog.IsExcluded( "control.fading_door" ) ) return CircuitHostResult.Refuse( "circuit.refuse.unknown_component" );
 		var root = CircuitDoorTarget.Find( request.WeldTo, request.Caller );
 		if ( !root.IsValid() ) return CircuitHostResult.Refuse( "circuit.refuse.no_target" );
 

@@ -9,6 +9,7 @@
 public sealed class BlueprintDownload
 {
 	string text;
+	int itemRevision;
 	int chunkChars;
 	int next;
 	int count;
@@ -49,6 +50,7 @@ public sealed class BlueprintDownload
 		Reset();
 		if ( string.IsNullOrEmpty( blueprint ) || size <= 0 || sender is null ) return;
 
+		itemRevision = BlueprintGameItems.Revision();
 		text = blueprint;
 		chunkChars = size;
 		count = BlueprintChunks.Count( blueprint.Length, size );
@@ -62,6 +64,18 @@ public sealed class BlueprintDownload
 	public int SendNext()
 	{
 		if ( !IsActive ) return 0;
+		// Production downloads start with the authorized published clip. Recheck if
+		// the game tightens its exclusions while the remaining chunks are queued.
+		if ( itemRevision != BlueprintGameItems.Revision() )
+		{
+			var data = BlueprintData.Read( text );
+			if ( data is null || !BlueprintCircuitFormat.Allowed( data.Objects ) )
+			{
+				Reset();
+				return 0;
+			}
+			itemRevision = BlueprintGameItems.Revision();
+		}
 
 		var length = NextLength;
 		var chunk = new BlueprintChunk

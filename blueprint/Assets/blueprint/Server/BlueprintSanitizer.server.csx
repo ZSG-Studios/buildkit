@@ -120,6 +120,8 @@ public static class BlueprintSanitizer
 			if ( item is JsonValue )
 			{
 				if ( resource && pair.Key == "Id" ) continue;
+				// A device label can literally contain a UUID. It is text, never a link.
+				if ( pair.Key == "WireLabel" && obj["__type"]?.ToString().StartsWith( "Circuit", StringComparison.Ordinal ) == true ) continue;
 				replaced = Replacement( pair.Key, item, ids, scene );
 				if ( replaced is null ) continue;
 			}

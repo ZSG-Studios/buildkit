@@ -22,6 +22,10 @@ public static class BuildkitBlueprintCircuitTests
 			var light = rig.Prop( new Vector3( 120f, 60f, 0f ), "bk_light" ).AddComponent<PointLightEntity>();
 			light.On = false;
 			var andGate = (CircuitAndGate)and;
+			var originalId = and.WireUUID;
+			and.WireLabel = "North gate";
+			lamp.WireLabel = originalId;
+			check.True( originalId == and.GameObject.Id.ToString( "D" ) && and.GameObject.Id != Guid.Empty, "automatic wire UUID" );
 
 			check.Equal( null, rig.Wire( constant, "Out", and, "B" ), "the constant wires into AND.B" );
 			check.Equal( null, rig.Wire( and, "Out", lamp, "On" ), "AND wires into the lamp" );
@@ -56,6 +60,11 @@ public static class BuildkitBlueprintCircuitTests
 			var copyLight = BuildkitRig.Named( roots, "bk_light" )?.Components.Get<PointLightEntity>( FindMode.EverythingInSelf );
 			check.True( copyButton is not null && copyAnd is not null && copyConstant is not null && copyLamp is not null && copyLight is not null, "every part is pasted" );
 			if ( copyButton is null || copyAnd is null || copyConstant is null || copyLamp is null || copyLight is null ) return check.Result();
+
+			check.Equal( "North gate", copyAnd.WireLabel, "device label survives paste" );
+			check.Equal( originalId, copyLamp.WireLabel, "a UUID-shaped label stays literal" );
+			check.True( copyAnd.WireUUID != originalId && copyAnd.WireUUID != copyLamp.WireUUID &&
+				and.WireUUID == originalId, "fresh UUIDs on copies, original unchanged" );
 
 			// Ownership: every pasted root carries its own Ownable and belongs to the paster, and Circuit
 			// reads that owner for the pasted components (what its per-player cap counts).

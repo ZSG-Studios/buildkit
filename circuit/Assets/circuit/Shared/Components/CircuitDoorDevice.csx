@@ -79,15 +79,51 @@ public sealed class CircuitDoorDevice : CircuitComponent, Component.IPressable
 		Report( ok );
 	}
 
+	readonly HashSet<CircuitPort> drivers = new();
+
+	/// <summary>Resolve every contributor at the instant of use. Even a low Any input must belong to the same caller.</summary>
+	public static Connection Driver( CircuitComponent door, string port, HashSet<CircuitPort> seen, bool requireHigh )
+	{
+		seen.Clear();
+		if ( !Networking.IsHost || !door.IsValid() || !door.Active || door.GameObject.IsDestroyed ) return null;
+		var input = door.Ports.FindInput( port );
+		if ( input == null || input.Type != CircuitType.Bool ) return null;
+		var caller = door.Owner;
+		var mode = -1;
+		var high = false;
+		foreach ( var wire in door.Wires )
+		{
+			if ( wire == null || !string.Equals( wire.Input, port, StringComparison.OrdinalIgnoreCase ) ) continue;
+			if ( !wire.IsLive || wire.Source is not CircuitComponent source || source == door ||
+				!source.Active || source.Scene != door.Scene || string.IsNullOrEmpty( wire.Output ) ) return null;
+			var owner = source.Owner;
+			if ( owner == null || (caller != null && owner != caller) ) return null;
+			caller = owner;
+			var output = source.Ports.FindOutput( wire.Output );
+			if ( output == null || output.Value == null || !CircuitPort.Compatible( output, input ) || !seen.Add( output ) ) return null;
+			if ( mode == -1 )
+			{
+				mode = wire.Combine;
+				if ( !CircuitCombine.Valid( mode, input ) ) return null;
+				high = mode == CircuitCombine.All;
+			}
+			else if ( mode == CircuitCombine.Single || wire.Combine != mode ) return null;
+			if ( requireHigh )
+			{
+				var on = output.Value.To( CircuitType.Bool ).IsOn;
+				high = mode == CircuitCombine.All ? high && on : high || on;
+			}
+		}
+		if ( mode == -1 || (requireHigh && !high) || caller == null || caller.Id == Guid.Empty ||
+			Connection.Find( caller.Id ) != caller ) return null;
+		return caller;
+	}
+
 	bool Drive( string port, string action )
 	{
-		var wire = WireInto( port );
-		if ( wire is null || !wire.IsLive || wire.Source is not CircuitComponent source ||
-			source == this || !source.Active || source.Output( wire.Output ) is null ||
-			!source.Output( wire.Output ).To( CircuitType.Bool ).IsOn ) return false;
-		var caller = source.Owner;
-		if ( caller is null || (Owner is not null && Owner != caller) ) return false;
-		return CircuitDoorApi.Allowed( GameObject, caller, action ) && CircuitDoorApi.Act( GameObject, caller, action );
+		var caller = Driver( this, port, drivers, true );
+		return caller != null && CircuitDoorApi.Allowed( GameObject, caller, action ) &&
+			Driver( this, port, drivers, true ) == caller && CircuitDoorApi.Act( GameObject, caller, action );
 	}
 
 	protected override void Think( float delta )

@@ -258,14 +258,14 @@ public sealed class CircuitPlacer
 		if ( registrationRevision == revision ) return;
 		registrationRevision = revision;
 		var current = CircuitExtensions.Find( selected );
-		if ( current == selectedRegistration ) return;
+		if ( current == selectedRegistration && !CircuitCatalog.IsExcluded( selected ) ) return;
 		selectedRegistration = current;
 		Preview.Clear();
 		CancelConfirmation();
 		ExtensionMismatch = false;
 		ModelMissing = false;
 		Linking = false;
-		if ( current is null ) return;
+		if ( current is null || CircuitCatalog.IsExcluded( selected ) ) return;
 		District = 0;
 		ResetSettings();
 	}
@@ -514,33 +514,33 @@ public sealed class CircuitPlacer
 		Spawn( point, entryId, settings, hooks, 1f );
 	}
 
-	public void Spawn( ToolMode.SelectionPoint point, string entryId, string settings, CircuitPlaceHooks hooks, float requestedScale, int district = 0 )
+	public CircuitComponent Spawn( ToolMode.SelectionPoint point, string entryId, string settings, CircuitPlaceHooks hooks, float requestedScale, int district = 0 )
 	{
-		if ( !hooks.FireToolAction( ToolInput.Primary ) ) return;
+		if ( !hooks.FireToolAction( ToolInput.Primary ) ) return null;
 
 		var caller = Rpc.Caller;
 		if ( !point.IsValid() )
 		{
 			CircuitRefuse.Send( caller, "circuit.refuse.no_surface" );
-			return;
+			return null;
 		}
 
 		if ( !hooks.CanTarget( point ) )
 		{
 			CircuitRefuse.Send( caller, "circuit.refuse.not_yours" );
-			return;
+			return null;
 		}
 
 		if ( !Offers( entryId ) )
 		{
 			CircuitRefuse.Send( caller, "circuit.refuse.unknown_component" );
-			return;
+			return null;
 		}
 
 		if ( !CircuitMeterScreen.Accepts( entryId, settings ) )
 		{
 			CircuitFixedNotice.Send( caller, "circuit.refuse.meter_range" );
-			return;
+			return null;
 		}
 		var spawn = CircuitHost.Hooks().Spawn;
 		var result = spawn is null
@@ -549,7 +549,7 @@ public sealed class CircuitPlacer
 		if ( !result.Ok )
 		{
 			CircuitFixedNotice.Send( caller, result.Reason );
-			return;
+			return null;
 		}
 
 		var go = result.Object;
@@ -560,12 +560,12 @@ public sealed class CircuitPlacer
 			if ( !door.IsValid() || !go.IsValid() || go == root || go == point.GameObject )
 			{
 				CircuitRefuse.Send( caller, "circuit.refuse.unavailable" );
-				return;
+				return null;
 			}
 			hooks.Apply( door, settings );
 			hooks.Undo( go, CircuitCatalog.Find( entryId ).Title );
 			hooks.Post( ToolInput.Primary );
-			return;
+			return null;
 		}
 		var part = go.GetComponent<CircuitComponent>( true );
 		var extension = CircuitExtensions.Find( entryId );
@@ -583,7 +583,7 @@ public sealed class CircuitPlacer
 			{
 				if ( go.IsValid() && !go.IsDestroyed ) go.Destroy();
 				CircuitRefuse.Send( caller, "circuit.refuse.unknown_component" );
-				return;
+				return null;
 			}
 		}
 		else hooks.Apply( part, settings );
@@ -594,5 +594,6 @@ public sealed class CircuitPlacer
 		hooks.Undo( go, CircuitCatalog.Find( entryId ).Title );
 
 		hooks.Post( ToolInput.Primary );
+		return part;
 	}
 }

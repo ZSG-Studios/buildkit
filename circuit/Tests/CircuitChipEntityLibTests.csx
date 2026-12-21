@@ -43,6 +43,26 @@ public static class CircuitChipEntityLibTests
 			body.MassOverride = 10;
 			Ownable.Set( box, Connection.Local );
 
+			var reader = rig.Chip( "@inputs Target:entity\n@persist Label:string Uuid:string ObjectName:string\nLabel = Target:wireName()\nUuid = Target:wireUUID()\nObjectName = Target:name()", origin );
+			check.Equal( "", CircuitChipTestRig.Error( reader ), "Wire readers compile" );
+			check.Equal( "", (string)CircuitChipTestRig.Get( reader, "Label" ), "missing entity has no label" );
+			check.Equal( "", (string)CircuitChipTestRig.Get( reader, "Uuid" ), "missing entity has no UUID" );
+			var objectName = chip.GameObject.Name;
+			var uuid = chip.WireUUID;
+			chip.WireLabel = "North gate";
+			rig.Circuit.Feed( reader, "Target", CircuitValue.Of( chip.GameObject ) );
+			check.Equal( "North gate", (string)CircuitChipTestRig.Get( reader, "Label" ), "Wire label" );
+			check.Equal( objectName, (string)CircuitChipTestRig.Get( reader, "ObjectName" ), "object name stays separate" );
+			check.True( !string.IsNullOrEmpty( uuid ), "Wire UUID exists" );
+			check.Equal( uuid, (string)CircuitChipTestRig.Get( reader, "Uuid" ), "Wire UUID" );
+			rig.Circuit.Feed( reader, "Target", CircuitValue.Of( box ) );
+			check.Equal( "", (string)CircuitChipTestRig.Get( reader, "Label" ), "ordinary prop has no label" );
+			check.Equal( "", (string)CircuitChipTestRig.Get( reader, "Uuid" ), "ordinary prop has no Wire UUID" );
+			chip.WireLabel = "";
+			rig.Circuit.Feed( reader, "Target", CircuitValue.Of( chip.GameObject ) );
+			check.Equal( "", (string)CircuitChipTestRig.Get( reader, "Label" ), "cleared label" );
+			check.Equal( uuid, (string)CircuitChipTestRig.Get( reader, "Uuid" ), "clearing a label keeps the UUID" );
+
 			var pusher = rig.Chip( "@inputs Target:entity Force:vector Mode\n@persist Mass\nMass = Target:mass()\nif (Mode == 1) { Target:applyForce(Force) }\nif (Mode == 2) { Target:applyOffsetForce(Force, Target:pos()) }\nif (Mode == 3) { Target:applyTorque(Force) }", origin );
 			rig.Circuit.Feed( pusher, "Target", CircuitValue.Of( box ) );
 			check.Near( 10f, (float)CircuitChipTestRig.Number( pusher, "Mass" ), 0.01f, "mass" );

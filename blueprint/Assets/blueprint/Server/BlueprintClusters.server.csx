@@ -25,8 +25,9 @@ public sealed class BlueprintClusters
 	// created before the format check was installed cannot vouch for any of its roots.
 	JsonArray checkedRoots;
 	// Internal walk revision, independent of the on-disk Circuit format.
-	const int WalkRevision = 3;
+	const int WalkRevision = 4;
 	int checkedVersion;
+	int itemRevision;
 	int refusedCap;
 	readonly HashSet<string> required = new();
 	public bool UnsupportedCircuit { get; private set; }
@@ -35,6 +36,8 @@ public sealed class BlueprintClusters
 	public bool Matches( JsonArray roots )
 	{
 		if ( checkedRoots != roots || checkedVersion != WalkRevision ) return false;
+		// A refusal under a temporary exclusion must not poison the restored clip.
+		if ( UnsupportedCircuit && itemRevision != BlueprintGameItems.Revision() ) return false;
 		if ( !TooBig ) return true;
 		// This walk stopped counting at the first oversized root. A relaxed cap needs
 		// a fresh walk, including format checks on the roots it never reached.
@@ -135,6 +138,7 @@ public sealed class BlueprintClusters
 		{
 			checkedRoots = roots;
 			checkedVersion = WalkRevision;
+			itemRevision = BlueprintGameItems.Revision();
 		}
 
 		var count = roots?.Count ?? 0;

@@ -256,6 +256,38 @@ public static class CircuitCatalog
 		return entry is null ? "" : entry.Title + " " + entry.Category + " " + entry.Keywords;
 	}
 
+	/// <summary>Exclude exact item IDs at shared startup. Later calls only add exclusions.</summary>
+	public static bool Exclude( string[] ids ) => CircuitGameItems.Exclude( ids );
+
+	public static bool ExcludePhysicsParts( string[] ids )
+	{
+		if ( ids is null ) return false;
+		foreach ( var id in ids )
+			if ( !entries.Any( entry => entry.Category == Physics && entry.Id == id ) ) return false;
+		return Exclude( ids );
+	}
+
+	internal static bool IsExcluded( string id ) => !CircuitGameItems.Allows( id );
+
+	// Saves and pasted roots bypass the placement tools. Older physics parts
+	// can lack a catalog ID, so also check the actual component before activation.
+	internal static bool Allowed( CircuitComponent part )
+	{
+		if ( CircuitGameItems.Revision() == 0 ) return true;
+		if ( IsExcluded( part.CatalogId ) ) return false;
+		if ( part is CircuitForcer ) return !IsExcluded( "physics.forcer" );
+		if ( part is CircuitWeldLatch ) return !IsExcluded( "physics.latch" );
+		if ( part is CircuitVectorThruster ) return !IsExcluded( "physics.vector_thruster" );
+		if ( part is CircuitHoverball ) return !IsExcluded( "physics.hoverball" );
+		if ( part is CircuitHydraulicController ) return !IsExcluded( "physics.hydraulic" );
+		if ( part is CircuitServo ) return !IsExcluded( "physics.servo" );
+		if ( part is CircuitMagnet ) return !IsExcluded( "physics.magnet" );
+		if ( part is CircuitWeight ) return !IsExcluded( "physics.weight" );
+		if ( part is CircuitChipComponent ) return !IsExcluded( "chip" );
+		if ( part is CircuitFadingDoor ) return !IsExcluded( "control.fading_door" );
+		return true;
+	}
+
 	/// <summary>Original entries only, in their original order.</summary>
 	public static IReadOnlyList<CircuitCatalogEntry> Builtins() => builtins;
 
@@ -267,14 +299,14 @@ public static class CircuitCatalog
 	/// <summary>
 	/// The gates only, in menu order.
 	/// </summary>
-	public static IEnumerable<CircuitCatalogEntry> Gates() => entries.Where( x => x.IsGate );
+	public static IEnumerable<CircuitCatalogEntry> Gates() => entries.Where( x => x.IsGate && !IsExcluded( x.Id ) );
 
 	/// <summary>
 	/// The entry with this id, or null.
 	/// </summary>
 	public static CircuitCatalogEntry Find( string id )
 	{
-		if ( string.IsNullOrEmpty( id ) ) return null;
+		if ( string.IsNullOrEmpty( id ) || IsExcluded( id ) ) return null;
 
 		foreach ( var entry in entries )
 		{

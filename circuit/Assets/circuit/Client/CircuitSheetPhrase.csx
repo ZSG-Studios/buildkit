@@ -42,6 +42,10 @@ public static class CircuitSheetPhrase
             case "#circuit.batch.stale": label.Text = "Connections or ports changed. Refresh before connecting."; return;
             case "#circuit.batch.target": label.Text = "Click up to four destination devices"; return;
             case "#circuit.batch.target_limit": label.Text = "Four targets maximum. Remove one to add another."; return;
+            case "#circuit.camera.aim": label.Text = "Aim camera"; return;
+            case "#circuit.camera.leave": label.Text = "Leave view"; return;
+            case "#circuit.camera.look": label.Text = "Move mouse to aim"; return;
+            case "#circuit.camera.set": label.Text = "Set camera"; return;
             case "#circuit.category.comms": label.Text = "Connections"; return;
             case "#circuit.category.display": label.Text = "Media"; return;
             case "#circuit.category.input": label.Text = "Controls"; return;
@@ -136,11 +140,14 @@ public static class CircuitSheetPhrase
             case "#circuit.model.residential": label.Text = "Residential"; return;
             case "#circuit.model.underground": label.Text = "Underground"; return;
             case "#circuit.refuse.clearance": label.Text = "The replacement needs more space."; return;
+            case "#circuit.refuse.combine": label.Text = "Choose a compatible mode for this input. Use the same mode for every wire."; return;
             case "#circuit.refuse.door_busy": label.Text = "Close and unlock the door before changing its hardware."; return;
             case "#circuit.refuse.door_fit": label.Text = "Choose valid hardware and aim at a supported door."; return;
             case "#circuit.refuse.door_same": label.Text = "This hardware is already installed here."; return;
+            case "#circuit.refuse.duplicate_wire": label.Text = "These ports are already connected."; return;
             case "#circuit.refuse.meter_range": label.Text = "Choose a finite minimum below the maximum."; return;
             case "#circuit.refuse.model_missing": label.Text = "Circuit model unavailable."; return;
+            case "#circuit.refuse.multiple": label.Text = "Choose an individual wire in Wire settings."; return;
             case "#circuit.refuse.native_links": label.Text = "Disconnect native Sandbox wires before changing the layout."; return;
             case "#circuit.refuse.paint": label.Text = "Choose a valid wire colour"; return;
             case "#circuit.refuse.preview_limit": label.Text = "Too many connections to preview safely. Disconnect some wires and try again."; return;
@@ -195,7 +202,18 @@ public static class CircuitSheetPhrase
             case "#circuit.tool.spawn.description": label.Text = "Choose a component, adjust its settings, then left-click a surface to place it."; return;
             case "#circuit.tool.wire.description": label.Text = "Connect ports, edit wires and watch live values."; return;
             case "#circuit.tool.wire.name": label.Text = "Wire"; return;
+            case "#circuit.wire.clear_label": label.Text = "Clear label"; return;
+            case "#circuit.wire.combine": label.Text = "Combine inputs"; return;
+            case "#circuit.wire.combine0": label.Text = "Single"; return;
+            case "#circuit.wire.combine1": label.Text = "Any"; return;
+            case "#circuit.wire.combine2": label.Text = "All"; return;
+            case "#circuit.wire.combine3": label.Text = "Sum"; return;
+            case "#circuit.wire.combine4": label.Text = "Min"; return;
+            case "#circuit.wire.combine5": label.Text = "Max"; return;
+            case "#circuit.wire.disconnect": label.Text = "Disconnect"; return;
             case "#circuit.wire.in": label.Text = "IN"; return;
+            case "#circuit.wire.label": label.Text = "Device label"; return;
+            case "#circuit.wire.label_hint": label.Text = "e.g. North gate"; return;
             case "#circuit.wire.out": label.Text = "OUT"; return;
             case "#circuit.wire.paint0": label.Text = "Accent"; return;
             case "#circuit.wire.paint1": label.Text = "Red"; return;
@@ -207,6 +225,8 @@ public static class CircuitSheetPhrase
             case "#circuit.wire.paint7": label.Text = "Pink"; return;
             case "#circuit.wire.paint8": label.Text = "White"; return;
             case "#circuit.wire.paint9": label.Text = "Black"; return;
+            case "#circuit.wire.rename": label.Text = "Save label"; return;
+            case "#circuit.wire.uuid": label.Text = "UUID"; return;
             default: label.Text = key; return;
         }
     }

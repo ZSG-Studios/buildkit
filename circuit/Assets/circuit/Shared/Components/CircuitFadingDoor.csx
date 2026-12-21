@@ -45,7 +45,9 @@ public sealed class CircuitFadingDoor : CircuitComponent
 	Vector3 localSize;
 	bool settling;
 	Connection opener;
-	CircuitWire trigger;
+	readonly HashSet<CircuitPort> drivers = new();
+	readonly Dictionary<CircuitWire, CircuitPort> triggers = new();
+	int triggerMode;
 	Guid undoOwner;
 	System.Action<CircuitFadingDoor, Guid> finishUndo;
 
@@ -110,19 +112,29 @@ public sealed class CircuitFadingDoor : CircuitComponent
 		ports.Output( "IsOpen", CircuitType.Bool );
 	}
 
-	// Wiring checks CanTarget on both ends. Also reject stale, unowned or
-	// transferred links, including source references restored by a paste.
-	bool OwnsLink( CircuitWire wire, Connection owner )
+	// Capture the exact wire and output objects. A surviving first wire cannot keep
+	// a timed or toggled door open after another input was removed or replaced.
+	bool OpenDrivers( Connection owner, bool requireHigh, bool capture )
 	{
-		if ( owner is null || owner.Id == Guid.Empty || wire is null || !wire.IsLive ) return false;
-		if ( wire.Source is not CircuitComponent source || source == this || !source.Active ) return false;
-		return source.Owner == owner && source.Output( wire.Output ) is not null;
+		if ( owner == null || Owner != owner || CircuitDoorDevice.Driver( this, "Open", drivers, requireHigh ) != owner ) return false;
+		if ( capture ) triggers.Clear();
+		else if ( triggers.Count != drivers.Count ) return false;
+		foreach ( var wire in Wires )
+		{
+			if ( wire == null || !string.Equals( wire.Input, "Open", StringComparison.OrdinalIgnoreCase ) ) continue;
+			var source = wire.Source as CircuitComponent;
+			var output = source.Ports.FindOutput( wire.Output );
+			if ( capture )
+			{
+				triggers[wire] = output;
+				triggerMode = wire.Combine;
+			}
+			else if ( wire.Combine != triggerMode || !triggers.TryGetValue( wire, out var saved ) || saved != output ) return false;
+		}
+		return true;
 	}
 
-	bool Authorized()
-	{
-		return opener is not null && Owner == opener && trigger == WireInto( "Open" ) && OwnsLink( trigger, opener );
-	}
+	bool Authorized() => OpenDrivers( opener, false, false );
 
 	protected override void Evaluate()
 	{
@@ -153,7 +165,7 @@ public sealed class CircuitFadingDoor : CircuitComponent
 				return;
 			}
 			if ( rise && (closing || Activation == CircuitDoorActivation.Timed) &&
-				trigger.Source is CircuitComponent driver && driver.Output( trigger.Output ).To( CircuitType.Bool ).IsOn )
+				OpenDrivers( opener, true, false ) )
 			{
 				// Keep the passage open without publishing another opening edge.
 				if ( closing ) ResetClose();
@@ -168,12 +180,9 @@ public sealed class CircuitFadingDoor : CircuitComponent
 
 		if ( rise && !Bool( "Close" ) )
 		{
-			var wire = WireInto( "Open" );
 			var owner = Owner;
-			if ( OwnsLink( wire, owner ) && wire.Source is CircuitComponent source &&
-				source.Output( wire.Output ).To( CircuitType.Bool ).IsOn && Passage( true ) )
+			if ( OpenDrivers( owner, true, true ) && Passage( true ) )
 			{
-				trigger = wire;
 				opener = owner;
 				ResetClose();
 				remaining = Seconds;
@@ -289,7 +298,8 @@ public sealed class CircuitFadingDoor : CircuitComponent
 	void Shut()
 	{
 		opener = null;
-		trigger = null;
+		triggers.Clear();
+		drivers.Clear();
 		remaining = 0;
 		ResetClose();
 		IsOpen = false;

@@ -22,8 +22,7 @@ public sealed class CircuitCounterGate : CircuitComponent
 
 	int ActiveInput( string input, int bit )
 	{
-		var wire = WireInto( input );
-		return wire is not null && wire.IsLive && wire.Source.Active ? bit : 0;
+		return CircuitWire.HasActiveSource( Wires, input ) ? bit : 0;
 	}
 
 	/// <summary>
