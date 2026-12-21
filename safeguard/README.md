@@ -1,6 +1,10 @@
 # Buildkit | Safeguard
 
-Open **Utilities → Safeguard → Sharing** to choose another player. Aim at an owned, unpaid prop and refresh the selection. Grant axis locks or collision changes for that prop, or trust the player across eligible builds. Revoke each permission separately or clear both scopes with **Revoke all**. Admins can also edit server rules in Utilities.
+[Steam Workshop release](https://steamcommunity.com/sharedfiles/filedetails/?id=3860503892) · [DEV build](https://steamcommunity.com/sharedfiles/filedetails/?id=3860503645)
+
+Enable one edition per session. Install the same edition on all peers.
+
+Open **Utilities → Safeguard → Sharing** to choose another player. Aim at an owned, unpaid prop and refresh the selection. Grant axis locks or collision changes for that prop, or trust the player across eligible builds. Revoke each permission separately or clear both scopes with **Revoke all**. Admins can edit grant limits, ghosting, damage, movement and pickup rules in **Utilities → Safeguard → Server**. Review the slow-frame action before selecting Remove, which can destroy builds.
 
 See the [Safeguard API](Api.md) and [architecture guide](Docs/Architecture.md) for integration.
 
@@ -23,7 +27,7 @@ Compiled hosts can use the [physics API](Physics.md) and configuration examples 
 
 ## Compiled host integration
 
-Link every `Assets/Code/Core/*.Server.cs` file into a compiled game and import `Buildkit.Safeguard`. Use the supplied PropAction enum throughout the consuming game. These files are source for compiled hosts only. The Sandbox addon runs the server scripts below.
+Link every `Assets/Code/Core/*.Server.cs` file into a compiled game and import `Buildkit.Safeguard`. Use the supplied PropAction enum throughout the consuming game. These files are source for compiled hosts only. The Sandbox addon runs the scripts under `Assets/safeguard`.
 
 * `PropPolicy` checks a `PropAction` for one root. `PropDepartures` tracks offline grace periods.
 * `PropShares` applies each `ShareWindow` and returns a `ShareResult` for grant changes.
@@ -60,6 +64,7 @@ Run the following checks from the main checkout with the saved Play editor idle.
 
 ```powershell
 pwsh -NoProfile -File safeguard/Tests/Test-Core.ps1
+./tools/Safeguard/Generate.ps1 -Check
 ./tools/Check.ps1 -Only safeguard -Compile
 ./tools/Test.ps1 -Only safeguard
 ./tools/Test.ps1 -Only integration -Filter Safeguard

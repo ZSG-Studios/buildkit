@@ -1,8 +1,12 @@
 # Stack
 
+[Workshop release](https://steamcommunity.com/sharedfiles/filedetails/?id=3858907174) · [Workshop DEV](https://steamcommunity.com/sharedfiles/filedetails/?id=3860469287) · [API guide](Docs/Architecture.md) · [Host permissions](Docs/Architecture.md#host-permission-hook) · [Changes](CHANGELOG.md)
+
+Enable one version per session. Use DEV to test upcoming changes on a separate save.
+
 Place copies of a prop in a row, in any direction, with offsets, rotation and welds.
 
-Part of [Buildkit](../README.md). Status: Phase 1 complete (automated tests pass; see "Not automated" for what still needs a hand check in game).
+Part of [Buildkit](../README.md).
 
 ## Use
 Open **Q → Tools → Building → Stack** and aim at a prop. A ghost shows where every copy will go: white when it will work, red for copies past the server's limit. The crosshair dot turns red over a prop that isn't yours or when the count is over the limit.
@@ -31,14 +35,14 @@ The secondary hint names the current direction ("Change direction (now up)"). Wh
 - **Copy material / colour / physics material**: take the original's material override, tint and physics surface.
 
 ## Limits
-The server decides. By default a stack may have 50 copies, you may have 500 stacked props, start 30 stacks a minute, send 10 stack requests a second and run one stack at a time ("Wait for your stack to finish"; the crosshair stays red and clicks are ignored until it does). Big stacks are placed a few copies per tick, and when many players stack at once the server shares a fixed number of copies per tick between them in turn (see Performance and limits); you get a short notice when they finish ("Props stacked: 40"). The whole stack is one undo entry, and undoing a stack that is still being placed also stops it. Undoing a stack of more than 8 copies removes them over a few ticks, newest first (about half a second for 50; "Removing props: 50"). You own every copy, and ownership rules (prop protection) apply to the prop you stack.
+The server decides. By default a stack may have 50 copies, you may have 500 stacked props, start 30 stacks a minute, send 10 stack requests a second and run one stack at a time ("Wait for your stack to finish"; the crosshair stays red and clicks are ignored until it does). Big stacks are placed a few copies per tick, and when many players stack at once the server shares a fixed number of copies per tick between them in turn (see Performance and limits); you get a short notice when they finish ("Props stacked: 40"). The whole stack is one undo entry, and undoing a stack that is still being placed also stops it. Undoing a stack of more than 8 copies removes them over later ticks, newest first (timing depends on load; "Removing props: 50"). You own every copy, and ownership rules (prop protection) apply to the prop you stack.
 
 Sandbox's own server limits count too. Sandbox checks a tool action against its limits before it runs, but only as one object, not for every object a stack makes, so Stack checks the whole stack itself: every copy against the prop limit (and the explosive or ragdoll limit when the prop is one), and every weld and no-collide against the constraint limit. If the stack doesn't fit, nothing is placed and you're told how much room is left ("Server limit for props is 200: room for 3 more"). As in Sandbox, these limits only apply in multiplayer, and never to the host. Your copies count toward them as they are placed, tick by tick, so props you spawn by other means while a long stack runs see them; and before each tick the stack checks the room left again, so if you fill it by other means meanwhile the stack stops there with the same line. Disconnecting is different: Sandbox forgets a player who leaves, counts included (see Known limits).
 
 ## Performance and limits
 Every budget lives in `StackServerHost.Policy()` (`StackPolicy`), so a host game can tune it; 0 turns a limit off.
 
-Stack's host work runs in two time lanes per fixed step (`StackTickBudget`, read through `StackClock`). The first item of a step always runs, later ones only while the lane has time left, so a lane never spends more than its limit plus one item. Both lanes skip catch-up steps (when the engine runs a second step in the same frame, detected by `StackTickMeter`), so an overloaded server never doubles Stack's work.
+Stack shares two time budgets across builders. Both lanes skip catch-up steps. Under pressure, the driver can defer placing copies. A single engine operation can run longer than the remaining budget.
 
 | Budget | Scope | Default | Protects |
 |---|---|---|---|
@@ -58,11 +62,11 @@ Stack's host work runs in two time lanes per fixed step (`StackTickBudget`, read
 | `StackTool.DirectUndoMax` | per stack | 4 (constant) | Undo-history traffic: Sandbox sends you your whole undo history every time an object joins an undo entry, so a stack of more than 4 copies goes into the history as one hidden bundle (one update) instead of one update per copy. |
 | `StackUndoBundle.SweepPerTick` | server, per fixed step | 64 (constant) | Bundles whose copies are all gone are found a budget of copies per step (in batches of 16 inside what is left of the removal lane) and removed, so they leave your undo history. |
 
-Stack's two lanes add 1.0 ms to Buildkit's documented host total (8.0 ms per fixed step, 40% of a 20 ms tick at 50 Hz; see the Buildkit rules): the copy lane (0.75 ms) is part of the steady 8.0 ms, the removal lane (0.25 ms) runs only after an undo. The lane bound covers the timed copy work: at most 0.75 ms plus one copy (about 0.3 ms) placing. A whole step measures more — the worst copy step was 1.2 to 1.7 ms (see the table below) — because the tick also does work outside the lane: the removal lane and the undo-bundle sweep of the same step, filing new jobs under their owners, the once-a-second prune, each turn's placement report and finished-job cleanup, plus clock jitter. That bookkeeping is bounded (none of it walks every copy), the lane limits are what Buildkit's 8 ms total counts, and Stack's whole step stays under about 1.7 ms measured, under 9% of a 50 Hz tick.
+The placement budget is 0.75 ms per step and the removal budget is 0.25 ms. These are scheduling targets. The historical table below includes measurements on a particular machine and cannot predict first-use compilation costs.
 
 **Turns go by player.** Players with a stack queued take turns (`StackOwnerRing`): each step starts with the player after the last one served, and each turn places up to 4 copies of that player's oldest running stack. A player with several stacks (a host game may allow it) gets no more turns than one with one. A step places at most 16 copies (3 to 13 measured, depending on how much time each takes), so with 64 players stacking at once a player waits at most one round of turns, about 5 to 20 steps (0.1 to 0.4 seconds at 50 steps a second); every player is served within one round.
 
-**Undo of a big stack goes over a few steps.** Undoing a stack of more than 8 copies hands the copies to Stack's removal queue: each is flagged NotSaved and frozen at once (so it can't be targeted, stacked from or saved), a few go in the undo itself, and the rest go over the next steps, newest copy first, so what is left of a chain stays welded until it goes. A 50-copy stack is gone within about half a second; 32 or more copies show a notice ("Removing props: 50"). Props waiting to be removed still count toward Sandbox's prop and constraint limits until they are gone. Stacks of up to 8 copies, and everything Sandbox itself removes (its own undo entries, cleanup, disconnect), still go in one frame.
+**Undo of a big stack goes over a few steps.** Undoing a stack of more than 8 copies hands the copies to Stack's removal queue: each is flagged NotSaved and frozen at once (so it can't be targeted, stacked from or saved), a few go in the undo itself, and the rest go over the next steps, newest copy first, so what is left of a chain stays welded until it goes. A 50-copy stack can take longer under load; 32 or more copies show a notice ("Removing props: 50"). Props waiting to be removed still count toward Sandbox's prop and constraint limits until they are gone. Stacks of up to 8 copies, and everything Sandbox itself removes (its own undo entries, cleanup, disconnect), still go in one frame.
 
 **Chain welds make one constraint per copy.** In chain mode with no-collide, the chain weld already has collision off between the pair, so Stack doesn't add a separate no-collide object (it used to: two networked objects per copy). Removing a chain weld with the remover or the weld tool's reload therefore also restores collision for that pair. With "To original" the weld pairs each copy with the original, so the no-collide against the copy before is still a separate object.
 

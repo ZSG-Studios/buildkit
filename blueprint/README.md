@@ -1,12 +1,16 @@
 # Blueprint
 
+[Workshop release](https://steamcommunity.com/sharedfiles/filedetails/?id=3858906846) · [Workshop DEV](https://steamcommunity.com/sharedfiles/filedetails/?id=3860467821) · [API guide](Docs/Architecture.md) · [Host permissions](Docs/Architecture.md#host-permission-hook) · [Changes](CHANGELOG.md)
+
+Enable one version per session. Use DEV to test upcoming changes on a separate save.
+
 Copy, save, share and paste whole contraptions, including their wires and chips. Built on Sandbox's
 own Duplicator: a blueprint is the Duplicator's dupe format plus the spot it was copied from.
 
-Part of [Buildkit](../README.md). Status: Phase 3 (see [Docs/Plan.md](../Docs/Plan.md)).
+Part of [Buildkit](../README.md).
 
 ## Use
-Pick **Blueprint** from the toolgun's tool list (Building group).
+Open **Q → Tools → Building → Blueprint**.
 
 | Input | Does |
 |---|---|
@@ -117,7 +121,7 @@ so a deadline never forces a burst of destruction or leaves abandoned roots.
 | `ReadSliceObjects` | 8 | per read batch | Objects, children counted, one paste read (deserialize) batch takes. Components are read in reference order and packed into batches of this size; one bigger alone is read alone. |
 | `MaxGroupObjects` | 24 | per component | Objects, children counted, a component of roots that refer to each other in a cycle may hold; a bigger one, or one root alone with more, is refused at copy and paste ("too connected"). 0 or less lifts the cap. |
 | `RemovalMsPerTick` | 0.5 ms | server, per step | The Removal lane: queued roots removed, then the undo-bundle sweep in what is left. An undo's own burst draws from the same window. |
-| `RemoveObjectsPerTick` | 64 | server, per step | Objects removed per step, children and link partners counted; the first root of a step always goes. |
+| `RemoveObjectsPerTick` | 64 | server, per step | Objects removed per step, children and link partners counted; a single oversized root can advance on an admitted step. |
 | `MaxObjects` | 500 | per blueprint | Roots one copy, upload or paste may hold. |
 | `MaxTotalObjects` | 2000 | per blueprint | Objects counting every child; checked on the JSON before any reading. It also bounds the largest group read in one go (Known limits). |
 | `MaxChars` | 8,000,000 | per blueprint | Text size of one transfer. |
@@ -252,9 +256,7 @@ Accepted trade-offs, with why:
 - **A paste's constraints switch on together.** Once every root is in, all of a paste's joints switch on in one
   item, so bodies are never joined to some and not others; for a paste with hundreds of joints that item is
   the biggest after a read.
-- **Fixed budgets.** The lanes are fixed per step, set in the Policy; they don't lend time to each other or
-  adapt to the server's frame time beyond skipping catch-up steps. That waits for measurements from a real
-  64-player server. The first step after a script load compiles Blueprint's runner (a few hundred ms, once).
+- **Fixed budgets and load checks.** Each lane keeps its own time allowance. Catch-up, a long previous step or too little room for the next paste batch can defer work. First-use compilation can still cause a hitch.
 - **Scene references use a snapshot.** Scripts can't look an id up in the scene's directory, so references
   from a paste to objects outside it are checked against a snapshot of the scene's ids (only when a paste
   refers outside itself; model and material ids are skipped). The snapshot is shared for up to 2 seconds; an

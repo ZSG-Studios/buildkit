@@ -1,6 +1,12 @@
 # Align changelog
 
-## Unreleased
+## Current Workshop build
+
+- Select **Secondary picks** to mark reference geometry, then choose **Primary does** to move a prop. The host checks the clicked part and the movable root before applying a change.
+- [Host permission API](Docs/Architecture.md#host-permission-hook) documents the optional Safeguard integration.
+
+## Earlier development notes
+
 ### 64 players
 - New `AlignPolicy.MaxRequestsPerTickTotal` (8 per step server-wide, 0 = off, in `Reset()`): past it a request is refused with the new phrase `align.refuse.server_busy` ("The server is busy: try again"). The per-player `MaxRequestsPerSecond` (10) still applies first, and a request it refuses takes no server slot.
 - New `AlignPolicy.RequestsMsPerTick` (2 ms of host time per step server-wide, 0 = measure only, in `Reset()`): once a step's requests have spent it, the rest are refused `align.refuse.server_busy` like the count cap. The step's first request always runs, so the worst Align step is the cap plus one request, about 2.6 ms on harness numbers (with the cap off, 8 times the slowest request is about 5 ms if all are model-point picks; before, up to 640 requests from 64 players could land in one step). A request the time cap refuses takes no slot of `MaxRequestsPerTickTotal`.

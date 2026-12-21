@@ -1,6 +1,12 @@
 # Stack changelog
 
-## Unreleased
+## Current Workshop build
+
+- Use **Add rotation per copy** to build curves. Copying and attaching a weld can require different permissions. The host checks access again while a job runs.
+- [Host permission API](Docs/Architecture.md#host-permission-hook) documents the optional Safeguard integration.
+
+## Earlier development notes
+
 - One removal mechanism: the stamped `StackRemoval` queue (updated 3bf051b) holds its object cap per fixed-step window itself, so Stack's own cap bookkeeping is gone (`StackServerState.RemovalObjectsAtBegin` removed; `StackServerHost.OpenRemoval` only opens the window now). `StackServerHost.Removed` hands an undone bundle over with the lane's budget and the queue bursts inside the current window — several undos in one step share the step's cap, and a burst between steps carries its time into the lane's next window. Re-measured: the 20 × 50 bulk undo call is unchanged (2.9 to 3.0 ms for 1000 copies, about 3 to 5 µs each), the burst and every step stay within the 64-object cap. README's measured numbers refreshed; the worst whole copy step (1.2 to 1.7 ms) is documented as lane plus the tick's untimed work, not lane alone.
 - 64-player budgets (no single step stalls from Stack):
   - Copies are placed in a time lane: new `StackPolicy.CopyMsPerTick` (0.75 ms per fixed step, all players together; the first copy of a step always goes, later ones while time is left). `SpawnsPerTickTotal` 32 → 16, now a cap on network creates per step; `SpawnsPerTick` 4 stays.

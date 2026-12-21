@@ -1,8 +1,12 @@
 # Circuit
 
+[Workshop release](https://steamcommunity.com/sharedfiles/filedetails/?id=3858906407) · [Workshop DEV](https://steamcommunity.com/sharedfiles/filedetails/?id=3860468182) · [API guide](Docs/Architecture.md) · [Host permissions](Docs/Architecture.md#host-permission-hook) · [Changes](CHANGELOG.md)
+
+Enable one version per session. Use DEV to test upcoming changes on a separate save.
+
 Wire gates, sensors, screens, controls and physics devices together. Number and on/off ports also work with Sandbox signals.
 
-Circuit is part of [Buildkit](../README.md) and can run independently in Sandbox. On a server, the host must install Circuit. For local play with all four addons, use [Open-Play.ps1](../tools/Open-Play.ps1).
+Circuit is part of [Buildkit](../README.md) and can run independently in Sandbox. On a server, the host must install Circuit. Use matching Circuit assets on the host and clients. For local development with Buildkit, use [Open-Play.ps1](../tools/Open-Play.ps1).
 
 ## Where to find it
 Open **Q → Circuit** and select a device or gate directly. Its settings appear alongside the list. Close the menu and left-click a surface to place it. Wire, Expression chip and Door have their own entries. Align, Stack and Blueprint stay in **Q → Tools**.

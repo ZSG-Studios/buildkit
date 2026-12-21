@@ -1,6 +1,12 @@
 # Blueprint changelog
 
-## Unreleased
+## Current Workshop build
+
+- Queued pastes share time across builders. The host can defer work on busy steps. A paste has 120 seconds from the initial request, including queue time. Cleanup can continue afterward.
+- [Host permission API](Docs/Architecture.md#host-permission-hook) documents the optional Safeguard integration.
+
+## Earlier development notes
+
 - Frame-budget pass, part two (64 players; every new limit is a `BlueprintPolicy` field, reset by `Reset()`):
   - Copies are no longer serialized in their RPC: the request checks, selects and answers "copying" (a new `BlueprintResult.Copying` state, the tool shows n/m and the hint reads Copying), and the copy is made in a third time lane, the Copy lane (`CopyMsPerTick` 1.0 ms, skipped on catch-up steps), one slice of `CopySliceRoots` (16) roots per copy per step. Several players' copies take turns; a copy whose player left is dropped. At the end the same checks run as before (MaxChars, room to hold it, content), the blueprint is held and its download starts. A second copy waits while one is being made (`downloading`).
   - The copy is written from the per-slice JSON each step recorded (`BlueprintCopyMerge.WriteText`/`WriteNode`), so no step ever serializes the whole blueprint; the merged copy equals a copy written whole and pastes the same (`BlueprintCopyMergeTests`, `BlueprintCopySliceTests`).

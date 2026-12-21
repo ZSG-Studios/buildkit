@@ -1,5 +1,9 @@
 # Align
 
+[Workshop release](https://steamcommunity.com/sharedfiles/filedetails/?id=3858907548) · [Workshop DEV](https://steamcommunity.com/sharedfiles/filedetails/?id=3860466968) · [API guide](Docs/Architecture.md) · [Host permissions](Docs/Architecture.md#host-permission-hook) · [Changes](CHANGELOG.md)
+
+Enable one version per session. Use DEV to test upcoming changes on a separate save.
+
 Move, rotate and mirror props precisely using points, lines and planes.
 
 Part of [Buildkit](../README.md). Behaviour follows ACF-Team/precision-alignment (MIT, credited in `THIRD_PARTY_NOTICES.md`).
