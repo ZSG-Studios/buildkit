@@ -4,7 +4,9 @@ The Expression Chip runs small programs on the host, written in a language that 
 Wiremod's Expression 2. A chip's `@inputs` and `@outputs` are real Circuit ports, so it wires
 like any gate. This page is the language guide and the full function reference.
 
-Contents: [Quick start](#quick-start) · [Directives](#directives) · [Types](#types) ·
+**[Start with the illustrated Expression Chip tutorial](LearnExpression.md)** for a wired counter, a spinning hologram and a chat-controlled light.
+
+[Quick start](#quick-start) · [Directives](#directives) · [Types](#types) ·
 [Variables](#variables) · [Operators](#operators) · [Statements](#statements) ·
 [Functions](#functions) · [Events and run causes](#events-and-run-causes) ·
 [#include and files](#include-and-files) · [Limits](#limits) · [Samples](#samples) ·
@@ -12,11 +14,13 @@ Contents: [Quick start](#quick-start) · [Directives](#directives) · [Types](#t
 
 ## Quick start
 
-1. Take the **Expression Chip** tool (Circuit group). The settings panel is the editor.
+1. Open **Q → Circuit → Expression chip**. The settings panel is the editor.
 2. Write a program, or pick a sample from the list. **Check** compiles it on the host and lists
    problems with their line numbers; click one to jump to it.
 3. Primary fire on a surface places a chip running the program. Primary fire on one of your
-   chips uploads the program to it (wires whose name and type still match stay connected).
+   chips uploads the program to it. Code-only changes keep the wiring. Changing a port’s name,
+   direction, order or type, or adding or removing a port, requires confirmation. Confirming
+   disconnects **every wire on that chip**. [Review the upload steps](LearnExpression.md#change-the-program).
 4. Secondary fire on a chip copies its program into the editor. Reload restarts a chip (clears
    a halt and resets its `@persist` values).
 5. **Save** stores the program under a name in your data folder (`circuit/chips/`); use `/` for
@@ -87,9 +91,9 @@ Lowest precedence first:
 | Operators | Meaning |
 | --- | --- |
 | `A ? B : C`, `A ?: B` | Conditional; `A ?: B` is A when A is true, else B |
-| `|`, `||` | Or (both short-circuit) |
+| `\|`, `\|\|` | Or (both short-circuit) |
 | `&`, `&&` | And (both short-circuit) |
-| `|||`, `^^`, `&&&` | Bitwise or, xor, and |
+| `\|\|\|`, `^^`, `&&&` | Bitwise or, xor, and |
 | `==`, `!=` | Equality (any type) |
 | `<`, `>`, `<=`, `>=` | Comparison (numbers) |
 | `<<`, `>>` | Bit shifts |

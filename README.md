@@ -2,6 +2,8 @@
 
 Independent addons for s&box's Sandbox mode.
 
+**New to scripting?** [Learn Expression Chip](circuit/Docs/LearnExpression.md) by wiring a button to a counter, editing it in place and controlling a light from chat. See the [language and function reference](circuit/Docs/Chip.md) for syntax and examples.
+
 | Addon | What it does | Folder |
 |---|---|---|
 | **Circuit** | Wire components together: gates, sensors, screens and controls, plus **Chip**, a scripting chip | [circuit/](circuit) |

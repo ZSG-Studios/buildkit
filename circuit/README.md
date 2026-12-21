@@ -1,6 +1,6 @@
 # Circuit
 
-[Workshop release](https://steamcommunity.com/sharedfiles/filedetails/?id=3858906407) · [Workshop DEV](https://steamcommunity.com/sharedfiles/filedetails/?id=3860468182) · [API guide](Docs/Architecture.md) · [Host permissions](Docs/Architecture.md#host-permission-hook) · [Changes](CHANGELOG.md)
+[Workshop release](https://steamcommunity.com/sharedfiles/filedetails/?id=3858906407) · [Workshop DEV](https://steamcommunity.com/sharedfiles/filedetails/?id=3860468182) · [Learn Expression Chip](Docs/LearnExpression.md) · [Language reference](Docs/Chip.md) · [API guide](Docs/Architecture.md) · [Host permissions](Docs/Architecture.md#host-permission-hook) · [Changes](CHANGELOG.md)
 
 Enable one version per session. Use DEV to test upcoming changes on a separate save.
 
@@ -133,9 +133,16 @@ The 65 gates share a housing with an operation symbol. Screen modes share one ho
 Nearby instrument readings and screen text share up to 48 panels within 500 units (about 12 metres) of the camera. Move closer if a reading is difficult to see.
 
 ## Expression Chip
-The **Expression Chip** tool programs chips in a language that follows Wiremod's Expression 2. The editor highlights code as you type. Click a suggestion to complete a name or insert a function call. Lexer errors appear locally. Use **Check** for full host diagnostics. To get started, write a program (or start from the Counter, Hologram Spinner or Chat Command sample), press **Check** to list problems with their lines (click one to jump to it), and **Save**/**Delete** named files in your library (`circuit/chips/` in your data folder; `lib/math` makes a folder). The open file has the accent border and a check in the list; a bad name or a missing file shows a red notice. Saved files can be pulled into other programs with `#include "lib/math"`.
+**[Write your first Expression program](Docs/LearnExpression.md)** · [Language and function reference](Docs/Chip.md)
 
-`@inputs` and `@outputs` become ports that wire like any gate. In declaration order, the first eight number or Boolean inputs also map to Sandbox signals `In1` through `In8`. Outputs follow the same rule independently for `Out1` through `Out8`. Other ports remain available by name through Circuit. A chip that runs too long, keeps too much data, recurses too deeply or calls `error()` halts and shows the reason in red above it; the server and other chips keep running. Checking, uploading and resetting more than a few times a second is refused ("Slow down a little"). `hideChat` only hides your own chat lines. The language guide, every function and every limit are in [Docs/Chip.md](Docs/Chip.md).
+Open **Q → Circuit → Expression chip**. Try **Counter** with a button, **Hologram Spinner** with a speed input or **Chat Command** with a light. The [walkthrough](Docs/LearnExpression.md#build-a-counter) shows each connection and the values to expect.
+
+- **Write and check.** Click suggestions to complete names or insert functions. **Check** compiles on the host. Click a problem to jump to its line.
+- **Save and reuse.** Save a name like `lib/math` in your library. Use [includes](Docs/Chip.md#include-and-files) to share code between programs.
+- **Place or update.** Left-click a surface to place a chip or aim at your chip to upload. Review [what happens to existing wires](Docs/LearnExpression.md#change-the-program) before changing ports.
+- **Connect.** Each `@inputs` and `@outputs` name becomes a Circuit port. The first eight numeric inputs and outputs also map to Sandbox signals in declaration order, independently for `In1` through `In8` and `Out1` through `Out8`.
+
+A halted chip shows its error above it. Read the [troubleshooting guide](Docs/LearnExpression.md#troubleshooting) and [host limits](Docs/Chip.md#limits). If the server asks you to slow down, wait before checking, uploading or restarting again.
 
 ## Copying a circuit with Blueprint
 
