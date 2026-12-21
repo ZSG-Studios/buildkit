@@ -52,7 +52,6 @@ public static class BuildkitListenBlueprintTests
 		if ( !fresh ) return;
 
 		var roots = rig.Paste( Vector3.Up * height );
-		rig.Track( roots );
 		var job = session.Job;
 		check.True( job != null && job.IsDone && !job.IsCancelled && job.Refusal is null && job.Spawned == 2,
 			label + " paste completes" );

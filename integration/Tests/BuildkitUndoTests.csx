@@ -61,9 +61,8 @@ public static class BuildkitUndoTests
 			blueprintTool.RequestPaste( default, 0f, true, true, true );
 			var paste = BlueprintCallers.For( me )?.Job;
 			check.True( paste is not null, "the paste is queued" );
-			paste?.RunToEnd();
+			rig.FinishPaste( paste );
 			var pasted = paste?.Roots.ToList() ?? new List<GameObject>();
-			rig.Track( pasted );
 			check.Equal( 1, pasted.Count, "the paste made one prop" );
 
 			// 5. Align: move the original Blueprint prop up 100 units.

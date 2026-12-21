@@ -35,7 +35,6 @@ public static class BuildkitDoorBlueprintTests
 			check.True( data is not null && rig.LastCount == 2, "copy both " + rig.LastReason );
 			if ( data is null || rig.LastCount != 2 ) return check.Result();
 			var roots = rig.Paste( new Vector3( 0, 0, 500 ) );
-			rig.Track( roots );
 			var copy = BuildkitRig.CircuitOn( roots, "bk_door_panel" ) as CircuitFadingDoor;
 			var sender = BuildkitRig.CircuitOn( roots, "bk_door_source" ) as CircuitConstant;
 			check.True( roots.Count == 2 && copy.IsValid() && sender.IsValid(), "paste pair " + rig.LastReason );

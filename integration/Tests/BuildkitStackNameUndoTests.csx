@@ -70,9 +70,8 @@ public static class BuildkitStackNameUndoTests
 		var job = BlueprintCallers.For( rig.Caller )?.Job;
 		check.True( !result.Refused && job is not null, "paste " + before + " " + result.Reason );
 		if ( result.Refused || job is null ) return new List<GameObject>();
-		job.RunToEnd();
+		rig.FinishPaste( job );
 		var roots = job.Roots.ToList();
-		rig.Track( roots );
 		check.Equal( 3, roots.Count, "paste root count" );
 		check.Equal( before + 1, tokens.Count, "one token per paste" );
 		return roots;

@@ -141,29 +141,28 @@ public static class BlueprintServerHost
 	{
 		var policy = BlueprintPolicy.Current();
 		var refused = CheckCaller( caller, policy );
-		if ( refused is not null ) return BlueprintResult.Refuse( refused );
+		if ( refused is not null )
+		{
+			BlueprintCallers.DropUpload( caller );
+			return BlueprintResult.Refuse( refused );
+		}
 
 		BlueprintCallers.Prune();
 		BlueprintPasteDriver.For( Game.ActiveScene );
 		var session = BlueprintCallers.For( caller );
+		// A new upload id supersedes the previous stream even if this start is refused.
+		session.Upload.Reset();
 		if ( session.IsPasting ) return BlueprintResult.Refuse( "blueprint.refuse.busy" );
 
 		// Each accepted upload makes the host read a whole blueprint and start installing its packages,
 		// so uploads are rate limited like copies. A refused start drops the upload still coming in.
 		if ( RealTime.Now - session.LastUpload < policy.UploadCooldown )
-		{
-			session.Upload.Reset();
 			return BlueprintResult.Refuse( "blueprint.refuse.upload_cooldown" );
-		}
 
 		// Uploads of all players together stay within the server's transfer rate, and what the host
 		// keeps within its memory cap. The caller's own blueprint and upload are replaced, so don't count.
 		refused = UploadRoom( session, length, policy );
-		if ( refused is not null )
-		{
-			session.Upload.Reset();
-			return BlueprintResult.Refuse( refused );
-		}
+		if ( refused is not null ) return BlueprintResult.Refuse( refused );
 
 		refused = session.Upload.Begin( length, count, policy.MaxChars, policy.ChunkChars );
 		if ( refused is not null ) return BlueprintResult.Refuse( refused );
@@ -182,7 +181,7 @@ public static class BlueprintServerHost
 		var refused = CheckCaller( caller, policy );
 		if ( refused is not null )
 		{
-			if ( !BlueprintGameItems.Allows( "blueprint" ) ) BlueprintCallers.DropUpload( caller );
+			BlueprintCallers.DropUpload( caller );
 			return BlueprintResult.Refuse( refused );
 		}
 

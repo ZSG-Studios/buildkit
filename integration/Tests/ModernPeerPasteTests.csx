@@ -40,7 +40,6 @@ public static class ModernPeerPasteTests
 			check.True( text is not null && rig.LastCount == 5, "exclude only the far screen " + rig.LastReason );
 			if ( text is null || rig.LastCount != 5 ) return check.Result();
 			var roots = rig.Paste( Vector3.Up * 520f );
-			rig.Track( roots );
 			CircuitSystem.Step( 0 );
 			CircuitSystem.Step( 0 );
 			var controller = BuildkitRig.CircuitOn( roots, "peer_control" ) as CircuitConstant;

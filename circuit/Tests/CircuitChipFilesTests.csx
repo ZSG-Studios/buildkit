@@ -8,6 +8,12 @@ public static class CircuitChipFilesTests
 	public static string Run()
 	{
 		var check = new CircuitCheck();
+		var guard = new CircuitChipDiscardGuard();
+		check.True( !guard.Allow( "new", "A = 1", "", 10, false ), "unsaved draft needs confirmation" );
+		check.True( !guard.Allow( "new", "A = 2", "", 11, false ), "same-length edit needs a fresh confirmation" );
+		check.True( guard.Allow( "new", "A = 2", "", 12, false ), "unchanged draft confirms" );
+		check.True( !guard.Allow( "new", "A = 2", "", 13, false ), "confirmation is consumed" );
+
 		var files = new CircuitChipFiles( "circuit/chips_test" );
 		try
 		{

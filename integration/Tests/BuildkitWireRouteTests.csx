@@ -27,7 +27,6 @@ public static class BuildkitWireRouteTests
 			check.True( data is not null && rig.LastCount == 4, "copy connected assembly " + rig.LastReason );
 			if ( data is null || rig.LastCount != 4 ) return check.Result();
 			var roots = rig.Paste( new Vector3( 0, 0, 500 ) );
-			rig.Track( roots );
 			CircuitSystem.Step( 0 );
 			CircuitSystem.Step( 0 );
 			var a = BuildkitRig.CircuitOn( roots, "bk_paint_left" );

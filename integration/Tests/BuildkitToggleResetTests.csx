@@ -38,7 +38,6 @@ public static class BuildkitToggleResetTests
 			if ( string.IsNullOrEmpty( text ) || rig.LastReason != null || rig.LastCount != 4 )
 				return "Toggle connected copy " + rig.LastCount + " " + rig.LastReason;
 			var roots = rig.Paste( Vector3.Up * 480f );
-			rig.Track( roots );
 			var counter = BuildkitRig.CircuitOn( roots, "bp_toggle_witness" ) as CircuitCounterGate;
 			var gate = BuildkitRig.CircuitOn( roots, "bp_toggle" ) as CircuitToggleGate;
 			var button = BuildkitRig.CircuitOn( roots, "bp_toggle_in" ) as CircuitButton;

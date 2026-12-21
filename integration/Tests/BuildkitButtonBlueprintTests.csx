@@ -64,7 +64,6 @@ public static class BuildkitButtonBlueprintTests
 		if ( !fresh ) return;
 		State( check, source, sink, true, label + " after copy" );
 		var roots = rig.Paste( new Vector3( x, -80, 72 ) );
-		rig.Track( roots );
 		var copy = BuildkitRig.CircuitOn( roots, label ) as CircuitButton;
 		var gate = BuildkitRig.CircuitOn( roots, label + "_add" ) as CircuitAddGate;
 		var valid = roots.Count == 2 && copy.IsValid() && gate.IsValid() && copy != source && gate != sink &&

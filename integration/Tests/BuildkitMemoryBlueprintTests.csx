@@ -90,7 +90,6 @@ public static class BuildkitMemoryBlueprintTests
 			check.True( complete, label + " connected copy " + rig.LastCount + " " + rig.LastReason );
 			if ( !complete ) return;
 			var roots = rig.Paste( Vector3.Up * 480f );
-			rig.Track( roots );
 			var counter = BuildkitRig.CircuitOn( roots, "bm_witness" ) as CircuitCounterGate;
 			var latch = BuildkitRig.CircuitOn( roots, "bm_latch" ) as CircuitLatchGate;
 			var data = BuildkitRig.CircuitOn( roots, "bm_data" ) as CircuitConstant;
@@ -183,15 +182,13 @@ public static class BuildkitMemoryBlueprintTests
 		{
 			Caller = rig.Caller, Player = rig.Player, Point = rig.Base + Vector3.Up * height,
 			Frozen = true, KeepConstraints = true,
-			OnUndo = ( GameObject go ) => { token = go; return true; }
+			OnUndo = ( GameObject go ) => { token = go; rig.Track( new[] { go } ); return true; }
 		} );
 		var job = session.Job;
 		check.True( !result.Refused && job != null, label + " paste " + result.Reason );
 		if ( result.Refused || job is null ) return;
-		job.RunToEnd();
+		rig.FinishPaste( job );
 		var roots = job.Roots.ToList();
-		rig.Track( roots );
-		if ( token.IsValid() ) rig.Track( new[] { token } );
 		var bundle = token.IsValid() ? BlueprintUndoBundle.Find( token ) : null;
 		var scoped = job.IsDone && !job.IsCancelled && job.Spawned == 6 && roots.Count == 6 &&
 			roots.Distinct().Count() == 6 && roots.All( x => x.IsValid() && !seeds.Contains( x ) ) &&

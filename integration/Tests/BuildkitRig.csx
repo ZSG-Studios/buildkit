@@ -282,11 +282,17 @@ public sealed class BuildkitRig
 		var job = BlueprintCallers.For( Caller )?.Job;
 		if ( job is null ) return new List<GameObject>();
 
-		// Preparation populates Roots during the run. Track partial results too.
-		try { job.RunToEnd(); }
-		finally { made.AddRange( job.Roots ); }
+		FinishPaste( job );
 		CircuitSystem.Step( 0 );
 		return job.Roots.Where( x => x.IsValid() && !x.IsDestroyed ).ToList();
+	}
+
+	/// <summary>Keep partial roots in the cleanup list even if preparation or spawning throws.</summary>
+	public void FinishPaste( BlueprintPasteJob job )
+	{
+		if ( job is null ) return;
+		try { job.RunToEnd(); }
+		finally { Track( job.Roots ); }
 	}
 
 	/// <summary>

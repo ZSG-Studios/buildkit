@@ -77,7 +77,6 @@ public static class BuildkitBlockDoorBlueprintTests
 		if ( !fresh ) return;
 		State( check, door, high, label + " source after serialization" );
 		var roots = rig.Paste( Vector3.Up * height );
-		rig.Track( roots );
 		var job = session.Job;
 		check.True( job != null && job.IsDone && !job.IsCancelled && job.Refusal is null && job.Spawned == 2,
 			label + " paste completion " + rig.LastReason + " " + job?.Refusal );

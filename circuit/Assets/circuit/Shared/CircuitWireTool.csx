@@ -639,10 +639,19 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 	/// </summary>
 	public bool Connecting => pendingPort is not null;
 
-	/// <summary>
-	/// Whether right-click would unwire the port under the crosshair now (it has wires).
-	/// </summary>
-	public bool UnwireReady => !Connecting && directPort && pickedMarker is not null && markerPart.IsValid() && CircuitWireEnds.Wired( markerPart.WireEnds, pickedMarker.Port.Id );
+	/// <summary>Right-click needs one unambiguous end on the aimed side.</summary>
+	public bool UnwireReady => DisconnectMarker?.Wired == true && !pickedMarker.Multiple;
+	public bool MultipleWires => DisconnectMarker?.Multiple == true;
+
+	CircuitPortMarker DisconnectMarker
+	{
+		get
+		{
+			if ( Connecting || !directPort || pickedMarker is null || !markerPart.IsValid() ) return null;
+			RefreshMarkerEnds();
+			return pickedMarker;
+		}
+	}
 
 	/// <summary>
 	/// The pane: the three steps of wiring with the current one marked, and the aimed part's
@@ -658,7 +667,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		base.OnStart();
 
 		RegisterAction( ToolInput.Primary, () => Editing ? (PickingEndpoint ? actionCaptions.For( this, PickHint( true ) ) : null) : Matching ? (!Batch.Source.IsValid() ? actionCaptions.For( this, "#circuit.batch.source" ) : Batch.Target.IsValid() ? actionCaptions.For( this, "#circuit.batch.review" ) : actionCaptions.For( this, "#circuit.batch.target" )) : actionCaptions.For( this, PickHint( Connecting ) ), OnPrimary );
-		RegisterAction( ToolInput.Secondary, () => Matching ? null : MovingBend >= 0 ? actionCaptions.For( this, "#circuit.route.move" ) : Connecting ? actionCaptions.For( this, "#circuit.hint.bend" ) : CanForget() ? actionCaptions.For( this, "#circuit.hint.forget_input" ) : UnwireHint( UnwireReady ), OnUnwire );
+		RegisterAction( ToolInput.Secondary, () => Matching ? null : MovingBend >= 0 ? actionCaptions.For( this, "#circuit.route.move" ) : Connecting ? actionCaptions.For( this, "#circuit.hint.bend" ) : CanForget() ? actionCaptions.For( this, "#circuit.hint.forget_input" ) : MultipleWires ? "#circuit.refuse.multiple" : UnwireHint( UnwireReady ), OnUnwire );
 		RegisterAction( ToolInput.Reload, () => CancelHint( pendingPort is not null || Batch.Source.IsValid() ), CancelWire );
 	}
 
@@ -1072,15 +1081,27 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		CircuitPortPick.BuildCards( part, markers );
 	}
 
+	void RefreshMarkerEnds()
+	{
+		var ends = markerPart.WireEnds ?? "";
+		if ( ends == lastEnds ) return;
+		for ( int side = 0; side < 2; side++ )
+		{
+			var inputs = side == 0;
+			CircuitWireEnds.Parse( ends, inputs, listingScratch );
+			foreach ( var marker in markers )
+				if ( marker.Port.IsInput == inputs ) marker.ReadEnds( listingScratch );
+		}
+		lastEnds = ends;
+	}
+
 	void PaintMarkers()
 	{
 		if ( !markerPart.IsValid() ) return;
-
-		var ends = markerPart.WireEnds ?? "";
+		RefreshMarkerEnds();
 		for ( var i = 0; i < markers.Count; i++ )
 		{
 			var marker = markers[i];
-			if ( ends != lastEnds ) marker.Wired = CircuitWireEnds.Wired( ends, marker.Port.Id );
 
 			if ( pendingPort is null )
 			{
@@ -1095,7 +1116,6 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 				marker.Colour = WouldConnect( marker.Port ) ? CircuitPortMarkers.Glow : CircuitPortMarkers.Dimmed;
 			}
 		}
-		lastEnds = ends;
 	}
 
 	// Marker rows sit above the rendered part, including non-box models.

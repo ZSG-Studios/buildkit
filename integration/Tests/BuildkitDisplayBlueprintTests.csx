@@ -56,7 +56,6 @@ public static class BuildkitDisplayBlueprintTests
 			check.Equal( ids.Length, rig.LastCount, "the connected selection reaches every display" );
 			if ( blueprint is null ) return check.Result();
 			var roots = rig.Paste( new Vector3( 0f, 0f, 500f ) );
-			rig.Track( roots );
 			check.Equal( ids.Length, roots.Count, "all eight roots paste " + rig.LastReason );
 			check.True( original.All( part => !roots.Contains( part.GameObject ) ), "pasted roots are separate" );
 			var copy = new List<CircuitComponent>();

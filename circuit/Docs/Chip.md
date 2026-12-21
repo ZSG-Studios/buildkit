@@ -154,6 +154,10 @@ Events run their own block instead of the main body:
 
 ## #include and files
 
+If you have unsaved changes, repeat **New**, opening a different program or copying a chip
+within three seconds to confirm. Editing the draft after the warning requires a fresh
+confirmation. **Delete** always asks for a second click.
+
 `#include "lib/math"` pulls in the saved file `lib/math` from your library. Included files may
 declare functions and statements (which run where the include is) and may include other files,
 but may not have directives. The editor sends a program together with every file it includes,

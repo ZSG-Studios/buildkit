@@ -61,7 +61,6 @@ public static class ModernGatePasteTests
 		float height, string label )
 	{
 		var roots = rig.Paste( Vector3.Up * height );
-		rig.Track( roots );
 		CircuitSystem.Step( 0 );
 		var source = BuildkitRig.CircuitOn( roots, "modern_gate_source" ) as CircuitConstant;
 		var gate = BuildkitRig.CircuitOn( roots, "modern_interlock" ) as CircuitAndGate;

@@ -81,7 +81,7 @@ public static class ModernPasteTests
 			var request = new BlueprintPasteRequest
 			{
 				Caller = rig.Caller, Player = rig.Player, Point = point, Yaw = 90f,
-				OnUndo = ( GameObject go ) => { token = go; return true; }
+				OnUndo = ( GameObject go ) => { token = go; rig.Track( new[] { go } ); return true; }
 			};
 			var result = BlueprintHost.Hooks().Paste( request );
 			check.True( !result.Refused, "admit rotated paste " + result.Reason );
@@ -89,10 +89,8 @@ public static class ModernPasteTests
 			var job = BlueprintCallers.For( rig.Caller )?.Job;
 			check.True( job is not null, "host queued paste" );
 			if ( job is null ) return check.Result();
-			job.RunToEnd();
+			rig.FinishPaste( job );
 			var roots = job.Roots.ToList();
-			rig.Track( roots );
-			if ( token.IsValid() ) rig.Track( new[] { token } );
 			CircuitSystem.Step( 0 );
 			CircuitSystem.Step( 0 );
 			var sender = BuildkitRig.CircuitOn( roots, "modern_sender" ) as CircuitConstant;

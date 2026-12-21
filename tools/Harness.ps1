@@ -6,7 +6,7 @@ $script:HarnessLock = Join-Path $script:HarnessFolder '.lock'
 function Get-SboxCli {
 	$engine = $env:FACEPUNCH_ENGINE
 	if ( -not $engine ) { $engine = [Environment]::GetEnvironmentVariable( 'FACEPUNCH_ENGINE', 'User' ) }
-	if ( -not $engine ) { $engine = 'C:\Program Files (x86)\Steam\steamapps\common\sbox' }
+	if ( -not $engine ) { throw 'Set FACEPUNCH_ENGINE to the local master game directory.' }
 	return Join-Path $engine 'bin/managed/sbox-cli.exe'
 }
 
@@ -48,10 +48,15 @@ function Get-HarnessProcess {
 	$matched = @( $instances | Where-Object {
 		$_.CommandLine.Replace('/','\').IndexOf( $project, [StringComparison]::OrdinalIgnoreCase ) -ge 0
 	} )
-	if ( $matched.Count -gt 1 -or ( !$matched.Count -and $instances.Count ) ) {
-		throw 'Another editor is open. No additional editor will be launched.'
+	if ( $matched.Count -gt 1 -or ( !$matched.Count -and ( $instances | Where-Object { $_.CommandLine -notmatch '(?i)\.sbproj\b' } ) ) ) {
+		throw 'Duplicate or unidentified editor. Verify the project before launching Buildkit Play.'
 	}
-	if ( $matched.Count ) { return Get-Process -Id $matched[0].ProcessId -ErrorAction Stop }
+	if ( $matched.Count ) {
+		$process = Get-Process -Id $matched[0].ProcessId -ErrorAction Stop
+		$engine = Split-Path -Parent ( Split-Path -Parent ( Split-Path -Parent ( Get-SboxCli ) ) )
+		if ( $process.Path -ne ( Join-Path $engine 'sbox-dev.exe' ) ) { throw 'Buildkit Play is open under a different engine.' }
+		return $process
+	}
 }
 
 function Start-HarnessEditor( [switch] $Interactive ) {
@@ -86,6 +91,12 @@ function Confirm-HarnessEditor {
 		Where-Object { $_.kind -eq 'editor' -and $_.project -eq $project } )
 	if ( $editors.Count -ne 1 ) { throw "Expected one running Buildkit Play editor for $project." }
 	$script:HarnessEditorId = $editors[0].pid
+	$process = Get-HarnessProcess
+	if ( !$process -or $process.Id -ne $script:HarnessEditorId ) { throw 'Buildkit Play process mismatch.' }
+	$status = Invoke-HarnessTool 'editor_status' | ConvertFrom-Json
+	if ( $status.Paths.ProjectRoot -ne $script:HarnessFolder -or $status.Paths.Engine -ne ( Split-Path -Parent $process.Path ) ) {
+		throw 'Buildkit Play engine or project path mismatch.'
+	}
 }
 
 # The editor console's current position. Pass it to Get-HarnessConsoleProblems after a run.

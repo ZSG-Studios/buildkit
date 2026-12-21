@@ -38,19 +38,18 @@ public static class AlignRequestCheck
 	public static bool Finite( Vector3 v ) => float.IsFinite( v.x ) && float.IsFinite( v.y ) && float.IsFinite( v.z );
 
 	/// <summary>
-	/// Whether <paramref name="clicked"/> belongs to a root that is on its way out: flagged
-	/// <see cref="GameObjectFlags.NotSaved"/> by something other than Align. Every Buildkit removal
-	/// queue flags the roots it holds that way, so a prop waiting in another addon's queue can't be
-	/// picked or moved. Align's own undo markers (tagged <c>align_undo</c>) don't count. Checks the
-	/// scene root and the networked root the action would move.
+	/// Reject a retiring hit or root even before deferred destruction invalidates it.
+	/// Direct undo marks roots NotSaved immediately. Bulk reservations may stay active
+	/// until their turn. Align's own marker roots are exempt from the NotSaved check.
 	/// </summary>
 	public static bool Pending( GameObject clicked )
 	{
 		if ( !clicked.IsValid() ) return false;
 
-		return Foreign( clicked.Root ) || Foreign( AlignMover.MovableRoot( clicked ) );
+		return clicked.IsDestroyed || Retiring( clicked.Root ) || Retiring( AlignMover.MovableRoot( clicked ) );
 	}
 
-	static bool Foreign( GameObject root )
-		=> root.IsValid() && ( root.Flags & GameObjectFlags.NotSaved ) != 0 && !root.Tags.Has( "align_undo" );
+	static bool Retiring( GameObject root )
+		=> root.IsValid() && (root.IsDestroyed ||
+			((root.Flags & GameObjectFlags.NotSaved) != 0 && !root.Tags.Has( "align_undo" )));
 }

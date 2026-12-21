@@ -51,7 +51,6 @@ public static class BuildkitTvBlueprintTests
 			check.Equal( null, refusal, "upload serialized TV clip" );
 			if ( refusal is not null ) return check.Result();
 			var roots = rig.Paste( new Vector3( 0, 0, 500 ) );
-			rig.Track( roots );
 			var copy = BuildkitRig.CircuitOn( roots, "bk_tv_screen" ) as CircuitMonitor;
 			var feed = BuildkitRig.CircuitOn( roots, "bk_tv_camera" ) as CircuitFeedCamera;
 			var control = BuildkitRig.CircuitOn( roots, "bk_tv_power" ) as CircuitConstant;

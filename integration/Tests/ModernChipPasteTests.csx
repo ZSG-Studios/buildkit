@@ -34,7 +34,6 @@ public static class ModernChipPasteTests
 			check.True( text.Length > policy.ChunkChars && upload is null, "reload with multiple chunks " + upload );
 			if ( upload is not null ) return check.Result();
 			var roots = rig.Paste( Vector3.Up * 500f );
-			rig.Track( roots );
 			Step();
 			var copy = BuildkitRig.CircuitOn( roots, "modern_ports" ) as CircuitChipComponent;
 			var sender = BuildkitRig.CircuitOn( roots, "modern_input" ) as CircuitConstant;

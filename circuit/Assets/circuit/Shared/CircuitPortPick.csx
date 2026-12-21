@@ -43,6 +43,20 @@ public sealed class CircuitPortMarker
 	/// under the label shows it).
 	/// </summary>
 	public bool Wired { get; set; }
+	public bool Multiple { get; private set; }
+
+	// Keep the dot for shared ports, but offer a direct disconnect only for a single end.
+	public void ReadEnds( List<CircuitWireEnd> ends )
+	{
+		Wired = false;
+		Multiple = false;
+		foreach ( var end in ends )
+		{
+			if ( end.Input != Port.IsInput || end.Port != Port.Id ) continue;
+			if ( Wired ) { Multiple = true; return; }
+			Wired = true;
+		}
+	}
 
 	/// <summary>
 	/// Set each frame by the wire tool: the colour this marker draws in (its kind's signal

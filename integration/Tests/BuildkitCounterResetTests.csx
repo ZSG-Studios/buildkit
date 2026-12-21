@@ -40,7 +40,6 @@ public static class BuildkitCounterResetTests
 			check.True( copied, input + " connected witness copy includes four roots " + rig.LastReason );
 			if ( !copied ) return;
 			var roots = rig.Paste( Vector3.Up * 480f );
-			rig.Track( roots );
 			var pulse = BuildkitRig.CircuitOn( roots, "bp_count_witness" ) as CircuitCounterGate;
 			var gate = BuildkitRig.CircuitOn( roots, "bp_count_subject" ) as CircuitCounterGate;
 			var button = BuildkitRig.CircuitOn( roots, "bp_count_clock" ) as CircuitButton;

@@ -26,7 +26,6 @@ public sealed class AccessTabletView : Component
 	string cameraText;
 	string pageText;
 	string zoomText;
-	string nextText;
 
 	public static int Pages( int count ) => count <= 0 ? 0 : 1 + (count - 1) / PageSize;
 	public static int Advance( int current, int delta, int count )
@@ -62,7 +61,6 @@ public sealed class AccessTabletView : Component
 		cameraText = AccessDisplay.Phrase( "#access.tablet.camera", "Camera" );
 		pageText = AccessDisplay.Phrase( "#access.tablet.page", "Page" );
 		zoomText = AccessDisplay.Phrase( "#access.tablet.zoom", "Hold to view" );
-		nextText = AccessDisplay.Phrase( "#access.tablet.next", "Next page" );
 		var header = body.AddChild<Panel>( "at-header" );
 		header.AddChild<IconPanel>( "at-icon" ).Text = "videocam";
 		header.AddChild<Label>( "at-title" ).Text = AccessDisplay.Phrase( "#access.tablet.feeds", "Camera feeds" );
@@ -91,7 +89,7 @@ public sealed class AccessTabletView : Component
 		hint = footer.AddChild<Label>( "at-hint" );
 		nextHint = footer.AddChild<Panel>( "at-next" );
 		nextHint.AddChild<InputHint>( "at-key" ).Action = "attack2";
-		nextHint.AddChild<Label>( "at-hint" ).Text = nextText;
+		nextHint.AddChild<Label>( "at-hint" ).Text = AccessDisplay.Phrase( "#access.tablet.next", "Next page" );
 	}
 
 	public void Show( bool focused, int pageDelta )
@@ -202,7 +200,7 @@ public sealed class AccessTabletView : Component
 		hint = null;
 		nextHint = null;
 		channels.Clear();
-	cards.Clear();
+		cards.Clear();
 		images.Clear();
 		names.Clear();
 		offline.Clear();

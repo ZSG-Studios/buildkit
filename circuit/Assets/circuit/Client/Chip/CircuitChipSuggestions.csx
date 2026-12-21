@@ -48,10 +48,11 @@ public static class CircuitChipSuggestions
 				Add( found, prefix, t.Text );
 			else if ( t.Kind == CircuitChipTokenKind.Directive && (t.Text == "inputs" || t.Text == "outputs" || t.Text == "persist") )
 			{
-				foreach ( var part in t.Value.Split( ' ' ) )
+				// Use the same token boundaries as the host for grouped and typed declarations.
+				if ( !char.IsUpper( prefix[0] ) ) continue;
+				foreach ( var part in CircuitChipLexer.Lex( t.Value ).Tokens )
 				{
-					var name = part.Split( ':' )[0];
-					if ( name.Length > 0 && char.IsUpper( name[0] ) ) Add( found, prefix, name );
+					if ( part.Kind == CircuitChipTokenKind.Variable ) Add( found, prefix, part.Text );
 					if ( found.Count == 5 ) break;
 				}
 			}

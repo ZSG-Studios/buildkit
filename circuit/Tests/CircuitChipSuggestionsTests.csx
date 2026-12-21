@@ -9,6 +9,9 @@ public static class CircuitChipSuggestionsTests
 		var prefix = CircuitChipSuggestions.Prefix( program, program.Length, lexed );
 		check.Equal( "Sp", prefix, "case preserved" );
 		check.True( CircuitChipSuggestions.Matches( prefix, lexed ).Contains( "Speed" ), "typed input" );
+		var grouped = CircuitChipLexer.Lex( "@inputs [North\tNear]:number\n@persist [Note Next]:string" );
+		check.Equal( "North|Near|Note|Next", string.Join( "|", CircuitChipSuggestions.Matches( "N", grouped ) ),
+			"grouped variables exclude brackets, tabs and type names" );
 		check.True( CircuitChipSuggestions.Matches( "Ot", lexed ).Contains( "Other" ), "local variable" );
 		check.True( CircuitChipSuggestions.Matches( "ho", lexed ).Contains( "holoCreate()" ), "function" );
 		check.True( CircuitChipSuggestions.Matches( "@in", lexed ).Contains( "@inputs" ), "directive" );

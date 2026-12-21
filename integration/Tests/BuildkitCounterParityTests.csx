@@ -86,15 +86,13 @@ public static class BuildkitCounterParityTests
 			{
 				Caller = rig.Caller, Player = rig.Player, Point = rig.Base + Vector3.Up * 480f,
 				Frozen = true, KeepConstraints = true,
-				OnUndo = ( GameObject go ) => { token = go; return true; }
+				OnUndo = ( GameObject go ) => { token = go; rig.Track( new[] { go } ); return true; }
 			} );
 			var job = session.Job;
 			check.True( !result.Refused && job != null, label + " paste " + result.Reason );
 			if ( result.Refused || job is null ) return;
-			job.RunToEnd();
+			rig.FinishPaste( job );
 			var roots = job.Roots.ToList();
-			rig.Track( roots );
-			if ( token.IsValid() ) rig.Track( new[] { token } );
 			var bundle = token.IsValid() ? BlueprintUndoBundle.Find( token ) : null;
 			var scoped = job.IsDone && !job.IsCancelled && job.Spawned == 5 && roots.Count == 5 &&
 				roots.Distinct().Count() == 5 && roots.All( x => x.IsValid() && !seeds.Contains( x ) ) &&

@@ -270,7 +270,8 @@ public sealed class CircuitChipEditor : Panel
 	void Open( string path, string text )
 	{
 		if ( text is null ) return;
-		if ( text != source.Text && !Confirm( "open:" + path + ":" + text.Length, false ) ) return;
+		if ( text != source.Text && !Confirm( "open:" + path + ":" + text, false ) ) return;
+		tool.Discard.Clear();
 
 		tool.InvalidateProgramAnswer();
 		tool.FileName = path;

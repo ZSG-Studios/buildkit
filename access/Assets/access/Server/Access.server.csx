@@ -37,11 +37,14 @@ public sealed class AccessRate
 
 	static void Trim( List<double> row, double now )
 	{
-		while ( row.Count > 0 && (row[0] <= now - 1.0 || row[0] > now) ) row.RemoveAt( 0 );
+		// A clock rollback can leave future samples behind a still-valid first sample.
+		while ( row.Count > 0 && row[row.Count - 1] > now ) row.RemoveAt( row.Count - 1 );
+		while ( row.Count > 0 && row[0] <= now - 1.0 ) row.RemoveAt( 0 );
 	}
 
 	public bool TryUse( Guid id, double now, int limit )
 	{
+		if ( !double.IsFinite( now ) ) return false;
 		if ( now < lastSweep || now >= lastSweep + 1.0 )
 		{
 			lastSweep = now;

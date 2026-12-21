@@ -50,11 +50,12 @@ public sealed class BlueprintClipboard
 	}
 
 	/// <summary>
-	/// Holds nothing and forgets every upload still waiting, so a late answer can't bring one back.
+	/// Drops the held clip, partial download and pending uploads so late continuations cannot restore them.
 	/// </summary>
 	public void Clear()
 	{
 		pending.Clear();
+		download.Reset();
 		Hold( null );
 	}
 

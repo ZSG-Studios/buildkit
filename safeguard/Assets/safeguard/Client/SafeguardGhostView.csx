@@ -1,8 +1,8 @@
 /// <summary>Local on every peer. The host alone controls the replicated ghost tag.</summary>
 public sealed class SafeguardGhostView : Component
 {
-	readonly HashSet<ModelRenderer> tinted = new();
-	readonly HashSet<ModelRenderer> visible = new();
+	HashSet<ModelRenderer> tinted = new();
+	HashSet<ModelRenderer> visible = new();
 	double nextCheck;
 
 	public static SafeguardGhostView For( Scene scene )
@@ -35,7 +35,6 @@ public sealed class SafeguardGhostView : Component
 
 	public void RefreshTint()
 	{
-		visible.Clear();
 		var settings = SafeguardGhostSettings.Current();
 		foreach ( var go in Scene.FindAllWithTag( settings.Ghost ) )
 		{
@@ -50,7 +49,9 @@ public sealed class SafeguardGhostView : Component
 		foreach ( var renderer in tinted )
 			if ( !visible.Contains( renderer ) ) Restore( renderer );
 		tinted.Clear();
-		foreach ( var renderer in visible ) tinted.Add( renderer );
+		var spare = tinted;
+		tinted = visible;
+		visible = spare;
 	}
 
 	static void Restore( ModelRenderer renderer )

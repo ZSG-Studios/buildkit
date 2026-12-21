@@ -289,8 +289,7 @@ public sealed class StackJob
 	bool CanContinue()
 	{
 		// The original must still be a prop with a model the owner may use: it can change between ticks.
-		if ( !Source.IsValid() || StackSource.Find( Source ) != Source ) return false;
-		if ( StackRemoval.IsPending( Source ) || ( Source.Root.Flags & GameObjectFlags.NotSaved ) != 0 ) return false;
+		if ( !Usable( Source ) || StackSource.Find( Source ) != Source ) return false;
 		if ( Owner is not null && !OwnableExtensions.HasAccess( Source, Owner ) ) return false;
 		if ( Events.Alive is not null && !Events.Alive() ) return false;
 		if ( copies.Count == 0 ) return true;
@@ -308,7 +307,9 @@ public sealed class StackJob
 		return true;
 	}
 
-	static bool Usable( GameObject copy ) => copy.IsValid() && !copy.IsDestroyed && !StackRemoval.IsPending( copy );
+	// A callback can retire a source or joint endpoint between copies in the same slice.
+	// Another addon's undo marks the root NotSaved without entering Stack's own queue.
+	static bool Usable( GameObject target ) => target.IsValid() && !StackTool.Leaving( target ) && !StackRemoval.IsPending( target );
 
 	void PlaceNext( StackJobSlice sample )
 	{

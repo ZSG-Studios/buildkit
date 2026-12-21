@@ -121,6 +121,11 @@ $rules += @"
         Check(cue.Cue(1,6)>0&&cue.Cue(-1,7)==0,"cue terminal");
         var rate=new AccessRate();
         Check(rate.TryUse(id,0,1)&&!rate.TryUse(id,.999,1)&&rate.TryUse(old,.999,1)&&rate.TryUse(id,1,1),"rate isolation");
+        var rewind = new AccessRate();
+        Check(rewind.TryUse(id, 2, 2) && rewind.TryUse(id, 2.8, 2), "fill rate window");
+        Check(rewind.TryUse(id, 2.4, 2) && !rewind.TryUse(id, 2.4, 2), "drop future sample only");
+        foreach (double bad in new[]{double.NaN, double.NegativeInfinity, double.PositiveInfinity})
+            Check(!rewind.TryUse(id, bad, 2) && !rewind.TryUse(id, 2.5, 2), "invalid clock leaves window intact");
         return checks;
     }
 }

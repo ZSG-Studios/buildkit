@@ -56,7 +56,7 @@ Use the [permission API](safeguard/Api.md) from a host adapter for tools that ne
 
 ## Working on it
 
-Use `tools/Open-Play.ps1` to verify the links and reuse the existing Buildkit Play editor. Preserve manual sessions. Run automated checks only when the scene is available. The test runner uses `play/.lock` to serialize runs. Filters select tests while all six addons remain mounted.
+Set `FACEPUNCH_ENGINE` to the `game` directory of your local Facepunch master build. Use `tools/Open-Play.ps1` to verify the links and reuse the existing Buildkit Play editor. Preserve manual sessions. Run automated checks only when the scene is available. The test runner uses `play/.lock` to serialize runs. Filters select tests while all six addons remain mounted.
 
 Use one asset compiler for each physical addon folder. Two projects linked to the same files can repeatedly rebuild the same materials and cause temporary file-open errors. If this happens, check the project links and compiler logs. Wait for a quiet build and verify the affected materials before testing or publishing.
 

@@ -56,7 +56,6 @@ public static class BuildkitDistrictBlueprintTests
 		List<Transform> poses, float height, string stage )
 	{
 		var roots = rig.Paste( Vector3.Up * height );
-		rig.Track( roots );
 		check.True( roots.Count == 4, stage + " restores four emitters " + rig.LastReason );
 		for ( var district = 0; district < 4; district++ )
 		{

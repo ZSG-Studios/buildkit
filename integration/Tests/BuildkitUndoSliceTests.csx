@@ -41,9 +41,8 @@ public static class BuildkitUndoSliceTests
 			blueprintTool.RequestPaste( default, 0f, true, true, true );
 			var paste = BlueprintCallers.For( me )?.Job;
 			check.True( paste is not null, "the paste is queued" );
-			paste?.RunToEnd();
+			rig.FinishPaste( paste );
 			var pasted = paste?.Roots.Where( x => x.IsValid() ).ToList() ?? new List<GameObject>();
-			rig.Track( pasted );
 			check.Equal( 200, pasted.Count, "the paste brought 200 roots: " + rig.LastReason );
 
 			// 2. The stack: 50 chain-welded, frozen copies through the stack tool.

@@ -6,6 +6,7 @@
 public sealed class CircuitChipDiscardGuard
 {
 	string asked;
+	string draft;
 	double askedAt = double.NegativeInfinity;
 
 	/// <summary>
@@ -16,24 +17,25 @@ public sealed class CircuitChipDiscardGuard
 	/// <summary>
 	/// Whether <paramref name="action"/> may go ahead at <paramref name="now"/>. Without
 	/// <paramref name="always"/> it may at once when <paramref name="current"/> equals
-	/// <paramref name="saved"/> (nothing unsaved); otherwise only when the same action was refused
-	/// less than <see cref="Window"/> seconds ago.
+	/// <paramref name="saved"/> (nothing unsaved); otherwise only when the same action on the same draft was refused
+	/// at most <see cref="Window"/> seconds ago.
 	/// </summary>
 	public bool Allow( string action, string current, string saved, double now, bool always )
 	{
 		if ( !always && (current ?? "") == (saved ?? "") )
 		{
-			asked = null;
+			Clear();
 			return true;
 		}
 
-		if ( asked == action && now >= askedAt && now - askedAt <= Window )
+		if ( asked is not null && asked == action && draft == current && now >= askedAt && now - askedAt <= Window )
 		{
-			asked = null;
+			Clear();
 			return true;
 		}
 
 		asked = action;
+		draft = current;
 		askedAt = now;
 		return false;
 	}
@@ -41,5 +43,9 @@ public sealed class CircuitChipDiscardGuard
 	/// <summary>
 	/// Forgets a pending first press.
 	/// </summary>
-	public void Clear() => asked = null;
+	public void Clear()
+	{
+		asked = null;
+		draft = null;
+	}
 }

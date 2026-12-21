@@ -370,10 +370,11 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 		var id = clipboard.BeginUpload( data );
 
 		var chunkChars = TransferChunkChars > 0 ? TransferChunkChars : BlueprintPolicy.Current().ChunkChars;
-		StartUpload( id, text.Length, BlueprintChunks.Count( text.Length, chunkChars ) );
+		// A local host can refuse synchronously. Arm the matching pacer before its reply.
+		pacer.Start( id, text, chunkChars, UploadRate() );
+		StartUpload( id, text.Length, pacer.Count );
 
 		// The chunks go at the host's rate: what the first burst allows now, the rest from OnUpdate.
-		pacer.Start( id, text, chunkChars, UploadRate() );
 		PumpUpload( 0 );
 		return null;
 	}
@@ -393,8 +394,12 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	{
 		if ( !pacer.IsActive ) return false;
 
+		var id = pacer.Id;
 		foreach ( var chunk in pacer.Take( seconds ) )
-			SendUploadChunk( pacer.Id, chunk.Index, chunk.Text );
+		{
+			if ( pacer.Id != id || pacer.Count == 0 ) break;
+			SendUploadChunk( id, chunk.Index, chunk.Text );
+		}
 
 		return pacer.IsActive;
 	}

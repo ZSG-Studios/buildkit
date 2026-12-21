@@ -73,6 +73,23 @@ public static class CircuitWireToolTests
 		check.True( markers[0].Port == ports.Outputs[0] && markers[0].Row == 0, "outputs sit in the lower row" );
 		check.True( markers[1].Port == ports.Inputs[0] && markers[1].Row == 1, "inputs sit in the upper row" );
 
+		var ends = new List<CircuitWireEnd>();
+		foreach ( var marker in markers )
+		{
+			var input = marker.Port.IsInput;
+			var prefix = (input ? "in:" : "out:") + marker.Port.Id + "=";
+			var other = (input ? "out:" : "in:") + marker.Port.Id + "=";
+			CircuitWireEnds.Parse( prefix + "first/A " + prefix + "second/B", input, ends );
+			marker.ReadEnds( ends );
+			check.True( marker.Wired && marker.Multiple, "shared port keeps its dot and requires an individual choice" );
+			CircuitWireEnds.Parse( prefix + "first/A " + other + "second/B", input, ends );
+			marker.ReadEnds( ends );
+			check.True( marker.Wired && !marker.Multiple, "one remaining end permits direct removal" );
+			CircuitWireEnds.Parse( other + "second/B", input, ends );
+			marker.ReadEnds( ends );
+			check.True( !marker.Wired && !marker.Multiple, "same name on the opposite side does not mark this port" );
+		}
+
 		CircuitPortPick.Place( markers, new Vector3( 0, 0, 100 ), Rotation.Identity, 5f );
 		check.Near( 114f, markers[0].Position.z, 0.01f, "the output row floats above the part's top face" );
 		check.Near( 127f, markers[1].Position.z, 0.01f, "the input row above it" );
@@ -258,8 +275,7 @@ public static class CircuitWireToolTests
 			check.True( outListing is not null && outListing.StartsWith( "Out → " ), "an output lists where it goes" );
 			check.True( CircuitWireTool.Listing( "", "A", true, scratch ) is null, "no wires, no listing" );
 
-			// Right-click unwires one port: an output takes every wire it fed off, an input its
-			// own — and no others.
+			// The explicit bulk Unwire API still removes every destination of an output.
 			var p = rig.Spawn( "gate.add", new Vector3( 0, 200, 600 ) );
 			var q1 = rig.Spawn( "gate.negate", new Vector3( 0, 240, 600 ) );
 			var q2 = rig.Spawn( "gate.add", new Vector3( 0, 280, 600 ) );

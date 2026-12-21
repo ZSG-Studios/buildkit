@@ -10,6 +10,7 @@ public sealed class BlueprintDownload
 {
 	string text;
 	int itemRevision;
+	int generation;
 	int chunkChars;
 	int next;
 	int count;
@@ -86,6 +87,7 @@ public sealed class BlueprintDownload
 			Text = text.Substring( next * chunkChars, length )
 		};
 
+		var current = generation;
 		next++;
 		var delivered = false;
 		try
@@ -97,6 +99,8 @@ public sealed class BlueprintDownload
 			delivered = false;
 		}
 
+		// The sender may have cleared this transfer or started a replacement.
+		if ( current != generation ) return delivered ? length : 0;
 		if ( !delivered )
 		{
 			Reset();
@@ -118,8 +122,8 @@ public sealed class BlueprintDownload
 	/// </summary>
 	public void Reset()
 	{
-		text = null;
-		send = null;
+		generation++;
+		Finish();
 		next = 0;
 		count = 0;
 	}

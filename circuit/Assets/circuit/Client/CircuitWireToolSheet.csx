@@ -235,7 +235,7 @@ public sealed class CircuitWireToolSheet : Panel
 		var draft = tool.Editing ? $"{tool.EditFrom?.Id}:{tool.EditOutput}:{tool.EditTo?.Id}:{tool.EditInput}:{tool.PickingEndpoint}:{tool.PickingSource}" : "";
 		var layout = part is CircuitMultiGate gate ? gate.Slots : part is CircuitSelector selector ? selector.Binding : 0;
 		var watch = $"{tool.Active}:{layout}:{tool.FollowAim}:{tool.Pinned?.Id}:{tool.Aimed?.Id}:{part?.Id}:{part?.WireRevision}:{part?.WireEnds}:{part?.WireModes}:{part?.WiredInputs}";
-		var pick = $"{tool.Connecting}:{tool.PendingPart?.Id}:{tool.PendingPort?.Id}:{tool.PendingPort?.IsInput}:{tool.UnwireReady}";
+		var pick = $"{tool.Connecting}:{tool.PendingPart?.Id}:{tool.PendingPort?.Id}:{tool.PendingPort?.IsInput}:{tool.UnwireReady}:{tool.MultipleWires}";
 		return $"{watch}:{pick}:{draft}:{batch.Source.IsValid()}:{batch.Target.IsValid()}:{current}:{tool.Advanced}:{tool.Combine}:{tool.DraftPaint}:{tool.PortNames}:{tool.VisibleCable}:{tool.CableWidth}:{tool.SnapRoute}:{tool.Bends}:{tool.MovingBend}:{tool.Editing}:{tool.Matching}:{batch.Revision}";
 	}
 
@@ -619,7 +619,7 @@ public sealed class CircuitWireToolSheet : Panel
 		title.AddChild<Label>( "circuit-section" ).Text = "#circuit.sheet.wiring";
 		AddStep( 1, "#circuit.sheet.step_pick", !tool.Connecting );
 		AddStep( 2, "#circuit.sheet.step_other", tool.Connecting );
-		AddStep( 3, "#circuit.sheet.step_unwire", tool.UnwireReady );
+		AddStep( 3, tool.MultipleWires ? "#circuit.refuse.multiple" : "#circuit.sheet.step_unwire", tool.UnwireReady );
 	}
 
 	void AddStep( int number, string phrase, bool on )
