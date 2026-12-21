@@ -1,0 +1,9 @@
+{
+  "Prefab": "access/weapons/lockpick.prefab",
+  "Title": "#access.weapon.lockpick.name",
+  "Description": "#access.weapon.lockpick.description",
+  "Category": "Weapon/Utility",
+  "Developer": false,
+  "__references": [],
+  "__version": 0
+}

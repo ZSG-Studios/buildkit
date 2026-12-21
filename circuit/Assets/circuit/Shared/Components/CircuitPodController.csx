@@ -4,7 +4,7 @@
 /// also Sandbox signal outputs. Everything turns off when they get up.
 /// </summary>
 [Title( "#circuit.component.pod" ), Icon( "sports_esports" )]
-public sealed class CircuitPodController : CircuitComponent, IPlayerControllable
+public sealed class CircuitPodController : CircuitComponent, IPlayerControllable, Global.ISaveEvents
 {
 	/// <summary>
 	/// The keys it reports, as output ids.
@@ -34,6 +34,33 @@ public sealed class CircuitPodController : CircuitComponent, IPlayerControllable
 	[Property, Sync( SyncFlags.FromHost ), Hide, SignalOutput.Bool] public SignalOutput Attack2 { get; set; } = new();
 	[Property, Sync( SyncFlags.FromHost ), Hide, SignalOutput.Bool] public SignalOutput Reload { get; set; } = new();
 	[Property, Sync( SyncFlags.FromHost ), Hide, SignalOutput.Bool] public SignalOutput Use { get; set; } = new();
+
+	protected override void OnEnabled()
+	{
+		base.OnEnabled();
+		// An unused seat receives no control tick until someone sits down.
+		if ( Networking.IsHost && string.IsNullOrEmpty( FieldText ) )
+			FieldText = Output( "Driving" ).IsOn ? "DRIVING" : "VACANT";
+	}
+
+	public SignalOutput NativeSeatOutput( string id ) => NativeOutput( id );
+
+	public void BeforeSave( string filename )
+	{
+		if ( Networking.IsHost ) NativeRestore().Handle?.Invoke( this, true );
+	}
+
+	public static CircuitPodSaveHook NativeRestore() => nativeRestore;
+	static readonly CircuitPodSaveHook nativeRestore = new();
+
+	// Sync restoration can overwrite the label after OnEnabled, before any control tick.
+	public void AfterLoad( string filename )
+	{
+		if ( !Networking.IsHost ) return;
+		var reading = Output( "Driving" ).IsOn ? "DRIVING" : "VACANT";
+		if ( FieldText != reading ) FieldText = reading;
+		NativeRestore().Handle?.Invoke( this, false );
+	}
 
 	protected override void DefinePorts( CircuitPorts ports )
 	{
@@ -89,9 +116,23 @@ public sealed class CircuitPodController : CircuitComponent, IPlayerControllable
 		if ( !Networking.IsHost ) return;
 
 		var active = driver.IsValid() && down is not null;
+		// A seat swap can happen without an intervening vacant control tick.
+		if ( active && Output( "Driver" ).Entity != driver && Output( "Driving" ).IsOn )
+			Publish( false, null, null, Angles.Zero );
+		Publish( active, driver, down, aim );
+	}
+
+	void Publish( bool active, GameObject driver, System.Func<string, bool> down, Angles aim )
+	{
 		Set( "Driving", active );
+		FieldText = active ? "DRIVING" : "VACANT";
 		for ( var i = 0; i < Keys.Length; i++ ) Set( Keys[i], active && down( Actions[i] ) );
 		Set( "Aim", active ? aim : Angles.Zero );
 		Set( "Driver", CircuitValue.Of( (GameObject)(active ? driver : null) ) );
 	}
+}
+
+public sealed class CircuitPodSaveHook
+{
+	public System.Action<CircuitPodController, bool> Handle { get; set; }
 }

@@ -5,8 +5,7 @@
 /// RemoveObjectsPerTick cap, never on a catch-up step. Clearing inside another removal step only
 /// queues, and so does a clear outside a step: handing over never bursts, so the one drain a step
 /// (CircuitSystem.Step) destroys at most RemoveObjectsPerTick objects, shared by every chip that
-/// cleared in the same frame. A chip deleting holograms in a loop destroys 8 a tick at once and
-/// queues the rest; a small clear destroys at once as before.
+/// cleared in the same frame. Small clears and individual deletes also share that window.
 /// </summary>
 public static class CircuitHologramClearTests
 {
@@ -29,6 +28,8 @@ public static class CircuitHologramClearTests
 			Stage( check, "Delete", () => Delete( check, rig ) );
 			Stage( check, "Small", () => Small( check, rig ) );
 			Stage( check, "Spread", () => Spread( check, rig ) );
+			Stage( check, "Shared", () => Shared( check, rig ) );
+			Stage( check, "Mixed", () => Mixed( check, rig ) );
 		}
 		finally
 		{
@@ -118,7 +119,74 @@ public static class CircuitHologramClearTests
 		chip.GameObject.Destroy();
 	}
 
-	// A chip with ImmediateRoots or fewer holograms clears them at once, as before.
+	static bool Inert( GameObject go ) => go.IsValid() && !go.IsDestroyed && !go.Enabled && !go.Active &&
+		(go.Flags & GameObjectFlags.NotSaved) != 0 && CircuitRemoval.IsPending( go ) &&
+		!go.Components.GetAll<Collider>( FindMode.EverythingInSelfAndDescendants ).Any( x => x.Active );
+
+	static void Shared( CircuitCheck check, CircuitChipTestRig rig )
+	{
+		var queue = CircuitRemoval.Queue();
+		var policy = CircuitPolicy.Current();
+		policy.RemoveObjectsPerTick = 8;
+		const string source = "if (first()) { for (I = 1, 8) { holoCreate(I) } }";
+		var a = rig.Chip( source, new Vector3( 0, 300, 4800 ) );
+		var b = rig.Chip( source, new Vector3( 0, 360, 4800 ) );
+		var first = CircuitChipTestRig.Runtime( a ).Holograms.Objects.ToList();
+		var second = CircuitChipTestRig.Runtime( b ).Holograms.Objects.ToList();
+		check.True( first.Count == 8 && second.Count == 8, "two immediate-size batches" );
+		CircuitSystem.Step( 0.02f );
+		var counted = CircuitChipSystem.HologramsOf( Connection.Local );
+		var total = CircuitChipSystem.State().HologramsTotal;
+		var taken = queue.Taken;
+		a.GameObject.Enabled = false;
+		b.GameObject.Enabled = false;
+		check.True( first.All( x => x.IsDestroyed ), "first small clear spends the eight available objects" );
+		check.Equal( 8L, queue.Taken - taken, "second chip shares the same object window" );
+		check.True( second.All( x => Inert( x ) ), "overflow is immediately inert and pending" );
+		check.Equal( counted - 16, CircuitChipSystem.HologramsOf( Connection.Local ), "both batches released owner counts" );
+		check.Equal( total - 16, CircuitChipSystem.State().HologramsTotal, "both batches released global counts" );
+		CircuitSystem.Step( 0.02f, true );
+		check.True( second.All( x => Inert( x ) ), "catch-up cannot drain the second batch" );
+		for ( var i = 0; i < 8 && queue.PendingCount > 0; i++ ) CircuitSystem.Step( 0.02f );
+		check.True( second.All( x => x.IsDestroyed ) && queue.PendingCount == 0, "second batch drains" );
+	}
+
+	static void Mixed( CircuitCheck check, CircuitChipTestRig rig )
+	{
+		var queue = CircuitRemoval.Queue();
+		CircuitPolicy.Current().RemoveObjectsPerTick = 2;
+		var chip = rig.Chip( "if (first()) { for (I = 1, 3) { holoCreate(I) } }", new Vector3( 0, 420, 4800 ) );
+		var manager = CircuitChipTestRig.Runtime( chip ).Holograms;
+		var roots = manager.Objects.ToList();
+		check.Equal( 3, roots.Count, "mixed removal fixture" );
+		CircuitSystem.Step( 0.02f, true );
+		manager.Delete( 1 );
+		check.Equal( 1, roots.Count( x => Inert( x ) ), "catch-up defers individual deletes" );
+		CircuitSystem.Step( 0.02f );
+		check.Equal( 1, roots.Count( x => x.IsDestroyed ), "the normal drain spends one object" );
+		manager.Delete( 2 );
+		manager.Clear();
+		check.Equal( 0, manager.Count, "mixed clear releases all slots" );
+		check.True( roots.Count( x => x.IsDestroyed ) <= 2 && roots.All( x => x.IsDestroyed || Inert( x ) ),
+			"drain, delete and clear share the same window" );
+		for ( var i = 0; i < 5 && queue.PendingCount > 0; i++ ) CircuitSystem.Step( 0.02f );
+		check.True( roots.All( x => x.IsDestroyed ) && queue.PendingCount == 0, "mixed removal drains" );
+
+		var pair = rig.Chip( "if (first()) { holoCreate(1)\nholoCreate(2)\nholoParent(2, 1) }", new Vector3( 0, 480, 4800 ) );
+		var linked = CircuitChipTestRig.Runtime( pair ).Holograms;
+		var parent = linked.Get( 1 );
+		var child = linked.Get( 2 );
+		check.True( child.Parent == parent, "real parent link" );
+		CircuitPolicy.Current().RemoveObjectsPerTick = 1;
+		CircuitSystem.Step( 0.02f );
+		linked.Delete( 1 );
+		check.True( Inert( parent ) && !child.Active, "parent and child cannot spend one immediate object" );
+		linked.Clear();
+		for ( var i = 0; i < 2 && queue.PendingCount > 0; i++ ) CircuitSystem.Step( 0.02f );
+		check.True( parent.IsDestroyed && child.IsDestroyed && queue.PendingCount == 0, "linked pair drains" );
+	}
+
+	// A chip with ImmediateRoots or fewer holograms clears them at once when the lane is available.
 	static void Small( CircuitCheck check, CircuitChipTestRig rig )
 	{
 		var queue = CircuitRemoval.Queue();

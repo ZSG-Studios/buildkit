@@ -10,6 +10,18 @@
 public sealed class CircuitChipCompiled
 {
 	/// <summary>
+	/// A harmless capture created with the compiled callbacks. A missing capture
+	/// denotes a program retained from before the guard was installed.
+	/// </summary>
+	public Func<bool> Current { get; set; }
+
+	public CircuitChipCompiled()
+	{
+		var live = true;
+		Current = () => live;
+	}
+
+	/// <summary>
 	/// Every problem found. The program only runs when there are none.
 	/// </summary>
 	public List<CircuitChipDiagnostic> Diagnostics { get; set; } = new();

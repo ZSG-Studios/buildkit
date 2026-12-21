@@ -2,7 +2,7 @@
 /// The host's bounds for many players: work is shared round-robin across owners, detaching costs
 /// a component's own wires, per-owner counts are kept (and match a full scan), wire and server
 /// component caps, the sliced sweep, thinkers and emitters as their own sets, readouts per
-/// watcher, the shared physics query budget, sensor and screen rates, the camera's view sends,
+/// watcher, the shared physics query budget, sensor and screen rates, the camera pose thresholds,
 /// button presses and the server-wide sound window.
 /// </summary>
 public static class CircuitScaleTests
@@ -51,7 +51,6 @@ public static class CircuitScaleTests
 		settings.MaxComponentsTotal = 5;
 		settings.MaxWiresPerPlayer = 6;
 		settings.GroupChecksPerTick = 7;
-		settings.MigrationsPerTick = 8;
 		settings.MaxWireUndosPerPlayer = 9;
 		var caps = settings.Components;
 		caps.FinderMaxRange = 10;
@@ -65,15 +64,13 @@ public static class CircuitScaleTests
 		caps.MaxPressDistance = 18;
 		caps.PressesPerSecond = 19;
 		settings.GroupByJoints = false;
-		settings.MigrateLegacyWires = false;
 		settings.Reset();
 		var fresh = defaults.Components;
 		check.True( settings.MaxWorkPerOwnerPerTick == defaults.MaxWorkPerOwnerPerTick && settings.MaxReadoutChars == defaults.MaxReadoutChars
 			&& settings.ReadoutWatchesPerSecond == defaults.ReadoutWatchesPerSecond && settings.PruneComponentsPerTick == defaults.PruneComponentsPerTick
 			&& settings.MaxComponentsTotal == defaults.MaxComponentsTotal && settings.MaxWiresPerPlayer == defaults.MaxWiresPerPlayer
-			&& settings.GroupChecksPerTick == defaults.GroupChecksPerTick && settings.MigrationsPerTick == defaults.MigrationsPerTick
-			&& settings.MaxWireUndosPerPlayer == defaults.MaxWireUndosPerPlayer && settings.GroupByJoints == defaults.GroupByJoints
-			&& settings.MigrateLegacyWires == defaults.MigrateLegacyWires, "Reset puts the host budgets back" );
+			&& settings.GroupChecksPerTick == defaults.GroupChecksPerTick
+			&& settings.MaxWireUndosPerPlayer == defaults.MaxWireUndosPerPlayer && settings.GroupByJoints == defaults.GroupByJoints, "Reset puts the host budgets back" );
 		check.True( caps.FinderMaxRange == fresh.FinderMaxRange && caps.RangerTracesPerSecond == fresh.RangerTracesPerSecond
 			&& caps.SocketScansPerSecond == fresh.SocketScansPerSecond && caps.PhysicsQueriesPerTick == fresh.PhysicsQueriesPerTick
 			&& caps.PhysicsQueriesPerOwnerPerTick == fresh.PhysicsQueriesPerOwnerPerTick && caps.SoundsPerSecondTotal == fresh.SoundsPerSecondTotal
@@ -276,17 +273,12 @@ public static class CircuitScaleTests
 		CircuitSystem.Step( 0 );
 		check.Equal( (cursor + Math.Min( 5, total )) % Math.Max( 1, state.Order.Count ), state.SweepCursor, "one tick sweeps PruneComponentsPerTick components" );
 
-		// A legacy wire whose pair goes away is dropped once the sweep reaches it (a data wire has
-		// no pair to lose; losing its source is the lifecycle test's check).
+		// A wire from a destroyed source is dropped once the sweep reaches it.
 		var a = Owned( rig, "gate.negate", new Vector3( 0, 580, 0 ) );
 		var b = Owned( rig, "gate.abs", new Vector3( 20, 580, 0 ) );
 		rig.Wire( a, "Out", b, "A" );
 		rig.Feed( a, "A", 2.0 );
-		var wire = b.Wires.First( x => x is not null );
-		var standIn = rig.Object( "circuit_test_legacy_pair" );
-		wire.Format = 0;
-		wire.Link = standIn;
-		standIn.DestroyImmediate();
+		a.GameObject.DestroyImmediate();
 		for ( var i = 0; i <= state.Order.Count / 5 + 1; i++ ) CircuitSystem.Step( 0 );
 		check.True( b.Wires.Count( x => x is not null ) == 0, "the dead wire is swept" );
 		check.Equal( 0.0, CircuitTestRig.Number( b ), "and its input resets" );
@@ -338,7 +330,8 @@ public static class CircuitScaleTests
 		check.True( a.Readout is not null && a.Readout.Length <= 8 && a.Readout.EndsWith( "…" ), $"a readout is cut to MaxReadoutChars ({a.Readout})" );
 		check.True( string.IsNullOrEmpty( b.Readout ), "an unwatched component gets none" );
 		policy.MaxReadoutChars = new CircuitPolicySettings().MaxReadoutChars;
-		CircuitSystem.Watch( Connection.Local, null );
+		CircuitLimits.Watch( Connection.Local, null );
+		check.True( !state.Watches.ContainsKey( Connection.Local.Id ) && !state.Watched.ContainsKey( a ), "release removes the viewer and its target" );
 
 		CircuitLimits.Reset();
 		var changes = 0;
@@ -347,12 +340,17 @@ public static class CircuitScaleTests
 		{
 			CircuitLimits.Watch( Connection.Local, i % 2 == 0 ? a : b );
 			var now = state.Watches.TryGetValue( Connection.Local.Id, out var watch ) ? watch.Target : null;
-			if ( now != watching ) changes++;
+			if ( now is not null && now != watching ) changes++;
 			watching = now;
 		}
 
 		check.Equal( policy.ReadoutWatchesPerSecond, changes, "a player changes what they watch at most ReadoutWatchesPerSecond a second" );
-		CircuitSystem.Watch( Connection.Local, null );
+		check.True( !state.Watches.ContainsKey( Connection.Local.Id ) && !state.Watched.ContainsKey( a ) && !state.Watched.ContainsKey( b ),
+			"a denied retarget leaves neither component watched" );
+		CircuitLimits.Watch( Connection.Local, null );
+		CircuitLimits.Watch( Connection.Local, a );
+		check.True( !state.Watches.ContainsKey( Connection.Local.Id ) && !state.Watched.ContainsKey( a ), "release cannot reopen an exhausted window" );
+		check.Equal( policy.ReadoutWatchesPerSecond, CircuitLimits.Watches().Count( Connection.Local.Id ), "release and denial preserve the full watch window" );
 		CircuitLimits.Reset();
 	}
 
@@ -402,19 +400,15 @@ public static class CircuitScaleTests
 		finder.GameObject.Enabled = false;
 	}
 
-	// The camera sends its view to the viewer only when it moves.
+	// Unchanged camera transforms should not trigger an owner update.
 	static void Camera( CircuitCheck check, CircuitTestRig rig )
 	{
-		var camera = (CircuitCameraController)rig.Spawn( "input.camera", new Vector3( 0, 800, 0 ) );
-		rig.Feed( camera, "Activate", true );
-		camera.See( Connection.Local );
-		var sends = camera.ViewSends;
-		check.True( sends >= 1, "the viewer gets the view" );
+		var camera = (CircuitFeedCamera)rig.Spawn( "display.camera", new Vector3( 0, 800, 0 ) );
+		var first = camera.View();
 		rig.Run( 10, 0.02f );
-		check.Equal( sends, camera.ViewSends, "a still view isn't sent again" );
-		rig.Feed( camera, "Position", new Vector3( 0, 0, 50 ) );
-		rig.Run( 1, 0.02f );
-		check.True( camera.ViewSends > sends, "a moved view is" );
+		check.True( !CircuitFeedCamera.PoseChanged( first, camera.View() ), "stationary lens" );
+		camera.WorldPosition += Vector3.Up * 50;
+		check.True( CircuitFeedCamera.PoseChanged( first, camera.View() ), "moving lens" );
 		camera.GameObject.Enabled = false;
 	}
 

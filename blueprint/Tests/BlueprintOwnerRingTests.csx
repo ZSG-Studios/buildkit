@@ -71,6 +71,15 @@ public static class BlueprintOwnerRingTests
 		check.Equal( d, ring.At( 0 ), "serving an owner not in the ring changes nothing" );
 		ring.Clear();
 		check.True( ring.Count == 0 && ring.At( 0 ) == Guid.Empty, "the ring ends empty" );
+		ring.Add( a );
+		ring.Add( b );
+		ring.Served( a );
+		ring.Add( c );
+		check.Equal( "b,a,c", Names( ring, a, b, c, d, e ), "joining never cuts in front of a waiting owner" );
+		ring.Served( b );
+		ring.Remove( b );
+		ring.Add( b );
+		check.Equal( "a,c,b", Names( ring, a, b, c, d, e ), "rejoining cannot postpone the next turn" );
 		return check.Result();
 	}
 

@@ -6,7 +6,7 @@
     "Name": "circuit_input_constant",
     "Position": "0,0,0",
     "Rotation": "0,0,0,1",
-    "Scale": "0.06,0.18,0.14",
+    "Scale": "1,1,1",
     "Tags": "removable",
     "Enabled": true,
     "NetworkMode": 2,
@@ -19,16 +19,16 @@
         "__type": "Sandbox.ModelRenderer",
         "__guid": "c8f9014d-a28c-4a60-8521-27527c82e230",
         "__enabled": true,
-        "Model": "models/dev/box.vmdl",
+        "Model": "circuit/field/constant.vmdl",
         "RenderType": "On",
-        "Tint": "0.85098,0.647059,0.247059,1"
+        "Tint": "1,1,1,1"
       },
       {
         "__type": "Sandbox.BoxCollider",
         "__guid": "581d0e4b-6882-41fc-ba9a-d8a7bd1bc9c6",
         "__enabled": true,
-        "Center": "0,0,0",
-        "Scale": "50,50,50",
+        "Center": "-0.004,0,0",
+        "Scale": "1.582,9,7",
         "Static": false
       },
       {

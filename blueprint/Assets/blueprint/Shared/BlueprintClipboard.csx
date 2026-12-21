@@ -11,6 +11,7 @@ public sealed class BlueprintClipboard
 	readonly BlueprintAssembler download = new();
 	readonly BlueprintGhost ghost = new();
 	BlueprintData data;
+	Connection previewOwner;
 	int lastUpload;
 
 	/// <summary>
@@ -28,6 +29,10 @@ public sealed class BlueprintClipboard
 	/// </summary>
 	public BlueprintGhost Ghost => ghost;
 
+	/// <summary>Only the local connection that received the clipboard may preview it.</summary>
+	public bool CanPreview( Connection owner ) => data is not null && owner is not null &&
+		owner == previewOwner && owner == Connection.Local;
+
 	/// <summary>
 	/// How many uploads are waiting for the host's answer.
 	/// </summary>
@@ -40,6 +45,7 @@ public sealed class BlueprintClipboard
 	public void Hold( BlueprintData blueprint )
 	{
 		data = blueprint;
+		previewOwner = blueprint is null ? null : Connection.Local;
 		ghost.Load( blueprint );
 	}
 

@@ -6,6 +6,9 @@
 /// </summary>
 public sealed class CircuitHostHooks
 {
+	/// <summary>Check stock access and the current optional host veto before editing an existing target.</summary>
+	public System.Func<Connection, GameObject, bool> CanBuild { get; set; }
+
 	/// <summary>
 	/// A component came alive on the host: start delivering to and from it.
 	/// </summary>
@@ -35,7 +38,10 @@ public sealed class CircuitHostHooks
 	/// Wires an output into an input for a player. Returns the link object to put in their
 	/// undo, or a refusal reason.
 	/// </summary>
+	public System.Func<CircuitEditRequest, string> Edit { get; set; }
+	public System.Func<CircuitLinkRequest, CircuitHostResult> Batch { get; set; }
 	public System.Func<CircuitLinkRequest, CircuitHostResult> Link { get; set; }
+	public System.Func<CircuitRewireRequest, CircuitHostResult> Rewire { get; set; }
 
 	/// <summary>
 	/// Removes the wire into <c>target.input</c> for a player. Returns null, or a refusal reason.
@@ -85,7 +91,7 @@ public sealed class CircuitHostHooks
 	public System.Func<CircuitComponent, double, bool> Sound { get; set; }
 
 	/// <summary>
-	/// A player's inspect or wire tool now watches a component (null: nothing): the host sends
+	/// A player's Wire tool watches a component (null clears the watch). The host sends
 	/// that player its readout while it changes. Rate limited per player (ReadoutWatchesPerSecond).
 	/// </summary>
 	public System.Action<Connection, CircuitComponent> Watch { get; set; }

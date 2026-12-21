@@ -6,7 +6,7 @@
     "Name": "circuit_sensor_ranger",
     "Position": "0,0,0",
     "Rotation": "0,0,0,1",
-    "Scale": "0.2,0.08,0.08",
+    "Scale": "1,1,1",
     "Tags": "removable",
     "Enabled": true,
     "NetworkMode": 2,
@@ -19,16 +19,16 @@
         "__type": "Sandbox.ModelRenderer",
         "__guid": "05f1fe6f-1829-44de-ad06-dedd8bce886f",
         "__enabled": true,
-        "Model": "models/dev/box.vmdl",
+        "Model": "circuit/field/ranger.vmdl",
         "RenderType": "On",
-        "Tint": "0.788235,0.788235,0.788235,1"
+        "Tint": "1,1,1,1"
       },
       {
         "__type": "Sandbox.BoxCollider",
         "__guid": "1fe77b25-9106-4339-a2b2-13d5632107f0",
         "__enabled": true,
         "Center": "0,0,0",
-        "Scale": "50,50,50",
+        "Scale": "2.515,7,6",
         "Static": false
       },
       {

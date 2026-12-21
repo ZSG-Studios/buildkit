@@ -7,6 +7,12 @@ public sealed class BlueprintPolicy
 {
 	static readonly BlueprintPolicy current = new();
 
+	/// <summary>Wall time from the paste request, including queue and load pauses. Never a minimum delay.</summary>
+	public const double MaxPasteSeconds = 120.0;
+
+	/// <summary>Removal target from handoff. Late work stays queued until safe to destroy.</summary>
+	public const double MaxRemovalSeconds = 120.0;
+
 	/// <summary>
 	/// The policy every Blueprint action is checked against.
 	/// </summary>
@@ -108,13 +114,6 @@ public sealed class BlueprintPolicy
 	/// cap. The first root of a step is always removed, even when it alone is bigger.
 	/// </summary>
 	public int RemoveObjectsPerTick { get; set; } = 64;
-
-	/// <summary>
-	/// An undo or cancel of this many roots or fewer removes them at once, as before; a bigger one hands its
-	/// roots to the removal queue, which hides them at once (frozen, never saved or copied) and removes them
-	/// over the next steps.
-	/// </summary>
-	public int ImmediateRoots { get; set; } = 8;
 
 	/// <summary>
 	/// The most objects, children included, one player's pastes may make the host read in a minute;
@@ -258,7 +257,6 @@ public sealed class BlueprintPolicy
 		CopySliceRoots = 16;
 		RemovalMsPerTick = 0.5;
 		RemoveObjectsPerTick = 64;
-		ImmediateRoots = 8;
 		ReadObjectsPerMinute = 4000;
 		ServerReadObjectsPerSecond = 400;
 		CopyObjectsPerSecondTotal = 1000;

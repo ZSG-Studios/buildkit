@@ -89,9 +89,14 @@ public static class BlueprintSanitizer
 		{
 			for ( var i = 0; i < array.Count; i++ )
 			{
-				var replaced = Replacement( null, array[i], ids, scene );
-				if ( replaced is not null ) array[i] = replaced;
-				else Rewrite( array[i], ids, scene );
+				var item = array[i];
+				if ( item is JsonValue )
+				{
+					var replaced = Replacement( null, item, ids, scene );
+					if ( replaced is not null ) array[i] = replaced;
+				}
+				else if ( item is JsonObject && ExternalReference( item, ids, scene ) ) array[i] = null;
+				else if ( item is not null ) Rewrite( item, ids, scene );
 			}
 
 			return;
@@ -109,12 +114,23 @@ public static class BlueprintSanitizer
 		List<KeyValuePair<string, JsonNode>> more = null;
 		foreach ( var pair in obj )
 		{
-			var replaced = resource && pair.Key == "Id" ? null : Replacement( pair.Key, pair.Value, ids, scene );
-			if ( replaced is null )
+			var item = pair.Value;
+			if ( item is null ) continue;
+			JsonNode replaced = null;
+			if ( item is JsonValue )
 			{
-				Rewrite( pair.Value, ids, scene );
+				if ( resource && pair.Key == "Id" ) continue;
+				replaced = Replacement( pair.Key, item, ids, scene );
+				if ( replaced is null ) continue;
 			}
-			else if ( firstKey is null )
+			else if ( item is not JsonObject || !ExternalReference( item, ids, scene ) )
+			{
+				Rewrite( item, ids, scene );
+				continue;
+			}
+
+			// Typed external wrappers still queue a real null write.
+			if ( firstKey is null )
 			{
 				firstKey = pair.Key;
 				firstValue = replaced;
@@ -129,6 +145,22 @@ public static class BlueprintSanitizer
 		if ( firstKey is not null ) obj[firstKey] = firstValue;
 		if ( more is null ) return;
 		foreach ( var change in more ) obj[change.Key] = change.Value;
+	}
+
+	// Only the engine's reference wrappers may be replaced as a whole. Other objects
+	// (including resources, prefab metadata and custom records) retain their normal walk.
+	static bool ExternalReference( JsonNode value, Dictionary<string, Guid> ids, BlueprintSceneIds scene )
+	{
+		if ( value is not JsonObject obj || obj.Count < 2 || obj.Count > 4 ) return false;
+		if ( obj["_type"] is not JsonValue type || !type.TryGetValue<string>( out var kind ) ) return false;
+		if ( kind == "gameobject" && obj.Count == 2 )
+			return ReadGuid( obj["go"] ) is { } target && !ids.ContainsKey( target ) && scene.Contains( target );
+
+		if ( kind != "component" || obj.Count < 3 ) return false;
+		if ( obj.Count == 4 && (obj["component_type"] is not JsonValue name || !name.TryGetValue<string>( out _ )) ) return false;
+		if ( ReadGuid( obj["component_id"] ) is not { } component || ReadGuid( obj["go"] ) is not { } owner ) return false;
+		return (!ids.ContainsKey( component ) && scene.Contains( component )) ||
+			(!ids.ContainsKey( owner ) && scene.Contains( owner ));
 	}
 
 	// The new value for one id-looking string, or null to leave it. New values hold a Guid, not a string:
@@ -147,12 +179,21 @@ public static class BlueprintSanitizer
 
 	/// <summary>
 	/// A non-empty id written as a JSON string, in lower case, or null. Anything but a string is passed
-	/// over without allocating; a parsed string is read as it is, and only a value made in memory (a tree
+	/// over without allocating; a parsed id is read directly, and only a value made in memory (a tree
 	/// made in memory holds Guid values, a parsed one holds strings) is read through its JSON text.
 	/// </summary>
 	public static string ReadGuid( JsonNode node )
 	{
 		if ( node is not JsonValue value ) return null;
+		// Parsed clips keep JsonElement scalars after DeepClone. Check the canonical dashed
+		// form directly in the JSON reader, decoding a string key only for a real id.
+		if ( value.TryGetValue<System.Text.Json.JsonElement>( out var element ) )
+		{
+			if ( element.ValueKind != System.Text.Json.JsonValueKind.String ||
+				!element.TryGetGuid( out var parsed ) || parsed == Guid.Empty ) return null;
+			return parsed.ToString();
+		}
+
 		if ( value.GetValueKind() != System.Text.Json.JsonValueKind.String ) return null;
 
 		string text;
@@ -180,11 +221,13 @@ public static class BlueprintSanitizer
 		{
 			var c = text[i];
 			var dash = i == 8 || i == 13 || i == 18 || i == 23;
-			if ( dash ? c != '-' : !IsHex( c ) ) return false;
+			if ( dash )
+			{
+				if ( c != '-' ) return false;
+			}
+			else if ( !(c >= '0' && c <= '9') && !(c >= 'a' && c <= 'f') && !(c >= 'A' && c <= 'F') ) return false;
 		}
 
 		return true;
 	}
-
-	static bool IsHex( char c ) => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
 }

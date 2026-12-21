@@ -1,78 +1,95 @@
-/// <summary>
-/// Inspect the pooled world text at oblique angles on either side of the camera.
-/// A camera billboard can put the end of the line inside the screen housing.
-/// </summary>
+/// <summary>Check mounted screen text stays inside the glass at oblique angles.</summary>
 public static class CircuitFaceRotationTests
 {
 	public static string Run()
 	{
 		var check = new CircuitCheck();
-		var rig = new CircuitTestRig();
 		var scene = Game.ActiveScene;
-		var pool = CircuitLookPanels.Ensure( scene );
 		var camera = scene.Camera;
-		var eye = camera.WorldPosition;
+		if ( !camera.IsValid() ) return "A playing camera is required";
+		var rig = new CircuitTestRig();
+		var pool = CircuitLookPanels.Ensure( scene );
 		var view = camera.WorldRotation;
-		var centre = eye + view.Forward * 70.5f + view.Up * 3;
+		var centre = camera.WorldPosition + view.Forward * 90f + view.Up * 3;
 		var face = Rotation.LookAt( -view.Forward, view.Up );
 		try
 		{
-			var text = (CircuitTextScreen)rig.Spawn( "display.text_screen", centre - view.Right * 28 );
-			var console = (CircuitConsoleScreen)rig.Spawn( "display.console_screen", centre + view.Right * 28 );
-			text.GameObject.WorldRotation = face;
-			console.GameObject.WorldRotation = face * new Angles( 0, 0, 25 ).ToRotation();
+			var text = Place( check, rig, "display.text_screen", new Transform( centre - view.Right * 28, face ) );
+			var rolled = face * new Angles( 0, 0, 25 ).ToRotation();
+			var console = Place( check, rig, "display.console_screen", new Transform( centre + view.Right * 28, rolled ) );
+			if ( !text.IsValid() || !console.IsValid() ) return check.Result();
+
 			text.Shown = "L > R";
 			console.Shown = "01 READY\n02 GO >";
 			Refresh( pool );
-			CheckFace( check, pool, text );
-			var renderer = CheckFace( check, pool, console );
-			if ( renderer.IsValid() )
-			{
-				// Keep the same owner in range while its pooled renderer changes roles.
-				console.Shown = "";
-				Refresh( pool );
-				check.Equal( "Console", pool.TextFor( console.GameObject ), "empty console shows its name" );
-				check.True( renderer.GameObject.Enabled && renderer.Billboard == TextRenderer.BillboardMode.Always,
-					"the same console renderer returns to a camera-facing name" );
-				console.Shown = "READY";
-				Refresh( pool );
-				check.True( CheckFace( check, pool, console ) == renderer, "the name slot returns to upright face content" );
-			}
+			CheckFace( check, pool, text, text.Shown );
+			var live = CheckFace( check, pool, console, console.Shown );
+			console.Shown = "";
+			Refresh( pool );
+			var idle = CheckFace( check, pool, console, CircuitLooks.Metadata( console.CatalogId ).Name );
+			check.True( live.IsValid() && idle == live, "idle Console name uses the same fixed face renderer" );
+
+			var go = console.GameObject;
+			go.WorldRotation = face * new Angles( 0, 0, -19 ).ToRotation();
+			go.WorldScale *= 1.5f;
+			console.Shown = "READY";
+			Refresh( pool );
+			var resumed = CheckFace( check, pool, console, console.Shown );
+			check.True( resumed.IsValid() && resumed == live, "live Console reuses its renderer after changing size and roll" );
 		}
 		finally
 		{
 			rig.Dispose();
 			pool.Refresh();
 		}
-
 		return check.Result();
+	}
+
+	static CircuitScreen Place( CircuitCheck check, CircuitTestRig rig, string id, Transform surface )
+	{
+		var result = CircuitSpawner.Spawn( new CircuitSpawnRequest { Caller = Connection.Local, Entry = id, Surface = surface } );
+		check.True( result.Ok && result.Object.IsValid(), id + " placed: " + result.Reason );
+		var root = rig.Keep( result.Object );
+		if ( !root.IsValid() ) return null;
+		root.Enabled = true;
+		return root.GetComponent<CircuitScreen>();
+	}
+
+	static TextRenderer CheckFace( CircuitCheck check, CircuitLookPanels pool, CircuitScreen screen, string expected )
+	{
+		var go = screen.GameObject;
+		var body = go.GetComponent<ModelRenderer>();
+		var label = screen.CatalogId;
+		check.True( body.IsValid() && body.Model is not null && !body.Model.IsError &&
+			body.Model.Name == "circuit/field/monitor.vmdl", label + " has the mounted screen housing" );
+		if ( !body.IsValid() || body.Model is null || body.Model.IsError ) return null;
+
+		var rotation = go.WorldRotation;
+		var bounds = body.Model.Bounds;
+		var front = bounds.Center + Vector3.Forward * (bounds.Size.x * 0.5f);
+		var centre = go.WorldTransform.PointToWorld( front ) + rotation.Forward * 0.035f;
+		check.Equal( expected, pool.TextFor( go ), label + " publishes its complete text" );
+		foreach ( var holder in pool.GameObject.Children )
+		{
+			if ( !holder.Active || holder.WorldPosition.Distance( centre ) > 0.01f ) continue;
+			var renderer = holder.GetComponent<TextRenderer>();
+			if ( !renderer.IsValid() || renderer.TextScope.Text != expected ) continue;
+			check.True( renderer.Billboard == TextRenderer.BillboardMode.None, label + " text stays fixed to the glass" );
+			check.Near( -rotation.Forward, holder.WorldRotation.Forward, 0.001f, label + " text faces outward" );
+			check.Near( rotation.Up, holder.WorldRotation.Up, 0.001f, label + " text follows housing roll" );
+			var extent = renderer.TextScope.Measure();
+			check.True( extent.x * holder.WorldScale.y <= (bounds.Size.y - 1.4f) * go.WorldScale.y + 0.01f &&
+				extent.y * holder.WorldScale.z <= (bounds.Size.z - 1.4f) * go.WorldScale.z + 0.01f,
+				label + " complete content stays inside the glass" );
+			return renderer;
+		}
+		check.True( false, label + " has no active text on the measured glass plane" );
+		return null;
 	}
 
 	static void Refresh( CircuitLookPanels pool )
 	{
 		var passes = CircuitWireRegistry.State().Objects.Count / CircuitLookPanels.RefreshPerFrame + 3;
 		for ( var i = 0; i < passes; i++ ) pool.Refresh();
-	}
-
-	static TextRenderer CheckFace( CircuitCheck check, CircuitLookPanels pool, CircuitScreen screen )
-	{
-		var go = screen.GameObject;
-		var rotation = go.WorldRotation;
-		var look = CircuitLooks.Find( screen.CatalogId );
-		var centre = go.WorldPosition + rotation.Forward * (look.Size.y * 0.5f + 0.5f);
-		check.Equal( screen.Shown, pool.TextFor( go ), $"{look.Name} has its complete line content" );
-		foreach ( var holder in pool.GameObject.Children )
-		{
-			if ( !holder.Enabled || holder.WorldPosition.Distance( centre ) > 0.01f ) continue;
-			var renderer = holder.Components.Get<TextRenderer>( FindMode.EverythingInSelf );
-			if ( !renderer.IsValid() ) continue;
-			check.True( renderer.Billboard == TextRenderer.BillboardMode.None, $"{look.Name} content stays in the face plane" );
-			check.Near( -rotation.Forward, holder.WorldRotation.Forward, 0.001f, $"{look.Name} text faces the viewer" );
-			check.Near( rotation.Up, holder.WorldRotation.Up, 0.001f, $"{look.Name} text follows housing roll" );
-			return renderer;
-		}
-
-		check.True( false, $"no active text renderer at the {look.Name} face" );
-		return null;
 	}
 }

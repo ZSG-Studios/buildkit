@@ -1,11 +1,11 @@
-# Buildkit: Circuit · Blueprint · Stack · Align for s&box
+# Buildkit for s&box
 
 ## Context
-The user wants s&box versions of four classic Garry's Mod building addons, rebuilt as **four separate, clean addons that extend Facepunch's official Sandbox** and later run inside **DarkRP Next** (a sibling project, which is Sandbox unedited plus `Code/Roleplay`). They should be simple, powerful, and share one unified UI.
+Six independent addons extend Facepunch Sandbox. Circuit, Blueprint, Stack and Align share building conventions. [Access](../access/README.md) provides the Lockpick and Hackpad. [Safeguard](../safeguard/README.md) provides host permissions. The table records references for the four building addons.
 
 | Addon | Replaces (GMod) | Reference license | How we use it |
 |---|---|---|---|
-| **Circuit**, which includes the **Chip** scripting chip | wiremod/wire + Expression 2 | Apache-2.0 | Behaviour reference. **wiremod/wirebox** (MIT, s&box) is the code and asset reference. |
+| **Circuit**, which includes the **Chip** scripting chip | wiremod/wire + Expression 2 | Apache-2.0 | Behaviour reference. **wiremod/wirebox** (MIT, s&box) is a code reference. Use the authored Circuit field models for placement and previews. |
 | **Blueprint** | wiremod/advdupe2 | Apache-2.0 | Behaviour reference |
 | **Stack** | Improved Stacker | No license file in the repo | **Clean room**: written from the feature list only, with no code read or copied |
 | **Align** | ACF-Team/precision-alignment | MIT | Code and behaviour reference |
@@ -13,10 +13,18 @@ The user wants s&box versions of four classic Garry's Mod building addons, rebui
 The family name is **Buildkit**. Our code is original and MIT-licensed, and `THIRD_PARTY_NOTICES.md` credits every reference and the reused wirebox art (fasteroid, katlatze).
 > Stack: whoever wrote the code, the repo grants no license, so we can't copy it. Stacking is simple to build from the feature list, so we lose nothing.
 
-## Facts checked (no open questions left)
+## Standalone Safeguard
+
+[Safeguard](../safeguard/README.md) owns the host permission API. Keep the Sandbox scripts independent of the four tools, Access and any roleplay UI. Consumers must check the current caller and the full target set at the time of each operation. Verify that Safeguard’s own scene hooks start the ledger and ghost view before the Play bridge runs. Register the optional host checks for Circuit, Blueprint, Stack and Align at scene startup. Test both the compiled policy and the mounted scripts. A solo test can exercise a grant table with a real recipient but cannot demonstrate two live player sessions.
+
+### Prop physics
+
+Safeguard owns standalone [prop physics](../safeguard/Physics.md) and temporary ghosting. Use one physics implementation per game. Keep it independent of the optional BuildGuard adapter and any roleplay project. Verify host-controlled ghost tags, matching player collision rules and presentation by default at 45% of the current renderer alpha. Clearing the tag must reveal the latest tint without changing saved paint. Test an ordinary prop, a tinted prop and a tagged hierarchy. Circuit Fading Doors separately use 25% of their original opacity when open.
+
+## Sandbox integration references
 | Question | Answer | Evidence |
 |---|---|---|
-| How does an addon plug into Sandbox? | Addon project with `"Type": "addon"` and `Metadata.ParentPackage: "facepunch.sandbox"`. Logic lives in **`.csx` scripts under `Assets/`**, because addons can't ship a `Code/` folder. Circuit uses separate Gate and Component tool sheets. | Engine template `sbox/templates/sandbox.addon/` (`$ident.sbproj`, `Assets/entity/PetMelon.csx`) and `CircuitCatalogSheet.csx` |
+| How does an addon plug into Sandbox? | Addon project with `"Type": "addon"` and `Metadata.ParentPackage: "facepunch.sandbox"`. Logic lives in **`.csx` scripts under `Assets/`**, because addons can't ship a `Code/` folder. Circuit lists gates and devices directly in its own tab. | Engine template `sbox/templates/sandbox.addon/` (`$ident.sbproj`, `Assets/entity/PetMelon.csx`) and `CircuitCatalogSheet.csx` |
 | Can a script be a toolgun tool? | Yes. Subclass `ToolMode`. Tools are found by `TypeLibrary.GetTypes<ToolMode>()`. | Sandbox ships `Assets/tools/decals/DecalTool.csx`, `FingerPoser.csx`, `EyePoser.csx` |
 | Does networking work in scripts? | Yes: `[Sync]`, `[Rpc.Host( NetFlags.OwnerOnly )]` and `[Rpc.Broadcast]` all work. | Used in `DecalTool.csx:80,267,307`, `FingerPoser.csx:477,967` |
 | Host action pattern | Owner input → `[Rpc.Host(OwnerOnly)]` → `FireToolAction()` (cancellable) → `CanTarget()` (ownership) → act → `SetOwner`, `Track`, `AddUndoObject` → `FirePostToolAction()`. | `ToolMode.cs:150-275`, `IToolActionEvents.cs` |
@@ -28,15 +36,15 @@ The family name is **Buildkit**. Our code is original and MIT-licensed, and `THI
 | Does DarkRP Next load `.csx` addons? | Yes, through `ParentPackage: "local.darkrp_next"`. | `darkrp_next/Examples/Addons/BellSquare/*.sbproj`, `Docs/Addons/BellSquare.md` |
 | How do we test scripts offline? | Compile the `.csx` files as ordinary C# against the engine assemblies, the same approach as DarkRP Next's `ServerTests/Addons/Check.ps1`. | `Docs/Addons/BellSquare.md` ("Isolated verification") |
 
-## Rules for all four addons (from DarkRP Next's CLAUDE.md)
+## Addon rules
 1. **Never edit Sandbox.** Extend only its public surface: `ToolMode`, `IToolActionEvents`, Signals attributes, `DuplicationData`, undo, `Ownable`/`HasAccess`, `ICustomSettingsSheet`, Theme.
 2. **Same layout in every addon:** `Assets/<addon>/{Shared,Server,Client}/`. Execution and policy go in `*.server.csx`, which runs only on the host. Client code only presents things and sends requests. **The host validates every action** (actor, ownership, limits, rate), and a refusal returns a **reason code** that the client shows as one short English line.
-3. **Naming:** types are prefixed per addon (`Circuit*`, `Blueprint*`, `Stack*`, `Align*`). Commands are lowercase (`circuit_*`, `blueprint_*`, `stack_*`, `align_*`). Localization keys look like `circuit.tool.wire.name` in `Localization/en/<addon>.json`. Preferences are `buildkit.<addon>.*`. Types are PascalCase and private fields camelCase. Port ids, class names and `[Property]` names don't change once released, because saves and dupes depend on them.
+3. **Naming:** types are prefixed per addon (`Circuit*`, `Blueprint*`, `Stack*`, `Align*`, `Access*`, `Safeguard*`). Commands are lowercase (`circuit_*`, `blueprint_*`, `stack_*`, `align_*`, `access_*`, `safeguard_*`). Localization keys look like `circuit.tool.wire.name` in `Assets/<addon>/<addon>.lang`. Preferences are `buildkit.<addon>.*`. Types are PascalCase and private fields camelCase. Port ids, class names and `[Property]` names don't change once released, because saves and dupes depend on them.
 4. **Unified UI built from data:** plain tool settings are `[Property]` on the `ToolMode`, rendered by the host: Sandbox's tool menu and presets today, DarkRP Next's tool sheet later. Custom panels exist only where data alone can't work: the wire port picker, Chip editor, Blueprint browser and Align construct list, via `ICustomSettingsSheet`. One shared look:
    - The same hint row, ghost tint (valid/invalid), selection outline, status chip and refusal toast.
    - Colours come only from Sandbox Theme tokens, never inline.
    - Selection never resizes anything, and no key is hard-coded.
-5. **Policy hooks:** each addon has one `<Addon>Policy` (limits, allowed targets, rates). It's permissive by default. Ownership and permissions come from `FireToolAction`/`CanTarget`, so whatever the host game (Sandbox or DarkRP Next) enforces applies with no extra code.
+5. **Host checks.** Keep Sandbox ownership, targeting, action and quota checks. A consuming host can install an additional Safeguard veto. Check all affected existing targets again before deferred writes. A grant cannot override a stock refusal.
 6. **Docs per addon:** `README.md` (player guide), `Docs/Architecture.md` (public API: name, side, signature, example), `CHANGELOG.md`.
 7. Commits are small and each one works. "Done" means seen working in game, not just compiling. Local git only; nothing is pushed or published without the user's go-ahead.
 
@@ -45,21 +53,23 @@ One git repo, `buildkit/`:
 ```
 buildkit/
   README.md  LICENSE (MIT)  THIRD_PARTY_NOTICES.md  Docs/{Rules.md, Style.md}
-  shared/            BuildkitHud.csx.tmpl, BuildkitUi.csx.tmpl, buildkit.scss   ← the single source of the shared look
-  harness/           empty Sandbox addon the checks and tests open (mounts no addon, so all four compile side by side)
-  tools/             Sync-Shared.ps1 (stamps shared/* into each addon as CircuitHud.csx, StackHud.csx, …), Check.ps1 (offline compile + tests)
-  tests/             .NET test project that compiles every addon's .csx as C# against the engine assemblies, plus Chip lexer/parser/runtime tests
-  circuit/   circuit.sbproj    Assets/circuit/{Shared,Server,Client}/  Assets/{models,materials,particles}/circuit/  Assets/entity/circuit/*.prefab  Localization/en/circuit.json  Docs/  Assets/scenes/test.scene
-  blueprint/ blueprint.sbproj  Assets/blueprint/{Shared,Server,Client}/ …
-  stack/     stack.sbproj      Assets/stack/{Shared,Server,Client}/ …
-  align/     align.sbproj      Assets/align/{Shared,Server,Client}/ …
+  shared/       Kit.csx.tmpl, server/, tests/, addon-tests/
+  play/         play.sbproj and links to addon scripts and tests on main
+  tools/        Sync-Shared.ps1, Check.ps1, Open-Play.ps1, Test.ps1
+  integration/  Tests/ and Docs/Scale.md
+  circuit/      circuit.sbproj, Assets/circuit/, Tests/
+  blueprint/    blueprint.sbproj, Assets/blueprint/, Tests/
+  stack/        stack.sbproj, Assets/stack/, Tests/
+  align/        align.sbproj, Assets/align/, Tests/
+  access/       access.sbproj, Assets/access/, Tests/
+  safeguard/    safeguard.sbproj, Assets/safeguard/, Assets/Code/Core/, Tests/
 ```
-Each project starts as a copy of the `sandbox.addon` template: `ParentPackage: facepunch.sandbox`, a test scene, and `Resources` rules for addon assets. The four addons never reference each other's types. Blueprint carries Circuit wires and Chip source because they are serialized `[Property]` data.
+Each addon uses `ParentPackage: facepunch.sandbox`. Keep references between addon types in optional host adapters and integration tests. Blueprint carries Circuit wires and Chip source through serialized `[Property]` data.
 
 ## Phase 0: Scaffold and smoke test
-- Create the repo, the four projects from the template, `shared/`, `tools/Sync-Shared.ps1`, `tools/Check.ps1`, and the tests project.
-- Put one hello-world `ToolMode` in each addon, using the shared HUD.
-- Pass condition: the editor opens each addon (via `sbox-cli`), all four tools show up in Sandbox's tool menu, and `Check.ps1` compiles cleanly.
+- Verify all six project manifests, shared templates and links in the canonical Play project.
+- Check independent loading separately from the combined mount.
+- Confirm the expected tool entries, Access inventory items and one host Safeguard listener. Check script diagnostics and run the smoke tests.
 
 ## Phase 1: Align and Stack (small; they prove out the shared UI)
 **Align** is one `AlignTool` with modes picked in its settings:
@@ -68,6 +78,7 @@ Each project starts as a copy of the `sandbox.addon` template: `ParentPackage: f
   - Lines: two points, or a hit normal.
   - Planes: a normal, or three points.
   - Shown in a construct list sheet and drawn in the HUD.
+- **Player limits.** Stack and Align movement sliders, typed offsets, presets, previews and host checks use ±512 units per axis. Preserve 0.125-unit free adjustments and grid snapping. Rotation stays at ±180° per axis. Offset grids allow up to 32 units and 90°. Stack places 1–10 copies per action. Align allows 0.125–16 units per movement nudge, 0.5–45° per rotation nudge, a snap grid up to 64 units, a total move of up to 512 units and a reach of 1024 units. Check typed values, sliders, presets, previews and host enforcement at both endpoints and beyond them.
 - **Actions.** Move point to point, align line to line, rotate around a line by an angle, mirror across a plane, snap to grid, local/world offsets, and an optional precise nudge (step move and rotate).
 - **Host.** `Align.server.csx` with ownership checks. Each action is one undo entry.
 
@@ -78,25 +89,28 @@ Each project starts as a copy of the `sandbox.addon` template: `ParentPackage: f
 - **Host.** Queued spawn (N per tick). `StackPolicy` limits max per stack, total props and rate. One undo group, with owner set.
 
 ## Phase 2: Circuit core
+
+The dedicated Circuit tab has 90 searchable rows. Wire, Expression chip and Door are the three top actions. Selecting one of 22 device families or 65 gates equips its placement tool and opens its settings directly. Align, Stack and Blueprint remain in Tools.
 - **Types:** Number, Bool, String, Vector, Angle, Entity, Array, Table (`CircuitValue`). Ports are declared in each component's `DefinePorts` (scripts can't declare or read custom attributes).
 - **Native bridge:** every Number and Bool port is *also* a real Sandbox signal port. Circuit gates can then drive stock thrusters, lights, wheels and motors, and stock buttons and seats can feed Circuit.
 - **`CircuitSystem` (host):** delivers on change, has a per-tick loop guard, and stores wires as `[Property]` refs plus a `ManualLink` pair, so saves and dupes keep them.
 - **Tools:**
-  - `WireTool`: output → input with a type check and multi-select. The wire beam uses wirebox's `wire.vpcf`.
-  - `InspectTool`: live port values.
-  - `GateTool`: a searchable gate list in a custom sheet.
+  - `CircuitWireTool` shows live values and lets players select ports in the settings panel or in the world. Players can pin a device and edit either end, route or appearance of an existing connection. The original stays live until the host accepts the save. Verify cancellation, stale edits, undo, tool reentry and Blueprint remapping.
+  - `CircuitGateTool` places the selected gate.
   - `CircuitSpawnTool`: one spawner for non-gate components, with its settings taken from the component's `[Property]`.
 - **Gates:** arithmetic, comparison, logic, memory (latch, counter), time (timer, pulse, delay), selection, trig, vector, string.
 
 ## Phase 3: Blueprint (AdvDupe2 on top of the built-in Duplicator)
 Reuse `DuplicationData` and `LinkedGameObjectBuilder`, then add:
-- **Selection.** Area box selection and connected selection (linked, constrained, wired).
+- **Selection.** Area box selection with an edge length of 32–4,096 units (512 by default, reduced by stricter host policy) and connected selection (linked, constrained, wired).
 - **File library.** Named files and folders in `FileSystem.Data/blueprint/`, with import, export, rename and delete, in a browser sheet.
 - **Transfer.** Chunked client → host upload and host → client download, with size and count limits from `BlueprintPolicy`.
 - **Paste.** Queued (N per tick, with a progress chip), frozen, at the original position, keep or strip constraints, with a ghost preview. Each paste is one undo group. The host re-checks every component against the Duplicator's blocklist and the policy.
 - **Round-trip check.** Explicit tests that Circuit wires and Chip source survive.
 
 ## Phase 4: Chip (Circuit's E2-style scripting chip)
+
+Choose Industrial, Residential, Commercial or Underground before placing a chip. The host validates the district and loads the corresponding authored chip model. Uploads preserve the existing housing.
 - **Syntax.** E2-compatible, so existing knowledge carries over:
   - Directives `@name/@inputs/@outputs/@persist/@trigger`.
   - Typed variables, if/while/for/foreach/switch, functions, `#include`.
@@ -107,13 +121,25 @@ Reuse `DuplicationData` and `LinkedGameObjectBuilder`, then add:
 
 ## Phase 5: Circuit components
 Port and extend wirebox's set, using `Code/wirebox/components/*.cs` as the reference:
-- Input/controls: Button, Constant, Numpad in/out, Pod/Keyboard controller, Camera controller.
-- Display/output: Lamp, Indicator, Text/Digital/Console screens, Sound emitter.
+- Input/controls: Button, Constant, Numpad in/out, Seat Controller, PIN keypad, Fading door.
+- Display/output: Lamp, Indicator, Text/Digital/Console screens, Sound emitter, Camera and Screen in Video mode.
 - Sensors: GPS, Gyroscope, Speedometer, Ranger, Target finder.
 - Movement/physics: Forcer, Vector thruster, Hoverball and Hydraulic controllers, Weight, Weld/No-collide latch.
 - Comms: Wireless radio, Data plug/socket.
 
-Each component is one file containing its ports and `[Property]` settings and nothing else. The Gate and Component tool sheets split the 92 parts by `IsGate`. Each part appears in exactly one searchable list. Placement goes through tool actions. Keep the 26 existing component prefabs for saved builds and omit direct Entities listings.
+Each component is one file containing its ports and `[Property]` settings and nothing else. The catalog has 100 records, including 65 gates and 35 other records. Related modes share a device row. Chip and Fading Door use their dedicated tools. Placement goes through tool actions. Keep the 25 component prefab paths and IDs for saved builds and omit direct Entities listings. CCTV sends video to a Screen without taking over the player camera.
+
+Use **Door** for hinged props, Build Tool pieces and game-authorized map doors. Verify push and pull on bare doors, installed hardware on either side, lock state, owner checks, private keypad input, Wire actions and undo. Keep existing Fading door behavior separate.
+
+Apply **Fading door** to an existing ordinary prop or Build Tool blockout owned by the player. Keep its original model, transform, owner and physics. Restore its tint, alpha and collision when it closes. Undo detaches the behaviour and leaves the prop in place. Reject invalid targets without spawning a replacement.
+
+Show an identifying symbol or short label on the front of every gate and the programmable chip without requiring the Wire tool. Keep markings centered on rotated and resized bodies. Check front and angled views and panel reuse. Use the official industrial button for Button and the office keyboard for Numpad, Numpad Out and Pod Controller. Use the official office monitor for the scrolling console. Fit live text inside its glass and keep existing flat consoles readable. Match the preview, placed model and collision on a tilted surface.
+
+Use original Buildkit Circuit field art for devices and labeled gates. Offer Industrial, Residential, Commercial and Underground housings with the same control fit, distinct mating Plug and Socket models and a resizable Screen. Use raised physical keys and masked local entry on the Keypad. Keep access and limits on the host. Keep Sandbox unmodified and exclude third-party assets.
+
+Render CCTV locally for its owner. Limit each viewer to two visible feeds and one capture per rendered frame. Allow one nearby feed to use 768 × 432 at up to 24 Hz. Use 320 × 180 at up to 10 Hz for other feeds. Keep the previous frame visible during quality changes. Preserve physical picture dimensions. Release immediately on lost access. Check both targets for starvation, release on lost ownership and the absence of first-person arms while the world player remains visible.
+
+Offer **TV size (×)** only for `display.monitor`. Support a slider and typed values from 0.5 to 2 with 1 as the default. Scale all three axes together. Check the preview, placed body, collision, picture alignment and Blueprint round trip at 0.5×, 1× and 2×. Also check that an existing 3× TV keeps its picture and size after restore.
 
 ## Phase 6: DarkRP Next (later, as a separate task)
 - Mount the same four addons with `ParentPackage: local.darkrp_next`. No fork is needed, because BuildAccess's `IToolActionEvents` checks already apply.
@@ -124,28 +150,30 @@ Each component is one file containing its ports and `[Property]` settings and no
 Phase 0 → (Phase 1 Align and Stack ∥ Phase 2 Circuit core) → (Phase 3 Blueprint ∥ Phase 4 Chip) → Phase 5 → Phase 6. After Phase 0, each addon folder can be built in its own session without touching another's files.
 
 ## Verification
-- **Offline, every change:** `tools/Check.ps1` compiles all `.csx` and runs the tests.
-- **In game, every phase:** open Sandbox with the addon through `sbox-cli`, check the script diagnostics, enter play mode and take screenshots. Do a second-client check for networking.
+- **Offline** Run `tools/Check.ps1` and the compiled policy tests in `safeguard/Tests/Test-Core.ps1`.
+- **Play** Reuse the canonical editor. Check script diagnostics with `tools/Check.ps1 -Compile`, run `tools/Test.ps1` and record interactive and multiplayer coverage separately.
 - **Align:** mirror a prop across a plane, align line to line, check undo.
-- **Stack:** stack 20 props up with rotation, weld and freeze. Going over the limit shows the refusal line.
+- **Stack:** stack 10 props up with rotation, weld and freeze. A player request for 11 stops at 10. Check the refusal message separately with a stricter host limit.
 - **Circuit:** stock button → AND gate → Lamp, and Number → stock thruster. After duplicate and paste, the wires still work.
 - **Blueprint:** save a 200-prop contraption with wires and a Chip, restart the map, run a queued paste, and test the upload limit as a client.
 - **Chip:** counter, hologram spinner and chat command samples. An infinite loop hits the quota without stalling the server.
-- **UI:** all four addons appear side by side in the tool menu with the same hint row, ghost tint and sheets, checked at 16:9, 4:3 and 21:9.
+- **Access** Check both handheld items against compatible locks. Verify release, tool changes and target changes cancel an attempt.
+- **Safeguard** Verify ownership, grant expiry, revocation and paid-object restrictions. Check denied or stale targets before each mutation, including a later target in a batch and a target changed while work was queued. Verify that unrelated untracked objects retain normal Sandbox rules. Record solo host checks separately from two-player tests.
+- **UI** Verify Circuit in its own tab, Blueprint, Stack and Align in Tools, and Access in inventory at 16:9, 4:3 and 21:9. Verify Safeguard in Utilities, with no duplicate toolgun entry. Check that the host enforces permissions independently of which controls the client shows.
 - Run the `sbox-publishing` skill before any Workshop upload, and only publish when the user says so.
 
 ## Performance at 64 players: fixed budgets, small items, sliced removal, fewer objects
 Goal: no single frame stalls from Buildkit on a 64-player server, a bounded total host cost per fixed step (8.0 ms, see [Rules.md](Rules.md) "The host decides"), far fewer networked objects, and measured proof. The rules are in Rules.md "Heavy work runs inside a budget".
 
 - **P1:** the shared host helpers (`shared/server`: clock, tick budget, tick meter, owner seam, owner ring, removal queue) and their stamped tests; budgets, the owner ring and sliced removal in Stack and Blueprint; the owner seam and meters everywhere.
-- **P2:** Circuit wires as data (one grouping link pair per root pair, one undo token per click, one wire drawer per scene), bus and teardown fixes; Blueprint sliced copy and strongly-connected-group reads, or their documented fallbacks.
+- **P2:** Circuit wires as data (one grouping link pair per root pair, one undo token per click, drawing only while Wire is held), bus and teardown fixes; Blueprint sliced copy and strongly-connected-group reads, or their documented fallbacks.
 - **P3, after data from a real server:** the hologram network set, adaptive or shared budgets, frame-driven tests and real `-joinlocal` runs. Not automated until then.
 
 Migration order:
 1. Shared foundation first: `Sync-Shared.ps1` (`shared/server`, `shared/addon-tests`, `{{Folder}}`, the Skip list), the helper templates and Rules.md. Stamping only adds new files to the addons.
 2. Then in parallel, each in its own folder: Stack (budgets, ring by owner, one undo listener, sliced removal, chain no-collide); Blueprint B1 (budgets, ring, the paste RPC always enqueues, sliced removal, selector skips, then the split-read and copy-merge verification tests); Align (a server-wide per-step request cap, owner seam, meter); Circuit C1 (gate and chip budgets and defaults, chip owner ring, removed-event budget, hologram removal, bus teardown, owner seam).
 3. Integration alongside step 2: crowd fairness tests as each addon's owner seam lands.
-4. After C1 and B1: Circuit C2 (wires as data, grouping, token undo, drawer, migration) with its integration test changes in the same series; Blueprint B2 (split reads, sliced copy) rebased on C2's wire format.
+4. After C1 and B1: Circuit C2 (wires as data, grouping, token undo, drawer, incompatible wire rejection) with its integration test changes in the same series; Blueprint B2 (split reads, sliced copy) rebased on C2's wire format.
 5. Last: the scale crowd benchmark and `Scale.md` numbers with `-Scale`, then the manual `-joinlocal` run.
 
 The [64-owner harness run](../integration/Docs/Scale.md#simulated-64-owner-crowd-buildkitscalecrowdtests)

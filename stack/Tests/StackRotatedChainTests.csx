@@ -30,7 +30,8 @@ public static class StackRotatedChainTests
 
 			request.Count = count;
 			var bounds = StackSource.Bounds( prop );
-			var preview = StackPlacement.PlaceAll( request.Layout, prop.WorldTransform, bounds, Math.Min( count, StackTool.MaxGhosts ) );
+			// This direct host workload still compares all 20 transforms, beyond the player's 10 ghosts.
+			var preview = StackPlacement.PlaceAll( request.Layout, prop.WorldTransform, bounds, count );
 			check.Equal( count, preview.Count, "all copies previewed" );
 			job = StackServerHost.Begin( Connection.Local, prop, request, null, out var denied );
 			check.True( job is not null, $"20 copies allowed ({denied?.Reason})" );

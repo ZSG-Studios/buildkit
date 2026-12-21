@@ -26,8 +26,17 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	/// <summary>
 	/// The edge length of the area selection box.
 	/// </summary>
-	[Property, Group( "#blueprint.group.copy" ), Title( "#blueprint.setting.area_size" ), Range( 16, 4096 ), Step( 16 ), Order( 1 )]
-	public float AreaSize { get; set; } = 512f;
+	[Property, Group( "#blueprint.group.copy" ), Title( "#blueprint.setting.area_size" ), Range( 32, 4096 ), Step( 16 ), Order( 1 )]
+	public float AreaSize
+	{
+		get => areaEdge;
+		set => areaEdge = ClampPlayerArea( value );
+	}
+
+	float areaEdge = 512f;
+
+	// Limit player selections before the host hook. Server-authored copies retain their policy ceiling.
+	public static float ClampPlayerArea( float edge ) => float.IsNaN( edge ) ? 32f : Math.Clamp( edge, 32f, 4096f );
 
 	/// <summary>
 	/// An area copy also takes everything connected to what's in the box.
@@ -89,6 +98,11 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	/// </summary>
 	[Sync( SyncFlags.FromHost )] public int TransferRate { get; set; }
 
+	// Preview the host's box without rewriting a larger saved preset on a stricter server.
+	[Sync( SyncFlags.FromHost )] public float HostAreaLimit { get; set; } = 4096f;
+
+	public BBox PreviewArea( Vector3 center ) => BBox.FromPositionAndSize( center, Math.Min( AreaSize, HostAreaLimit ) );
+
 	/// <summary>
 	/// Whether the host allows pasting at the original position (its policy's AllowOriginalPosition),
 	/// so the ghost and crosshair show a refusal before the player asks. Set by the host.
@@ -97,6 +111,8 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 
 	readonly BlueprintClipboard clipboard = new();
 	readonly BlueprintPacer pacer = new();
+	object previewWait;
+	System.Threading.Tasks.Task previewTask;
 	bool inPaste;
 	int uploadId;
 	bool uploadRefused;
@@ -214,10 +230,48 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 		base.OnUpdate();
 
 		if ( Networking.IsHost ) ShareHostState();
-		if ( IsProxy ) return;
+		if ( IsProxy )
+		{
+			previewWait = null;
+			previewTask = null;
+			return;
+		}
 
 		PumpUpload( Time.Delta );
+		var owner = Network.Owner ?? Connection.Local;
+		if ( Holding && !clipboard.CanPreview( owner ) )
+		{
+			previewWait = null;
+			previewTask = null;
+			return;
+		}
 		DrawPreview();
+		// A cancelled frame wait may never resume. A completed task cannot own the next hold.
+		if ( clipboard.Ghost.NeedsModels && (previewWait is null || previewTask is null || previewTask.IsCompleted) )
+		{
+			previewWait = new object();
+			previewTask = PreparePreview( previewWait, clipboard.Ghost.Revision, owner, Scene );
+		}
+	}
+
+	protected override void OnDisabled()
+	{
+		previewWait = null;
+		previewTask = null;
+		base.OnDisabled();
+	}
+
+	// Only model loading waits. The accepted data, placement and controls remain live.
+	async System.Threading.Tasks.Task PreparePreview( object ticket, int revision, Connection owner, Scene scene )
+	{
+		await Task.Frame();
+		if ( !this.IsValid() || previewWait != ticket ) return;
+		previewWait = null;
+		previewTask = null;
+		if ( !Active || GameObject.IsDestroyed || !scene.IsValid() || scene.IsDestroyed ||
+			Scene != scene || IsProxy || (Network.Owner ?? Connection.Local) != owner ||
+			!clipboard.CanPreview( owner ) ) return;
+		clipboard.Ghost.Prepare( revision );
 	}
 
 	/// <summary>
@@ -232,6 +286,8 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 		var rate = policy.TransferCharsPerSecond > 0 ? policy.TransferCharsPerSecond : -1;
 		if ( TransferRate != rate ) TransferRate = rate;
 		if ( HostAllowsOriginal != policy.AllowOriginalPosition ) HostAllowsOriginal = policy.AllowOriginalPosition;
+		var limit = float.IsNaN( policy.MaxAreaSize ) ? 4096f : Math.Clamp( policy.MaxAreaSize, 1f, 4096f );
+		if ( HostAreaLimit != limit ) HostAreaLimit = limit;
 
 		var progress = BlueprintHost.Hooks().Progress;
 		var owner = Network.Owner ?? Connection.Local;
@@ -265,7 +321,7 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 		var select = TraceSelect();
 
 		if ( AreaSelect && select.IsValid() )
-			DebugOverlay.Box( BBox.FromPositionAndSize( select.WorldPosition(), AreaSize ), BlueprintLook.Accent );
+			DebugOverlay.Box( PreviewArea( select.WorldPosition() ), BlueprintLook.Accent );
 
 		var held = clipboard.Data;
 		if ( held is null ) return;
@@ -375,7 +431,7 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 			Point = point.WorldPosition(),
 			Yaw = yaw,
 			Area = area,
-			AreaSize = areaSize,
+			AreaSize = ClampPlayerArea( areaSize ),
 			AreaConnected = areaConnected,
 			Send = ( BlueprintChunk chunk ) => DeliverDownload( chunk )
 		} );

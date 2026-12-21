@@ -1,0 +1,12 @@
+{
+  "@prefix": "access",
+  "weapon.lockpick.name": { "en": "Lockpick" },
+  "weapon.lockpick.description": { "en": "Hold primary on a mechanical lock. Release to cancel." },
+  "weapon.hackpad.name": { "en": "Hackpad" },
+  "weapon.hackpad.description": { "en": "Hold primary on an electronic lock. Release to cancel." },
+  "access.pick": { "en": "Hold to pick" },
+  "access.hack": { "en": "Hold to hack" },
+  "access.cancel": { "en": "Cancel" },
+  "access.denied": { "en": "Access denied" },
+  "access.unlocked": { "en": "Door unlocked" }
+}

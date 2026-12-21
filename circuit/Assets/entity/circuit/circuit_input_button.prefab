@@ -6,7 +6,7 @@
     "Name": "circuit_input_button",
     "Position": "0,0,0",
     "Rotation": "0,0,0,1",
-    "Scale": "0.08,0.2,0.2",
+    "Scale": "1,1,1",
     "Tags": "removable",
     "Enabled": true,
     "NetworkMode": 2,
@@ -19,16 +19,16 @@
         "__type": "Sandbox.ModelRenderer",
         "__guid": "33ca2fe9-4503-4131-a0cd-5617baa07192",
         "__enabled": true,
-        "Model": "models/dev/box.vmdl",
+        "Model": "circuit/field/button.vmdl",
         "RenderType": "On",
-        "Tint": "0.788235,0.309804,0.27451,1"
+        "Tint": "1,1,1,1"
       },
       {
         "__type": "Sandbox.BoxCollider",
         "__guid": "97c68dcb-f57d-4123-9750-fc97e86c7699",
         "__enabled": true,
-        "Center": "0,0,0",
-        "Scale": "50,50,50",
+        "Center": "0.2725,0,0",
+        "Scale": "2.525,4.98,6.06",
         "Static": false
       },
       {

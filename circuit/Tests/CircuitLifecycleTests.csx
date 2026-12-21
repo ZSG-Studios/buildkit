@@ -1,6 +1,6 @@
 /// <summary>
 /// Components joining and leaving: disabling detaches, enabling takes the current wired values,
-/// and wires whose source or link is gone are pruned with their inputs reset.
+/// and wires whose source is gone are pruned with their inputs reset.
 /// </summary>
 public static class CircuitLifecycleTests
 {
@@ -28,20 +28,14 @@ public static class CircuitLifecycleTests
 			rig.Feed( source, "A", 5.0 );
 			check.Equal( -5.0, CircuitTestRig.Number( target ), "and follows again" );
 
-			// A legacy wire whose pair is destroyed is pruned next tick (a data wire has no pair;
-			// losing its source is covered below).
-			var legacyWire = target.WireInto( "A" );
-			var standIn = rig.Object( "circuit_test_legacy_pair" );
-			legacyWire.Format = 0;
-			legacyWire.Link = standIn;
-			standIn.DestroyImmediate();
+			source.GameObject.Destroy();
 			CircuitSystem.Step( 0 );
 			CircuitSystem.Step( 0 );
-			check.True( target.WireInto( "A" ) is null, "a legacy wire without its pair is pruned" );
+			check.True( target.WireInto( "A" ) is null, "a pending source destruction is pruned" );
 			check.Equal( 0.0, target.Input( "A" ).Number, "its input resets" );
 			check.Equal( 0.0, CircuitTestRig.Number( target ), "and the component re-evaluates" );
 
-			// Destroying the source does the same.
+			// Immediate destruction also clears the input.
 			var second = rig.Spawn( "gate.add" );
 			rig.Wire( second, "Out", target, "A" );
 			rig.Feed( second, "A", 7.0 );

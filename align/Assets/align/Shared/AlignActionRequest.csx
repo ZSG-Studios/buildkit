@@ -14,6 +14,9 @@ public sealed class AlignActionRequest
 	/// </summary>
 	public GameObject Target { get; set; }
 
+	/// <summary>Set by the host tool from its player, never an RPC argument. Direct host actions have no eye.</summary>
+	public Vector3? Eye { get; set; }
+
 	/// <summary>
 	/// The player's constructs, which the source and target come from.
 	/// </summary>

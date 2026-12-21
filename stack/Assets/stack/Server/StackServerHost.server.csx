@@ -26,7 +26,7 @@ public sealed class StackHostAdapter
 	/// <summary>
 	/// Read the current policy on every update.
 	/// </summary>
-	public int MaxPerStack() => StackServerHost.Policy().MaxPerStack;
+	public int MaxPerStack() => StackRequest.PlayerLimit( StackServerHost.Policy().MaxPerStack );
 
 	/// <summary>
 	/// Return whether the host handled the undo bundle.
@@ -99,11 +99,18 @@ public static class StackServerHost
 	/// null when it may go ahead, or why not.
 	/// </summary>
 	public static StackRefusal Check( Connection caller, GameObject target, StackRequest request, float now )
+		=> CheckPlacement( caller, target, request, now, out _, out _ );
+
+	// Queue exactly the transforms that passed the world check.
+	static StackRefusal CheckPlacement( Connection caller, GameObject target, StackRequest request, float now,
+		out GameObject source, out List<Transform> placements )
 	{
+		source = null;
+		placements = null;
 		if ( caller is null || request is null ) return StackRefusal.Of( "stack.refuse.unavailable" );
 		if ( !target.IsValid() ) return StackRefusal.Of( "stack.refuse.no_target" );
 
-		var source = StackSource.Find( target );
+		source = StackSource.Find( target );
 		if ( source is null ) return StackRefusal.Of( "stack.refuse.not_prop" );
 		if ( StackTool.Leaving( source ) || StackRemoval.IsPending( source ) ) return StackRefusal.Of( "stack.refuse.no_target" );
 		if ( !OwnableExtensions.HasAccess( source, caller ) ) return StackRefusal.Of( "stack.refuse.not_yours" );
@@ -129,9 +136,12 @@ public static class StackServerHost
 		var sandbox = StackSandboxLimits.Check( caller, source, request );
 		if ( sandbox is not null ) return sandbox;
 
-		foreach ( var placement in Placements( source, request ) )
+		placements = Placements( source, request );
+		foreach ( var placement in placements )
 			if ( !StackPlacement.InWorld( placement ) ) return StackRefusal.Of( "stack.refuse.out_of_world" );
 
+		if ( !StackJob.Allowed( caller, target, source, source, request ) )
+			return StackRefusal.Of( "stack.refuse.not_yours" );
 		return null;
 	}
 
@@ -219,13 +229,12 @@ public static class StackServerHost
 
 		PruneDeparted();
 
-		refusal = Check( caller, target, request, now );
+		refusal = CheckPlacement( caller, target, request, now, out var source, out var placements );
 		if ( refusal is not null ) return null;
 
-		var source = StackSource.Find( target );
 		var player = state.For( caller );
 		var forwarder = new StackJobForwarder( state, player, caller, events );
-		var job = new StackJob( caller, source, request, Placements( source, request ), forwarder.Bind() );
+		var job = new StackJob( caller, source, request, placements, forwarder.Bind() ) { OriginalHit = target };
 
 		StackRate.Record( player.Starts, now );
 		player.Active = job;
@@ -266,26 +275,47 @@ public static class StackServerHost
 	/// <paramref name="now"/>). A stack that throws is stopped (keeping what it placed), so one bad stack
 	/// can't stall the others. Allocates nothing per tick.
 	/// </summary>
-	public static void Tick( float now, bool catchUp )
+	public static void Tick( float now, bool catchUp ) => Tick( now, catchUp, null );
+
+	/// <summary>Recheck fixed-step headroom after removal and before each owner's copy turn.</summary>
+	public static void Tick( float now, bool catchUp, StackFixedPressure pressure )
+		=> Tick( now, catchUp, pressure, null );
+
+	public static void Tick( float now, bool catchUp, StackFixedPressure pressure, StackRunnerSlice sample )
 	{
+		if ( sample is not null ) sample.HostEntry = StackClock.Now();
 		var policy = state.Policy;
 
 		var removal = OpenRemoval( catchUp );
+		if ( sample is not null ) sample.AfterOpen = StackClock.Now();
 		StackRemoval.Step( removal, policy.RemoveObjectsPerTick );
+		if ( sample is not null ) sample.AfterRemoval = StackClock.Now();
 		Sweep( removal );
+		if ( sample is not null ) sample.AfterSweep = StackClock.Now();
 
-		state.Copies.Begin( policy.CopyMsPerTick, catchUp );
+		state.Copies.Begin( policy.CopyMsPerTick, catchUp || pressure?.Busy() == true );
+		if ( sample is not null )
+		{
+			sample.AfterCopyWindow = StackClock.Now();
+			sample.CopySkipped = state.Copies.Skipped;
+		}
 		state.SyncJobs();
+		if ( sample is not null ) sample.AfterSync = StackClock.Now();
 		if ( state.Queue.Count == 0 ) return;
 
+		if ( sample is not null ) sample.Queued = true;
 		if ( now - state.LastPrune >= PruneEvery || now < state.LastPrune )
 		{
 			state.LastPrune = now;
 			PruneDeparted();
+			if ( sample is not null ) sample.Pruned = true;
 		}
 
-		PlaceCopies( policy );
+		if ( sample is not null ) sample.AfterPrune = StackClock.Now();
+		PlaceCopies( policy, pressure, sample );
+		if ( sample is not null ) sample.AfterDispatch = StackClock.Now();
 		state.DropDone();
+		if ( sample is not null ) sample.AfterDrop = StackClock.Now();
 	}
 
 	/// <summary>
@@ -319,7 +349,7 @@ public static class StackServerHost
 		}
 	}
 
-	static void PlaceCopies( StackPolicy policy )
+	static void PlaceCopies( StackPolicy policy, StackFixedPressure pressure, StackRunnerSlice runnerSample )
 	{
 		var copies = state.Copies;
 		var owners = state.Owners;
@@ -328,6 +358,11 @@ public static class StackServerHost
 
 		for ( var turns = owners.Count; turns > 0 && owners.Count > 0 && left > 0 && copies.Has(); turns-- )
 		{
+			if ( pressure?.Busy() == true )
+			{
+				if ( runnerSample is not null ) runnerSample.TurnBusy = true;
+				break;
+			}
 			var owner = owners.At( 0 );
 			var job = state.OldestRunning( owner );
 			if ( job is null )
@@ -337,6 +372,30 @@ public static class StackServerHost
 			}
 
 			var before = job.Copies().Count;
+			var profile = job.Profile;
+			StackJobSlice sample = null;
+			var start = 0.0;
+			if ( profile is not null )
+			{
+				var meter = StackTickMeter.State();
+				if ( meter.InTick && StackClock.State().Override is null && job.Owner is not null && job.Owner == Connection.Local &&
+					Networking.IsHost && Connection.All.Count() == 1 && profile.Current is null &&
+					profile.Used >= 0 && profile.Used < profile.Slices.Count && profile.Used < StackRequest.MaxCount )
+					sample = profile.Slices[profile.Used];
+
+				if ( sample is null || sample.Tick != 0 )
+				{
+					sample = null;
+					job.Profile = null;
+				}
+				else
+				{
+					profile.Used++;
+					profile.Current = sample;
+					sample.Tick = meter.Ticks + 1;
+					start = StackClock.Now();
+				}
+			}
 			try
 			{
 				job.Step( Math.Min( perOwner, left ), copies );
@@ -345,6 +404,16 @@ public static class StackServerHost
 			{
 				Log.Warning( $"Stack: a stack failed and was stopped: {e.Message}" );
 				job.Stop();
+			}
+			finally
+			{
+				if ( sample is not null )
+				{
+					sample.TurnMs = StackClock.Now() - start;
+					sample.Copies = job.Copies().Count - before;
+					profile.Current = null;
+					if ( job.Done || profile.Used >= profile.Slices.Count ) job.Profile = null;
+				}
 			}
 
 			left -= Math.Max( 0, job.Copies().Count - before );
@@ -370,11 +439,15 @@ public static class StackServerHost
 
 		var policy = state.Policy;
 		var members = bundle.Members;
+		var threshold = Math.Max( 0, policy.ImmediateRoots );
 		var live = 0;
 		foreach ( var member in members )
-			if ( member.IsValid() && !member.IsDestroyed ) live++;
+		{
+			if ( !member.IsValid() || member.IsDestroyed ) continue;
+			if ( ++live > threshold ) break;
+		}
 
-		if ( live <= Math.Max( 0, policy.ImmediateRoots ) )
+		if ( live <= threshold )
 		{
 			bundle.RemoveMembers();
 			return true;

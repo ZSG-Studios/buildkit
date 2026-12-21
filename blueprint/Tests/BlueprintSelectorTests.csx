@@ -109,6 +109,54 @@ public static class BlueprintSelectorTests
 				check.Equal( 0, BlueprintSelector.Connected( player.GameObject, all ).Count, "connected never takes a player" );
 			}
 
+			var holder = new GameObject( false, "blueprint_test_area_tool" );
+			world.Track( new[] { holder } );
+			var tool = holder.AddComponent<BlueprintTool>( false );
+			check.Equal( 512f, tool.AreaSize, "default player area" );
+			tool.AreaSize = 16f;
+			check.Equal( 32f, tool.AreaSize, "legacy small preset" );
+			tool.AreaSize = 32f;
+			check.Equal( 32f, tool.AreaSize, "minimum player edge" );
+			tool.AreaSize = 2048f;
+			check.Equal( 2048f, tool.AreaSize, "preset above the former cap survives" );
+			tool.AreaSize = 4096f;
+			check.Equal( 4096f, tool.AreaSize, "maximum preset survives" );
+			tool.AreaSize = 4097f;
+			check.Equal( 4096f, tool.AreaSize, "oversized preset is bounded" );
+			check.Equal( 4096f, BlueprintTool.ClampPlayerArea( 8192f ), "oversized RPC is bounded" );
+			var policy = BlueprintPolicy.Current();
+			check.Equal( 4096f, policy.MaxAreaSize, "default server ceiling" );
+			tool.ShareHostState();
+			var full = tool.PreviewArea( world.Base );
+			check.Near( 4096f, full.Size.x, 0.01f, "full preview width" );
+			check.Near( 4096f, full.Size.y, 0.01f, "full preview depth" );
+			check.Near( 4096f, full.Size.z, 0.01f, "full preview height" );
+			var savedLimit = policy.MaxAreaSize;
+			try
+			{
+				policy.MaxAreaSize = 768f;
+				tool.ShareHostState();
+				var limited = BlueprintSelector.AreaBox( world.Base, BlueprintTool.ClampPlayerArea( tool.AreaSize ), policy.MaxAreaSize );
+				check.Near( 768f, limited.Size.x, 0.01f, "server applies stricter ceiling" );
+				check.Near( limited.Size.x, tool.PreviewArea( world.Base ).Size.x, 0.01f, "preview matches stricter server" );
+				check.Equal( 4096f, tool.AreaSize, "server ceiling preserves the preset" );
+			}
+			finally
+			{
+				policy.MaxAreaSize = savedLimit;
+			}
+			tool.ShareHostState();
+			check.Near( 4096f, tool.PreviewArea( world.Base ).Size.x, 0.01f, "preview recovers after policy change" );
+			tool.AreaSize = 208f;
+			check.Equal( 208f, tool.AreaSize, "valid player area survives" );
+			check.Equal( 32f, BlueprintTool.ClampPlayerArea( float.NaN ), "invalid RPC edge uses the minimum" );
+			check.Equal( 32f, BlueprintTool.ClampPlayerArea( float.NegativeInfinity ), "RPC lower bound" );
+			check.Equal( 4096f, BlueprintTool.ClampPlayerArea( float.PositiveInfinity ), "RPC upper bound" );
+			check.Near( 128f, BlueprintSelector.AreaBox( Vector3.Zero, BlueprintTool.ClampPlayerArea( 900f ), 128f ).Size.x,
+				0.01f, "a stricter server policy still wins" );
+			check.Near( 1200f, BlueprintSelector.AreaBox( Vector3.Zero, 1200f, 4096f ).Size.x,
+				0.01f, "server-authored heavy copies retain their selection" );
+
 			check.Near( 4096f, BlueprintSelector.AreaBox( Vector3.Zero, 1e9f, 4096f ).Size.x, 0.01f, "the box is clamped to the policy" );
 			check.Near( 1f, BlueprintSelector.AreaBox( Vector3.Zero, -5f, 4096f ).Size.x, 0.01f, "a negative box is clamped to 1" );
 			check.Near( 1f, BlueprintSelector.AreaBox( Vector3.Zero, float.NaN, 4096f ).Size.x, 0.01f, "a NaN box is clamped to 1" );

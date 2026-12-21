@@ -5,8 +5,7 @@
 // Bundles hang under one hidden root per scene whose single listener (BlueprintUndoListener) looks each
 // undone object up, so an undo costs the same however many bundles the server holds.
 // Bundles whose roots are all gone remove themselves (checked a budget of roots per tick), so Sandbox
-// drops their entry from the history as it does for any entry with nothing left. Undoing a bundle of more
-// than ImmediateRoots roots hands them to BlueprintRemoval (hidden at once, removed over the next steps)
+// drops their entry from the history as it does for any entry with nothing left. Undoing a bundle hands them to BlueprintRemoval (hidden at once, removed over the next steps)
 // instead of destroying them all in the undo's frame; the history entry goes at once as usual.
 //
 
@@ -147,8 +146,7 @@ public sealed class BlueprintUndoBundle : Component
 	}
 
 	/// <summary>
-	/// Removes every bundled root still there: at once when that is <see cref="BlueprintPolicy.ImmediateRoots"/>
-	/// or fewer, otherwise through the removal queue (<see cref="BlueprintPasteDriver.RemoveRoots"/>).
+	/// Hands every remaining root to the removal queue (<see cref="BlueprintPasteDriver.RemoveRoots"/>).
 	/// </summary>
 	public void RemoveMembers()
 	{

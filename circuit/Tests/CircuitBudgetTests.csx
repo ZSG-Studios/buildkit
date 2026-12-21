@@ -4,35 +4,134 @@
 /// evaluation stops at the per-owner and server time budgets, not just at counts; emptied
 /// per-owner queues are dropped; a wireless channel holds at most MaxMembersPerChannel members.
 /// </summary>
-public static class CircuitBudgetTests
+public sealed class CircuitBudgetTests
 {
+	static readonly CircuitBudgetTests fixture = new();
+	const int Batch = 64;
+	CircuitCheck check;
+	CircuitTestRig rig;
+	GameObject holder;
+	readonly List<GameObject> made = new();
+	readonly List<CircuitComponent> prepared = new();
+	int phase;
+
+	// Direct callers still exercise the same stages synchronously.
 	public static string Run()
 	{
-		var check = new CircuitCheck();
-		var rig = new CircuitTestRig();
-		var policy = CircuitPolicy.Current();
 		try
 		{
-			policy.Reset();
+			string result;
+			result = Advance();
+			while ( result == "WAIT" ) result = Advance();
+			return result;
+		}
+		finally { Cleanup(); }
+	}
+
+	public static string Advance() => fixture.Next();
+	public static void Cleanup() => fixture.Release();
+
+	string Next()
+	{
+		if ( phase == 0 )
+		{
+			check = new CircuitCheck();
+			rig = new CircuitTestRig();
+			CircuitPolicy.Current().Reset();
 			Stage( check, "Inert", () => Inert( check, rig ) );
 			Stage( check, "LateOwner", () => LateOwner( check, rig ) );
 			Stage( check, "ServerCap", () => ServerCap( check, rig ) );
 			Stage( check, "WorkTime", () => WorkTime( check, rig ) );
 			Stage( check, "Queues", () => Queues( check, rig ) );
 			Stage( check, "Channel", () => Channel( check, rig ) );
-			Stage( check, "GateLane", () => GateLane( check, rig ) );
-			Stage( check, "OwnerTurns", () => OwnerTurns( check ) );
+			holder = rig.Object( "circuit_test_gate_lane", new Vector3( 0, 0, 4000 ) );
+			phase = 1;
+		}
+		else if ( phase == 1 )
+		{
+			if ( Prepare( 2000, true ) ) phase = 2;
+		}
+		else if ( phase == 2 )
+		{
+			// Activate the entire burst between two simulation steps. Never yield with
+			// a measured queue outstanding: the live runner could drain it for us.
+			Stage( check, "GateLane", () => GateLane( check, prepared ) );
+			phase = 3;
+		}
+		else if ( phase == 3 )
+		{
+			if ( !Retire( Batch ) ) return "WAIT";
+			holder.DestroyImmediate();
+			holder = null;
+			CircuitSystem.Prune();
+			phase = 4;
+		}
+		else if ( phase == 4 )
+		{
+			if ( Prepare( 64 * 20, false ) ) phase = 5;
+		}
+		else if ( phase == 5 )
+		{
+			// No simulated owner or temporary work policy survives this turn.
+			Stage( check, "OwnerTurns", () => OwnerTurns( check, prepared ) );
+			phase = 6;
+		}
+		else
+		{
 			Stage( check, "CatchUp", () => CatchUp( check ) );
 			Stage( check, "Pending", () => Pending( check, rig ) );
+			return check.Result();
+		}
+		return "WAIT";
+	}
+
+	bool Prepare( int total, bool lane )
+	{
+		var stop = Math.Min( total, prepared.Count + Batch );
+		while ( prepared.Count < stop )
+		{
+			var go = lane ? new GameObject( holder, false, "circuit_test_lane_gate" )
+				: new GameObject( false, "circuit_test_turn_gate" );
+			made.Add( go );
+			var gate = CircuitCatalog.Find( "gate.add" ).Create( go );
+			gate.CatalogId = "gate.add";
+			prepared.Add( gate );
+		}
+		return prepared.Count == total;
+	}
+
+	bool Retire( int count )
+	{
+		while ( made.Count > 0 && count-- > 0 )
+		{
+			var go = made[made.Count - 1];
+			if ( go.IsValid() && !go.IsDestroyed ) go.DestroyImmediate();
+			made.RemoveAt( made.Count - 1 );
+		}
+		if ( made.Count > 0 ) return false;
+		prepared.Clear();
+		return true;
+	}
+
+	void Release()
+	{
+		if ( rig is null ) return;
+		try
+		{
+			CircuitPolicy.Current().Reset();
+			CircuitOwners.Clear();
+			Retire( int.MaxValue );
+			if ( holder.IsValid() && !holder.IsDestroyed ) holder.DestroyImmediate();
 		}
 		finally
 		{
-			policy.Reset();
-			CircuitOwners.Clear();
-			rig.Dispose();
+			holder = null;
+			check = null;
+			phase = 0;
+			var current = rig;
+			rig = null;
+			current.Dispose();
 		}
-
-		return check.Result();
 	}
 
 	static void Stage( CircuitCheck check, string name, System.Action run )
@@ -250,19 +349,12 @@ public static class CircuitBudgetTests
 
 	// The gate lane: 2000 bare gates all dirty settle over several steps, and no step spends more
 	// than MaxWorkMsPerTick plus its largest item (one evaluation, or one batch of sweep checks).
-	static void GateLane( CircuitCheck check, CircuitTestRig rig )
+	static void GateLane( CircuitCheck check, List<CircuitComponent> gates )
 	{
 		var policy = CircuitPolicy.Current();
 		var state = CircuitSystem.State();
-		var holder = rig.Object( "circuit_test_gate_lane", new Vector3( 0, 0, 4000 ) );
-		var gates = new List<CircuitComponent>();
-		for ( var i = 0; i < 2000; i++ )
-		{
-			var go = new GameObject( holder, true, "circuit_test_lane_gate" );
-			var gate = CircuitCatalog.Find( "gate.add" ).Create( go );
-			gate.CatalogId = "gate.add";
-			gates.Add( gate );
-		}
+		check.Equal( 2000, gates.Count, "full inactive gate fixture" );
+		foreach ( var gate in gates ) gate.GameObject.Enabled = true;
 
 		check.True( state.Queued.Count > 0, $"attaching 2000 gates between steps stops evaluating at MaxWorkMsBetweenSteps ({2000 - state.Queued.Count} ran in {state.OutsideMs:0.00} ms)" );
 		var steps = Settle( check, state, 200 );
@@ -290,9 +382,6 @@ public static class CircuitBudgetTests
 		check.True( settled > 2, $"2000 dirty gates take several steps at {policy.MaxWorkMsPerTick} ms ({settled})" );
 		check.True( largest < 1, $"an item is small ({largest:0.000} ms)" );
 		Log.Info( $"circuit: 2000 dirty gates settled in {settled} steps, worst step {worst:0.000} ms, largest item {largest:0.000} ms (lane {policy.MaxWorkMsPerTick} ms)" );
-
-		holder.DestroyImmediate();
-		CircuitSystem.Prune();
 	}
 
 	// A step's own gate time (not the time carried in from between steps) is at most the lane plus
@@ -324,12 +413,12 @@ public static class CircuitBudgetTests
 	// 64 simulated owners with 20 gates each, all dirty, 10 evaluations a step: the queue serves
 	// owners in turn and resumes where it stopped, so every owner is first served within
 	// ceil(64 / 10) + 1 steps and no owner gets more than one evaluation more than another.
-	static void OwnerTurns( CircuitCheck check )
+	void OwnerTurns( CircuitCheck check, List<CircuitComponent> batch )
 	{
 		var policy = CircuitPolicy.Current();
 		var state = CircuitSystem.State();
 		var seam = CircuitOwners.State();
-		var made = new List<GameObject>();
+		check.Equal( 64 * 20, batch.Count, "full owner fixture" );
 		var owners = new List<Guid>();
 		var gates = new Dictionary<Guid, List<CircuitComponent>>();
 		try
@@ -343,12 +432,9 @@ public static class CircuitBudgetTests
 				for ( var i = 0; i < 20; i++ )
 				{
 					// Keyed before it attaches, so it counts under its owner from the start.
-					var go = new GameObject( false, "circuit_test_turn_gate" );
-					made.Add( go );
-					seam.Keys[go] = owner;
-					var gate = CircuitCatalog.Find( "gate.add" ).Create( go );
-					gate.CatalogId = "gate.add";
-					go.Enabled = true;
+					var gate = batch[o * 20 + i];
+					seam.Keys[gate.GameObject] = owner;
+					gate.GameObject.Enabled = true;
 					gates[owner].Add( gate );
 				}
 			}
@@ -390,24 +476,22 @@ public static class CircuitBudgetTests
 		finally
 		{
 			CircuitPolicy.Current().Reset();
-			foreach ( var go in made ) go.DestroyImmediate();
+			Retire( int.MaxValue );
 			CircuitSystem.Prune();
 			CircuitOwners.Clear();
 		}
 	}
 
-	// A catch-up step (the engine running a second step in one frame) runs no removal and no
-	// migration (a Bulk lane), but the gate and grouping lanes open as usual.
+	// Catch-up skips bulk removal while gate and grouping lanes continue.
 	static void CatchUp( CircuitCheck check )
 	{
 		var state = CircuitSystem.State();
 		CircuitSystem.Step( 0.02f, true );
 		check.True( state.Removal.Skipped && !state.Removal.Has(), "the removal lane is skipped on a catch-up step" );
-		check.True( state.Migration.Skipped && !state.Migration.Has(), "the migration lane is skipped too" );
 		check.True( !state.Gates.Skipped, "the gate lane isn't" );
 		check.True( !state.Grouping.Skipped, "nor the grouping lane" );
 		CircuitSystem.Step( 0.02f );
-		check.True( !state.Removal.Skipped && !state.Migration.Skipped, "and both run again on the next step" );
+		check.True( !state.Removal.Skipped, "removal resumes on the next step" );
 	}
 
 	// A root flagged NotSaved that isn't Circuit's own hologram (another addon's removal queue has

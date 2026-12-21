@@ -34,4 +34,12 @@ public sealed class CircuitLinkRequest
 	/// recorded on the same undo token, so one undo takes them all together.
 	/// </summary>
 	public int Group { get; set; }
+
+	/// <summary>Palette index from 0 to 9. The default is the Circuit accent.</summary>
+	public int WirePaint { get; set; }
+	public string[] Inputs { get; set; }
+	public string Preview { get; set; }
+	/// <summary>Null for a single request. Each batch row carries only Target, Inputs and Preview.</summary>
+	public CircuitLinkRequest[] Batches { get; set; }
+	public CircuitRoute Path { get; set; }
 }

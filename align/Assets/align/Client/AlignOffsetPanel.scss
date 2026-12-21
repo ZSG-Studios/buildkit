@@ -1,0 +1,81 @@
+@import "/UI/Theme.scss";
+
+.align-offsets
+{
+	width: 100%;
+	flex-direction: column;
+	flex-shrink: 0;
+	font-size: $ui-settings-font;
+	color: $ui-text;
+	gap: $hud-radius-sm;
+	margin-bottom: $ui-section-gap;
+
+	.offset-bar, .steps, .axes
+	{
+		width: 100%;
+		flex-direction: row;
+		align-items: center;
+		gap: $hud-radius-sm;
+	}
+
+	.grid-lock, .offset-title
+	{
+		flex-grow: 1;
+		min-width: 0;
+	}
+
+	.grid-lock.grid-locked { @include ui-selected( $ui-selected-bg ); }
+	.offset-title { @include ui-section-header; }
+
+	.steps
+	{
+		width: auto;
+		flex-shrink: 0;
+	}
+
+	.step-value
+	{
+		width: 52px;
+		justify-content: center;
+		color: $ui-text-strong;
+	}
+
+	.axis
+	{
+		flex-direction: column;
+		flex-grow: 1;
+		flex-basis: 0;
+		min-width: 0;
+		gap: 2px;
+	}
+
+	.axis-name
+	{
+		color: $ui-text-muted;
+		justify-content: center;
+	}
+
+	.axis-value
+	{
+		width: 100%;
+		min-width: 0;
+		height: $ui-menu-control-height;
+		border-radius: $ui-menu-radius;
+		border: 1px solid transparent;
+		background-color: $ui-row-alt;
+		color: $ui-text-strong;
+		padding: 0 4px;
+		align-items: center;
+		text-align: center;
+		pointer-events: all;
+		&:focus { border-color: $color-accent; }
+	}
+
+	.axis-slider
+	{
+		width: 100%;
+		min-width: 0;
+		height: $ui-menu-control-height;
+		pointer-events: all;
+	}
+}

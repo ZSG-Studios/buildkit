@@ -85,11 +85,21 @@ public static class BlueprintSelector
 	/// </summary>
 	public static Dictionary<GameObject, List<GameObject>> JointLinks( Scene scene )
 	{
+		return BuildJointLinks( scene, out var count );
+	}
+
+	/// <summary>
+	/// Count every joint, including skipped ones, to match the driver's live count check.
+	/// </summary>
+	public static Dictionary<GameObject, List<GameObject>> BuildJointLinks( Scene scene, out int count )
+	{
+		count = 0;
 		var links = new Dictionary<GameObject, List<GameObject>>();
 		if ( !scene.IsValid() ) return links;
 
 		foreach ( var joint in scene.GetAllComponents<Joint>() )
 		{
+			count++;
 			if ( !joint.IsValid() || !joint.Body.IsValid() ) continue;
 			if ( IsLeaving( joint.GameObject ) || IsLeaving( joint.Body ) ) continue;
 

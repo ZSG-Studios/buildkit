@@ -1,8 +1,8 @@
 /// <summary>
-/// Selection: Out = Then while Condition is on, otherwise Else. All ports are also Sandbox signal ports.
+/// Selection: Out = Then while Condition is on, otherwise Else. Native data pins carry numeric signals only.
 /// </summary>
 [Title( "#circuit.gate.if" ), Icon( "call_split" )]
-public sealed class CircuitIfGate : CircuitComponent
+public sealed class CircuitIfGate : CircuitSelector
 {
 	/// <summary>
 	/// Picks Then while on, as a stock Sandbox signal input.
@@ -14,13 +14,13 @@ public sealed class CircuitIfGate : CircuitComponent
 	/// Out while Condition is on, as a stock Sandbox signal input.
 	/// </summary>
 	[SignalInput]
-	public float Then { get => (float)Number( "Then" ); set => Receive( "Then", value ); }
+	public float Then { get => (float)Number( "Then" ); set => ReceiveData( "Then", value ); }
 
 	/// <summary>
 	/// Out while Condition is off, as a stock Sandbox signal input.
 	/// </summary>
 	[SignalInput]
-	public float Else { get => (float)Number( "Else" ); set => Receive( "Else", value ); }
+	public float Else { get => (float)Number( "Else" ); set => ReceiveData( "Else", value ); }
 
 	/// <summary>
 	/// The picked value, as a stock Sandbox signal output.
@@ -42,5 +42,5 @@ public sealed class CircuitIfGate : CircuitComponent
 		return null;
 	}
 
-	protected override void Evaluate() => Set( "Out", Bool( "Condition" ) ? Number( "Then" ) : Number( "Else" ) );
+	protected override void Evaluate() => Set( "Out", Input( Bool( "Condition" ) ? "Then" : "Else" ) );
 }

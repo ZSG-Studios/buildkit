@@ -66,5 +66,11 @@ public sealed class CircuitVectorThruster : CircuitComponent
 	/// <summary>
 	/// Pushes for this tick. Host only.
 	/// </summary>
-	public void Push() => LastForce = CircuitPhysics.Push( CircuitPhysics.Body( this ), Wanted() );
+	public void Push()
+	{
+		if ( !Networking.IsHost ) return;
+		var body = CircuitPhysics.Body( this );
+		LastForce = body.IsValid() && CircuitMechanism.Allowed( this, body.GameObject )
+			? CircuitPhysics.Push( body, Wanted() ) : Vector3.Zero;
+	}
 }

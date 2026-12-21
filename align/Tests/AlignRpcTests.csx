@@ -34,6 +34,17 @@ public static class AlignRpcTests
 				AlignSpace.World, AlignNudgeDirection.Up, 4f, 1f );
 			check.Near( start + Vector3.Up * 4, box.WorldPosition, 0.01f, "the action RPC moved the box" );
 
+			// Same valid selection on the same owned box, now beyond the host player's reach.
+			var far = player.EyeTransform.Position + Vector3.Forward * 1100f;
+			box.WorldPosition = far;
+			var markers = Game.ActiveScene.GetAll<AlignUndoMarker>().Count();
+			tool.Pick( point, AlignPickMode.HitPosition );
+			check.Equal( 1, tool.Constructs.Count, "distant pick adds no construct" );
+			tool.Apply( point, AlignActionMode.NudgeMove, 0, 0, true, false, 0f, 8f, 0f, Vector3.Zero, default,
+				AlignSpace.World, AlignNudgeDirection.Up, 4f, 1f );
+			check.Near( far, box.WorldPosition, 0.01f, "distant action RPC refused" );
+			check.Equal( markers, Game.ActiveScene.GetAll<AlignUndoMarker>().Count(), "distant action adds no undo" );
+
 			tool.ClearConstructs();
 			check.Equal( 0, tool.Constructs.Count, "the clear RPC cleared" );
 		}

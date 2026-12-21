@@ -24,11 +24,14 @@ Exports/
 
 # Editor-generated metadata and local locks
 *.meta
-harness/.lock
+play/.lock
 
 # Buildkit Play links to the addons (tools/Open-Play.ps1 makes them)
+play/Assets/buildkit_tests/
 play/Assets/circuit
 play/Assets/entity/
 play/Assets/blueprint
 play/Assets/stack
 play/Assets/align
+play/Assets/safeguard
+play/Assets/access

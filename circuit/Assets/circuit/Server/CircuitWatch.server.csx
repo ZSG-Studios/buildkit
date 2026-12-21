@@ -3,8 +3,8 @@
 //
 
 /// <summary>
-/// A player's inspect or wire tool aiming at (or pinned to) a component: the host sends that
-/// player, and only that player, the component's readout while it changes.
+/// Wire watches one aimed or pinned component. The host sends changes only to the
+/// player watching it.
 /// </summary>
 public sealed class CircuitWatch
 {

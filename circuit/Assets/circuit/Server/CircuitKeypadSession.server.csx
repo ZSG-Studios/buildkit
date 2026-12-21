@@ -1,0 +1,35 @@
+/// <summary>Pad-wide cooldown bounds attempts even when different players take turns.</summary>
+public sealed class CircuitKeypadSession
+{
+	readonly int code;
+	int failures;
+	double next;
+	public Guid Owner { get; private set; }
+
+	public CircuitKeypadSession( Guid owner, int entry )
+	{
+		Owner = owner;
+		code = entry;
+	}
+
+	// A leading sentinel digit preserves zeros in four to six decimal digits.
+	public static bool Valid( int entry ) => (entry >= 10000 && entry <= 19999) ||
+		(entry >= 100000 && entry <= 199999) || (entry >= 1000000 && entry <= 1999999);
+
+	public int Attempt( int entry, double now )
+	{
+		if ( !Valid( entry ) || !double.IsFinite( now ) || now < next ) return 0;
+		next = now + 1.0;
+		if ( entry == code )
+		{
+			failures = 0;
+			return 1;
+		}
+		if ( ++failures >= 3 )
+		{
+			failures = 0;
+			next = now + 15.0;
+		}
+		return -1;
+	}
+}

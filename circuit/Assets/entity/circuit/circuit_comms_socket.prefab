@@ -6,7 +6,7 @@
     "Name": "circuit_comms_socket",
     "Position": "0,0,0",
     "Rotation": "0,0,0,1",
-    "Scale": "0.06,0.18,0.18",
+    "Scale": "1,1,1",
     "Tags": "removable",
     "Enabled": true,
     "NetworkMode": 2,
@@ -19,16 +19,16 @@
         "__type": "Sandbox.ModelRenderer",
         "__guid": "9dfbd5aa-3122-48e3-bc3c-f71a97972b1b",
         "__enabled": true,
-        "Model": "models/dev/box.vmdl",
+        "Model": "circuit/field/socket.vmdl",
         "RenderType": "On",
-        "Tint": "0.541176,0.415686,0.172549,1"
+        "Tint": "1,1,1,1"
       },
       {
         "__type": "Sandbox.BoxCollider",
         "__guid": "b02f4d9d-8016-4590-9004-7c185e149328",
         "__enabled": true,
         "Center": "0,0,0",
-        "Scale": "50,50,50",
+        "Scale": "2.71,6,6",
         "Static": false
       },
       {

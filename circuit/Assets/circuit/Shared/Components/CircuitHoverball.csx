@@ -69,12 +69,13 @@ public sealed class CircuitHoverball : CircuitComponent
 		if ( !wasOn )
 		{
 			LastForce = Vector3.Zero;
+			Set( "Z", Height() );
 			return;
 		}
 
-		var max = CircuitHost.Limits().MaxHoverSpeed;
+		var max = Math.Max( 0, CircuitHost.Limits().MaxHoverSpeed );
 		var climb = Math.Clamp( Number( "ZVelocity" ), -max, max );
-		target += climb * Math.Max( 0, delta );
+		if ( float.IsFinite( delta ) && double.IsFinite( climb ) ) target += climb * Math.Max( 0, delta );
 		Set( "TargetZ", target );
 		Hold();
 	}
@@ -84,7 +85,9 @@ public sealed class CircuitHoverball : CircuitComponent
 	/// </summary>
 	void Arm()
 	{
-		var on = Bool( "On" );
+		var body = CircuitPhysics.Body( this );
+		var on = Bool( "On" ) && (!body.IsValid() || CircuitMechanism.Allowed( this, body.GameObject ));
+		if ( !on ) LastForce = Vector3.Zero;
 		if ( on && !wasOn )
 		{
 			target = Height();
@@ -102,7 +105,8 @@ public sealed class CircuitHoverball : CircuitComponent
 		var body = CircuitPhysics.Body( this );
 		var z = Height();
 		Set( "Z", z );
-		if ( body is null ) return;
+		LastForce = Vector3.Zero;
+		if ( !Networking.IsHost || !wasOn || !On || !body.IsValid() || !CircuitMechanism.Allowed( this, body.GameObject ) ) return;
 
 		var gravity = -(Scene.PhysicsWorld?.Gravity.z ?? -800);
 		var spring = Strength * Strength * (target - z) - 2 * Strength * body.Velocity.z;

@@ -21,10 +21,7 @@
 /// distinct source roots (so a paste, a save load or a removed joint gets its pair), charging each
 /// check against the grouping budget (GroupMsPerTick, at most GroupChecksPerTick checks a step);
 /// what doesn't fit one step happens over the next ones (making a pair costs about a millisecond
-/// and a half — two new objects — so a burst of wiring grows its pairs a few a step). The sweep
-/// also keeps a per-component joint-count stamp that tells <see cref="CircuitWireMigration"/> when
-/// a root has settled for two visits, so legacy pairs are migrated only once a contraption has
-/// stopped changing.
+/// and a half — two new objects — so a burst of wiring grows its pairs a few a step).
 /// </para>
 /// </summary>
 public static class CircuitGrouping
@@ -102,7 +99,10 @@ public static class CircuitGrouping
 			// Making a pair costs about a millisecond and a half (two new objects). The step's
 			// first pair always goes — it is the lane's one admitted item, and cheap re-checks
 			// must not starve it — later pairs only while the lane still has time.
-			if ( !state.Stepping || state.GroupPairs == 0 || state.Grouping.Has() )
+			// Removal disables a weld before its root is destroyed. Charge the
+			// check, but never replace that weld with a pair on a pending root.
+			if ( ( !state.Stepping || state.GroupPairs == 0 || state.Grouping.Has() ) &&
+				!CircuitLimits.IsPendingRoot( a ) && !CircuitLimits.IsPendingRoot( b ) )
 			{
 				state.GroupPairs++;
 				MakePair( a, b );
@@ -117,7 +117,7 @@ public static class CircuitGrouping
 	/// <summary>
 	/// Whether any ManualLink pair joins the two roots already: a tagged group pair, or a pair
 	/// anybody else made (a stock Sandbox wire pair counts — its root pair groups the roots too).
-	/// <paramref name="except"/> is left out (the migration asks about a legacy wire's own pair).
+	/// The optional excluded object is ignored.
 	/// A pair under a root that is on its way out (pending removal) doesn't count.
 	/// </summary>
 	public static bool HasPair( GameObject a, GameObject b, GameObject except )
@@ -246,7 +246,13 @@ public static class CircuitGrouping
 
 			state.GroupChecks++;
 			var mark = budget.Mark();
-			if ( MayRelease( link ) ) link.Destroy();
+			if ( MayRelease( link ) )
+			{
+				// Destroy is deferred. A retiring link must leave the build before
+				// another edit checks the hierarchy in this same step.
+				link.Parent = null;
+				link.Destroy();
+			}
 			budget.Charge( mark );
 		}
 	}
@@ -258,7 +264,7 @@ public static class CircuitGrouping
 	public static int DrainChecks() => Math.Max( 8, CircuitPolicy.Current().GroupChecksPerTick );
 
 	// Whether a queued pair may go: still there, tagged and stamped, and no live wire is left
-	// between the two roots (a hijacked legacy pair — tagged but carrying a real stock wire, or
+	// between the two roots (a repurposed pair — tagged but carrying a real stock wire, or
 	// unstamped — is never Circuit's to destroy).
 	static bool MayRelease( GameObject link )
 	{
@@ -270,6 +276,16 @@ public static class CircuitGrouping
 		var partner = manual.Body;
 		if ( !partner.IsValid() || partner.IsDestroyed ) return false;
 
+		var other = partner.Components.Get<ManualLink>( FindMode.EverythingInSelf );
+		if ( !partner.Tags.Has( Tag ) || !IsStamped( other ) || other.Body != link ||
+			manual.SignalTarget != other || other.SignalTarget != manual ) return false;
+		foreach ( var leaf in new[] { link, partner } )
+		{
+			if ( leaf.NetworkMode != NetworkMode.Never || (leaf.Flags & GameObjectFlags.NotNetworked) == 0 ||
+				leaf.Children.Count != 0 || leaf.Name != ObjectName ) return false;
+			foreach ( var part in leaf.Components.GetAll( FindMode.EverythingInSelf ) )
+				if ( part is not Ownable && part != manual && part != other ) return false;
+		}
 		return !LiveWireBetween( link.Root, partner.Root );
 	}
 
@@ -298,80 +314,30 @@ public static class CircuitGrouping
 
 	/// <summary>
 	/// The sweep's hook for one wired component: re-Ensures a group pair to each distinct source
-	/// root (a check against GroupChecksPerTick and the lane each), and keeps the joint-count
-	/// stamp (<see cref="CircuitSystemState.GroupVerified"/>, how many visits in a row agree in
-	/// <see cref="CircuitSystemState.GroupStable"/>) that tells the migration lane the root has
-	/// settled. The stamp never skips the ensures: a root whose pairs are still missing has an
-	/// unchanged stamp, and skipping on it would deadlock the missing pairs. Ensuring is cheap
-	/// when a pair or joints already join the roots; the real time goes into making a missing one.
+	/// root within the grouping checks and time budget.
 	/// </summary>
 	public static void Verify( CircuitComponent component )
 	{
 		var state = State();
 		var root = component.GameObject.Root;
-		var stamp = StampOf( root );
-
-		if ( state.GroupVerified.TryGetValue( component, out var seen ) && seen == stamp )
-		{
-			state.GroupStable[component] = state.GroupStable.TryGetValue( component, out var stable ) ? stable + 1 : 1;
-		}
-		else
-		{
-			state.GroupVerified[component] = stamp;
-			state.GroupStable[component] = 1;
-		}
-
-		var seenRoots = state.GroupScratch;
-		seenRoots.Clear();
-		foreach ( var wire in component.Wires )
+		// A single incoming wire cannot repeat a source root. Still check its
+		// liveness and grouping every visit, including after joint changes.
+		var wires = component.Wires;
+		var seenRoots = wires.Count > 1 ? state.GroupScratch : null;
+		seenRoots?.Clear();
+		foreach ( var wire in wires )
 		{
 			if ( wire is null || !wire.IsLive ) continue;
 
 			var source = wire.Source?.GameObject;
 			if ( source is null ) continue;
 			var sourceRoot = source.Root;
-			if ( sourceRoot == root || seenRoots.Contains( sourceRoot ) ) continue;
+			if ( sourceRoot == root || (seenRoots is not null && !seenRoots.Add( sourceRoot )) ) continue;
 
-			seenRoots.Add( sourceRoot );
 			EnsureChecked( root, sourceRoot, state );
 		}
 
-		seenRoots.Clear();
-	}
-
-	/// <summary>
-	/// Forgets a component's stamp (it detached, or its wires are gone).
-	/// </summary>
-	public static void Forget( CircuitComponent component )
-	{
-		var state = State();
-		state.GroupVerified.Remove( component );
-		state.GroupStable.Remove( component );
-	}
-
-	/// <summary>
-	/// How many sweep visits a root has shown the same child and joint count (its "settled"
-	/// count), for the component the stamp belongs to. The migration lane migrates at 2.
-	/// </summary>
-	public static int StableVisits( CircuitComponent component ) => State().GroupStable.TryGetValue( component, out var stable ) ? stable : 0;
-
-	// The joint-count stamp of a root: its direct child count and the joint components in its
-	// subtree, combined. A cheap change detector, not an identity.
-	static int StampOf( GameObject root )
-	{
-		var children = 0;
-		foreach ( var child in root.Children )
-		{
-			if ( child.IsValid() ) children++;
-		}
-
-		var joints = 0;
-		foreach ( var joint in root.Components.GetAll<Joint>( FindMode.EverythingInSelf | FindMode.EverythingInDescendants ) )
-		{
-			if ( joint.IsValid() ) joints++;
-		}
-
-		return children * 1000003 + joints;
+		seenRoots?.Clear();
 	}
 
 	// The roots joined to <paramref name="root"/> by joints the Duplicator's walk would accept:

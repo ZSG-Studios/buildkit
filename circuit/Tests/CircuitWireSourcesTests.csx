@@ -2,8 +2,6 @@
 /// The synced <see cref="CircuitComponent.WireSources"/>: it lists each distinct live source's
 /// object id after a wire, stays one id for several wires from the same source, empties on unwire
 /// and prune, and is what the client drawer resolves through <see cref="CircuitWireRegistry"/>.
-/// The drawer: one per scene, hidden, unsaved and unnetworked, resolving misses by retry, and its
-/// per-frame limits are the prefs' decision (always, with_tool, never).
 /// </summary>
 public static class CircuitWireSourcesTests
 {
@@ -11,7 +9,6 @@ public static class CircuitWireSourcesTests
 	{
 		var check = new CircuitCheck();
 		var rig = new CircuitTestRig();
-		var prefs = CircuitWirePrefs.State();
 		try
 		{
 			var a = rig.Spawn( "gate.add", new Vector3( 0, 1600, 0 ) );
@@ -50,32 +47,13 @@ public static class CircuitWireSourcesTests
 			CircuitSystem.Step( 0 );
 			check.Equal( "", b.WireSources ?? "", "a destroyed source's id is pruned from the list" );
 
-			// The drawer: one per scene, hidden, unsaved, unnetworked; Ensure again finds it.
-			var drawer = CircuitWireDrawer.Ensure( b.GameObject.Scene );
-			check.True( drawer.IsValid(), "the drawer is made" );
-			check.True( CircuitWireDrawer.Ensure( b.GameObject.Scene ) == drawer, "one drawer per scene" );
-			var go = drawer.GameObject;
-			check.True( (go.Flags & GameObjectFlags.NotSaved) != 0 && (go.Flags & GameObjectFlags.NotNetworked) != 0 && (go.Flags & GameObjectFlags.Hidden) != 0, "hidden, unsaved, unnetworked" );
-
-			// The mode decides whether it draws at all (the limits themselves are client consts).
-			prefs.Mode = "always";
-			check.True( prefs.WantsWires, "always draws" );
-			prefs.Mode = "never";
-			check.True( !prefs.WantsWires, "never doesn't" );
-			prefs.Mode = "with_tool";
-			check.True( !prefs.WantsWires, "with_tool doesn't while no Circuit tool is held" );
-			prefs.ToolsOut++;
-			check.True( prefs.WantsWires, "and does while one is" );
-			prefs.ToolsOut--;
-			prefs.Mode = "always";
+			check.Equal( "", b.WirePaints ?? "", "pruning clears painted sources" );
 
 			// The registry is a host of this machine's components; emptying it is test-only.
 			check.True( CircuitWireRegistry.State().Objects.Count >= 1, "components register on this machine" );
 		}
 		finally
 		{
-			prefs.Mode = "always";
-			prefs.ToolsOut = 0;
 			CircuitWireRegistry.Clear();
 			rig.Dispose();
 		}

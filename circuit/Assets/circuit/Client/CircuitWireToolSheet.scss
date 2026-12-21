@@ -1,0 +1,53 @@
+@import "/UI/Theme.scss";
+
+@mixin component-theme
+{
+	.circuit-sheet-help
+	{
+		.wire-choice, .wire-summary, .wire-widths
+		{
+			flex-direction: row;
+			align-items: center;
+			gap: $hud-radius-sm;
+			min-height: $ui-menu-control-height;
+			flex-shrink: 0;
+			flex-wrap: wrap;
+			white-space: normal;
+			label { min-width: 0; white-space: normal; }
+		}
+
+		.wire-summary
+		{
+			color: $ui-text-muted;
+			justify-content: space-between;
+		}
+
+		.wire-choice
+		{
+			border-radius: $ui-menu-radius;
+			border: 1px solid transparent;
+			background-color: $ui-well;
+			padding: $hud-radius-sm;
+			pointer-events: all;
+			cursor: pointer;
+			&:hover { background-color: $ui-hover-fill; }
+			&.wire-selected, &.wire-save { border-color: $color-accent; @include ui-selected( $ui-catalog-selected-bg ); }
+			&.wire-unavailable { color: $ui-text-muted; pointer-events: none; }
+		}
+
+		.wire-widths .wire-choice
+		{
+			flex-grow: 1;
+			justify-content: center;
+		}
+
+		.wire-reading
+		{
+			color: $ui-sidebar-heading-text;
+			min-width: 0;
+			white-space: normal;
+		}
+	}
+}
+
+@import "/UI/Theme/Apply.scss";

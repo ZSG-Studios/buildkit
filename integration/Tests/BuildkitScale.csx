@@ -13,12 +13,6 @@ public sealed class BuildkitScale
 	/// </summary>
 	public static readonly bool Show = false;
 
-	/// <summary>
-	/// Set to true to run the crowd benchmark (BuildkitScaleCrowdTests) with 64 simulated owners
-	/// instead of its 16. Only for the lead's own 64-owner run; leave it false when committing.
-	/// </summary>
-	public static readonly bool Crowd64 = false;
-
 	readonly string name;
 	readonly List<string> numbers = new();
 

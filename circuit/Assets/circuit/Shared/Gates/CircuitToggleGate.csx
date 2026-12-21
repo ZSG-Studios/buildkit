@@ -6,6 +6,38 @@
 public sealed class CircuitToggleGate : CircuitComponent
 {
 	bool wasOn;
+	int initialInputs;
+
+	/// <summary>
+	/// Active sources at copy time. Bit 1 is In and bit 4 is Reset.
+	/// </summary>
+	[Property, Hide]
+	public int ActiveInputs
+	{
+		get => ActiveInput( "In", 1 ) | ActiveInput( "Reset", 4 );
+		set => initialInputs = value >= 0 && value <= 7 ? value & 5 : 0;
+	}
+
+	int ActiveInput( string input, int bit )
+	{
+		var wire = WireInto( input );
+		return wire is not null && wire.IsLive && wire.Source.Active ? bit : 0;
+	}
+
+	/// <summary>
+	/// Consume the copy hint once, never on re-enable.
+	/// </summary>
+	public int TakeInitialInputs()
+	{
+		var inputs = initialInputs;
+		initialInputs = 0;
+		return inputs;
+	}
+
+	/// <summary>
+	/// A cancelled sample cannot turn a held input into a new press.
+	/// </summary>
+	public void DiscardInitialEdge() => wasOn = In;
 
 	/// <summary>
 	/// Flips Out when it turns on, as a stock Sandbox signal input.

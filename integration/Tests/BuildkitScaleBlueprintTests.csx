@@ -78,7 +78,8 @@ public static class BuildkitScaleBlueprintTests
 			var clip = BlueprintCallers.For( rig.Caller )?.Clip?.Data;
 			check.Equal( count, clip?.Count ?? 0, "the copy holds every prop" );
 			scale.Add( "copy_rpc_ms", copyMs );
-			scale.Add( "copy_lane_steps", copyJob?.Slices ?? 0 );
+			scale.Add( "copy_lane_steps", copySteps.Count );
+			scale.Add( "copy_serialization_slices", copyJob?.Slices ?? 0 );
 			scale.Add( "blueprint_chars", clip?.Text?.Length ?? 0 );
 			check.True( copyMs < CopyRpcBudget, $"the 500-prop copy RPC took {copyMs:0.0} ms (budget {CopyRpcBudget}); it only selects, serialization is sliced" );
 

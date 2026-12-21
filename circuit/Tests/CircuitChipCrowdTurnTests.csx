@@ -8,6 +8,22 @@ public static class CircuitChipCrowdTurnTests
 		+ "for (I = 1, 223) { N++ }\nOffset = 10 - Offset\n"
 		+ "holoPos(1, entity():pos() + vec(0, 0, 10 + Offset))\n}";
 
+	sealed class TurnSample
+	{
+		public long Tick;
+		public long LastTurn;
+		public double Ms;
+		public double PreviousMs;
+		public double N;
+		public double Made;
+		public double Offset;
+		public int Ops;
+		public int PreviousOps;
+		public int Holograms;
+		public bool Halted;
+		public string Error;
+	}
+
 	public static string Run()
 	{
 		var check = new CircuitCheck();
@@ -19,6 +35,7 @@ public static class CircuitChipCrowdTurnTests
 		if ( check.Result() != "" ) return check.Result();
 
 		var rig = new CircuitChipTestRig();
+		var samples = new TurnSample[4];
 		try
 		{
 			var chip = rig.Chip( BusySource, new Vector3( 32, 16, 100 ) );
@@ -35,15 +52,28 @@ public static class CircuitChipCrowdTurnTests
 			for ( var turn = 1; turn <= 4; turn++ )
 			{
 				rig.Run( 1, 0.015f );
+				// Existing tick accounting includes the memory check on success or cleanup on halt.
+				// Read it before the next rollover, without sampling the clock inside the event.
+				var sample = new TurnSample
+				{
+					Ms = quota.TickMs, PreviousMs = quota.LastTickMs,
+					Ops = quota.TickOps, PreviousOps = quota.LastTickOps,
+					Tick = CircuitSystem.State().Tick, LastTurn = machine.LastTurnTick,
+					Halted = runtime.Halted, Error = chip.Error, Holograms = runtime.Holograms.Count
+				};
+				samples[turn - 1] = sample;
 				var n = CircuitChipTestRig.Number( chip, "N" );
+				sample.N = n;
+				sample.Made = CircuitChipTestRig.Number( chip, "Made" );
+				sample.Offset = CircuitChipTestRig.Number( chip, "Offset" );
 				var label = $"turn {turn} N={n} ops={quota.TickOps} ";
 				check.True( !runtime.Halted && chip.Running, label + chip.Error );
 				check.True( CircuitChipSystem.Machine( chip ) == machine && machine.Runtime == runtime, label + "same runtime" );
 				check.Equal( CircuitSystem.State().Tick, machine.LastTurnTick, label + "served this step" );
 				check.Equal( turn * 223.0, n, label + "increments" );
-				check.Equal( 1.0, CircuitChipTestRig.Number( chip, "Made" ), label + "created once" );
+				check.Equal( 1.0, sample.Made, label + "created once" );
 				var offset = turn % 2 == 1 ? 10.0 : 0.0;
-				check.Equal( offset, CircuitChipTestRig.Number( chip, "Offset" ), label + "movement phase" );
+				check.Equal( offset, sample.Offset, label + "movement phase" );
 				var previous = turn == 1 ? 0 : turn == 2 ? first : steady;
 				check.Equal( turn == 1 ? first : steady, quota.TickOps, label + "current charge" );
 				check.Equal( previous, quota.LastTickOps, label + "previous charge" );
@@ -69,6 +99,13 @@ public static class CircuitChipCrowdTurnTests
 		finally
 		{
 			rig.Dispose();
+			// Include the failing turn on early return. Never retry or time the log itself.
+			for ( var i = 0; i < samples.Length; i++ )
+			{
+				var s = samples[i];
+				if ( s is null ) break;
+				Log.Info( $"[circuit crowd turn] turn={i + 1} tick={s.Tick} last_turn={s.LastTurn} tick_ms={s.Ms:0.0000} ops={s.Ops} previous_ms={s.PreviousMs:0.0000} previous_ops={s.PreviousOps} N={s.N} Made={s.Made} Offset={s.Offset} holograms={s.Holograms} halted={s.Halted} error={s.Error}" );
+			}
 		}
 		return check.Result();
 	}

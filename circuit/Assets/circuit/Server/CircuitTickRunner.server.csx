@@ -29,16 +29,31 @@ public sealed class CircuitTickRunner : Component, IChatEvent, Global.IUndoEvent
 		base.OnDestroy();
 	}
 
+	public readonly CircuitFixedPressure Pressure = new();
+
+	protected override void OnEnabled()
+	{
+		base.OnEnabled();
+		Pressure.Attach( Scene );
+	}
+
+	protected override void OnDisabled()
+	{
+		Pressure.Detach();
+		base.OnDisabled();
+	}
+
 	protected override void OnFixedUpdate()
 	{
 		if ( !Networking.IsHost ) return;
 
 		// The meter times Circuit's whole step and spots catch-up steps (the engine running a second
-		// step in the same frame), on which the removal and migration lanes do nothing.
+		// step in the same frame), on which the removal lane skips work.
 		var catchUp = CircuitTickMeter.BeginTick( Time.Delta * 1000 );
+		var defer = Pressure.Busy() || catchUp;
 		try
 		{
-			CircuitSystem.TickIfDue( catchUp );
+			CircuitSystem.TickIfDue( defer, Pressure );
 		}
 		finally
 		{
@@ -65,6 +80,8 @@ public sealed class CircuitTickRunner : Component, IChatEvent, Global.IUndoEvent
 	{
 		if ( !Networking.IsHost || e is null ) return;
 
+		CircuitDoorUndoToken.Undone( e );
+		CircuitHardwareUndo.Undone( e );
 		CircuitSystem.State().UndoTokens.Undone( e );
 	}
 

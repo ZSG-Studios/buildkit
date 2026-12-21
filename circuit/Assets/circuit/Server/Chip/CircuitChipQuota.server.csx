@@ -21,6 +21,16 @@ public sealed class CircuitChipQuota
 	/// </summary>
 	public const int CheckEvery = 64;
 
+	// Number of complete two-op iterations with no possible clock read or hard failure.
+	// The iteration reaching a clock checkpoint must charge its two ops individually.
+	public int UncheckedPairs( CircuitChipPolicy policy )
+	{
+		var cap = policy.OpsPerTick;
+		if ( TickOps >= cap ) return 0;
+		return Math.Min( countdown - 1, cap - TickOps ) / 2;
+	}
+
+
 	/// <summary>
 	/// Ops spent in the current tick.
 	/// </summary>

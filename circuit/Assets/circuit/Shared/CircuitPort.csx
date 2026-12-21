@@ -6,9 +6,22 @@
 public sealed class CircuitPort
 {
 	readonly string id;
-	readonly CircuitType type;
+	CircuitType type;
 	readonly bool isInput;
-	readonly bool native;
+	bool native;
+	public bool Auto { get; set; }
+	public void Bind( CircuitType kind, bool automatic )
+	{
+		Auto = automatic;
+		native = !isInput && (kind == CircuitType.Number || kind == CircuitType.Bool);
+		if ( type == kind ) return;
+		type = kind;
+		Value = CircuitValue.Default( kind );
+	}
+
+	public static bool Compatible( CircuitPort output, CircuitPort input ) =>
+		output is not null && input is not null && (output.Auto || input.Auto
+			? output.Auto != input.Auto : CircuitTypes.Compatible( output.Type, input.Type ));
 
 	/// <summary>
 	/// Makes a port. Components declare ports through <see cref="CircuitPorts"/>, not this.

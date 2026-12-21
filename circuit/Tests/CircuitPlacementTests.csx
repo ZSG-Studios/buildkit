@@ -1,6 +1,6 @@
 /// <summary>
-/// The shared placement math the spawner and the tools' ghost both use: the box rests on the
-/// surface facing out of it, scaled down, and the spawner puts it exactly there.
+/// The shared placement math the spawner and the tools' ghost both use: the casting rests on the
+/// surface facing out of it, at authored scale, and the spawner puts it exactly there.
 /// </summary>
 public static class CircuitPlacementTests
 {
@@ -10,17 +10,16 @@ public static class CircuitPlacementTests
 		var rig = new CircuitTestRig();
 		try
 		{
-			var model = CircuitPlacement.BoxModel();
-			check.True( model is not null, "the box model loads" );
-
+			var look = CircuitLooks.Find( "gate.add" );
+			if ( look is null || look.ModelPath != CircuitField.Root + "gate.vmdl" ) return "missing authored gate model";
 			var surface = new Transform( new Vector3( 10, 20, 30 ), Rotation.LookAt( Vector3.Left ) );
-			var placed = CircuitPlacement.Place( surface, model );
-			var half = CircuitPlacement.HalfDepth( model );
-			check.True( half > 0, "the box has depth" );
-			check.Near( surface.Position + Vector3.Left * half, placed.Position, 0.001f, "it sits half its depth out of the surface" );
-			check.Near( Vector3.Left, placed.Rotation.Forward, 0.001f, "facing out of the surface" );
-			check.Near( CircuitPlacement.Scale, placed.Scale.x, 0.0001f, "scaled down" );
-			check.Near( 25 * CircuitPlacement.Scale, CircuitPlacement.HalfDepth( null ), 0.0001f, "a missing model still gives a size" );
+			var placed = CircuitLooks.Place( surface, look );
+			var bounds = look.Model().Bounds;
+			check.True( bounds.Size.x > 0, "the gate has depth" );
+			check.Near( surface.Position, placed.PointToWorld( new Vector3( bounds.Mins.x, 0, 0 ) ), 0.001f, "rear face rests on the surface" );
+			check.Near( Vector3.Left, placed.Rotation.Forward, 0.001f, "facing outward" );
+			check.Near( Vector3.One, placed.Scale, 0.0001f, "authored scale" );
+			check.True( CircuitLooks.Find( "no.such.body" ) is null, "an unknown body is unavailable" );
 
 			var spawned = CircuitSpawner.Spawn( new CircuitSpawnRequest { Caller = Connection.Local, Entry = "gate.add", Surface = surface } );
 			var go = rig.Keep( spawned.Object );

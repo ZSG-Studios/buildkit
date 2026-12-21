@@ -1,80 +1,213 @@
 // Circuit's component list. Colours and sizes come from Sandbox's theme only.
 @import "/UI/Theme.scss";
 
-.circuit-catalog
+@mixin component-theme
 {
-	flex-direction: column;
-	width: 100%;
-	flex-shrink: 0;
-	gap: $hud-radius-sm;
-	font-size: $ui-settings-font;
-	color: $ui-text;
-
-	.circuit-search
-	{
-		@include ui-text-entry;
-		min-height: 36px;
-		flex-shrink: 0;
-		width: 100%;
-	}
-
-	.circuit-list
+	.circuit-catalog
 	{
 		flex-direction: column;
-		gap: $hud-radius-sm;
-		max-height: 624px;
-		overflow-y: scroll;
-		scrollbar-width: auto;
-		scrollbar-gutter: stable;
-		scrollbar-color: $color-accent $ui-well;
-		pointer-events: all;
-	}
-
-	.circuit-category
-	{
-		@include ui-section-header;
+		width: 100%;
 		flex-shrink: 0;
-	}
-
-	.circuit-row
-	{
-		flex-direction: row;
-		align-items: center;
 		gap: $hud-radius-sm;
-		padding: 0px 8px;
-		min-height: 34px;
-		flex-shrink: 0;
-		border: 1px solid transparent;
-		border-radius: $ui-menu-radius;
+		font-size: $ui-settings-font;
 		color: $ui-text;
-		cursor: pointer;
-		pointer-events: all;
 
-		&:hover
+		.circuit-search
 		{
-			background-color: $ui-hover-fill;
+			@include ui-text-entry;
+			min-height: 36px;
+			flex-shrink: 0;
+			width: 100%;
 		}
 
-		.circuit-title
+		.circuit-tv
 		{
-			flex-grow: 1;
+			display: none;
+			&.active { display: flex; }
+			align-items: center;
+			flex-shrink: 0;
+			gap: $hud-radius-sm;
+			width: 100%;
+
+			.tv-caption { flex-shrink: 0; }
+			.tv-slider
+			{
+				min-width: 0;
+				flex-grow: 1;
+				flex-basis: 0;
+				height: $ui-menu-control-height;
+				pointer-events: all;
+			}
+			.tv-size
+			{
+				@include ui-text-entry;
+				width: 76px;
+				flex-shrink: 0;
+				height: $ui-menu-control-height;
+				text-align: center;
+				pointer-events: all;
+			}
 		}
 
-		// The check takes its space even when hidden, so choosing never moves anything.
-		.circuit-check
+		.motion-match { color: $ui-sidebar-heading-text; flex-shrink: 0; }
+		.connected-ports
 		{
-			opacity: 0;
+			&.motion-preview
+			{
+				background-color: $ui-well;
+				border-radius: $ui-menu-radius;
+				.circuit-category
+				{
+					color: $ui-text-strong;
+					background-color: $ui-control-bg;
+					padding-left: $hud-radius-sm;
+				}
+			}
+			&:empty { display: none; }
+			flex-direction: column;
+			width: 100%;
+			flex-shrink: 0;
+			max-height: 240px;
+			scrollbar-gutter: stable;
+			overflow-y: scroll;
+			scrollbar-width: auto;
+			scrollbar-color: $color-accent $ui-well;
+			pointer-events: all;
+			.loss-note, .loss-row
+			{
+				width: 100%;
+				flex-shrink: 0;
+				white-space: normal;
+				padding: 4px 6px;
+			}
+			.loss-note { color: $ui-text-muted; }
+			.loss-row
+			{
+				background-color: $ui-well;
+				margin-bottom: 3px;
+				border-left: 2px solid $color-accent;
+			}
+			.part-forget
+			{
+				align-items: center;
+				gap: $hud-radius-sm;
+				padding: 6px;
+				flex-shrink: 0;
+				cursor: pointer;
+				pointer-events: all;
+				color: $ui-sidebar-heading-text;
+				&:hover { background-color: $ui-hover-fill; }
+			}
+			.port-link
+			{
+				padding: 3px 6px;
+				white-space: normal;
+				flex-shrink: 0;
+				color: $ui-text;
+			}
 		}
 
-		&.selected
+		.circuit-part-settings
 		{
-			border-color: $color-accent;
+			flex-direction: column;
+			flex-shrink: 0;
+			width: 100%;
+			gap: $hud-radius-sm;
+			&:empty { display: none; }
+			.part-fields { width: 100%; flex-shrink: 0; }
+			.part-note { white-space: normal; }
+			.part-reset
+			{
+				align-self: flex-end;
+				align-items: center;
+				gap: $hud-radius-sm;
+				padding: 4px 8px;
+				border-radius: $ui-menu-radius;
+				color: $ui-sidebar-heading-text;
+				cursor: pointer;
+				pointer-events: all;
+				&:hover { background-color: $ui-hover-fill; }
+			}
+		}
 
+		.circuit-list
+		{
+			flex-direction: column;
+			gap: $hud-radius-sm;
+			max-height: 624px;
+			overflow-y: scroll;
+			scrollbar-width: auto;
+			scrollbar-gutter: stable;
+			scrollbar-color: $color-accent $ui-well;
+			pointer-events: all;
+		}
+
+		.mode-choices
+		{
+			flex-wrap: wrap;
+			gap: $hud-radius-sm;
+			flex-shrink: 0;
+			.mode-option
+			{
+				padding: 5px 9px;
+				border-radius: $ui-menu-radius;
+				background-color: $ui-well;
+				color: $ui-text;
+				cursor: pointer;
+				pointer-events: all;
+				&:hover { background-color: $ui-hover-fill; }
+				&.selected { @include ui-selected( $ui-catalog-selected-bg ); }
+			}
+		}
+
+		.circuit-category
+		{
+			@include ui-section-header;
+			flex-shrink: 0;
+		}
+
+		.circuit-row
+		{
+			flex-direction: row;
+			align-items: center;
+			gap: $hud-radius-sm;
+			padding: 0px 8px;
+			min-height: 34px;
+			flex-shrink: 0;
+			border: 1px solid transparent;
+			border-radius: $ui-menu-radius;
+			color: $ui-text;
+			cursor: pointer;
+			pointer-events: all;
+
+			&:hover
+			{
+				background-color: $ui-hover-fill;
+			}
+
+			.circuit-title
+			{
+				flex-grow: 1;
+			}
+
+			// The check takes its space even when hidden, so choosing never moves anything.
 			.circuit-check
 			{
-				opacity: 1;
-				color: $color-accent;
+				opacity: 0;
+			}
+
+			&.selected
+			{
+				border-color: $color-accent;
+
+				.circuit-check
+				{
+					opacity: 1;
+					color: $ui-sidebar-heading-text;
+				}
 			}
 		}
 	}
 }
+
+@import "/UI/Theme/Apply.scss";

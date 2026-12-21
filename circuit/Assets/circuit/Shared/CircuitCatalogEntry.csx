@@ -8,17 +8,24 @@ public sealed class CircuitCatalogEntry
 	readonly string category;
 	readonly string icon;
 	readonly System.Func<GameObject, CircuitComponent> create;
+	readonly string modelPath;
+	readonly System.Func<object> settings;
+	readonly string keywords;
 
 	/// <summary>
 	/// Makes an entry. Entries are listed in <see cref="CircuitCatalog"/>.
 	/// </summary>
-	public CircuitCatalogEntry( string id, string title, string category, string icon, System.Func<GameObject, CircuitComponent> create )
+	public CircuitCatalogEntry( string id, string title, string category, string icon, System.Func<GameObject, CircuitComponent> create,
+		string modelPath = null, System.Func<object> settings = null, string keywords = "" )
 	{
 		this.id = id;
 		this.title = title;
 		this.category = category;
 		this.icon = icon;
 		this.create = create;
+		this.modelPath = modelPath;
+		this.settings = settings;
+		this.keywords = keywords;
 	}
 
 	/// <summary>
@@ -27,12 +34,12 @@ public sealed class CircuitCatalogEntry
 	public string Id => id;
 
 	/// <summary>
-	/// The name phrase ("#circuit.gate.add").
+	/// The built-in name phrase ("#circuit.gate.add") or extension's English title.
 	/// </summary>
 	public string Title => title;
 
 	/// <summary>
-	/// The category phrase ("#circuit.category.arithmetic").
+	/// The built-in category phrase or extension's English category.
 	/// </summary>
 	public string Category => category;
 
@@ -45,6 +52,14 @@ public sealed class CircuitCatalogEntry
 	/// Adds the component to an object and returns it.
 	/// </summary>
 	public System.Func<GameObject, CircuitComponent> Create => create;
+
+	/// <summary>Extension components supply one authored housing. Built-ins use CircuitLooks.</summary>
+	public bool IsExtension => modelPath is not null;
+	public string ModelPath => modelPath;
+
+	/// <summary>Optional client draft factory. Shared code never constructs or references a panel.</summary>
+	public System.Func<object> Settings => settings;
+	public string Keywords => keywords;
 
 	/// <summary>
 	/// Whether this entry is a gate (listed by the gate tool), as opposed to a component.
@@ -63,6 +78,13 @@ public sealed class CircuitCatalogEntry
 
 		var text = search.Trim();
 		var keyed = text.Replace( ' ', '_' );
+		// An older snapshot must still match its own metadata after a replacement.
+		if ( IsExtension )
+			return title.Contains( text, StringComparison.OrdinalIgnoreCase )
+				|| category.Contains( text, StringComparison.OrdinalIgnoreCase )
+				|| keywords.Contains( text, StringComparison.OrdinalIgnoreCase )
+				|| KeyName( id ).Contains( keyed, StringComparison.OrdinalIgnoreCase );
+
 		return CircuitCatalog.Words( id ).Contains( text, StringComparison.OrdinalIgnoreCase )
 			|| CircuitCatalog.Words( category ).Contains( text, StringComparison.OrdinalIgnoreCase )
 			|| KeyName( title ).Contains( keyed, StringComparison.OrdinalIgnoreCase )

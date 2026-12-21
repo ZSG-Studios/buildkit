@@ -42,7 +42,6 @@ public static class BlueprintPolicyTests
 			policy.PasteMsPerTick = 0;
 			policy.RemovalMsPerTick = 0;
 			policy.RemoveObjectsPerTick = 0;
-			policy.ImmediateRoots = 0;
 			policy.TransferCharsPerSecond = 0;
 			policy.ServerTransferCharsPerSecond = 0;
 			policy.MaxHeldCharsTotal = 0;
@@ -66,7 +65,6 @@ public static class BlueprintPolicyTests
 			check.Equal( 16, policy.CopySliceRoots, "Reset restores 16 roots per copy slice" );
 			check.True( policy.RemovalMsPerTick == 0.5, "Reset restores 0.5 ms of removal per step" );
 			check.Equal( 64, policy.RemoveObjectsPerTick, "Reset restores 64 objects removed per step" );
-			check.Equal( 8, policy.ImmediateRoots, "Reset restores 8 roots removed at once" );
 			check.Equal( 2000, policy.MaxTotalObjects, "Reset restores 2000 objects in all per blueprint" );
 			check.Equal( 4000, policy.ReadObjectsPerMinute, "Reset restores 4000 objects read per player per minute" );
 			check.Equal( 400, policy.ServerReadObjectsPerSecond, "Reset restores 400 objects read per second for the server" );

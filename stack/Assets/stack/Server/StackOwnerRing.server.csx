@@ -46,7 +46,13 @@ public sealed class StackOwnerRing
 	public bool Add( Guid owner )
 	{
 		if ( !set.Add( owner ) ) return false;
-		owners.Add( owner );
+		if ( next == 0 ) owners.Add( owner );
+		else
+		{
+			// The logical tail is immediately before the current head.
+			owners.Insert( next, owner );
+			next++;
+		}
 		return true;
 	}
 

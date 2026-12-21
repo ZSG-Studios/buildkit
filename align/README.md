@@ -5,7 +5,7 @@ Move, rotate and mirror props precisely using points, lines and planes.
 Part of [Buildkit](../README.md). Behaviour follows ACF-Team/precision-alignment (MIT, credited in `THIRD_PARTY_NOTICES.md`).
 
 ## Use
-Pick **Align** from the toolgun's tool list. You build *constructs* (points, lines and planes) with secondary fire, then primary fire moves a prop using them. The crosshair dot turns red over the map, over players and over props that aren't yours.
+Open **Q → Tools → Building → Align**. You build *constructs* (points, lines and planes) with secondary fire, then primary fire moves a prop using them. The crosshair dot turns red over the map, over players and over props that aren't yours.
 
 | Input | Does |
 |---|---|

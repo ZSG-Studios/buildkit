@@ -36,7 +36,7 @@ public static class AlignRulesTests
 		check.Equal( "#align.hint.pick_point", AlignPickRules.PickHint( AlignPickMode.HitPosition, 1 ), "single-click modes ignore stray clicks" );
 		check.Equal( "#align.undo.nudge", AlignActions.UndoName( AlignActionMode.NudgeMove ), "nudge undo title" );
 
-		check.Near( 360f, AlignActions.ClampAngle( 1e6f ), 0.0001f, "angles clamp to a full turn" );
+		check.Near( 180f, AlignActions.ClampAngle( 1e6f ), 0.0001f, "angles clamp to a half turn" );
 		check.Near( 0f, AlignActions.ClampAngle( float.NaN ), 0.0001f, "NaN angle is zero" );
 		check.Near( new Vector3( 4, -4, 0 ), AlignActions.ClampOffset( new Vector3( 9, -9, float.PositiveInfinity ), 4 ), 0.0001f, "offset clamp" );
 

@@ -32,6 +32,32 @@ public static class CircuitChipUploads
 		{
 			if ( !request.Target.IsValid() ) return CircuitChipResult.Refuse( "circuit.refuse.no_target" );
 
+			if ( !CircuitServerAdapter.CanBuild( request.Caller, request.Target.GameObject ) ) return CircuitChipResult.Refuse( "circuit.refuse.not_yours" );
+			var chipTarget = request.Target;
+			var limit = CircuitChipPolicy.Current().MaxChipsPerPlayer;
+			var owner = CircuitSystem.OwnerOf( chipTarget );
+			if ( owner != Guid.Empty && limit > 0 && CircuitSystem.RunningBy( owner, chipTarget ) >= limit )
+				return CircuitChipResult.Refuse( "circuit.chip.refuse.limit" );
+
+			// PortSpec encodes ordered direction, name and type. Even an unwired change needs approval.
+			var changed = (chipTarget.PortSpec ?? "") != (code.PortSpec ?? "");
+			if ( changed || request.LayoutReview is not null )
+			{
+				var current = new CircuitChipBundle { Source = chipTarget.Source, Includes = chipTarget.IncludeMap() };
+				var review = chipTarget.PortSpec + "\n" + current.Pack();
+				if ( request.LayoutReview is null )
+				{
+					var refusal = CircuitNativeReset.Preflight( chipTarget, request.Caller );
+					if ( refusal is not null ) return CircuitChipResult.Refuse( refusal );
+					request.LayoutReview = review;
+					request.NativeReview = CircuitNativeReset.Signature( chipTarget );
+					return CircuitChipResult.Refuse( "circuit.refuse.chip_layout" );
+				}
+				if ( !changed || review != request.LayoutReview )
+					return CircuitChipResult.Refuse( "circuit.refuse.stale_preview" );
+				var error = CircuitNativeReset.Commit( chipTarget, request.Caller, request.NativeReview );
+				if ( error is not null ) return CircuitChipResult.Refuse( error );
+			}
 			CircuitChipSystem.Program( request.Target, bundle, code );
 			return CircuitChipResult.Done( null, Halt( request.Target ) );
 		}
@@ -39,7 +65,7 @@ public static class CircuitChipUploads
 		var policy = CircuitChipPolicy.Current();
 		if ( CircuitChipSystem.ChipsOf( request.Caller ) >= policy.MaxChipsPerPlayer ) return CircuitChipResult.Refuse( "circuit.chip.refuse.limit" );
 
-		var spawned = CircuitLimits.Spawn( new CircuitSpawnRequest { Caller = request.Caller, Entry = Entry, Surface = request.Surface, WeldTo = request.WeldTo } );
+		var spawned = CircuitLimits.Spawn( new CircuitSpawnRequest { Caller = request.Caller, Entry = Entry, District = request.District, Surface = request.Surface, WeldTo = request.WeldTo } );
 		if ( !spawned.Ok ) return CircuitChipResult.Refuse( spawned.Reason );
 
 		var chip = spawned.Object.Components.Get<CircuitChipComponent>( FindMode.EverythingInSelf );
@@ -72,6 +98,7 @@ public static class CircuitChipUploads
 		if ( !request.Target.IsValid() || CircuitLimits.IsPendingTarget( request.Target ) ) return CircuitChipResult.Refuse( "circuit.refuse.no_target" );
 		if ( !Compiles().TryUse( request.Caller.Id, Time.NowDouble, CircuitChipPolicy.Current().CompilesPerSecond ) ) return CircuitChipResult.Refuse( "circuit.refuse.too_fast" );
 
+		if ( !CircuitServerAdapter.CanBuild( request.Caller, request.Target.GameObject ) ) return CircuitChipResult.Refuse( "circuit.refuse.not_yours" );
 		CircuitChipSystem.Restart( request.Target );
 		return CircuitChipResult.Done( null, Halt( request.Target ) );
 	}

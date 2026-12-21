@@ -10,6 +10,11 @@
 public sealed class CircuitChipSystemState
 {
 	/// <summary>
+	/// Returns the library captured in the same script generation as the program cache.
+	/// </summary>
+	public Func<CircuitChipFunctions> LibraryForGeneration { get; set; }
+
+	/// <summary>
 	/// The machine of each running chip.
 	/// </summary>
 	public Dictionary<CircuitChipComponent, CircuitChipMachine> Machines { get; set; } = new();

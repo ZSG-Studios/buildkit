@@ -112,6 +112,8 @@ public static class CircuitChipSystem
 		var policy = CircuitChipPolicy.Current();
 		if ( policy.CompileCacheEntries <= 0 || bundle is null || bundle.Length > policy.MaxSourceChars ) return false;
 
+		// An obsolete entry must not waive the owner's compile charge.
+		CircuitChipLibrary.Table();
 		return state.Cache.ContainsKey( CacheKey( bundle, policy.MaxIncludes ) );
 	}
 
@@ -203,10 +205,14 @@ public static class CircuitChipSystem
 		if ( count == 0 ) return;
 
 		var tick = CircuitSystem.State().Tick;
+		// Keep the comparison within this pass. A static callback can outlive its script.
+		Comparison<CircuitChipMachine> byLastTurn = null;
 		foreach ( var owner in owners )
 		{
 			var list = state.Turns[owner];
-			if ( list.Count > 1 ) list.Sort( byLastTurn );
+			if ( list.Count <= 1 ) continue;
+			byLastTurn ??= ( CircuitChipMachine a, CircuitChipMachine b ) => a.LastTurnTick.CompareTo( b.LastTurnTick );
+			list.Sort( byLastTurn );
 		}
 
 		// This pass uses a fixed owner order. Only the last successful turn sets the next start.
@@ -255,8 +261,6 @@ public static class CircuitChipSystem
 
 	static readonly List<Guid> leaving = new();
 
-	// Least recently run first; chips that never ran (-1) before all others.
-	static readonly Comparison<CircuitChipMachine> byLastTurn = ( CircuitChipMachine a, CircuitChipMachine b ) => a.LastTurnTick.CompareTo( b.LastTurnTick );
 
 	/// <summary>
 	/// Whether <paramref name="owner"/>'s chips may still run this tick: the server's chip time
@@ -422,6 +426,8 @@ public static class CircuitChipSystem
 			return tooBig;
 		}
 
+		// Fresh placements can reach Compile without first asking IsCached.
+		CircuitChipLibrary.Table();
 		var size = policy.CompileCacheEntries;
 		var key = size > 0 ? CacheKey( bundle, policy.MaxIncludes ) : null;
 		if ( key is not null && state.Cache.TryGetValue( key, out var cached ) ) return cached;
@@ -456,7 +462,7 @@ public static class CircuitChipSystem
 
 	/// <summary>
 	/// Gives <paramref name="chip"/> a new program: stops the old one, stores the source and
-	/// includes, re-declares the ports (keeping wires that still fit) and starts it.
+	/// includes, re-declares the ports (keeping wires only for the same layout) and starts it.
 	/// </summary>
 	public static void Program( CircuitChipComponent chip, CircuitChipBundle bundle, CircuitChipCompiled code )
 	{
@@ -521,6 +527,15 @@ public static class CircuitChipSystem
 	/// </summary>
 	static bool ScriptedReset( CircuitChipComponent chip )
 	{
+		// The request belongs to the old program. Reject it before consuming a
+		// compile token or running removal and startup on behalf of obsolete code.
+		var machine = Machine( chip );
+		if ( machine is null || !machine.CurrentProgram() )
+		{
+			state.Resets.Remove( chip );
+			return false;
+		}
+
 		var owner = CircuitSystem.OwnerOf( chip );
 		if ( !CircuitLimits.Compiles().TryUse( owner, Time.NowDouble, CircuitChipPolicy.Current().CompilesPerSecond ) ) return false;
 
@@ -564,53 +579,20 @@ public static class CircuitChipSystem
 	}
 
 	/// <summary>
-	/// Declares <paramref name="spec"/> on the chip. Wires into or out of it whose port is gone
-	/// or now carries an incompatible kind are removed; the rest stay. Nothing to do when the ports
-	/// didn't change; wires out of the chip are found through the host's listener index, not by
-	/// walking the scene.
+	/// An upload resets native and Circuit links before starting a new layout.
+	/// Direct host programming must not retain compatible Circuit wires either.
+	/// Rehydrating a saved matching spec only rebuilds the local port table.
 	/// </summary>
 	public static void ApplyPorts( CircuitChipComponent chip, string spec )
 	{
 		spec ??= "";
-		if ( spec == (chip.PortSpec ?? "") && !chip.Redeclare() ) return;
-
-		var ports = CircuitChipPortSpec.Parse( spec );
-
-		foreach ( var wire in chip.Wires.ToList() )
+		if ( spec != (chip.PortSpec ?? "") )
 		{
-			if ( wire is null ) continue;
-
-			var port = ports.FirstOrDefault( x => x.IsInput && string.Equals( x.Name, wire.Input, StringComparison.OrdinalIgnoreCase ) );
-			var output = (wire.Source as CircuitComponent)?.Ports.FindOutput( wire.Output );
-			if ( port is null || output is null || !CircuitTypes.Compatible( output.Type, port.Type ) ) RemoveWire( chip, wire );
+			if ( chip.Wires.Count != 0 || CircuitSystem.State().Listeners.ContainsKey( chip ) )
+				CircuitDisconnect.All( chip );
+			chip.PortSpec = spec;
 		}
-
-		if ( CircuitSystem.State().Listeners.TryGetValue( chip, out var targets ) )
-		{
-			foreach ( var target in targets.ToList() )
-			{
-				if ( !target.IsValid() ) continue;
-
-				foreach ( var wire in target.Wires.ToList() )
-				{
-					if ( wire is null || wire.Source != chip ) continue;
-
-					var port = ports.FirstOrDefault( x => !x.IsInput && string.Equals( x.Name, wire.Output, StringComparison.OrdinalIgnoreCase ) );
-					var input = target.Ports.FindInput( wire.Input );
-					if ( port is null || input is null || !CircuitTypes.Compatible( port.Type, input.Type ) ) RemoveWire( target, wire );
-				}
-			}
-		}
-
-		chip.PortSpec = spec;
 		chip.Redeclare();
-	}
-
-	static void RemoveWire( CircuitComponent target, CircuitWire wire )
-	{
-		// The one removal path: the wire's data goes, the roots' group pair is queued for release,
-		// the input resets (CircuitWiring.RemoveWire).
-		CircuitWiring.RemoveWire( target, wire );
 	}
 
 	/// <summary>

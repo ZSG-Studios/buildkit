@@ -1,0 +1,37 @@
+@import "/UI/Theme.scss";
+
+@mixin component-theme
+{
+	.circuit-tab
+	{
+		.ct-rail { @include ui-sidebar; }
+		.ct-pane { background-color: $ui-menu-body; color: $ui-text; }
+		.ct-heading { @include ui-menu-window-header; background-color: transparent; }
+		.ct-body { padding: $hud-radius $spawn-menu-content-inset; }
+		&.ct-narrow .ct-rail { border-right: 0; border-bottom: 1px solid $ui-separator; }
+		&.ct-narrow .ct-body { padding: $hud-radius-sm; }
+		.ct-section {
+			@include ui-sidebar-heading;
+			flex-shrink: 0;
+			padding: $hud-radius-sm $hud-radius;
+			background-color: $ui-blue-soft;
+			border-radius: $ui-menu-radius;
+		}
+		.ct-row {
+			@include ui-sidebar-row;
+			align-items: center;
+			min-height: $ui-menu-control-height;
+			gap: $hud-radius-sm;
+			padding: $hud-radius-sm $hud-radius;
+			.ct-icon { flex-shrink: 0; }
+			.ct-names { min-width: 0; flex-basis: 0; }
+			.ct-match { color: $color-accent; }
+			&.selected {
+				@include ui-selected( $ui-catalog-selected-bg );
+				.ct-name, .ct-icon, .ct-match { color: $ui-selected-text; }
+			}
+		}
+	}
+}
+
+@import "/UI/Theme/Apply.scss";

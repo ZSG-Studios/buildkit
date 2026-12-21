@@ -1,6 +1,6 @@
 /// <summary>
 /// The input components' host logic: button presses and toggling, constants, numpad keys and
-/// numpad outputs over the channel bus, the pod controller's keys and the camera controller's view.
+/// numpad outputs over the channel bus, the pod controller's keys and the screen camera pose.
 /// </summary>
 public static class CircuitInputComponentTests
 {
@@ -127,16 +127,11 @@ public static class CircuitInputComponentTests
 
 	static void Camera( CircuitCheck check, CircuitTestRig rig )
 	{
-		var camera = (CircuitCameraController)rig.Spawn( "input.camera", new Vector3( 100, 0, 0 ) );
-		camera.See( Connection.Local );
-		check.True( camera.Viewer == Guid.Empty, "no view while Activate is off" );
-
-		rig.Feed( camera, "Activate", true );
-		camera.See( Connection.Local );
-		check.True( camera.Viewer == Connection.Local.Id, "the player sees through it while Activate is on" );
-		check.True( CircuitTestRig.Bool( camera, "Viewing" ), "Viewing is on" );
-
-		rig.Feed( camera, "Position", new Vector3( 0, 0, 50 ) );
+		var camera = (CircuitFeedCamera)rig.Spawn( "display.camera", new Vector3( 100, 0, 0 ) );
+		var position = rig.Spawn( "gate.vector_compose" );
+		var angles = rig.Spawn( "gate.angle_compose" );
+		check.True( rig.Wire( position, "Out", camera, "Position" ) is null && rig.Wire( angles, "Out", camera, "Angle" ) is null, "camera position and angle" );
+		rig.Feed( position, "Z", 50.0 );
 		camera.Relative = true;
 		check.Near( new Vector3( 100, 0, 50 ), camera.View().Position, 0.01f, "Position is relative to the controller" );
 		camera.Relative = false;
@@ -154,9 +149,6 @@ public static class CircuitInputComponentTests
 		camera.Fov = 500;
 		check.Equal( 150f, camera.Fov, "the field of view is clamped" );
 		camera.Fov = -3;
-		check.Equal( 0f, camera.Fov, "0 or less keeps the player's" );
-
-		rig.Feed( camera, "Activate", false );
-		check.True( camera.Viewer == Guid.Empty && !CircuitTestRig.Bool( camera, "Viewing" ), "turning Activate off ends the view" );
+		check.Equal( 0f, camera.Fov, "0 selects the Screen default" );
 	}
 }

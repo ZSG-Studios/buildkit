@@ -1,0 +1,64 @@
+/// <summary>The caller comes exclusively from the transport's host RPC context.</summary>
+public static class SafeguardUtilities
+{
+	public static string Handle( Connection caller, string op, Guid target, Guid recipient, string key, int value )
+	{
+		if ( !Networking.IsHost || !SafeguardGrants.Online( caller ) ||
+			!SafeguardMenu.Valid( op, target, recipient, key, value ) ) return SafeguardMenu.Denied;
+		try
+		{
+			var host = SafeguardHost.For( Game.ActiveScene );
+			if ( !host.IsValid() || !host.Active ) return SafeguardMenu.Denied;
+			var admin = Permissions.Has( caller, Permissions.Admin );
+			var root = Resolve( host, caller );
+			var result = Apply( host, caller, root, op, target, recipient, key, value );
+			var lines = new List<string>();
+			lines.Add( admin ? "admin=1" : "admin=0" );
+			lines.Add( root.IsValid() ? $"target={root.Id:D}" : "target=" );
+			lines.Add( "result=" + result );
+			host.AppendGrants( caller, root, lines );
+			if ( admin ) SafeguardAdminRules.AppendRules( host, lines );
+			var reply = string.Join( "\n", lines );
+			return reply.Length <= SafeguardMenu.MaxReply ? reply : SafeguardMenu.Busy;
+		}
+		catch ( Exception ) { return SafeguardMenu.Denied; }
+	}
+
+	static GameObject Resolve( SafeguardHost host, Connection caller )
+	{
+		var player = Player.FindForConnection( caller );
+		if ( !player.IsValid() || !player.Active || player.Scene != host.Scene || player.Network.Owner != caller ||
+			player.GameObject.IsDestroyed || player.Health <= 0 ) return null;
+		var ray = player.EyeTransform.ForwardRay;
+		var end = ray.Project( 512f );
+		if ( !ray.Position.IsFinite || !end.IsFinite ) return null;
+		var hit = host.Scene.Trace.Ray( ray.Position, end ).IgnoreGameObjectHierarchy( player.GameObject ).Run();
+		if ( !hit.Hit || hit.StartedSolid || !hit.GameObject.IsValid() || !hit.HitPosition.IsFinite ||
+			ray.Position.Distance( hit.HitPosition ) > 512f ) return null;
+		return host.ShareTarget( caller, hit.GameObject );
+	}
+
+	static string Apply( SafeguardHost host, Connection caller, GameObject root, string op,
+		Guid target, Guid recipient, string key, int value )
+	{
+		if ( !SafeguardGrants.Online( caller ) || !Networking.IsHost ) return "denied";
+		if ( op == "read" || op == "clear" )
+		{
+			if ( op == "clear" ) host.RevokeAll( caller );
+			return "ok";
+		}
+		if ( op == "rule" )
+		{
+			if ( !Permissions.Has( caller, Permissions.Admin ) ) return "denied";
+			return SafeguardAdminRules.SetRule( host, key, value ) ? "ok" : "denied";
+		}
+		if ( caller.Id == recipient ) return "denied";
+		if ( op == "prop" && (!root.IsValid() || target == Guid.Empty || target != root.Id) ) return "missing";
+		var peer = Connection.Find( recipient );
+		if ( !SafeguardGrants.Online( peer ) || peer.Id != recipient ) return "missing";
+		var action = key == "locks" ? SafeguardAction.AxisLocks : SafeguardAction.Collisions;
+		var changed = op == "prop" ? host.SetGrant( caller, root, peer, action, value == 1 )
+			: host.Trust( caller, peer, action, value == 1 );
+		return changed ? "ok" : "denied";
+	}
+}

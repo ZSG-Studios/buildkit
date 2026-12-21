@@ -1,131 +1,148 @@
 @import "/UI/Theme.scss";
 
-.circuit-chip-editor
+@mixin component-theme
 {
-	flex-direction: column;
-	width: 100%;
-	flex-shrink: 0;
-	gap: 5px;
-	font-size: $ui-settings-font;
-	color: $ui-text;
-
-	.row, .suggestions
-	{
-		flex-direction: row;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 5px;
-	}
-
-	.row > .check, .row > .save, .row > .new, .row > .delete
-	{
-		flex-grow: 1;
-		min-width: 40%;
-		justify-content: center;
-	}
-
-	.row > .check { background-color: $ui-selected-bg; }
-	.row > .delete { color: $ui-danger; }
-
-	.heading
-	{
-		@include ui-section-header;
-		flex-grow: 1;
-	}
-
-	.position, .status { color: $ui-text-muted; }
-
-	.name, .source
-	{
-		@include ui-text-entry;
-		min-height: 34px;
-		width: 100%;
-	}
-
-	.source
-	{
-		height: 336px;
-		padding: 8px;
-		font-size: 15px;
-		align-items: flex-start;
-		white-space: pre;
-		overflow: scroll;
-		scrollbar-width: auto;
-		scrollbar-color: $color-accent $ui-well;
-		flex-shrink: 0;
-		background-color: $ui-well;
-
-		label
-		{
-			white-space: pre;
-			text-transform: none;
-		}
-
-		.swatch
-		{
-			position: absolute;
-			width: 0;
-			height: 0;
-			pointer-events: none;
-		}
-
-		.kw { color: $ui-blue; }
-		.var { color: $ui-text-strong; }
-		.fn { color: $ui-selected-text; }
-		.num { color: $ui-hover-border; }
-		.str { color: $ui-selected-text; }
-		.com { color: $ui-text-placeholder; }
-		.dir { color: $color-accent; }
-		.op { color: $ui-text-muted; }
-	}
-
-	.completion
-	{
-		background-color: $ui-blue-soft;
-		color: $ui-selected-text;
-		padding: $hud-radius-sm;
-		border-radius: $ui-menu-radius;
-		cursor: pointer;
-		pointer-events: all;
-		&:hover { background-color: $ui-selected-bg; }
-	}
-
-	.list, .problems
+	.circuit-chip-editor
 	{
 		flex-direction: column;
-		max-height: 256px;
-		overflow-y: scroll;
-		scrollbar-width: auto;
-		scrollbar-color: $color-accent $ui-well;
-		flex-shrink: 0;
-		background-color: $ui-well;
-		border-radius: $hud-radius-sm;
-	}
-
-	.problems { max-height: 160px; }
-
-	.entry, .problem
-	{
-		flex-direction: row;
-		align-items: center;
+		width: 100%;
 		flex-shrink: 0;
 		gap: 5px;
-		padding: 0 $hud-radius-sm;
-		min-height: $ui-menu-control-height;
-		border: 1px solid transparent;
-		border-radius: $ui-menu-radius;
-		cursor: pointer;
-		pointer-events: all;
+		font-size: $ui-settings-font;
+		color: $ui-text;
 
-		.text { flex-grow: 1; flex-shrink: 1; min-width: 0; white-space: normal; }
-		&:hover { background-color: $ui-hover-fill; }
-	}
+		.row, .suggestions
+		{
+			flex-direction: row;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: 5px;
+		}
 
-	.entry .check { opacity: 0; }
-	.entry.selected
-	{
-		border-color: $color-accent;
-		.check { opacity: 1; color: $color-accent; }
+		.row > .check, .row > .save, .row > .new, .row > .delete
+		{
+			flex-grow: 1;
+			min-width: 40%;
+			justify-content: center;
+		}
+
+		.chip-layout-review
+		{
+			flex-direction: column;
+			flex-shrink: 0;
+			gap: 5px;
+			padding: 8px;
+			background-color: $ui-blue-soft;
+			border-radius: $ui-menu-radius;
+			.layout-warning { white-space: normal; color: $ui-text-strong; }
+			.layout-cancel { min-height: 32px; justify-content: center; }
+		}
+
+		.row > .check { @include ui-selected( $ui-catalog-selected-bg ); }
+
+		.heading
+		{
+			@include ui-section-header;
+			flex-grow: 1;
+		}
+
+		.position, .status { color: $ui-text-muted; }
+
+		.name, .source
+		{
+			@include ui-text-entry;
+			min-height: 34px;
+			width: 100%;
+		}
+
+		.source
+		{
+			height: 336px;
+			padding: 8px;
+			font-size: 15px;
+			align-items: flex-start;
+			white-space: pre;
+			overflow: scroll;
+			scrollbar-width: auto;
+			scrollbar-color: $color-accent $ui-well;
+			flex-shrink: 0;
+			background-color: $ui-input-bg;
+			color: $ui-text;
+
+			label
+			{
+				white-space: pre;
+				text-transform: none;
+			}
+
+			.swatch
+			{
+				position: absolute;
+				width: 0;
+				height: 0;
+				pointer-events: none;
+			}
+
+			.kw { color: $ui-sidebar-heading-text; }
+			.var { color: $ui-text-strong; }
+			.fn { color: $ui-text-strong; }
+			.num { color: $ui-sidebar-heading-text; }
+			.str { color: $ui-text-strong; }
+			.com { color: $ui-text-label; }
+			.dir { color: $ui-sidebar-heading-text; }
+			.op { color: $ui-text-muted; }
+		}
+
+		.completion
+		{
+			background-color: $ui-blue-soft;
+			color: $ui-text-strong;
+			padding: $hud-radius-sm;
+			border-radius: $ui-menu-radius;
+			cursor: pointer;
+			pointer-events: all;
+			&:hover { @include ui-selected( $ui-catalog-selected-bg ); }
+		}
+
+		.list, .problems
+		{
+			flex-direction: column;
+			max-height: 256px;
+			overflow-y: scroll;
+			scrollbar-width: auto;
+			scrollbar-color: $color-accent $ui-well;
+			flex-shrink: 0;
+			background-color: $ui-well;
+			border-radius: $hud-radius-sm;
+		}
+
+		.problems { max-height: 160px; }
+
+		.entry, .problem
+		{
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+			gap: 5px;
+			padding: 0 $hud-radius-sm;
+			min-height: $ui-menu-control-height;
+			border: 1px solid transparent;
+			border-radius: $ui-menu-radius;
+			cursor: pointer;
+			pointer-events: all;
+
+			.text { flex-grow: 1; flex-shrink: 1; min-width: 0; white-space: normal; }
+			&:hover { background-color: $ui-hover-fill; }
+		}
+
+		.entry .check { opacity: 0; }
+		.entry.selected
+		{
+			border-color: $color-accent;
+			.check { opacity: 1; color: $ui-sidebar-heading-text; }
+		}
+		.problem .icon { color: $ui-danger; }
 	}
-	.problem .icon { color: $ui-danger; }
 }
+
+@import "/UI/Theme/Apply.scss";

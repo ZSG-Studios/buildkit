@@ -1,6 +1,6 @@
 /// <summary>
-/// Time: Out follows In, Seconds later. Every change of In arrives in order. With Seconds at 0,
-/// Out follows In at once. In and Out are also Sandbox signal ports.
+/// Time: Out follows In in arrival order. Queued changes keep their original deadlines when Seconds changes.
+/// Zero delay passes immediately when the queue is empty. In and Out are also Sandbox signal ports.
 /// </summary>
 [Title( "#circuit.gate.delay" ), Icon( "hourglass_bottom" )]
 public sealed class CircuitDelayGate : CircuitComponent

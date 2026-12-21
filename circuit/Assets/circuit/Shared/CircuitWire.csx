@@ -1,14 +1,8 @@
-/// <summary>
-/// One Circuit wire, stored on the component it feeds (an input has at most one wire). The
-/// fields are [Property], so saves and dupes keep the wire and remap its references.
-/// A format-1 wire is data only: the host delivers along it and no object carries it. Its
-/// <see cref="Link"/> is null. The two ends' roots are joined for the Duplicator by at most one
-/// shared <see cref="ManualLink"/> pair (CircuitGrouping), or by the joints they already have.
-/// A format-0 wire is a legacy wire from an older build: it rides its own link pair and is
-/// migrated to data by the host a few seconds after it arrives.
-/// </summary>
 public sealed class CircuitWire
 {
+	// Distinguish replacements with the same endpoints during host confirmation.
+	public Guid ResetId { get; set; } = Guid.NewGuid();
+
 	/// <summary>
 	/// The id of the input this wire feeds.
 	/// </summary>
@@ -30,23 +24,17 @@ public sealed class CircuitWire
 	public string Output { get; set; }
 
 	/// <summary>
-	/// 0: a legacy wire that rides the link pair in <see cref="Link"/>. 1: a data wire, no object
-	/// carries it. Old saves (and dupes of them) read as 0 and are migrated; new wires are 1.
+	/// Only the current data-only schema is accepted.
 	/// </summary>
 	[Property]
 	public int Format { get; set; }
 
-	/// <summary>
-	/// The target-side object of the wire's own link pair. Legacy wires (format 0) carry one;
-	/// data wires keep it null. Kept for the stable [Property] name so old saves load.
-	/// </summary>
+	/// <summary>Read only to detect and refuse obsolete per-wire carriers.</summary>
 	[Property]
 	public GameObject Link { get; set; }
 
-	/// <summary>
-	/// Whether the wire still works: its source exists, and for a legacy wire its pair too. A
-	/// destroyed source or link stays valid until the frame ends (undo destroys them that way),
-	/// so both are checked as well.
-	/// </summary>
-	public bool IsLive => Source.IsValid() && !Source.GameObject.IsDestroyed && (Format >= 1 || (Link.IsValid() && !Link.IsDestroyed));
+	[Property]
+	public CircuitRoute Route { get; set; }
+
+	public bool IsLive => Format == 1 && Link is null && Source.IsValid() && !Source.GameObject.IsDestroyed;
 }

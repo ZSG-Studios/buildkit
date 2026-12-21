@@ -5,7 +5,7 @@ Place copies of a prop in a row, in any direction, with offsets, rotation and we
 Part of [Buildkit](../README.md). Status: Phase 1 complete (automated tests pass; see "Not automated" for what still needs a hand check in game).
 
 ## Use
-Pick **Stack** from the toolgun's tool list and aim at a prop. A ghost shows where every copy will go: white when it will work, red for copies past the server's limit. The crosshair dot turns red over a prop that isn't yours or when the count is over the limit.
+Open **Q → Tools → Building → Stack** and aim at a prop. A ghost shows where every copy will go: white when it will work, red for copies past the server's limit. The crosshair dot turns red over a prop that isn't yours or when the count is over the limit.
 
 | Input | Does |
 |---|---|
@@ -22,7 +22,7 @@ The secondary hint names the current direction ("Change direction (now up)"). Wh
 - **Relative to**: *Prop* uses the prop's own axes, so a tilted prop stacks along its tilt; *World* always uses the world's axes.
 - **Offset**: extra distance between copies (x forward, y left, z up), in the same axes.
 - **Rotation**: pitch, yaw and roll for each copy, about its centre.
-- **Rotate each copy further**: copy 1 is turned once, copy 2 twice, and so on. In prop space the stack follows the turn, so a yaw while stacking forward makes an arc or a ring.
+- **Add rotation per copy**: copy 1 is turned once, copy 2 twice, and so on. In prop space the stack follows the turn, so a yaw while stacking forward makes an arc or a ring.
 
 **Options**
 - **Freeze**: copies don't move.

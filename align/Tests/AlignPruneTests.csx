@@ -73,16 +73,31 @@ public static class AlignPruneTests
 			check.True( clock.PruneDue( 2f, 5f ), "clearing starts the schedule over" );
 			check.True( AlignRateLimit.PruneInterval > AlignRateLimit.Window, "the interval is longer than the rate window" );
 
-			// Through the host: the first request after a clear prunes, the rest in the interval don't.
+			// A spent lane must not consume the pending prune or bypass caller accounting.
 			AlignServerHost.Rate().Clear();
 			var policy = AlignServerHost.Policy();
 			var rateBefore = policy.MaxRequestsPerSecond;
+			var timeBefore = policy.RequestsMsPerTick;
+			var meter = AlignServerHost.Meter();
 			policy.MaxRequestsPerSecond = 100;
 			try
 			{
 				AlignServerHost.Rate().TryUse( gone, Time.Now, 100 );
+				var waiting = AlignMover.Move( gone, box, box.WorldTransform );
+				policy.RequestsMsPerTick = 2.0;
+				meter.Clear();
+				meter.Mark( Time.NowDouble, policy.RequestsMsPerTick );
+				meter.Requests.ChargeMs( 2.0 );
+				check.Equal( "align.refuse.server_busy", AlignHost.Hooks().Edit( Connection.Local ), "spent lane refuses" );
+				check.Equal( 1, AlignServerHost.Rate().Count( me ), "busy request still counts against caller" );
+				check.Equal( 1, AlignServerHost.Rate().Count( gone ), "busy request defers rate cleanup" );
+				check.True( waiting.IsValid() && waiting.Listed, "busy request defers undo cleanup" );
+
+				// Restore headroom without advancing the five-second prune interval.
+				meter.Clear();
 				check.Equal( null, AlignHost.Hooks().Edit( Connection.Local ), "first request admitted" );
 				check.Equal( 0, AlignServerHost.Rate().Count( gone ), "and it forgot the departed player" );
+				check.True( !waiting.IsValid() || waiting.GameObject.IsDestroyed, "deferred marker retired on recovery" );
 				AlignServerHost.Rate().TryUse( gone, Time.Now, 100 );
 				check.Equal( null, AlignHost.Hooks().Edit( Connection.Local ), "second request admitted" );
 				check.Equal( 1, AlignServerHost.Rate().Count( gone ), "without pruning again in the same interval" );
@@ -90,6 +105,8 @@ public static class AlignPruneTests
 			finally
 			{
 				policy.MaxRequestsPerSecond = rateBefore;
+				policy.RequestsMsPerTick = timeBefore;
+				meter.Clear();
 				AlignServerHost.Rate().Clear();
 			}
 		}

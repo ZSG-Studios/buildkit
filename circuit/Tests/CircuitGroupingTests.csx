@@ -112,7 +112,7 @@ public static class CircuitGroupingTests
 
 	// The stamp guard, both ways: a stock connection between roots with a Circuit pair leaves the
 	// pair alone (the stamp marks it taken), and destroying the Circuit pair doesn't cut the stock
-	// wire. A hijacked legacy pair (a real stock wire stamped onto it) is never released by
+	// wire. A hijacked pair (a real stock wire stamped onto it) is never released by
 	// removing the last Circuit wire.
 	static void StampGuard( CircuitCheck check, CircuitTestRig rig )
 	{
@@ -148,7 +148,7 @@ public static class CircuitGroupingTests
 		check.True( stockFirst.IsValid() && !stockFirst.IsDestroyed && !string.IsNullOrEmpty( stockManual.SignalOutputId ), "the stock wire's pair survives" );
 	}
 
-	// A legacy pair hijacked by a real stock stamp: migrating or removing the last Circuit wire
+	// When Sandbox stamps a live link on an existing pair, removing the last Circuit wire
 	// keeps the pair (and the stock wire on it).
 	static void Hijacked( CircuitCheck check, CircuitTestRig rig )
 	{
@@ -165,11 +165,7 @@ public static class CircuitGroupingTests
 		partner.Enabled = true;
 
 		check.True( rig.Wire( a, "Out", b, "A" ) is null, "wired" );
-		var wire = b.WireInto( "A" );
-		wire.Format = 0;
-		wire.Link = pair;
-
-		// Sandbox's stamp hijacks the unstamped legacy pair for a real wire.
+		// The existing pair now carries a real Sandbox wire.
 		manual.SignalSource = a;
 		manual.SignalOutputId = "Out";
 		manual.SignalTarget = b;

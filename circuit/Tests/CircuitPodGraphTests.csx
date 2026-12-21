@@ -1,0 +1,72 @@
+/// <summary>An unregistered third-party producer which never creates a ManualLink.</summary>
+public sealed class CircuitPodUnknownSource : Component
+{
+	[Property, Hide, SignalOutput.Bool] public SignalOutput Extra { get; set; } = new();
+}
+
+public static class CircuitPodGraphTests
+{
+	static SignalConnection Connect( CircuitPodController pod, string name, SignalOutput output, GameObject target )
+	{
+		var light = target.AddComponent<PointLightEntity>();
+		var a = new GameObject( pod.GameObject, true, "link" ).AddComponent<ManualLink>();
+		var b = new GameObject( target, true, "link" ).AddComponent<ManualLink>();
+		a.Body = b.GameObject;
+		b.Body = a.GameObject;
+		foreach ( var link in new[] { a, b } )
+		{
+			link.SignalSource = pod;
+			link.SignalOutputId = name;
+			link.SignalTarget = light;
+			link.SignalInputId = "On";
+		}
+		var row = new SignalConnection { Target = light, Input = "On" };
+		output.Connections.Add( row );
+		return row;
+	}
+
+	static CircuitPodGraph Read( Scene scene )
+	{
+		var graph = new CircuitPodGraph();
+		graph.Read( scene );
+		return graph;
+	}
+
+	public static string Run()
+	{
+		var rig = new CircuitTestRig();
+		var check = new CircuitCheck();
+		try
+		{
+			var pod = (CircuitPodController)rig.Spawn( "input.pod" );
+			var first = Connect( pod, "Driving", pod.Driving, rig.Object( "pod_first" ) );
+			var sibling = Connect( pod, "Forward", pod.Forward, rig.Object( "pod_sibling" ) );
+			var outside = rig.Object( "pod_outside" );
+			outside.Enabled = false;
+			var stock = outside.AddComponent<ButtonEntity>();
+			var extra = new SignalConnection { Target = first.Target, Input = "On" };
+			var initial = Read( pod.Scene );
+			check.True( initial.Sole( first ) && initial.Sole( sibling ), "two independent lights before competitor " + initial.Refusal );
+			stock.Pressed.Connections.Add( extra );
+			var inactive = Read( pod.Scene );
+			check.True( !stock.Active && !inactive.Sole( first ) && inactive.Sole( sibling ), "inactive stock root only blocks its target" );
+			stock.Enabled = false;
+			outside.Enabled = true;
+			var disabled = Read( pod.Scene );
+			check.True( !stock.Active && !disabled.Sole( first ) && disabled.Sole( sibling ), "disabled stock component only blocks its target" );
+			stock.Pressed.Connections.Clear();
+			check.True( Read( pod.Scene ).Sole( first ), "unstamped competitor gone" );
+
+			// A matching object name must never exempt an unknown producer from the graph.
+			outside.Enabled = false;
+			outside.Name = "Safeguard";
+			var other = outside.AddComponent<CircuitPodUnknownSource>();
+			other.Extra.Connections.Add( extra );
+			var unknown = Read( pod.Scene );
+			check.True( unknown.Refusal == "Safeguard/CircuitPodUnknownSource", "unknown producer on a Safeguard-named root vetoes by type: " + unknown.Refusal );
+			check.True( !unknown.Sole( first ) && !unknown.Sole( sibling ), "incomplete graph vetoes every release" );
+		}
+		finally { rig.Dispose(); }
+		return check.Result();
+	}
+}

@@ -6,7 +6,7 @@
     "Name": "circuit_input_numpad",
     "Position": "0,0,0",
     "Rotation": "0,0,0,1",
-    "Scale": "0.06,0.24,0.2",
+    "Scale": "1,1,1",
     "Tags": "removable",
     "Enabled": true,
     "NetworkMode": 2,
@@ -19,16 +19,16 @@
         "__type": "Sandbox.ModelRenderer",
         "__guid": "44226eca-e4f4-47de-866c-df49f9a066ef",
         "__enabled": true,
-        "Model": "models/dev/box.vmdl",
+        "Model": "circuit/field/numpad.vmdl",
         "RenderType": "On",
-        "Tint": "0.227451,0.247059,0.270588,1"
+        "Tint": "1,1,1,1"
       },
       {
         "__type": "Sandbox.BoxCollider",
         "__guid": "baebebc1-b411-45e8-a625-74f12f26e0a9",
         "__enabled": true,
         "Center": "0,0,0",
-        "Scale": "50,50,50",
+        "Scale": "1.66,12,5",
         "Static": false
       },
       {

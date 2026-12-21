@@ -7,10 +7,8 @@
 // groups a batch at a time, and a group that can't be split and holds more than MaxGroupObjects
 // objects refuses the copy with group_too_big. At the end the same checks run as a one-shot copy
 // (MaxChars, room to hold it, content), the blueprint is held and its download starts.
-// Selected roots that became invalid or pending removal in between are dropped from their slice.
+// Missing roots are skipped before serialization. Every serialized source must remain accessible.
 //
-
-using System.Text.Json.Nodes;
 
 /// <summary>
 /// One copy of a selection, serialized over the next steps in the Copy lane.
@@ -21,14 +19,31 @@ public sealed class BlueprintCopyJob
 	readonly BlueprintCaller session;
 	readonly Connection owner;
 	readonly List<GameObject> objects;
+	readonly List<GameObject> serialized = new();
+	internal System.Func<GameObject, bool> Access { get; set; }
+
+	bool Allowed( GameObject go ) => go.IsValid() && !go.IsDestroyed && go.Scene == scene
+		&& !BlueprintSelector.IsLeaving( go )
+		&& (Access?.Invoke( go ) ?? OwnableExtensions.HasAccess( go, owner ))
+		&& BlueprintBuildGuard.Allows( owner, go, true );
 	readonly Transform origin;
 	readonly System.Func<BlueprintChunk, bool> send;
+	BlueprintClip previous;
 	BlueprintCopyMerge merge;
 	BlueprintShape shape;
 	BlueprintClusters groups;
 	List<GameObject> slice;
 	List<string> texts;
+	string text;
+	BlueprintData data;
 	int next;
+
+	/// <summary>
+	/// The next metered item. Finishing the root count alone does not publish a copy.
+	/// </summary>
+	public string Phase => IsDone ? "done" : merge is null || next < objects.Count ? "roots"
+		: groups is null || !groups.IsComplete ? "groups" : text is null ? "text"
+		: data is null ? "validate" : "publish";
 
 	/// <summary>
 	/// The id of the connection the copy belongs to.
@@ -69,6 +84,7 @@ public sealed class BlueprintCopyJob
 	{
 		this.scene = scene;
 		this.session = session;
+		previous = session?.Clip;
 		this.owner = owner;
 		this.objects = objects;
 		this.origin = origin;
@@ -76,15 +92,16 @@ public sealed class BlueprintCopyJob
 	}
 
 	/// <summary>
-	/// One item of the Copy lane: serializes the next <paramref name="sliceRoots"/> selected roots as
-	/// one batch, or, once every root is done, walks the next part of the merged blueprint for its
-	/// groups, and finishes the copy when both are. Returns true once it is done.
+	/// One metered turn: a root slice, a group batch, text assembly, validation or publication.
+	/// The driver charges each item and checks its budget before starting another.
 	/// </summary>
 	public bool Step( int sliceRoots )
 	{
-		if ( IsDone ) return true;
+		if ( !Current() ) return true;
 
 		var policy = BlueprintPolicy.Current();
+		if ( merge is not null && next >= objects.Count ) return CompleteStep( policy );
+
 		// Only a copy that gets a turn needs serialization buffers. The driver
 		// charges their creation to this slice. A failed shape append stays null.
 		if ( merge is null )
@@ -95,53 +112,88 @@ public sealed class BlueprintCopyJob
 			merge = new BlueprintCopyMerge();
 		}
 
-		// The next batch of roots that are still there; the rest are dropped.
+		// Recheck this batch before serialization and the entire set before publication.
 		slice.Clear();
 		while ( slice.Count < sliceRoots && next < objects.Count )
 		{
 			var go = objects[next++];
-			if ( go.IsValid() && !go.IsDestroyed && !BlueprintRemoval.IsPending( go ) ) slice.Add( go );
+			if ( !go.IsValid() || go.IsDestroyed || BlueprintRemoval.IsPending( go ) ) continue;
+			if ( !Allowed( go ) ) return Finish( "blueprint.refuse.not_yours" );
+			slice.Add( go );
+			serialized.Add( go );
 		}
 
 		if ( slice.Count > 0 )
 		{
 			Slices++;
 			var made = DuplicationData.CreateFromObjects( slice, origin );
+			if ( IsDone ) return true;
 			texts.Add( made.Objects.ToJsonString() );
 			// Append before the merge moves the nodes out of this slice.
 			if ( shape is not null && !shape.Append( made.Objects, policy.MaxGroupObjects ) ) shape = null;
 			merge.Append( made );
 		}
 
-		if ( next < objects.Count ) return false;
+		return false;
+	}
 
-		// Every root is serialized: the groups walk spreads over the next steps too.
+	// An intervening upload or a replacement job wins. Never clear the replacement's slot.
+	bool Current()
+	{
+		if ( IsDone ) return false;
+		if ( session is not null && session.CopyJob == this && session.Clip == previous ) return true;
+		Stop();
+		return false;
+	}
+
+	bool CompleteStep( BlueprintPolicy policy )
+	{
 		groups ??= new BlueprintClusters();
-		groups.GroupCap = policy.MaxGroupObjects;
-		if ( !groups.IsComplete && !groups.Step( merge.Data.Objects, null, Math.Max( 1, policy.CopySliceRoots ) ) ) return false;
+		if ( !groups.IsComplete )
+		{
+			groups.GroupCap = policy.MaxGroupObjects;
+			if ( !groups.Step( merge.Data.Objects, null, Math.Max( 1, policy.CopySliceRoots ) ) ) return false;
+			if ( groups.UnsupportedCircuit ) return Finish( BlueprintCircuitFormat.Refusal );
+			if ( groups.TooBig || Oversized( policy ) ) return Finish( "blueprint.refuse.group_too_big" );
+			if ( merge.Data.Objects.Count == 0 ) return Finish( "blueprint.refuse.nothing_selected" );
+			return false;
+		}
 
-		// A group no read order can split (a cycle of roots, or one root alone) that is bigger than the
-		// cap would be one unbounded read on every paste of it: refuse the copy the same way a paste is.
-		if ( groups.TooBig || ( policy.MaxGroupObjects > 0 && groups.Largest > policy.MaxGroupObjects ) ) return Finish( "blueprint.refuse.group_too_big" );
-		if ( merge.Data.Objects.Count == 0 ) return Finish( "blueprint.refuse.nothing_selected" );
+		if ( text is null )
+		{
+			text = merge.WriteText( texts, origin );
+			texts = null;
+			if ( text.Length > policy.MaxChars ) return Finish( "blueprint.refuse.too_big" );
+			return false;
+		}
 
-		var written = merge.WriteNode( origin );
-		var text = merge.WriteText( texts, origin );
-		if ( text.Length > policy.MaxChars ) return Finish( "blueprint.refuse.too_big" );
+		if ( data is null )
+		{
+			var room = Room( policy );
+			if ( room is not null ) return Finish( room );
+			data = BlueprintData.From( merge.WriteNode( origin ), text );
+			if ( data is null ) return Finish( "blueprint.refuse.bad_file" );
+			var invalid = BlueprintServerHost.ContentRefusal( data, policy );
+			if ( invalid is not null ) return Finish( invalid );
+			return false;
+		}
 
-		var refused = BlueprintServerHost.CopyRoom( session, text.Length, policy );
+		// No yield from the last checks through package setup, clipboard swap and download.
+		if ( !Attached() ) return true;
+		var refused = policy.Allow?.Invoke( owner );
+		if ( !Attached() ) return true;
+		refused ??= Room( policy ) ?? BlueprintServerHost.ContentRefusal( data, policy );
 		if ( refused is not null ) return Finish( refused );
 
-		var data = BlueprintData.From( written, text );
-		if ( data is null ) return Finish( "blueprint.refuse.bad_file" );
-
-		refused = BlueprintServerHost.ContentRefusal( data, policy );
-		if ( refused is not null ) return Finish( refused );
+		foreach ( var go in serialized )
+			if ( !Allowed( go ) ) return Finish( "blueprint.refuse.not_yours" );
+		if ( !Attached() ) return true;
 
 		// Sandbox lazily parses the entire JSON for BuilderPolicy. Populate that cache
 		// in the metered copy lane. All spawn listeners still run on every paste.
 		var clip = new BlueprintClip( data, shape );
 		var blocks = clip.Spawner.BuilderBlocks;
+		if ( !Attached() ) return true;
 		session.Clip = clip;
 
 		if ( send is not null )
@@ -155,12 +207,28 @@ public sealed class BlueprintCopyJob
 		return Finish( null );
 	}
 
+	bool Attached()
+	{
+		if ( !Current() ) return false;
+		if ( BlueprintOwners.Connected( OwnerId ) && BlueprintCallers.For( owner ) == session ) return true;
+		Stop();
+		return false;
+	}
+
+	bool Oversized( BlueprintPolicy policy ) => policy.MaxGroupObjects > 0 && groups.Largest > policy.MaxGroupObjects;
+
+	string Room( BlueprintPolicy policy )
+	{
+		if ( Oversized( policy ) ) return "blueprint.refuse.group_too_big";
+		if ( text.Length > policy.MaxChars ) return "blueprint.refuse.too_big";
+		return BlueprintServerHost.CopyRoom( session, text.Length, policy );
+	}
+
 	// Ends the job and frees the session's slot. A refusal goes to its player as one line.
 	bool Finish( string refusal )
 	{
-		IsDone = true;
+		Stop();
 		Refusal = refusal;
-		if ( session is not null && session.CopyJob == this ) session.CopyJob = null;
 		if ( refusal is not null ) BlueprintRefuse.Send( owner, refusal );
 		return true;
 	}
@@ -174,6 +242,16 @@ public sealed class BlueprintCopyJob
 
 		IsDone = true;
 		Refusal = null;
+		previous = null;
+		merge = null;
+		groups = null;
+		shape = null;
+		slice = null;
+		serialized.Clear();
+		Access = null;
+		texts = null;
+		text = null;
+		data = null;
 		if ( session is not null && session.CopyJob == this ) session.CopyJob = null;
 	}
 }

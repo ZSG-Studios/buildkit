@@ -4,8 +4,13 @@
 public sealed class CircuitChipRequest
 {
 	/// <summary>
-	/// The player asking.
+	/// Host-only confirmation evidence. The tool never takes these strings from the player.
 	/// </summary>
+	public int District { get; set; }
+	public string LayoutReview { get; set; }
+	public string NativeReview { get; set; }
+
+	/// <summary>The requesting player.</summary>
 	public Connection Caller { get; set; }
 
 	/// <summary>

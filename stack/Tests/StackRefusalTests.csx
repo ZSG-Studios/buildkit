@@ -60,9 +60,17 @@ public static class StackRefusalTests
 			check.Equal( null, StackServerHost.Check( me, prop, StackFixture.Request( 1 ), now + 60 ), "allowed after the minute" );
 			policy.Reset();
 
-			var far = StackFixture.Request( 20 );
+			// Place the source inside the world with room for nine steps but not ten.
+			var far = StackFixture.Request( 9 );
+			far.Layout.Direction = StackDirection.Up;
 			far.Layout.Offset = new Vector3( 0, 0, StackRequest.MaxOffset );
+			var step = StackSource.Bounds( prop ).Size.z + StackRequest.MaxOffset;
+			prop.WorldPosition = Vector3.Up * (StackPlacement.WorldLimit - 9.5f * step);
+			check.Equal( null, StackServerHost.Check( me, prop, far, now ), "nine copies stay inside the world" );
+			far.Count = 10;
 			check.Equal( "stack.refuse.out_of_world", StackServerHost.Check( me, prop, far, now )?.Reason, "a stack leaving the world" );
+			far.Count = 20;
+			check.Equal( "stack.refuse.out_of_world", StackServerHost.Check( me, prop, far, now )?.Reason, "the larger host batch also leaves the world" );
 		}
 		finally
 		{

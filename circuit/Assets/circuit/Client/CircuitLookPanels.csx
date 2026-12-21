@@ -1,5 +1,5 @@
 //
-// Client-side view: the parts' name panels and the screens' lit faces, near the local player.
+// Client-side readouts for nearby Circuit parts.
 //
 
 /// <summary>
@@ -23,6 +23,7 @@ public sealed class CircuitLookPanelSlot
 	/// The object this panel currently shows, or Guid.Empty when free.
 	/// </summary>
 	public Guid Owner;
+	public Guid PartId;
 
 	/// <summary>
 	/// The text last given (so a change is the only thing that rebuilds the scope).
@@ -31,6 +32,67 @@ public sealed class CircuitLookPanelSlot
 	public Color Colour;
 	public float FontSize;
 	public bool Screen;
+	public bool Outlined;
+	public Vector2 GlassExtent;
+
+	// One optional history renderer per slot, allocated only after a graph has samples.
+	// It follows the holder's lifetime, including panel eviction and scene teardown.
+	public TextRenderer Trace;
+	public Vector2 TraceExtent;
+	public bool Graph;
+
+	public void HideGraph()
+	{
+		if ( !Graph ) return;
+		Graph = false;
+		if ( Trace.IsValid() ) Trace.GameObject.Enabled = false;
+		Shown = null;
+	}
+
+	public void ShowGraph( string content, int line, Color color, float font, Vector3 center, Rotation face, float width, float height )
+	{
+		if ( !Graph || Shown != content || Colour != color || FontSize != font )
+		{
+			var reading = content.Substring( 0, line );
+			var samples = content.Substring( line + 1 );
+			if ( !Graph || Colour != color || FontSize != font || Text.TextScope.Text != reading )
+			{
+				Text.TextScope = new TextRendering.Scope( reading, color, font );
+				GlassExtent = Text.TextScope.Measure();
+			}
+			if ( samples.Length > 0 )
+			{
+				if ( !Trace.IsValid() )
+				{
+					var child = new GameObject( Holder, true, "circuit_graph_trace" );
+					child.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked | GameObjectFlags.Hidden;
+					child.NetworkMode = NetworkMode.Never;
+					Trace = child.AddComponent<TextRenderer>();
+					Trace.Billboard = TextRenderer.BillboardMode.None;
+				}
+				Trace.TextScope = new TextRendering.Scope( samples, color, font );
+				TraceExtent = Trace.TextScope.Measure();
+				Trace.GameObject.Enabled = true;
+			}
+			else if ( Trace.IsValid() ) Trace.GameObject.Enabled = false;
+			Graph = true;
+			Shown = content;
+			Colour = color;
+			FontSize = font;
+			Text.Billboard = TextRenderer.BillboardMode.None;
+		}
+
+		// Keep the number independent of history length. Leave a gap between the two bands.
+		var shift = face.Up * (height * 0.22f);
+		var band = height * 0.40f;
+		var scale = Math.Min( CircuitLookPanels.PanelScale, Math.Min( width / Math.Max( 1f, GlassExtent.x ), band / Math.Max( 1f, GlassExtent.y ) ) );
+		Holder.WorldTransform = new Transform( center + shift, face, scale );
+		if ( Trace.IsValid() && Trace.GameObject.Enabled )
+		{
+			var fit = Math.Min( width / Math.Max( 1f, TraceExtent.x ), band / Math.Max( 1f, TraceExtent.y ) );
+			Trace.GameObject.WorldTransform = new Transform( center - shift, face, Math.Min( CircuitLookPanels.PanelScale, fit ) );
+		}
+	}
 
 	/// <summary>
 	/// The refresh this panel was last confirmed on (the stalest one is stolen first).
@@ -39,19 +101,17 @@ public sealed class CircuitLookPanelSlot
 }
 
 /// <summary>
-/// One pooled panel of world text for everything Circuit writes near the player: a part's name on
-/// its face, or, for a screen near the player, its live content (the text screen's text, the
-/// console's lines). At most <see cref="MaxPanels"/> exist for the whole scene, shared round the
+/// A bounded pool for screen content and instrument readings.
+/// Active slots are shared by nearby parts.
+/// At most <see cref="MaxPanels"/> exist for the whole scene, shared round the
 /// parts within <see cref="Distance"/> of the camera (about 12 metres) — never one panel per part
 /// for the whole map. Panels are made once, hidden and re-assigned as the player moves; nothing is
 /// networked and nothing is saved. Without a view (a dedicated server, a cameraless editor) it
 /// draws nothing, like the wire drawer.
 /// <para>
-/// Each refresh visits at most <see cref="RefreshPerFrame"/> registered component objects (round
-/// robin, the wire drawer's pattern), shows a panel for each one near enough, and frees the
-/// panels whose parts stopped being visited. A screen with content shows its face instead of its
-/// name; a digital screen keeps its name (its pixels are drawn on its amber face by the screen
-/// itself). Tests drive <see cref="Refresh"/> and read <see cref="TextFor"/> and
+/// Each refresh visits at most <see cref="RefreshPerFrame"/> registered components and frees
+/// panels whose parts stopped being visited. Digital screens draw their own pixels.
+/// Tests drive <see cref="Refresh"/> and read <see cref="TextFor"/> and
 /// <see cref="ShownCount"/>, so nothing depends on this component's OnUpdate being run.
 /// </para>
 /// </summary>
@@ -88,6 +148,9 @@ public sealed class CircuitLookPanels : Component
 	int registryStamp = -1;
 	int cursor;
 	int frame;
+
+	/// <summary>Next local refresh, independent of slot allocation and distance.</summary>
+	public int NextRefresh => frame + 1;
 
 	/// <summary>
 	/// The scene's panel pool, made if there isn't one. Hidden, unsaved and unnetworked; on a
@@ -144,7 +207,6 @@ public sealed class CircuitLookPanels : Component
 		}
 
 		var limit = Distance * Distance;
-		var viewUp = camera.WorldRotation.Up;
 		var visits = Math.Min( RefreshPerFrame, total );
 		for ( var i = 0; i < visits; i++ )
 		{
@@ -155,7 +217,7 @@ public sealed class CircuitLookPanels : Component
 			if ( !CircuitPlacement.IsFinite( position ) ) continue;
 			if ( position.DistanceSquared( eye ) > limit ) continue;
 
-			Show( target, viewUp );
+			Show( target );
 		}
 
 		cursor = (cursor + visits) % total;
@@ -192,76 +254,169 @@ public sealed class CircuitLookPanels : Component
 		}
 	}
 
-	// Gives <paramref name="target"/> its panel: the face content of a screen with something to
-	// show, else the part's name, positioned just off the face the player sees when placing it.
-	void Show( GameObject target, Vector3 viewUp )
+	/// <summary>Release this component's reading immediately, even outside the current slice.</summary>
+	public void Retire( Guid owner, Guid partId )
 	{
-		var component = target.Components.Get<CircuitComponent>( FindMode.EverythingInSelf );
-		if ( component is null ) return;
+		if ( byOwner.TryGetValue( owner, out var slot ) && slot.PartId == partId ) ClearFace( owner );
+	}
 
-		var look = CircuitLooks.Find( component.CatalogId );
-		if ( look is null ) return;
+	void ClearFace( Guid owner )
+	{
+		if ( byOwner.TryGetValue( owner, out var idle ) )
+		{
+			idle.HideGraph();
+			if ( idle.Holder.IsValid() ) idle.Holder.Enabled = false;
+			idle.Owner = Guid.Empty;
+			idle.Shown = null;
+			byOwner.Remove( owner );
+		}
+	}
+
+	// Only live readouts need text. Gate and Chip markings belong to their meshes.
+	void Show( GameObject target )
+	{
+		var component = target.Components.Get<CircuitComponent>( FindMode.Enabled | FindMode.InSelf );
+		if ( component is null || component.FirstPanelRefresh == frame ||
+			component is CircuitMonitor || component is CircuitFeedCamera || component is CircuitKeypad ||
+			component is CircuitButton || component is CircuitLamp || component is CircuitIndicator ||
+			component is CircuitDigitalScreen || component is CircuitChipComponent ||
+			component.CatalogId == "chip" || component.CatalogId?.StartsWith( "gate." ) == true )
+		{
+			ClearFace( target.Id );
+			return;
+		}
+
+		var renderer = target.Components.Get<ModelRenderer>( FindMode.Enabled | FindMode.InSelf );
+		var model = renderer?.Model;
+		var look = CircuitLooks.Find( component.CatalogId, CircuitDistrict.Read( target ) );
+		if ( look is null || model is null || model.IsError || model.Name != look.ModelPath )
+		{
+			ClearFace( target.Id );
+			return;
+		}
 
 		string text;
 		Color color;
 		float font;
-		var lift = 0f;
-		var faceContent = false;
-
-		if ( look.Face != CircuitLookFace.None && component is CircuitScreen screen && !string.IsNullOrEmpty( screen.Shown ) )
+		var scale = PanelScale;
+		if ( component is CircuitScreen screen )
 		{
-			// The lit face: its live content, centred on the face. The screen's own colour
-			// setting wins; at its default the console shows terminal green, the text screen white.
-			text = screen.Shown;
-			faceContent = true;
-			color = look.Face == CircuitLookFace.Console && screen.Colour == Color.White ? look.FaceColor : screen.Colour;
-			font = look.Face == CircuitLookFace.Console ? 8 : Math.Max( 4, screen.TextSize );
+			var idle = string.IsNullOrEmpty( screen.Shown );
+			text = idle ? look.Name : screen.Shown;
+			color = idle || (look.Face == CircuitLookFace.Console && screen.Colour == Color.White)
+				? look.FaceColor : screen.Colour;
+			font = idle ? look.NameSize : Math.Max( 4, screen.TextSize );
+			if ( screen is CircuitConsoleScreen )
+			{
+				font = 32f;
+				scale = 2.5f * (idle ? 1f : screen.TextSize / 16f) / font;
+			}
 		}
 		else
 		{
-			// The name; on a screen it sits above where the face would light.
-			text = look.Name;
-			color = CircuitLooks.NameColor;
-			font = look.NameSize;
-			if ( component is CircuitDigitalScreen digital )
-				lift = Math.Max( look.Size.z, digital.Width ) * 0.5f + font * PanelScale;
-			else if ( look.Face != CircuitLookFace.None ) lift = look.Size.z * 0.42f;
+			text = component is CircuitSoundEmitter speaker ? (speaker.Audible ? "PLAY" : "") : component.FieldText;
+			if ( string.IsNullOrEmpty( text ) )
+			{
+				ClearFace( target.Id );
+				return;
+			}
+			font = 32;
+			color = new Color( 0.52f, 1f, 0.71f );
 		}
 
-		var slot = SlotFor( target.Id, component is CircuitScreen );
-		if ( slot is null ) return;
-
 		var transform = target.WorldTransform;
-		var outOffset = look.Size.y * 0.5f + 0.5f;
-		// The whole sphere conveys the signal. Keep its name above the silhouette
-		// in the view even when the mounting surface turns the part sideways.
-		var position = component is CircuitLamp || component is CircuitIndicator
-			? transform.Position + viewUp * (look.Size.z * 0.5f + font * PanelScale)
-			: transform.Position + transform.Rotation.Forward * outOffset + transform.Rotation.Up * lift;
-		if ( !CircuitPlacement.IsFinite( position ) ) return;
+		var normal = transform.Rotation.Forward;
+		var up = transform.Rotation.Up;
+		var shape = model.Bounds;
+		var size = shape.Size;
+		var y = 0f;
+		var z = 0f;
+		var depth = shape.Center.x + size.x * 0.5f;
+		var width = size.y - 2.48f;
+		var height = size.z * 0.34f;
+		if ( component is CircuitScreen )
+		{
+			y = shape.Center.y;
+			z = shape.Center.z;
+			width = size.y - 1.4f;
+			height = size.z - 1.4f;
+		}
+		else if ( component is CircuitTargetFinder || component is CircuitRanger )
+		{
+			width = 4.15f; height = 0.72f; z = -1.87f; depth = 0.9515f;
+		}
+		else if ( component is CircuitWeldLatch ) { width = 4f; height = 0.92f; z = -1.89f; depth = 0.789f; }
+		else if ( component is CircuitWeight ) { width = 4.45f; height = 1.65f; depth = 2.319f; }
+		else if ( component is CircuitNumpadInput || component is CircuitNumpadOutput || component is CircuitPodController )
+		{ width = 6.65f; height = 1.9f; depth = 0.679f; }
+		else if ( component is CircuitWirelessRadio ) depth = 0.774f;
+		else if ( component is CircuitHoverball ) { width = 3.48f; height = 1.75f; }
+		else if ( component is CircuitFeedCamera ) { width = 1.2f; height = 0.45f; y = -1.79f; z = 1.39f; depth = 2.02f; }
+		else if ( component is CircuitSoundEmitter ) { width = 2.3f; height = 1f; }
+		else if ( component is CircuitDataPlug || component is CircuitDataSocket ) { width = 1.1f; height = 0.52f; depth = size.x * 0.5f - (component is CircuitDataPlug ? 1.07f : 0.32f); }
+		else if ( component is CircuitHydraulicController )
+		{
+			// Keep the text rectangle inside the round glass. Give short lengths more height.
+			width = 1.52f; height = 1.04f;
+			color = text == "IDLE" ? new Color( 0.86f, 0.93f, 1f ) : new Color( 0.46f, 1f, 0.91f );
+		}
+		else if ( component is CircuitForcer || component is CircuitVectorThruster )
+		{ width = 1.75f; height = 0.65f; }
+		var position = transform.PointToWorld( new Vector3( depth, y, z ) ) + normal * 0.035f;
+		var glassWidth = width * transform.Scale.y;
+		var glassHeight = height * transform.Scale.z;
+		if ( !CircuitPlacement.IsFinite( position ) || !(glassWidth > 0 && glassHeight > 0) )
+		{
+			ClearFace( target.Id );
+			return;
+		}
 
-		if ( slot.Shown != text || slot.Colour != color || slot.FontSize != font )
+		var slot = SlotFor( target.Id, component );
+		if ( slot is null ) return;
+		if ( component.CatalogId == "display.graph" )
+		{
+			var line = text.IndexOf( '\n' );
+			if ( line > 0 )
+			{
+				slot.ShowGraph( text, line, color, font, position, Rotation.LookAt( -normal, up ), glassWidth, glassHeight );
+				slot.Seen = frame;
+				return;
+			}
+		}
+		slot.HideGraph();
+		var outlined = component is CircuitHydraulicController;
+		if ( slot.Shown != text || slot.Colour != color || slot.FontSize != font || slot.Outlined != outlined )
 		{
 			slot.Shown = text;
 			slot.Colour = color;
 			slot.FontSize = font;
-			slot.Text.TextScope = new TextRendering.Scope( text, color, font );
+			slot.Outlined = outlined;
+			if ( outlined )
+			{
+				slot.Text.TextScope = new TextRendering.Scope( text, color, font )
+				{
+					Outline = new TextRendering.Outline { Enabled = true, Size = 1f, Color = Color.Black }
+				};
+			}
+			else slot.Text.TextScope = new TextRendering.Scope( text, color, font );
+			slot.GlassExtent = slot.Text.TextScope.Measure();
 		}
 
-		// A billboard pivots through the screen housing at oblique viewing angles.
-		// Keep live text parallel to its face. Restore billboarding when a slot shows a name.
-		var billboard = faceContent ? TextRenderer.BillboardMode.None : TextRenderer.BillboardMode.Always;
-		if ( slot.Text.Billboard != billboard ) slot.Text.Billboard = billboard;
-		slot.Holder.WorldTransform = new Transform( position, faceContent ? Rotation.LookAt( -transform.Rotation.Forward, transform.Rotation.Up ) : Rotation.Identity, PanelScale );
+		var extent = slot.GlassExtent;
+		var fitX = glassWidth / Math.Max( 1f, extent.x );
+		var fitY = glassHeight / Math.Max( 1f, extent.y );
+		scale = Math.Min( scale, Math.Min( fitX, fitY ) );
+		slot.Holder.WorldTransform = new Transform( position, Rotation.LookAt( -normal, up ), scale );
 		slot.Seen = frame;
 	}
 
 	// The slot showing this object, taking a free one or stealing the one whose part is
 	// furthest behind on its round-robin visit (its stamp says it was confirmed longest ago).
-	CircuitLookPanelSlot SlotFor( Guid id, bool screen )
+	CircuitLookPanelSlot SlotFor( Guid id, CircuitComponent component )
 	{
 		if ( byOwner.TryGetValue( id, out var mine ) ) return mine;
 
+		var screen = component is CircuitScreen;
 		CircuitLookPanelSlot oldest = null;
 		for ( var i = 0; i < panels.Count; i++ )
 		{
@@ -270,13 +425,14 @@ public sealed class CircuitLookPanels : Component
 			{
 				byOwner[id] = slot;
 				slot.Owner = id;
+				slot.PartId = component.Id;
 				slot.Screen = screen;
 				slot.Shown = null;
 				if ( !slot.Holder.Enabled ) slot.Holder.Enabled = true;
 				return slot;
 			}
 
-			// A nearby gate label must never evict the live text of a screen.
+			// A nearby instrument reading must never evict the live text of a screen.
 			if ( slot.Screen && !screen ) continue;
 			if ( oldest is null || (oldest.Screen && !slot.Screen)
 				|| (oldest.Screen == slot.Screen && slot.Seen < oldest.Seen) ) oldest = slot;
@@ -285,9 +441,11 @@ public sealed class CircuitLookPanels : Component
 		// All busy: take the stalest (the pool is a ring over whatever is nearest the player).
 		if ( oldest is null ) return null;
 
+		oldest.HideGraph();
 		byOwner.Remove( oldest.Owner );
 		byOwner[id] = oldest;
 		oldest.Owner = id;
+		oldest.PartId = component.Id;
 		oldest.Screen = screen;
 		oldest.Shown = null;
 		return oldest;
@@ -314,6 +472,7 @@ public sealed class CircuitLookPanels : Component
 			if ( !gone ) continue;
 
 			var id = slot.Owner;
+			slot.HideGraph();
 			slot.Holder.Enabled = false;
 			slot.Owner = Guid.Empty;
 			slot.Shown = null;
@@ -341,7 +500,7 @@ public sealed class CircuitLookPanels : Component
 				Shown = null,
 				Seen = 0
 			};
-			slot.Text.Billboard = TextRenderer.BillboardMode.Always;
+			slot.Text.Billboard = TextRenderer.BillboardMode.None;
 			panels.Add( slot );
 		}
 	}

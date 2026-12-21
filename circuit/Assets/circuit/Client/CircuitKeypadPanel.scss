@@ -1,0 +1,69 @@
+@import "/UI/Theme.scss";
+
+.circuit-keypad
+{
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 0;
+	right: 0;
+	justify-content: center;
+	align-items: center;
+	pointer-events: all;
+	color: $ui-text;
+	font-size: $ui-settings-font;
+	.pad-card
+	{
+		width: 25%;
+		min-width: 32vh;
+		max-width: 40vh;
+		flex-shrink: 0;
+		background-color: $ui-well;
+		border: 1px solid $color-accent;
+		border-radius: $ui-menu-radius;
+		padding: $ui-section-gap;
+		flex-direction: column;
+		gap: $hud-radius-sm;
+	}
+	.pad-row
+	{
+		width: 100%;
+		height: $context-menu-bar-height;
+		flex-shrink: 0;
+		flex-direction: row;
+		align-items: center;
+		gap: $hud-radius-sm;
+	}
+	.pad-key
+	{
+		flex-grow: 1;
+		width: 30%;
+		flex-shrink: 0;
+		align-items: center;
+		justify-content: center;
+		height: $context-menu-bar-height;
+		background-color: $ui-hover-fill;
+		border-radius: $hud-radius-sm;
+		cursor: pointer;
+		&:hover { background-color: $color-accent; }
+	}
+	.pad-title
+	{
+		width: 60%;
+		height: $ui-menu-control-height;
+		flex-grow: 1;
+		align-items: center;
+		white-space: nowrap;
+		font-weight: bold;
+	}
+	.pad-mask
+	{
+		width: 100%;
+		height: $ui-menu-tab-height;
+		flex-shrink: 0;
+		align-items: center;
+		text-align: center;
+		white-space: nowrap;
+		color: $color-accent;
+	}
+}

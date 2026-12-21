@@ -13,7 +13,8 @@ public static class AlignActions
 		if ( request?.Constructs is null ) return AlignActionResult.Refuse( "align.refuse.unavailable" );
 		if ( !AlignRequestCheck.Known( request ) ) return AlignActionResult.Refuse( "align.refuse.bad_setting" );
 
-		var target = AlignMover.MovableRoot( request.Target );
+		var clicked = request.Target;
+		var target = AlignMover.MovableRoot( clicked );
 		if ( !target.IsValid() ) return AlignActionResult.Refuse( "align.refuse.no_target" );
 		if ( ToolMode.IsWorldObject( target ) ) return AlignActionResult.Refuse( "align.refuse.world" );
 		if ( target.Tags.Has( "player" ) ) return AlignActionResult.Refuse( "align.refuse.player" );
@@ -24,13 +25,24 @@ public static class AlignActions
 		// The tool's CanTarget checked the clicked object; what moves is its root, so check that too.
 		if ( !OwnableExtensions.HasAccess( target, caller ) ) return AlignActionResult.Refuse( "align.refuse.not_yours" );
 
-		request.Constructs.Prune();
-
+		var policy = AlignServerHost.Policy();
+		if ( request.Eye is Vector3 eye && !policy.InReach( eye, target.WorldPosition ) ) return AlignActionResult.Refuse( "align.refuse.too_far" );
+		// Resolve against the slot numbers the player saw. Resolve skips dead anchors
+		// for auto picks and rejects them for explicit picks. Compact only afterwards.
 		var reason = Solve( request, target.WorldTransform, out var result );
+		request.Constructs.Prune();
 		if ( reason is not null ) return AlignActionResult.Refuse( reason );
 		if ( !AlignMath.IsFinite( result ) ) return AlignActionResult.Refuse( "align.refuse.degenerate" );
-		if ( result.Position.Distance( target.WorldPosition ) > AlignServerHost.Policy().MaxMoveDistance ) return AlignActionResult.Refuse( "align.refuse.too_far" );
+		if ( !(result.Position.Distance( target.WorldPosition ) <= Math.Min( 512f, policy.MaxMoveDistance )) ) return AlignActionResult.Refuse( "align.refuse.too_far" );
 
+		// Check both identities at commit. Construct anchors are read-only references.
+		if ( !OwnableExtensions.HasAccess( clicked, caller ) ||
+			!AlignBuildGuard.Allows( caller, target, false ) ||
+			(clicked != target && !AlignBuildGuard.Allows( caller, clicked, false )) )
+			return AlignActionResult.Refuse( "align.refuse.not_yours" );
+		if ( !clicked.IsValid() || clicked.IsDestroyed || !target.IsValid() || target.IsDestroyed ||
+			request.Target != clicked || AlignMover.MovableRoot( clicked ) != target || AlignRequestCheck.Pending( target ) )
+			return AlignActionResult.Refuse( "align.refuse.no_target" );
 		var marker = AlignMover.Move( caller, target, result );
 		return new AlignActionResult { UndoMarker = marker.GameObject, UndoName = UndoName( request.Mode ), Moved = target };
 	}
@@ -89,15 +101,17 @@ public static class AlignActions
 
 			case AlignActionMode.SnapToGrid:
 			{
-				var grid = Math.Clamp( Finite( request.GridSize, policy.MinGrid ), policy.MinGrid, policy.MaxGrid );
-				var angle = Math.Clamp( Finite( request.GridAngle, 0f ), 0f, 180f );
+				var maxGrid = Math.Clamp( Finite( policy.MaxGrid, 64f ), 0.125f, 64f );
+				var minGrid = Math.Clamp( Finite( policy.MinGrid, 0.125f ), 0.125f, maxGrid );
+				var grid = Math.Clamp( Finite( request.GridSize, minGrid ), minGrid, maxGrid );
+				var angle = Math.Clamp( Finite( request.GridAngle, 0f ), 0f, 90f );
 				result = AlignMath.SnapToGrid( current, grid, angle );
 				return null;
 			}
 
 			case AlignActionMode.Offset:
 			{
-				var offset = ClampOffset( request.OffsetPosition, policy.MaxOffset );
+				var offset = ClampOffset( request.OffsetPosition, policy.OffsetCap );
 				var angles = request.OffsetAngles;
 				angles = new Angles( ClampAngle( angles.pitch ), ClampAngle( angles.yaw ), ClampAngle( angles.roll ) );
 				result = AlignMath.Offset( current, offset, angles, request.Space );
@@ -106,14 +120,14 @@ public static class AlignActions
 
 			case AlignActionMode.NudgeMove:
 			{
-				var step = Math.Clamp( Finite( request.NudgeStep, 0f ), -policy.MaxOffset, policy.MaxOffset );
+				var step = Math.Min( policy.OffsetCap, Math.Clamp( Finite( request.NudgeStep, 1f ), 0.125f, 16f ) );
 				result = AlignMath.NudgeMove( current, request.NudgeDirection, step, request.Space );
 				return null;
 			}
 
 			case AlignActionMode.NudgeRotate:
 			{
-				result = AlignMath.NudgeRotate( current, request.NudgeDirection, ClampAngle( request.NudgeAngle ), request.Space );
+				result = AlignMath.NudgeRotate( current, request.NudgeDirection, Math.Clamp( Finite( request.NudgeAngle, 1f ), 0.5f, 45f ), request.Space );
 				return null;
 			}
 
@@ -137,9 +151,9 @@ public static class AlignActions
 	};
 
 	/// <summary>
-	/// An angle from the client, kept within one full turn either way.
+	/// An angle from the client, kept within half a turn either way.
 	/// </summary>
-	public static float ClampAngle( float degrees ) => Math.Clamp( Finite( degrees, 0f ), -360f, 360f );
+	public static float ClampAngle( float degrees ) => Math.Clamp( Finite( degrees, 0f ), -180f, 180f );
 
 	/// <summary>
 	/// An offset from the client, each axis kept within ±<paramref name="max"/>.

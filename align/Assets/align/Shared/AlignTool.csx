@@ -18,6 +18,9 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 	public const int MaxSlot = 64;
 
 	readonly AlignConstructSet constructs = new();
+	Connection sentOwner;
+	int sentVersion;
+	string sentSnapshot;
 
 	/// <summary>
 	/// The description shown in the tool picker.
@@ -68,19 +71,19 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 	/// <summary>
 	/// Rotate around line: degrees per click.
 	/// </summary>
-	[Property, Group( "#align.group.lines" ), Title( "#align.setting.rotate_angle" ), Order( 22 ), Range( -360, 360 ), Step( 0.5f )]
+	[Property, Group( "#align.group.lines" ), Title( "#align.setting.rotate_angle" ), Order( 22 ), Range( -180, 180 ), Step( 0.5f )]
 	public float RotateAngle { get; set; } = 90f;
 
 	/// <summary>
 	/// Snap to grid: grid size in units.
 	/// </summary>
-	[Property, Group( "#align.group.grid" ), Title( "#align.setting.grid_size" ), Order( 30 ), Range( 0.125f, 1024 ), Step( 0.125f )]
+	[Property, Group( "#align.group.grid" ), Title( "#align.setting.grid_size" ), Order( 30 ), Range( 0.125f, 64 ), Step( 0.125f )]
 	public float GridSize { get; set; } = 8f;
 
 	/// <summary>
 	/// Snap to grid: angle step in degrees, 0 keeps the angles.
 	/// </summary>
-	[Property, Group( "#align.group.grid" ), Title( "#align.setting.grid_angle" ), Order( 31 ), Range( 0, 180 ), Step( 1 )]
+	[Property, Group( "#align.group.grid" ), Title( "#align.setting.grid_angle" ), Order( 31 ), Range( 0, 90 ), Step( 1 )]
 	public float GridAngle { get; set; } = 15f;
 
 	/// <summary>
@@ -94,6 +97,27 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 	/// </summary>
 	[Property, Group( "#align.group.offset" ), Title( "#align.setting.offset_angles" ), Order( 41 )]
 	public Angles OffsetAngles { get; set; }
+
+	/// <summary>Snap the movement and rotation offsets to their own grids.</summary>
+	[Property]
+	public bool GridLock { get; set; }
+
+	/// <summary>Offset spacing in world units.</summary>
+	[Property]
+	public float MoveGrid { get; set; } = 8f;
+
+	/// <summary>Offset rotation spacing in degrees.</summary>
+	[Property]
+	public float TurnGrid { get; set; } = 15f;
+
+	/// <summary>Apply the same bounds and grid to edited values and loaded presets.</summary>
+	public void NormalizeOffsets()
+	{
+		MoveGrid = AlignOffsetGrid.Step( MoveGrid, 8f, 32f );
+		TurnGrid = AlignOffsetGrid.Step( TurnGrid, 15f, 90f );
+		OffsetPosition = AlignOffsetGrid.Move( OffsetPosition, GridLock ? MoveGrid : 0f );
+		OffsetAngles = AlignOffsetGrid.Rotate( OffsetAngles, GridLock ? TurnGrid : 0f );
+	}
 
 	/// <summary>
 	/// Offset and nudges: the prop's axes or the world's.
@@ -110,13 +134,13 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 	/// <summary>
 	/// Nudge move: units per click.
 	/// </summary>
-	[Property, Group( "#align.group.nudge" ), Title( "#align.setting.nudge_step" ), Order( 51 ), Range( 0.01f, 256 ), Step( 0.01f )]
+	[Property, Group( "#align.group.nudge" ), Title( "#align.setting.nudge_step" ), Order( 51 ), Range( 0.125f, 16 ), Step( 0.125f )]
 	public float NudgeStep { get; set; } = 1f;
 
 	/// <summary>
 	/// Nudge rotate: degrees per click.
 	/// </summary>
-	[Property, Group( "#align.group.nudge" ), Title( "#align.setting.nudge_angle" ), Order( 52 ), Range( 0.01f, 180 ), Step( 0.01f )]
+	[Property, Group( "#align.group.nudge" ), Title( "#align.setting.nudge_angle" ), Order( 52 ), Range( 0.5f, 45 ), Step( 0.5f )]
 	public float NudgeAngle { get; set; } = 1f;
 
 	/// <summary>
@@ -194,6 +218,7 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 		var select = TraceSelect();
 		if ( !select.IsValid() || select.IsWorld ) return;
 
+		NormalizeOffsets();
 		Apply( select, Action, SourceSlot, TargetSlot, MoveOntoLine, ReverseLine, RotateAngle, GridSize, GridAngle,
 			OffsetPosition, OffsetAngles, Space, NudgeDirection, NudgeStep, NudgeAngle );
 		ShootEffects( select );
@@ -233,10 +258,18 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 			return;
 		}
 
+		if ( !Player.IsValid() )
+		{
+			AlignRefuse.Send( caller, "align.refuse.no_player" );
+			return;
+		}
+
+		// Only the host supplies the player's eye. Trusted host actions have no selection ray.
 		var reason = RunAction( caller, new AlignActionRequest
 		{
 			Mode = mode,
 			Target = point.GameObject,
+			Eye = Player.EyeTransform.Position,
 			Constructs = constructs,
 			SourceSlot = Math.Clamp( sourceSlot, 0, MaxSlot ),
 			TargetSlot = Math.Clamp( targetSlot, 0, MaxSlot ),
@@ -275,7 +308,7 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 		var result = act is null ? null : act( caller, request );
 		if ( result is null ) return "align.refuse.unavailable";
 
-		SendConstructs();
+		SendConstructs( caller );
 		if ( result.Reason is not null ) return result.Reason;
 
 		if ( result.UndoMarker.IsValid() )
@@ -294,6 +327,11 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 
 		// Picking only reads the clicked object, so anyone's prop (or the map) can be a reference.
 		var caller = Rpc.Caller;
+		if ( !Player.IsValid() )
+		{
+			AlignRefuse.Send( caller, "align.refuse.no_player" );
+			return;
+		}
 		var reason = RunPick( caller, mode, point.GameObject, point.LocalTransform );
 		if ( reason is not null )
 		{
@@ -315,7 +353,7 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 
 		var eye = Player.IsValid() ? Player.EyeTransform.Position : WorldPosition;
 		var reason = pick( caller, new AlignPickRequest { Mode = mode, Target = target, LocalHit = localHit, Eye = eye, Constructs = constructs } );
-		SendConstructs();
+		SendConstructs( caller );
 		return reason;
 	}
 
@@ -349,7 +387,7 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 		if ( average is null ) return "align.refuse.unavailable";
 
 		var reason = average( caller, constructs );
-		SendConstructs();
+		SendConstructs( caller );
 		return reason;
 	}
 
@@ -388,23 +426,33 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 			return false;
 		}
 
-		var changed = true;
+		var changed = HasConstructs;
 		if ( clear ) constructs.Clear();
 		else changed = constructs.RemoveAt( index );
 
-		if ( changed ) SendConstructs();
+		if ( changed ) SendConstructs( caller );
 		FirePostToolAction( ToolInput.Reload );
 		return true;
 	}
 
 	/// <summary>
-	/// Host: sends the owner a copy of the constructs.
+	/// Host: send changed constructs, including pruning on a refused action. An anchor can
+	/// move without a version change. Its world snapshot matters to clients outside its PVS.
 	/// </summary>
-	void SendConstructs()
+	void SendConstructs( Connection caller )
 	{
-		if ( !Networking.IsHost && Networking.IsActive ) return;
+		if ( !Networking.IsActive || !Networking.IsHost || caller == Connection.Local ) return;
 
-		ReceiveConstructs( AlignConstructCodec.Encode( constructs ) );
+		var same = sentOwner == caller && sentVersion == constructs.Version;
+		if ( same && sentSnapshot is null ) return;
+		var snapshot = AlignConstructCodec.Encode( constructs );
+		if ( same && sentSnapshot == snapshot ) return;
+
+		sentOwner = caller;
+		sentVersion = constructs.Version;
+		sentSnapshot = constructs.Items.Any( x => x.Anchored ) || constructs.Pending.Any( x => x.Anchored )
+			? snapshot : null;
+		ReceiveConstructs( snapshot );
 	}
 
 	/// <summary>

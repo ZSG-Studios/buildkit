@@ -1,0 +1,55 @@
+{
+  "RootObject": {
+    "__guid": "46e960b0-1143-4747-bb0f-dfa192dd1263",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "lockpick_wm",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "1,1,1",
+    "Tags": "",
+    "Enabled": true,
+    "NetworkMode": 0,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 1,
+    "Components": [],
+    "Children": [
+      {
+        "__guid": "31e7137e-78dd-468d-8182-40145757f3a3",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "access_world_item",
+        "Position": "0,0,1.1",
+        "Rotation": "0,-0.70710678,0,0.70710678",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [
+          {
+            "__type": "Sandbox.ModelRenderer",
+            "__guid": "4f0500c0-a034-4995-a54d-bb621208252e",
+            "__enabled": true,
+            "Model": "access/field/lockpick.vmdl",
+            "RenderType": "On",
+            "Tint": "1,1,1,1"
+          }
+        ],
+        "Children": []
+      }
+    ]
+  },
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "ResourceVersion": 2,
+  "__references": [],
+  "__version": 2
+}

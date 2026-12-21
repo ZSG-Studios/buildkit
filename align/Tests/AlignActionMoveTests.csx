@@ -38,6 +38,35 @@ public static class AlignActionMoveTests
 			request.TargetSlot = 2;
 			check.Equal( "align.refuse.need_points", act( Connection.Local, request ).Reason, "source and target can't be the same slot" );
 
+			// Slot 1 lost its anchor. Compacting first would silently move 3 -> 4 instead of 2 -> 3.
+			var stale = new AlignConstructSet();
+			var probe = scene.Box( Vector3.Zero );
+			var move = new AlignActionRequest { Mode = AlignActionMode.MoveToPoint, Target = probe,
+				Constructs = stale, SourceSlot = 2, TargetSlot = 3 };
+			for ( var pass = 0; pass < 3; pass++ )
+			{
+				stale.Clear();
+				stale.Add( new AlignConstruct { Kind = AlignConstructKind.Point, Anchored = true } );
+				AlignTestScene.Add( stale, AlignConstructKind.Point, Vector3.Right * 10f, Vector3.Zero );
+				AlignTestScene.Add( stale, AlignConstructKind.Point, Vector3.Right * 25f, Vector3.Zero );
+				AlignTestScene.Add( stale, AlignConstructKind.Point, Vector3.Right * 80f, Vector3.Zero );
+				if ( pass == 1 ) move.SourceSlot = 1;
+				if ( pass == 2 ) move.SourceSlot = move.TargetSlot = 0;
+				var before = probe.WorldPosition;
+				var moved = act( Connection.Local, move );
+				check.Equal( 3, stale.Count, "compact after resolving, including on refusal" );
+				if ( pass == 1 )
+				{
+					check.Equal( "align.refuse.need_points", moved.Reason, "dead explicit source refuses" );
+					check.Near( before, probe.WorldPosition, 0.001f, "no motion on stale source" );
+					check.True( !moved.UndoMarker.IsValid(), "no undo on stale source" );
+					continue;
+				}
+				check.Equal( null, moved.Reason, "live explicit or automatic pair accepted" );
+				check.Near( before + Vector3.Right * 15f, probe.WorldPosition, 0.001f,
+					pass == 0 ? "original slots 2 and 3 survive pruning" : "auto skips dead slot" );
+			}
+
 			// Align lines: a line on the box along its forward, onto a world line pointing up.
 			var lineBox = scene.Box( new Vector3( 300, 0, 0 ) );
 			var lines = new AlignConstructSet();

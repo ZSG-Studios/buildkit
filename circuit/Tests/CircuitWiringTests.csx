@@ -40,7 +40,7 @@ public static class CircuitWiringTests
 			check.True( sourcePair.IsValid() && sourcePair.Root == b.GameObject.Root, "its other end sits under the source's root" );
 			check.True( sourcePair?.Components.Get<ManualLink>( FindMode.EverythingInSelf )?.Body == targetPair, "the two ends point at each other" );
 			check.True( CircuitGrouping.IsStamped( targetPair?.Components.Get<ManualLink>( FindMode.EverythingInSelf ) ), "the pair is sentinel-stamped" );
-			check.True( targetPair?.Components.Get<CircuitWireBeam>( FindMode.EverythingInSelf ) is null, "no beam on the pair: the client drawer draws wires" );
+			check.True( targetPair?.Components.Get<LineRenderer>( FindMode.EverythingInSelf ) is null, "no beam on the pair: the client drawer draws wires" );
 
 			// A second wire between roots that already have their pair adds nothing.
 			var bPairsBefore = PairCount( b );

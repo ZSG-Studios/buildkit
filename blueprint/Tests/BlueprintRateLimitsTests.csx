@@ -12,6 +12,9 @@ public static class BlueprintRateLimitsTests
 		var world = new BlueprintTestWorld( -8 );
 		var policy = BlueprintPolicy.Current();
 		var hooks = BlueprintHost.Hooks();
+		var other = Guid.NewGuid();
+		BlueprintPasteJob first = null;
+		BlueprintOwners.State().Simulated.Add( other );
 		try
 		{
 			var a = world.Prop( Vector3.Zero );
@@ -46,18 +49,18 @@ public static class BlueprintRateLimitsTests
 			var scene = Game.ActiveScene;
 			policy.MaxRunningPastes = 1;
 			check.Equal( 0, BlueprintPasteDriver.Running( scene ), "no paste runs yet" );
-			check.Equal( null, world.Paste( new Vector3( 0f, 0f, 300f ) ), "a paste starts under the cap" );
-			var driver = BlueprintPasteDriver.Find( scene );
-			check.True( session.Job is { ReadObjects: 0 }, "the request reads nothing" );
+			// A separate owner occupies the slot without replacing the authenticated caller's job.
+			var driver = BlueprintPasteDriver.For( scene );
+			first = new BlueprintPasteJob( scene, null, session.Clip.Data,
+				new Transform( world.Base + Vector3.Up * 300f ), true, true ) { OwnerId = other };
+			driver.Enqueue( first );
+			check.True( first.ReadObjects == 0, "enqueue reads nothing" );
 			policy.PastePerTick = 1;
 			driver.NewTick();
 			driver.StepPastes();
-			var first = session.Job;
 			check.Equal( 1, BlueprintPasteDriver.Running( scene ), "and runs" );
 			check.True( first is not null && first.IsPrepared, "it was read on the next step" );
 
-			// The paste goes on without this player waiting on it, as another player's would.
-			session.Job = null;
 			check.Equal( null, world.Paste( new Vector3( 0f, 0f, 600f ) ), "a paste over the server-wide cap is taken" );
 			var queued = session.Job;
 			check.True( queued is not null && !queued.IsPrepared && queued.Roots.Count == 0, "but waits in line, nothing read yet" );
@@ -84,9 +87,9 @@ public static class BlueprintRateLimitsTests
 			policy.MaxRunningPastes = 0;
 			policy.PastePerTick = 1;
 			check.Equal( null, world.Paste( new Vector3( 0f, 0f, 1200f ) ), "with no cap a paste runs" );
-			session.Job = null;
-			driver.NewTick();
-			check.Equal( null, world.Paste( new Vector3( 0f, 0f, 1500f ) ), "and another" );
+			check.True( session.Job is { ReadObjects: 0 }, "the request reads nothing" );
+			driver.Enqueue( new BlueprintPasteJob( scene, null, session.Clip.Data,
+				new Transform( world.Base + Vector3.Up * 1500f ), true, true ) { OwnerId = other } );
 			driver.NewTick();
 			driver.StepPastes();
 			check.Equal( 2, BlueprintPasteDriver.Running( scene ), "two pastes run" );
@@ -96,7 +99,9 @@ public static class BlueprintRateLimitsTests
 		}
 		finally
 		{
-			world.Clean();
+			if ( first is not null ) world.Track( first.Roots );
+			try { world.Clean(); }
+			finally { BlueprintOwners.State().Simulated.Remove( other ); }
 		}
 
 		return check.Result();

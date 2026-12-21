@@ -6,7 +6,7 @@
     "Name": "circuit_physics_hoverball",
     "Position": "0,0,0",
     "Rotation": "0,0,0,1",
-    "Scale": "0.140625,0.140625,0.140625",
+    "Scale": "1,1,1",
     "Tags": "removable",
     "Enabled": true,
     "NetworkMode": 2,
@@ -19,16 +19,16 @@
         "__type": "Sandbox.ModelRenderer",
         "__guid": "29779a01-8c50-4780-828d-9969b8352c0d",
         "__enabled": true,
-        "Model": "models/dev/sphere.vmdl",
+        "Model": "circuit/field/hoverball.vmdl",
         "RenderType": "On",
-        "Tint": "0.815686,0.309804,0.247059,1"
+        "Tint": "1,1,1,1"
       },
       {
         "__type": "Sandbox.BoxCollider",
         "__guid": "9cd9b1a4-2d9f-4ad9-ae86-e50b9ab1cf1d",
         "__enabled": true,
         "Center": "0,0,0",
-        "Scale": "64,64,64",
+        "Scale": "6.86,8.08,8.08",
         "Static": false
       },
       {

@@ -17,10 +17,21 @@ public sealed class CircuitWireRegistryState
 	/// </summary>
 	public readonly Dictionary<Guid, GameObject> Objects = new();
 
+	// One registration per component. Allocate a set only for overlapping lifetimes.
+	public readonly Dictionary<Guid, CircuitComponent> Single = new();
+	public readonly Dictionary<Guid, HashSet<CircuitComponent>> Overlap = new();
+
 	/// <summary>
-	/// This machine's wire drawer (made once, when the first component registers).
+	/// Compact ids for bounded local Wire control visits. No frame callbacks or scene references.
 	/// </summary>
-	public CircuitWireDrawer Drawer;
+	public readonly List<Guid> Ids = new();
+	public readonly Dictionary<Guid, int> Index = new();
+	public readonly Dictionary<Guid, CircuitWireInk> Ink = new();
+	public int First;
+	public double ToolUntil;
+	public int CableSegments;
+	public int HeldSegments;
+	public double HeldTime;
 
 	public int Revision;
 }
@@ -42,19 +53,45 @@ public static class CircuitWireRegistry
 	/// </summary>
 	public static void Register( CircuitComponent component )
 	{
-		if ( component is null || !component.IsValid() ) return;
+		if ( component is null || !component.IsValid() || !component.Active ) return;
 
-		state.Objects[component.GameObject.Id] = component.GameObject;
+		var go = component.GameObject;
+		var id = go.Id;
+		if ( !state.Index.ContainsKey( id ) )
+		{
+			state.Index[id] = state.Ids.Count;
+			state.Ids.Add( id );
+		}
+		else if ( state.Objects.TryGetValue( id, out var prior ) && prior == go )
+		{
+			// Network refresh can enable the replacement before disabling its predecessor.
+			if ( state.Single.TryGetValue( id, out var first ) )
+			{
+				if ( first == component ) return;
+				var members = new HashSet<CircuitComponent>();
+				members.Add( first );
+				members.Add( component );
+				state.Overlap[id] = members;
+				state.Single.Remove( id );
+			}
+			else if ( state.Overlap.TryGetValue( id, out var active ) )
+			{
+				if ( !active.Add( component ) ) return;
+			}
+			else state.Single[id] = component; // Existing root from before a script reload.
+			// Only a distinct arrival invalidates the previous component's parsed paints.
+			state.Ink.Remove( id );
+			return;
+		}
+		state.Overlap.Remove( id );
+		state.Single[id] = component;
+		state.Ink.Remove( id );
+		state.Objects[id] = go;
 		state.Revision++;
-
-		// One drawer for the scene, made when the first component on this machine comes on. (On a
-		// dedicated server it is made too — hidden, unsaved and unnetworked — but its update
-		// returns at once: without a camera there is nothing to draw.)
-		if ( !state.Drawer.IsValid() ) state.Drawer = CircuitWireDrawer.Ensure( component.GameObject.Scene );
 	}
 
 	/// <summary>
-	/// Removes a component's object.
+	/// Removes the object only when its last registered component leaves.
 	/// </summary>
 	public static void Forget( CircuitComponent component )
 	{
@@ -62,8 +99,31 @@ public static class CircuitWireRegistry
 
 		// A replacement scene can register the same saved id before the old object leaves.
 		var go = component.GameObject;
-		if ( state.Objects.TryGetValue( go.Id, out var current ) && current == go && state.Objects.Remove( go.Id ) )
-			state.Revision++;
+		var id = go.Id;
+		if ( !state.Objects.TryGetValue( id, out var current ) || current != go ) return;
+		if ( state.Single.TryGetValue( id, out var first ) )
+		{
+			if ( first != component ) return;
+			state.Single.Remove( id );
+		}
+		else if ( state.Overlap.TryGetValue( id, out var members ) )
+		{
+			// Reuse this set across successive edits until the final member leaves.
+			if ( !members.Remove( component ) || members.Count != 0 ) return;
+			state.Overlap.Remove( id );
+		}
+		state.Objects.Remove( id );
+		state.Ink.Remove( id );
+		if ( state.Index.TryGetValue( id, out var index ) )
+		{
+			int last = state.Ids.Count - 1;
+			var moved = state.Ids[last];
+			state.Ids[index] = moved;
+			state.Index[moved] = index;
+			state.Ids.RemoveAt( last );
+			state.Index.Remove( id );
+		}
+		state.Revision++;
 	}
 
 	/// <summary>
@@ -78,7 +138,12 @@ public static class CircuitWireRegistry
 	public static void Clear()
 	{
 		state.Objects.Clear();
+		state.Single.Clear();
+		state.Overlap.Clear();
 		state.Revision++;
-		state.Drawer = null;
+		state.Ids.Clear();
+		state.Index.Clear();
+		state.Ink.Clear();
+		state.First = 0;
 	}
 }

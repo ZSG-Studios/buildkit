@@ -49,18 +49,41 @@ public sealed class CircuitPulseGate : CircuitComponent
 		return null;
 	}
 
+	public double EffectiveHz { get; private set; }
+
+	// Keep long intervals visible, without exposing float tick noise such as 25.000001 Hz.
+	public string Frequency => EffectiveHz.ToString( EffectiveHz < 1 ? "0.######" : "0.####",
+		System.Globalization.CultureInfo.InvariantCulture ) + " Hz";
+
+	public override string Describe() => Frequency + " | " + base.Describe();
+
+	public static string ReadFrequency( string readout )
+	{
+		if ( string.IsNullOrEmpty( readout ) ) return null;
+		var end = readout.IndexOf( " Hz | ", StringComparison.Ordinal );
+		if ( end < 1 || end + 6 >= readout.Length ) return null;
+		if ( !double.TryParse( readout.Substring( 0, end ), System.Globalization.NumberStyles.AllowDecimalPoint,
+			System.Globalization.CultureInfo.InvariantCulture, out var hz ) || !double.IsFinite( hz ) || hz < 0 ) return null;
+		return readout.Substring( 0, end + 3 );
+	}
+
 	protected override void Think( float delta )
 	{
 		if ( !Bool( "Run" ) )
 		{
 			waited = 0;
+			EffectiveHz = 0;
 			Set( "Out", false );
 			return;
 		}
 
+		if ( !float.IsFinite( delta ) || delta <= 0 ) return;
+		var period = Math.Max( Interval, 2.0 * delta );
+		EffectiveHz = 1.0 / period;
 		waited += delta;
-		var pulse = waited >= Interval - 0.0001;
-		if ( pulse ) waited = Math.Max( 0, waited - Interval );
+		var pulse = !Output( "Out" ).IsOn && waited >= period - 0.0001;
+		// An edge admitted just before the boundary still owes that fraction on the next cycle.
+		if ( pulse ) waited = (waited - period) % period;
 
 		Set( "Out", pulse );
 	}

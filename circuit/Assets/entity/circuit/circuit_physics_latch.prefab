@@ -6,7 +6,7 @@
     "Name": "circuit_physics_latch",
     "Position": "0,0,0",
     "Rotation": "0,0,0,1",
-    "Scale": "0.1,0.14,0.14",
+    "Scale": "1,1,1",
     "Tags": "removable",
     "Enabled": true,
     "NetworkMode": 2,
@@ -19,16 +19,16 @@
         "__type": "Sandbox.ModelRenderer",
         "__guid": "7bf2de20-e23f-47ed-bb51-2da45b6e4139",
         "__enabled": true,
-        "Model": "models/dev/box.vmdl",
+        "Model": "circuit/field/latch.vmdl",
         "RenderType": "On",
-        "Tint": "0.435294,0.682353,0.372549,1"
+        "Tint": "1,1,1,1"
       },
       {
         "__type": "Sandbox.BoxCollider",
         "__guid": "25e55d44-71c0-4730-8efc-0d79ff06e056",
         "__enabled": true,
         "Center": "0,0,0",
-        "Scale": "50,50,50",
+        "Scale": "3.38,7,7",
         "Static": false
       },
       {

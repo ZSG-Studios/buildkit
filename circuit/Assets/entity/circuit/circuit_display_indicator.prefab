@@ -6,7 +6,7 @@
     "Name": "circuit_display_indicator",
     "Position": "0,0,0",
     "Rotation": "0,0,0,1",
-    "Scale": "0.09375,0.09375,0.09375",
+    "Scale": "1,1,1",
     "Tags": "removable",
     "Enabled": true,
     "NetworkMode": 2,
@@ -19,16 +19,16 @@
         "__type": "Sandbox.ModelRenderer",
         "__guid": "e6a387c0-b92d-4463-988c-3e0a47304416",
         "__enabled": true,
-        "Model": "models/dev/sphere.vmdl",
+        "Model": "circuit/field/indicator.vmdl",
         "RenderType": "On",
-        "Tint": "0.862745,0.862745,0.862745,1"
+        "Tint": "1,1,1,1"
       },
       {
         "__type": "Sandbox.BoxCollider",
         "__guid": "7ff41c4c-c4eb-431a-8d5e-1b114a1fd89a",
         "__enabled": true,
         "Center": "0,0,0",
-        "Scale": "64,64,64",
+        "Scale": "2.8564,5.376,5.376",
         "Static": false
       },
       {

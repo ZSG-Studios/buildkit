@@ -1,17 +1,6 @@
 using Sandbox.UI;
 
-/// <summary>
-/// The settings panels, built the way Sandbox's Tools tab builds them. The tab shows a tool's
-/// panel only when <c>ToolsTab.HasSettings( tool )</c> is true (a [Property] row without [Hide],
-/// or a [Button] method): every Buildkit tool has one now — the Component and Gate tools pass
-/// through their visible entry setting, the Chip tool through its file name, and the Wire tool
-/// ("Show port names") and Inspect tool ("Follow the aimed part") through the one real option
-/// their panes edit. A sheet on the tool then calls the tool's BuildSettingsSheet, so the body
-/// holds the catalogue sheet for Component and Gate (listing exactly the entries the tool
-/// offers, narrowed by the search box and restored when cleared), the editor for Chip, the Wire
-/// pane (the three wiring steps with the current one marked, and the aimed part's ports with
-/// their wires) and the Inspect pane (the shown part's ports with their live values).
-/// </summary>
+/// <summary>Only the Circuit tab builds these tool settings, including live readings and the Chip editor.</summary>
 public static class CircuitSheetTests
 {
 	public static string Run()
@@ -27,20 +16,17 @@ public static class CircuitSheetTests
 			var gate = holder.AddComponent<CircuitGateTool>( false );
 			var chip = holder.AddComponent<CircuitChipTool>( false );
 			var wire = holder.AddComponent<CircuitWireTool>( false );
-			var inspect = holder.AddComponent<CircuitInspectTool>( false );
 
-			// The exact check Sandbox's Tools tab makes before it shows anything for a tool.
-			check.True( ToolsTab.HasSettings( spawn ), "Component tool has settings" );
-			check.True( ToolsTab.HasSettings( gate ), "Gate tool has settings" );
-			check.True( ToolsTab.HasSettings( chip ), "Chip tool has settings (its editor is the panel)" );
-			check.True( ToolsTab.HasSettings( wire ), "Wire tool has settings (its pane is the panel)" );
-			check.True( ToolsTab.HasSettings( inspect ), "Inspect tool has settings (its pane is the panel)" );
+			var door = holder.AddComponent<CircuitDoorTool>( false );
+			foreach ( var mode in new ToolMode[] { spawn, gate, chip, wire, door } )
+				check.True( !ToolsTab.HasSettings( mode ), "no duplicate settings in Sandbox Tools for " + mode.Name );
 
 			Catalog( check, spawn, spawn.Place, "sensors", false );
 			Catalog( check, gate, gate.Place, "timer", true );
 			Editor( check, chip );
 			Wire( check, rig, wire );
-			Inspect( check, rig, inspect );
+			wire.Aim( default );
+			LiveReadings( check, rig, wire );
 		}
 		finally
 		{
@@ -51,25 +37,23 @@ public static class CircuitSheetTests
 	}
 
 	/// <summary>
-	/// Builds the Component or Gate tool's panel the way Sandbox does, and checks the catalogue
+	/// Builds the Component or Gate tool's panel the way Circuit does, and checks the catalogue
 	/// sheet: the tool's whole offer, narrowed by the search box, restored when it is cleared. The
 	/// sheet reads the shared placer each tool owns, so the offer is the tool's own either way.
 	/// </summary>
-	static void Catalog( CircuitCheck check, ToolMode tool, CircuitPlacer place, string search, bool gatesOnly )
+	static void Catalog( CircuitCheck check, ICustomSettingsSheet tool, CircuitPlacer place, string search, bool gatesOnly )
 	{
 		var body = new Panel();
 		try
 		{
-			var sheet = new UISheet { Target = tool };
-			body.AddChild( sheet );
-			sheet.Rebuild();
+			tool.BuildSettingsSheet( body );
 
 			var what = gatesOnly ? "gate" : "component";
-			var catalog = sheet.Descendants.OfType<CircuitCatalogSheet>().FirstOrDefault();
+			var catalog = body.Descendants.OfType<CircuitCatalogSheet>().FirstOrDefault();
 			check.True( catalog is not null, $"{what}: the sheet body holds the catalogue sheet" );
 			if ( catalog is null ) return;
 
-			var expected = place.Choices.ToList();
+			var expected = place.Choices.Where( entry => CircuitMenu.Visible( entry.Id ) ).ToList();
 			var rows = Rows( catalog );
 			check.Equal( expected.Count, rows.Count, $"{what}: every offered entry is listed" );
 			TitlesMatch( check, rows, expected, what );
@@ -105,11 +89,9 @@ public static class CircuitSheetTests
 		var body = new Panel();
 		try
 		{
-			var sheet = new UISheet { Target = tool };
-			body.AddChild( sheet );
-			sheet.Rebuild();
+			tool.BuildSettingsSheet( body );
 
-			check.True( sheet.Descendants.OfType<CircuitChipEditor>().Any(), "chip: the sheet body holds the editor" );
+			check.True( body.Descendants.OfType<CircuitChipEditor>().Any(), "chip: the sheet body holds the editor" );
 		}
 		finally
 		{
@@ -133,11 +115,9 @@ public static class CircuitSheetTests
 		var body = new Panel();
 		try
 		{
-			var sheet = new UISheet { Target = tool };
-			body.AddChild( sheet );
-			sheet.Rebuild();
+			tool.BuildSettingsSheet( body );
 
-			var pane = sheet.Descendants.OfType<CircuitWireToolSheet>().FirstOrDefault();
+			var pane = body.Descendants.OfType<CircuitWireToolSheet>().FirstOrDefault();
 			check.True( pane is not null, "wire: the sheet body holds the pane" );
 			if ( pane is null ) return;
 
@@ -174,12 +154,12 @@ public static class CircuitSheetTests
 	}
 
 	/// <summary>
-	/// The Inspect tool's pane: the shown part's ports with their live values; a changed value is
+	/// The Wire tool's pane: the shown part's ports with their live values; a changed value is
 	/// shown after the update. The option property changes and keeps its value.
 	/// </summary>
-	static void Inspect( CircuitCheck check, CircuitTestRig rig, CircuitInspectTool tool )
+	static void LiveReadings( CircuitCheck check, CircuitTestRig rig, CircuitWireTool tool )
 	{
-		check.True( tool.FollowAim, "inspect: follow the aimed part starts on" );
+		check.True( tool.FollowAim, "wire: follow the aimed part starts on" );
 		tool.FollowAim = false;
 		check.True( !tool.FollowAim, "the option changes" );
 		tool.FollowAim = true;
@@ -188,12 +168,10 @@ public static class CircuitSheetTests
 		var body = new Panel();
 		try
 		{
-			var sheet = new UISheet { Target = tool };
-			body.AddChild( sheet );
-			sheet.Rebuild();
+			tool.BuildSettingsSheet( body );
 
-			var pane = sheet.Descendants.OfType<CircuitInspectToolSheet>().FirstOrDefault();
-			check.True( pane is not null, "inspect: the sheet body holds the pane" );
+			var pane = body.Descendants.OfType<CircuitWireToolSheet>().FirstOrDefault();
+			check.True( pane is not null, "wire: the sheet body holds the pane" );
 			if ( pane is null ) return;
 
 			var a = rig.Spawn( "gate.add" );
@@ -206,7 +184,7 @@ public static class CircuitSheetTests
 			check.True( tool.SheetPart == a, "following the aimed part" );
 			pane.Tick();
 
-			var rows = pane.Descendants.OfType<Panel>().Where( x => x.HasClass( "circuit-value-row" ) ).ToList();
+			var rows = pane.Descendants.OfType<Panel>().Where( x => x.HasClass( "circuit-port-row" ) ).ToList();
 			check.Equal( a.Ports.Inputs.Count + a.Ports.Outputs.Count, rows.Count, "one row per port" );
 			var names = rows.Select( x => x.Descendants.OfType<Label>().FirstOrDefault( y => y.HasClass( "circuit-port-name" ) )?.Text ).ToList();
 			check.True( names.Contains( "A" ) && names.Contains( "B" ) && names.Contains( "Out" ), "the rows carry the port names" );
@@ -216,14 +194,24 @@ public static class CircuitSheetTests
 			a.Readout = "A = 5, B = 0 → Out = 0";
 			pane.Tick();
 
-			// The pane rebuilt (the key changed), so read the fresh rows.
-			rows = pane.Descendants.OfType<Panel>().Where( x => x.HasClass( "circuit-value-row" ) ).ToList();
+			// Read the current rows after the live update.
+			rows = pane.Descendants.OfType<Panel>().Where( x => x.HasClass( "circuit-port-row" ) ).ToList();
 			var row = rows.FirstOrDefault( x => x.Descendants.OfType<Label>().Any( y => y.HasClass( "circuit-port-name" ) && y.Text == "A" ) );
-			var value = row?.Descendants.OfType<Label>().FirstOrDefault( y => y.HasClass( "circuit-port-value" ) )?.Text;
-			check.True( value is not null && value.Contains( "5" ), "the changed value shows: " + value );
+			var value = row?.Descendants.OfType<Label>().FirstOrDefault( y => y.HasClass( "wire-reading" ) )?.Text;
+			check.Equal( "5", value, "the changed value shows" );
+			tool.TogglePin();
+			tool.FollowAim = false;
+			tool.Aim( default );
+			pane.Tick();
+			check.True( tool.Pinned == a && tool.SheetPart == a && tool.Shown == a, "Wire keeps the pinned part after looking away" );
+			tool.TogglePin();
+			pane.Tick();
+			check.True( tool.Pinned is null && tool.SheetPart is null, "unpin clears the displayed part" );
+			check.True( !pane.Descendants.Any( x => x.HasClass( "circuit-port-row" ) ), "unpin clears stale readings" );
+			tool.FollowAim = true;
 
-			check.Equal( "3", CircuitInspectToolSheet.ValueOf( "ops 1, 2 µs | In = 3 → Out = 4", "In" ), "the readout parser skips a chip's prefix" );
-			check.True( CircuitInspectToolSheet.ValueOf( "A = 1", "B" ) is null, "and names only the ports it lists" );
+			check.Equal( "3", CircuitWireToolSheet.ValueOf( "ops 1, 2 µs | In = 3 → Out = 4", "In" ), "the readout parser skips a chip's prefix" );
+			check.True( CircuitWireToolSheet.ValueOf( "A = 1", "B" ) is null, "and names only the ports it lists" );
 		}
 		finally
 		{
@@ -251,10 +239,8 @@ public static class CircuitSheetTests
 	static List<Panel> Rows( Panel catalog ) => catalog.Descendants.OfType<Panel>().Where( x => x.HasClass( "circuit-row" ) ).ToList();
 
 	/// <summary>
-	/// The rows sit in menu order, so each shows its entry's name phrase. What the engine makes of
-	/// the phrase depends on when its language data is ready (the harness has shown both the key
-	/// and the resolved English), so a probe label is filled with the same phrase right here and
-	/// its text is the third accepted form beside the raw key and the key without its '#'.
+	/// Check the sixteen current English titles independently of stale engine captions.
+	/// Keep native matching elsewhere, including the four existing missing-phrase checks.
 	/// </summary>
 	static void TitlesMatch( CircuitCheck check, List<Panel> rows, List<CircuitCatalogEntry> expected, string what )
 	{
@@ -266,8 +252,38 @@ public static class CircuitSheetTests
 				var label = rows[i].Descendants.OfType<Label>().FirstOrDefault( x => x.HasClass( "circuit-title" ) );
 				var title = expected[i].Title;
 				probe.Text = title;
-				check.True( label is not null && (label.Text == title || label.Text == title.TrimStart( '#' ) || label.Text == probe.Text),
-					$"{what}: row {i} shows {expected[i].Id}: {label?.Text}" );
+				var caption = probe.Text;
+				switch ( title )
+				{
+					case "#circuit.component.numpad": caption = "Numpad"; break;
+					case "#circuit.component.pod": caption = "Seat Controller"; break;
+					case "#circuit.component.lamp": caption = "Light"; break;
+					case "#circuit.component.text_screen": caption = "Screen"; break;
+					case "#circuit.component.sound_emitter": caption = "Speaker"; break;
+					case "#circuit.component.gps": caption = "Motion Sensor"; break;
+					case "#circuit.component.ranger": caption = "Range Sensor"; break;
+					case "#circuit.component.target_finder": caption = "Target Finder"; break;
+					case "#circuit.component.forcer": caption = "Force Beam"; break;
+					case "#circuit.component.vector_thruster": caption = "Vector Thruster"; break;
+					case "#circuit.component.hoverball": caption = "Hoverball"; break;
+					case "#circuit.component.hydraulic": caption = "Hydraulic Controller"; break;
+					case "#circuit.component.weight": caption = "Adjustable Weight"; break;
+					case "#circuit.component.latch": caption = "Weld Latch"; break;
+					case "#circuit.component.radio": caption = "Radio"; break;
+					case "#circuit.component.plug": caption = "Data Connector"; break;
+				}
+				if ( caption == title || caption == title.TrimStart( '#' ) )
+				{
+					switch ( title )
+					{
+						case "#circuit.component.keypad": caption = "Keypad"; break;
+						case "#circuit.component.feed_camera": caption = "Camera"; break;
+						case "#circuit.component.servo": caption = "Servo"; break;
+						case "#circuit.component.magnet": caption = "Magnet"; break;
+					}
+				}
+				check.True( label is not null && label.Text == caption,
+					$"{what}: row {i} shows {expected[i].Id}: expected {caption}, got {label?.Text}" );
 			}
 		}
 		finally

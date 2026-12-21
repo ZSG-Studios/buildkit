@@ -1,0 +1,22 @@
+{
+  "Title": "Buildkit | Access",
+  "Type": "addon",
+  "Org": "local",
+  "OrgTitle": null,
+  "Ident": "access",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": "access/*\naccess/*/*\n*.csx\n*.lang\n*.prefab\n*.scss",
+  "PublishUsedAssetsOnly": false,
+  "PackageReferences": [],
+  "EditorReferences": null,
+  "Mounts": null,
+  "IsStandaloneOnly": false,
+  "AI": {
+    "EnableMcpCommunication": true
+  },
+  "Metadata": {
+    "ParentPackage": "facepunch.sandbox",
+    "WorkshopId": 3860442624
+  }
+}

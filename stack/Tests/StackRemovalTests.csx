@@ -33,6 +33,35 @@ public static class StackRemovalTests
 
 		try
 		{
+			// A second budget with the same window number cannot buy another immediate slice.
+			var reserved = new StackRemovalQueue();
+			var primary = new StackTickBudget { Name = "removal" };
+			var alternate = new StackTickBudget { Name = "removal" };
+			primary.Begin( 0, false );
+			alternate.Begin( 0, false );
+			check.True( reserved.TryBeginImmediate( primary, 2, 2 ), "reserve the full window" );
+			reserved.EndImmediate( primary, 0 );
+			for ( var attempt = 0; attempt < 2; attempt++ )
+			{
+				reserved.EndImmediate( primary, 1 );
+				check.Equal( 0, reserved.Step( alternate, 2 ), "an empty step cannot replace the reservation lane" );
+				check.True( !reserved.TryBeginImmediate( alternate, 2, 1 ), "alternate lane refused" );
+				check.True( !reserved.TryBeginImmediate( primary, 2, 1 ), "original cap still spent" );
+				alternate.Begin( 0, false );
+			}
+			check.True( !reserved.Draining && primary.Items == 1 && primary.Spent == 0 && alternate.Items == 0, "repeated ends and refusals have no cost" );
+			var waiting = Root( spawned, "reserved", 0 );
+			reserved.Take( new[] { waiting }, owner, alternate, 2 );
+			check.True( reserved.IsPending( waiting ) && !waiting.IsDestroyed, "alternate Take cannot drain the reserved window" );
+			primary.Begin( 0, false );
+			check.Equal( 1, reserved.Step( primary, 2 ), "next real window drains the root" );
+			check.True( !reserved.TryBeginImmediate( alternate, 2, 2 ), "queued work also binds its budget" );
+			check.True( reserved.TryBeginImmediate( primary, 2, 1 ), "exact remaining slot survives refusal" );
+			reserved.EndImmediate( primary, 0 );
+			reserved.Clear();
+			check.True( reserved.TryBeginImmediate( alternate, 2, 2 ), "replacement budget accepted after harness reset" );
+			reserved.EndImmediate( alternate, 0 );
+
 			// Take: NotSaved and inert at once, nothing destroyed on a catch-up step.
 			var a = Root( spawned, "a", 1 );
 			var b = Root( spawned, "b", 1 );
@@ -246,6 +275,8 @@ public static class StackRemovalTests
 			queue.Step( free, 64 );
 			check.True( kept.IsDestroyed && queue.PendingCount == 0 && queue.OwnerCount == 0, "and they are still removed" );
 
+			CheckStaleRemoval( check, spawned, owner );
+
 			// The hand-over cost: handing 1,000 roots over in ONE Take call costs a small, constant
 			// amount per root — NotSaved (about 1 µs), the disable (about 3.5 µs: the engine
 			// deactivating the body so nothing under the root renders, simulates or collides from
@@ -325,6 +356,58 @@ public static class StackRemovalTests
 			}
 		}
 		return check.Result();
+	}
+
+	static void CheckStaleRemoval( StackCheck check, List<GameObject> spawned, Guid owner )
+	{
+		var queue = new StackRemovalQueue();
+		var budget = new StackTickBudget { Name = "removal" };
+		var live = Root( spawned, "stale_control", 0 );
+		var stale = Root( spawned, "already_destroyed", 0 );
+		queue.Take( new[] { live, stale }, owner, null, 0 );
+		stale.Destroy();
+
+		var clock = StackClock.State();
+		var previous = clock.Override;
+		var now = 5000.0;
+		try
+		{
+			clock.Override = () => now += 0.25;
+			budget.Begin( 0.2, false );
+			check.Equal( 0, queue.Step( budget, 1 ), "stale entry spends time without reporting a destruction" );
+			check.Equal( 1, budget.Items, "the stale visit is charged" );
+			check.Equal( 0.25, budget.Spent, "the stale visit uses the time allowance" );
+			check.True( queue.PendingCount == 1 && queue.IsPending( live ) && !live.IsDestroyed,
+				"live root waits when removing the stale entry exhausts time" );
+			budget.Begin( 0.2, false );
+			check.Equal( 1, queue.Step( budget, 1 ), "the next window can destroy the remaining root" );
+			check.True( queue.PendingCount == 0 && queue.OwnerCount == 0, "no stale queue entries remain" );
+
+			var retry = Root( spawned, "retry", 0 );
+			queue.Take( new[] { retry }, owner, null, 0 );
+			budget.Begin( 0.2, false );
+			clock.Override = () => { throw new InvalidOperationException( "removal fixture clock" ); };
+			var failed = false;
+			try
+			{
+				queue.Step( budget, 1 );
+			}
+			catch ( Exception error )
+			{
+				failed = error.Message == "removal fixture clock";
+			}
+			check.True( failed && !queue.Draining && queue.PendingCount == 1 && queue.IsPending( retry ) && !retry.IsDestroyed,
+				"an interrupted visit leaves the root reachable and releases the drain guard" );
+			clock.Override = () => now += 0.25;
+			budget.Begin( 0.2, false );
+			check.Equal( 1, queue.Step( budget, 1 ), "retry destroys the retained root exactly once" );
+			check.True( queue.PendingCount == 0 && queue.OwnerCount == 0, "retry drains the pending set and owner ring" );
+		}
+		finally
+		{
+			clock.Override = previous;
+			queue.Clear();
+		}
 	}
 
 	// A root with a Rigidbody and 'children' children, each with its own Rigidbody.

@@ -6,7 +6,7 @@
     "Name": "circuit_display_text_screen",
     "Position": "0,0,0",
     "Rotation": "0,0,0,1",
-    "Scale": "0.06,0.44,0.32",
+    "Scale": "1,1,1",
     "Tags": "removable",
     "Enabled": true,
     "NetworkMode": 2,
@@ -19,16 +19,16 @@
         "__type": "Sandbox.ModelRenderer",
         "__guid": "c5d45497-4b5b-47ef-a1eb-33114742fce6",
         "__enabled": true,
-        "Model": "models/dev/box.vmdl",
+        "Model": "circuit/field/monitor.vmdl",
         "RenderType": "On",
-        "Tint": "0.113725,0.121569,0.133333,1"
+        "Tint": "1,1,1,1"
       },
       {
         "__type": "Sandbox.BoxCollider",
         "__guid": "e75d4d68-81ed-46e8-a92f-5cdaebbb232a",
         "__enabled": true,
         "Center": "0,0,0",
-        "Scale": "50,50,50",
+        "Scale": "1.5,41,23.5",
         "Static": false
       },
       {

@@ -21,6 +21,37 @@ using System.Text.Json.Nodes;
 /// </summary>
 public sealed class BlueprintClusters
 {
+	// A completed graph belongs to one immutable BlueprintData.Objects array. A cache
+	// created before the format check was installed cannot vouch for any of its roots.
+	JsonArray checkedRoots;
+	// Internal walk revision, independent of the on-disk Circuit format.
+	const int WalkRevision = 3;
+	int checkedVersion;
+	int refusedCap;
+	readonly HashSet<string> required = new();
+	public bool UnsupportedCircuit { get; private set; }
+	public bool HasCircuit { get; private set; }
+
+	public bool Matches( JsonArray roots )
+	{
+		if ( checkedRoots != roots || checkedVersion != WalkRevision ) return false;
+		if ( !TooBig ) return true;
+		// This walk stopped counting at the first oversized root. A relaxed cap needs
+		// a fresh walk, including format checks on the roots it never reached.
+		var cap = BlueprintPolicy.Current().MaxGroupObjects;
+		return cap > 0 && cap <= refusedCap;
+	}
+
+	// Cache the distinct, schema-approved names only. An addon may have been
+	// unloaded since a previous paste. Never create an object to test registration.
+	public bool Available()
+	{
+		if ( !HasCircuit ) return true;
+		foreach ( var name in required )
+			if ( Game.TypeLibrary.GetType<Component>( name ) is null ) return false;
+		return true;
+	}
+
 	readonly List<List<string>> references = new();
 	readonly Dictionary<string, int> owner = new();
 	readonly HashSet<string> seen = new();
@@ -61,7 +92,11 @@ public sealed class BlueprintClusters
 	/// The objects, children included, the largest component holds: the most one read of this blueprint
 	/// costs. Only meaningful once <see cref="IsComplete"/> and not <see cref="TooBig"/>.
 	/// </summary>
-	public int Largest => Groups.Count == 0 ? 0 : Groups.Max( x => x.Sum( i => Sizes[i] ) );
+	public int Largest => largest > 0 || Groups.Count == 0 ? largest : Groups.Max( x => x.Sum( i => Sizes[i] ) );
+
+	// A completed graph retained across reload may predate this field. In that case
+	// the getter above still computes the original bound rather than trusting zero.
+	int largest;
 
 	/// <summary>
 	/// True when a root alone (with every child under it) held more than <see cref="GroupCap"/> objects:
@@ -96,6 +131,11 @@ public sealed class BlueprintClusters
 	public bool Step( JsonArray roots, BlueprintPasteDriver driver, int maxRoots = 0 )
 	{
 		if ( IsComplete ) return true;
+		if ( Walked == 0 )
+		{
+			checkedRoots = roots;
+			checkedVersion = WalkRevision;
+		}
 
 		var count = roots?.Count ?? 0;
 		var left = maxRoots <= 0 ? int.MaxValue : maxRoots;
@@ -109,6 +149,7 @@ public sealed class BlueprintClusters
 			var size = root is null ? 0 : CountObjects( root, GroupCap );
 			if ( GroupCap > 0 && size > GroupCap )
 			{
+				refusedCap = GroupCap;
 				TooBig = true;
 				IsComplete = true;
 				return true;
@@ -122,6 +163,15 @@ public sealed class BlueprintClusters
 			references.Add( referenced );
 			left--;
 			if ( root is null ) continue;
+
+			var status = BlueprintCircuitFormat.Check( root, required );
+			if ( status < 0 )
+			{
+				UnsupportedCircuit = true;
+				IsComplete = true;
+				return true;
+			}
+			if ( status > 0 ) HasCircuit = true;
 
 			var defined = new List<string>();
 			Walk( root, defined, referenced );
@@ -210,6 +260,9 @@ public sealed class BlueprintClusters
 					if ( low[v] == index[v] )
 					{
 						var group = new List<int>();
+						// The completed graph is shared across turns and pastes. Record its
+						// actual size here, not a decision about the current policy cap.
+						var objects = 0;
 						int w;
 						do
 						{
@@ -217,11 +270,13 @@ public sealed class BlueprintClusters
 							stack.RemoveAt( stack.Count - 1 );
 							onStack[w] = false;
 							group.Add( w );
+							objects += Sizes[w];
 						}
 						while ( w != v );
 
 						group.Sort();
 						Groups.Add( group );
+						largest = Math.Max( largest, objects );
 					}
 
 					// The two call stacks are parallel: drop one frame from both, by the same index.

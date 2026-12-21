@@ -102,8 +102,10 @@ public static class CircuitChipStringLib
 	{
 		if ( !double.IsFinite( times ) || times < 1 || text.Length == 0 ) return "";
 
-		var count = (long)Math.Floor( times );
-		runtime.SpendText( text.Length * count );
+		var count = Math.Floor( times );
+		var limit = runtime.Policy.MaxStringLength;
+		// Reject oversized results through SpendText before narrowing or multiplying the count.
+		runtime.SpendText( count > limit / text.Length ? (long)limit + 1 : text.Length * (long)count );
 		return string.Concat( Enumerable.Repeat( text, (int)count ) );
 	}
 

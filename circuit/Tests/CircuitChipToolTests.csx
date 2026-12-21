@@ -1,7 +1,7 @@
 /// <summary>
 /// The chip tool's host RPCs for the local player: uploads arrive in ordered chunks; Upload
 /// places an owned, tracked, undoable chip running the program (or reprograms the chip it hits,
-/// keeping wires that still fit); Check reports errors without changing anything; Copy sends a
+/// keeping wires only with identical ports); Check reports errors without changing anything; Copy sends a
 /// chip's program back to the editor; Reset restarts a halted chip. Refusals (cancelled action,
 /// errors, missing or damaged upload, too big, chip limit, nothing there)
 /// change nothing and post nothing.
@@ -68,7 +68,7 @@ public static class CircuitChipToolTests
 			check.Equal( 0, listener.Posted, "a cancelled upload posts nothing" );
 			listener.Cancel = false;
 
-			// Placing a chip.
+			// Place the authored Chip and keep its renderer through reprogramming.
 			Send( tool, packed, 1 );
 			tool.Upload( point );
 			check.Equal( 1, listener.Posted, "an upload posts one tool action" );
@@ -80,21 +80,37 @@ public static class CircuitChipToolTests
 			check.Equal( 7.0, chip is null ? -1 : CircuitTestRig.Number( chip ), "running the program" );
 			check.Equal( null, tool.Refusal, "the tool hears it worked" );
 			if ( chip is null ) return check.Result();
+			var housing = go.GetComponent<ModelRenderer>();
+			var body = CircuitLooks.Find( "chip" )?.Model();
+			check.True( body is not null && !body.IsError && body.Name == "circuit/field/chip.vmdl" &&
+				housing.IsValid() && housing.Model == body, "upload uses the authored Chip housing" );
 
 			// Reprogramming keeps wires that still fit.
 			var reader = rig.Circuit.Spawn( "gate.negate" );
+			Ownable.Set( reader.GameObject, Connection.Local );
 			rig.Circuit.Wire( chip, "Out", reader, "A" );
 			rig.Run( 1 );
 			check.Equal( -7.0, CircuitTestRig.Number( reader ), "wired" );
 			var chipPoint = new ToolMode.SelectionPoint { GameObject = go, LocalTransform = new Transform() };
-			Send( tool, new CircuitChipBundle { Source = "@outputs Out Extra\nOut = 9" }.Pack(), 1 );
+			Send( tool, new CircuitChipBundle { Source = "@outputs Out\nOut = 9" }.Pack(), 1 );
 			tool.Upload( chipPoint );
 			rig.Run( 1 );
 			check.Equal( 2, listener.Posted, "reprogramming posts" );
+			check.True( body is not null && housing.IsValid() && go.GetComponent<ModelRenderer>() == housing && housing.Model == body, "reprogramming preserves the housing" );
 			check.True( reader.WireInto( "A" )?.Source == chip, "the wire survives the new program" );
 			check.Equal( -9.0, CircuitTestRig.Number( reader ), "and carries the new value" );
+			Send( tool, new CircuitChipBundle { Source = "@outputs Out Extra\nOut = 9" }.Pack(), 1 );
+			tool.Upload( chipPoint );
+			check.True( reader.WireInto( "A" )?.Source == chip && chip.Ports.FindOutput( "Extra" ) is null, "layout preview preserves program and wiring" );
+			Send( tool, new CircuitChipBundle { Source = "@outputs Out Extra\nOut = 9" }.Pack(), 1 );
+			tool.Upload( chipPoint );
+			rig.Run( 1 );
+			check.True( reader.WireInto( "A" ) is null, "confirmed layout change clears compatible wire" );
 			check.True( chip.Ports.FindOutput( "Extra" ) is not null, "new ports appear" );
 
+			Send( tool, new CircuitChipBundle { Source = "@outputs Out:string\nOut = \"x\"" }.Pack(), 1 );
+			tool.Upload( chipPoint );
+			check.Equal( "circuit.refuse.chip_layout", tool.Refusal, "confirm layout changes even without wires" );
 			Send( tool, new CircuitChipBundle { Source = "@outputs Out:string\nOut = \"x\"" }.Pack(), 1 );
 			tool.Upload( chipPoint );
 			rig.Run( 1 );
@@ -106,9 +122,12 @@ public static class CircuitChipToolTests
 			tool.Copy( chipPoint );
 			check.Equal( "@outputs Out:string\nOut = \"x\"", tool.Source, "Copy puts the chip's program in the editor" );
 			check.True( tool.CopiedIncludes.ContainsKey( "lib" ), "with its includes" );
-			check.Equal( 4, listener.Posted, "Copy posts" );
+			check.Equal( 5, listener.Posted, "Copy posts" );
 
 			// Reset.
+			Send( tool, new CircuitChipBundle { Source = "@persist R\nR++\nif (R > 1) { error(\"twice\") }\ninterval(20)" }.Pack(), 1 );
+			tool.Upload( chipPoint );
+			check.Equal( "circuit.refuse.chip_layout", tool.Refusal, "confirm layout changes even without wires" );
 			Send( tool, new CircuitChipBundle { Source = "@persist R\nR++\nif (R > 1) { error(\"twice\") }\ninterval(20)" }.Pack(), 1 );
 			tool.Upload( chipPoint );
 			rig.Run( 2 );

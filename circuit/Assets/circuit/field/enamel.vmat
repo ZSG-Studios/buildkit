@@ -1,0 +1,11 @@
+Layer0
+{
+ shader "standard.vfx"
+ TextureColor "circuit/field/paint.png"
+ TextureNormal "materials/default/default_normal.tga"
+ TextureAmbientOcclusion "materials/default/default_ao.tga"
+ g_flModelTintAmount "0.000"
+ TextureRoughness "circuit/field/rough.png"
+ F_METALNESS_TEXTURE "1"
+ TextureMetalness "circuit/field/metal.png"
+}

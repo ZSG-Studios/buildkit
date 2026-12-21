@@ -5,14 +5,17 @@
 public sealed class StackRequest
 {
 	/// <summary>
-	/// The most copies a request can carry before the policy is even asked.
+	/// Player tool ceiling. Trusted host jobs retain their independent policy limit.
 	/// </summary>
-	public const int MaxCount = 1000;
+	public const int MaxCount = 10;
 
 	/// <summary>
-	/// The largest offset on any axis, in units.
+	/// Per-axis hard limit shared by preset normalization, placement preview and host RPC.
 	/// </summary>
-	public const float MaxOffset = 4096f;
+	public const float MaxOffset = 512f;
+	public const float MaxAngle = 180f;
+	public const float MaxMoveGrid = 32f;
+	public const float MaxTurnGrid = 90f;
 
 	/// <summary>
 	/// How many copies to place, at least 1.
@@ -68,8 +71,8 @@ public sealed class StackRequest
 			{
 				Direction = direction >= 0 && direction <= (int)StackDirection.Right ? (StackDirection)direction : StackDirection.Up,
 				Space = space == (int)StackSpace.World ? StackSpace.World : StackSpace.Prop,
-				Offset = new Vector3( ClampOffset( offset.x ), ClampOffset( offset.y ), ClampOffset( offset.z ) ),
-				Rotation = new Angles( ClampAngle( rotation.pitch ), ClampAngle( rotation.yaw ), ClampAngle( rotation.roll ) ),
+				Offset = StackOffsetGrid.Move( offset, 0f ),
+				Rotation = StackOffsetGrid.Rotate( rotation, 0f ),
 				RotatePerItem = rotatePerItem
 			},
 			Freeze = freeze,
@@ -81,7 +84,5 @@ public sealed class StackRequest
 		};
 	}
 
-	static float ClampOffset( float value ) => float.IsFinite( value ) ? Math.Clamp( value, -MaxOffset, MaxOffset ) : 0f;
-
-	static float ClampAngle( float value ) => float.IsFinite( value ) ? Math.Clamp( value, -360f, 360f ) : 0f;
+	public static int PlayerLimit( int policyLimit ) => policyLimit > 0 ? Math.Min( policyLimit, MaxCount ) : MaxCount;
 }

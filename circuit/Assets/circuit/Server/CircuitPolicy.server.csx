@@ -63,17 +63,23 @@ public sealed class CircuitPolicySettings
 	public float RemovalMsPerTick { get; set; } = 0.5f;
 
 	/// <summary>
-	/// The most objects the removal queue destroys in one fixed step, counting descendants and
+	/// Shared object cap for queued removals and native resets per step, counting descendants and
 	/// ManualLink partners (the first root of a step always goes). It bounds the network destroys the
 	/// time lane can't see: a destroy's real work lands at the start of the next frame. 0 or less: no cap.
 	/// </summary>
 	public int RemoveObjectsPerTick { get; set; } = 64;
 
 	/// <summary>
-	/// The most objects Circuit destroys in one call; a bigger batch (a chip's holograms) goes to the
+	/// The most hologram objects Circuit destroys in one call. A bigger batch goes to the
 	/// removal queue instead, and so does every hologram a chip deletes past this many in one tick.
 	/// </summary>
 	public int ImmediateRoots { get; set; } = 8;
+
+	/// <summary>
+	/// Safety ceiling of 16 native pairs per confirmed edit. Each pair spends two removal objects.
+	/// A full Chip has eight native inputs and eight native outputs. Zero or less disables resets involving native pairs.
+	/// </summary>
+	public int MaxNativeResetPairs { get; set; } = 16;
 
 	/// <summary>
 	/// Circuit's grouping lane: how many milliseconds per fixed step ensuring group pairs (at most
@@ -94,30 +100,6 @@ public sealed class CircuitPolicySettings
 	/// wire pair, which old Blueprint copies and saves expect; true keeps the object count down.
 	/// </summary>
 	public bool GroupByJoints { get; set; } = true;
-
-	/// <summary>
-	/// The migration lane (a Bulk lane): how many milliseconds per fixed step converting legacy
-	/// link-pair wires (format 0) to data wires (format 1) may take. Skipped on catch-up steps.
-	/// 0 or less: no time limit.
-	/// </summary>
-	public float MigrationMsPerTick { get; set; } = 0.5f;
-
-	/// <summary>
-	/// The most legacy wires one fixed step migrates (migrated or pruned).
-	/// </summary>
-	public int MigrationsPerTick { get; set; } = 32;
-
-	/// <summary>
-	/// Whether legacy wires are migrated to data wires at all. False keeps every legacy wire on its
-	/// own link pair and beam (the old build's object count).
-	/// </summary>
-	public bool MigrateLegacyWires { get; set; } = true;
-
-	/// <summary>
-	/// How long (real seconds) a component's root must have been attached before its wires
-	/// migrate, so a paste or a moving build isn't picked apart while it settles.
-	/// </summary>
-	public float MigrateAfterSeconds { get; set; } = 5;
 
 	/// <summary>
 	/// The most wire-undo tokens one player may have. A token past it is destroyed (its wires
@@ -148,8 +130,8 @@ public sealed class CircuitPolicySettings
 	public int MaxReadoutChars { get; set; } = 256;
 
 	/// <summary>
-	/// How many times per second one player may change which component they watch (the inspect
-	/// and wire tools ask while they aim). 0 or less: no limit.
+	/// Maximum changes per second to the component a player watches in Wire.
+	/// Zero or a negative value removes the limit.
 	/// </summary>
 	public int ReadoutWatchesPerSecond { get; set; } = 10;
 
@@ -212,13 +194,10 @@ public sealed class CircuitPolicySettings
 		RemovalMsPerTick = fresh.RemovalMsPerTick;
 		RemoveObjectsPerTick = fresh.RemoveObjectsPerTick;
 		ImmediateRoots = fresh.ImmediateRoots;
+		MaxNativeResetPairs = fresh.MaxNativeResetPairs;
 		GroupMsPerTick = fresh.GroupMsPerTick;
 		GroupChecksPerTick = fresh.GroupChecksPerTick;
 		GroupByJoints = fresh.GroupByJoints;
-		MigrationMsPerTick = fresh.MigrationMsPerTick;
-		MigrationsPerTick = fresh.MigrationsPerTick;
-		MigrateLegacyWires = fresh.MigrateLegacyWires;
-		MigrateAfterSeconds = fresh.MigrateAfterSeconds;
 		MaxWireUndosPerPlayer = fresh.MaxWireUndosPerPlayer;
 		MaxMembersPerChannel = fresh.MaxMembersPerChannel;
 		MaxWiresPerComponent = fresh.MaxWiresPerComponent;

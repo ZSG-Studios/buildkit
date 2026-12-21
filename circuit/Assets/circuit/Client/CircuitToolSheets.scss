@@ -1,155 +1,359 @@
-// The Wire and Inspect tools' settings panes. Colours and sizes come from Sandbox's theme only.
+// Wire settings and live readings. Colours and sizes come from Sandbox's theme only.
 @import "/UI/Theme.scss";
 
-.circuit-sheet-help
+@mixin component-theme
 {
-	flex-direction: column;
-	width: 100%;
-	flex-shrink: 0;
-	gap: $hud-radius-sm;
-	font-size: $ui-settings-font;
-	color: $ui-text;
-
-	.inspect-hint
+	.circuit-sheet-help
 	{
-		white-space: normal;
-		padding: 8px;
-		background-color: $ui-well;
-		border-radius: $ui-menu-radius;
-		color: $ui-text;
-	}
-
-	.circuit-port-row, .circuit-value-row
-	{
-		flex-wrap: wrap;
+		flex-direction: column;
+		width: 100%;
 		flex-shrink: 0;
-	}
-
-	.circuit-section
-	{
-		@include ui-section-header;
-	}
-
-	// The three steps of wiring; the current one is marked with the accent.
-	.circuit-step
-	{
-		flex-direction: row;
-		align-items: center;
 		gap: $hud-radius-sm;
-		padding: 0px $hud-radius-sm;
-		min-height: $ui-menu-control-height;
-		border: 1px solid transparent;
-		border-radius: $ui-menu-radius;
-		opacity: 0.82;
+		font-size: $ui-settings-font;
+		color: $ui-text;
 
-		.circuit-step-num
+		.circuit-port-row
 		{
-			color: $ui-text-muted;
+			flex-wrap: wrap;
+			flex-shrink: 0;
 		}
 
-		.circuit-step-text
+		// The stock utility tab can be transparent directly over the sky.
+		&.motion-sheet
+		{
+			background-color: $ui-well;
+			border-radius: $ui-menu-radius;
+
+			.circuit-section
+			{
+				color: $ui-text-strong;
+				background-color: $ui-control-bg;
+				padding-left: $hud-radius-sm;
+				padding-right: $hud-radius-sm;
+			}
+
+			.circuit-port-row
+			{
+				.circuit-port-kind, .circuit-port-arrow, .circuit-end-port { color: $ui-text-label; }
+				.wire-reading { color: $ui-text-strong; }
+			}
+
+			.circuit-port-row.wire
+			{
+				background-color: $ui-popup-bg;
+			}
+		}
+
+		.motion-reading
+		{
+			max-width: 100%;
+			min-width: 0;
+			white-space: normal;
+		}
+
+		.pulse-frequency
+		{
+			width: 100%;
+			flex-shrink: 0;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: $hud-radius-sm;
+			padding: $hud-radius-sm;
+			border-radius: $ui-menu-radius;
+			background-color: $ui-well;
+
+			.pulse-frequency-title { flex-grow: 1; white-space: normal; }
+			.pulse-frequency-value { flex-shrink: 0; color: $ui-text-strong; font-weight: 700; }
+		}
+
+		.circuit-section
+		{
+			@include ui-section-header;
+		}
+
+		.wire-line, .wire-names
+		{
+			flex-direction: row;
+			align-items: center;
+			gap: $hud-radius-sm;
+			width: 100%;
+			flex-shrink: 0;
+			justify-content: space-between;
+		}
+
+		.wire-value, .port-direction { color: $ui-text-muted; }
+
+		.wire-swatch, .wire-names
+		{
+			align-items: center;
+			height: $ui-menu-control-height;
+			border-radius: $ui-menu-radius;
+			border: 1px solid transparent;
+			background-color: $ui-well;
+			cursor: pointer;
+			pointer-events: all;
+			&:hover { background-color: $ui-hover-fill; }
+			&.wire-selected { border-color: $color-accent; }
+		}
+
+		.wire-swatch
 		{
 			flex-grow: 1;
+			flex-basis: 0;
+			min-width: 0;
+			justify-content: center;
+			padding: $hud-radius-sm;
+			.wire-check
+			{
+				position: absolute;
+				opacity: 0;
+				background-color: $ui-well;
+				border-radius: 50%;
+				color: $ui-text-strong;
+				pointer-events: none;
+			}
+			&.wire-selected .wire-check { opacity: 1; }
 		}
 
-		&.on
+		.wire-names
 		{
-			opacity: 1;
-			border-color: $color-accent;
+			justify-content: flex-start;
+			padding: 0 $hud-radius-sm;
+			.wire-toggle { color: $ui-sidebar-heading-text; }
+		}
+
+		.wire-pigment
+		{
+			width: 100%;
+			height: 100%;
+			border-radius: $hud-radius-sm;
+			pointer-events: none;
+		}
+
+		// The three steps of wiring; the current one is marked with the accent.
+		.circuit-step
+		{
+			flex-direction: row;
+			align-items: center;
+			gap: $hud-radius-sm;
+			padding: 0px $hud-radius-sm;
+			min-height: $ui-menu-control-height;
+			border: 1px solid transparent;
+			border-radius: $ui-menu-radius;
+			opacity: 0.82;
 
 			.circuit-step-num
 			{
-				color: $color-accent;
+				color: $ui-text-muted;
+			}
+
+			.circuit-step-text
+			{
+				white-space: normal;
+				min-width: 0;
+				flex-grow: 1;
+			}
+
+			&.on
+			{
+				opacity: 1;
+				border-color: $color-accent;
+
+				.circuit-step-num
+				{
+					color: $ui-sidebar-heading-text;
+				}
+			}
+		}
+
+		// One port of the displayed part: its name, its kind, then where its wires go.
+		.circuit-port-row
+		{
+			flex-direction: row;
+			align-items: center;
+			gap: $hud-radius-sm;
+			padding: 0px $hud-radius-sm;
+			min-height: $ui-menu-control-height;
+			border: 1px solid transparent;
+			border-radius: $ui-menu-radius;
+
+			&.wire
+			{
+				background-color: $ui-hover-fill;
+			}
+
+			&.pending
+			{
+				border-color: $color-accent;
+			}
+
+			.circuit-port-name
+			{
+				min-width: 0;
+				white-space: normal;
+				color: $ui-text-strong;
+			}
+
+			.circuit-port-kind
+			{
+				color: $ui-text-muted;
+			}
+
+			.circuit-port-ends
+			{
+				color: $ui-text-muted;
+				flex-grow: 1;
+				text-align: right;
+			}
+
+			.circuit-port-arrow
+			{
+				color: $ui-text-muted;
+			}
+
+			.circuit-end-part
+			{
+				flex-grow: 1;
+				text-align: right;
+			}
+
+			.circuit-end-port
+			{
+				color: $ui-text-muted;
 			}
 		}
 	}
 
-	// One port of the aimed part: its name, its kind, then where its wires go.
-	.circuit-port-row
+	// The full cell is selectable. All pointer handling stays with the tool ray.
+	.wire-float
 	{
+		width: 100%;
+		height: 100%;
 		flex-direction: row;
-		align-items: center;
-		gap: $hud-radius-sm;
-		padding: 0px $hud-radius-sm;
-		min-height: $ui-menu-control-height;
-		border: 1px solid transparent;
-		border-radius: $ui-menu-radius;
+		pointer-events: none;
+		color: $ui-text-strong;
+		font-size: $ui-settings-font;
+		font-weight: 600;
 
-		&.wire
+		.wire-column
 		{
-			background-color: $ui-hover-fill;
-		}
-
-		&.pending
-		{
-			border-color: $color-accent;
-		}
-
-		.circuit-port-name
-		{
-			min-width: 42px;
-			color: $ui-text-strong;
-		}
-
-		.circuit-port-kind
-		{
-			color: $ui-text-muted;
-		}
-
-		.circuit-port-ends
-		{
-			color: $ui-text-muted;
+			flex-direction: column;
 			flex-grow: 1;
-			text-align: right;
+			flex-basis: 0;
+			min-width: 0;
 		}
 
-		.circuit-port-arrow
+		.wire-cell
 		{
-			color: $ui-text-muted;
+			width: 100%;
+			padding: 1%;
+			flex-shrink: 0;
 		}
 
-		.circuit-end-part
+		.wire-card
 		{
-			flex-grow: 1;
-			text-align: right;
-		}
+			width: 100%;
+			height: 100%;
+			flex-direction: row;
+			align-items: center;
+			gap: $hud-radius-sm;
+			padding: 0 $hud-radius-sm;
+			border-radius: $ui-menu-radius;
+			background-color: $ui-well;
+			border: 1px solid $ui-text-muted;
 
-		.circuit-end-port
-		{
-			color: $ui-text-muted;
+			&.incompatible { opacity: 0.55; }
+			&.compatible { border-color: $ui-text-strong; }
+			&.hot
+			{
+				opacity: 1;
+				border-color: $color-accent;
+				@include ui-selected( $ui-catalog-selected-bg );
+			}
+
+			.wire-signal
+			{
+				width: 4%;
+				height: 55%;
+				flex-shrink: 0;
+				border-radius: $hud-radius-sm;
+			}
+
+			.wire-direction
+			{
+				flex-shrink: 0;
+				color: $ui-text-muted;
+				font-size: 0.78em;
+				font-weight: 700;
+			}
+			&.hot .wire-direction, &.hot .wire-linked { color: $ui-selected-text; }
+			.wire-port-id
+			{
+				flex-grow: 1;
+				min-width: 0;
+				white-space: nowrap;
+				text-overflow: ellipsis;
+				&.long-id { font-size: 0.82em; }
+			}
+			.wire-linked
+			{
+				opacity: 0;
+				color: $ui-sidebar-heading-text;
+				flex-shrink: 0;
+			}
+			&.linked .wire-linked { opacity: 1; }
 		}
+		&.compact .wire-port-id { opacity: 0; }
 	}
 
-	// One port of the inspected part: name, kind, live value.
-	.circuit-value-row
+	.circuit-sheet-help
 	{
-		flex-direction: row;
-		align-items: center;
-		gap: $hud-radius-sm;
-		padding: 0px $hud-radius-sm;
-		min-height: $ui-menu-control-height;
-		border-radius: $ui-menu-radius;
-
-		&.output
+		.batch-actions, .batch-target
 		{
-			background-color: $ui-hover-fill;
+			width: 100%;
+			flex-shrink: 0;
+			gap: $hud-radius-sm;
 		}
-
-		.circuit-port-name
+		.batch-actions
 		{
-			min-width: 42px;
+			flex-wrap: wrap;
+			.wire-choice { flex-grow: 1; justify-content: center; }
+		}
+		.batch-target
+		{
+			flex-direction: column;
+			padding: $hud-radius-sm;
+			border: 1px solid $ui-well;
+			border-radius: $ui-menu-radius;
+		}
+		.batch-title { flex-grow: 1; min-width: 0; color: $ui-text-strong; }
+		.batch-count, .batch-index { color: $ui-sidebar-heading-text; font-weight: 700; }
+		.batch-remove
+		{
+			min-width: $ui-menu-control-height;
+			justify-content: center;
+			color: $ui-text;
+		}
+		.batch-limit, .batch-stale
+		{
+			flex-shrink: 0;
+			white-space: normal;
+			padding: $hud-radius-sm;
+			background-color: $ui-well;
+			border-left: 2px solid $color-accent;
 			color: $ui-text-strong;
 		}
-
-		.circuit-port-kind
+		.wire-names.batch-apply
 		{
-			color: $ui-text-muted;
-		}
-
-		.circuit-port-value
-		{
-			flex-grow: 1;
-			text-align: right;
+			height: auto;
+			min-height: $ui-menu-control-height;
+			flex-wrap: wrap;
+			@include ui-selected( $ui-catalog-selected-bg );
+			border-color: $color-accent;
+			.batch-count, .wire-toggle { color: $ui-selected-text; }
+			&:hover { border-color: $ui-text-strong; }
 		}
 	}
 }
+
+@import "/UI/Theme/Apply.scss";

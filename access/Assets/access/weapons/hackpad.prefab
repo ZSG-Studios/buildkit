@@ -1,0 +1,101 @@
+{
+  "RootObject": {
+    "__guid": "e10b0c0c-b0fe-4f26-8cf5-7f71143214a2",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "hackpad",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "1,1,1",
+    "Tags": "",
+    "Enabled": true,
+    "NetworkMode": 2,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 1,
+    "Components": [
+      {
+        "__type": "AccessHackpadWeapon",
+        "__guid": "f7aeea59-4e93-4f83-9a05-9c4f30a464dc",
+        "__enabled": true,
+        "DisplayName": "#access.weapon.hackpad.name",
+        "PreferredSlot": 5,
+        "SlotOrder": 3,
+        "HoldBone": "hold_r",
+        "HoldType": "pistol",
+        "Handedness": "Right",
+        "UsesAmmo": false,
+        "UsesClips": false,
+        "AutoReload": false,
+        "UsableByNpcs": false,
+        "PrimaryAutomatic": true,
+        "SecondaryAutomatic": false,
+        "StartingAmmo": 0,
+        "DroppedGameObject": {
+          "_type": "gameobject",
+          "go": "d56e6af8-5afa-4735-afef-af7a9e68a33b"
+        },
+        "WorldModelPrefab": {
+          "_type": "gameobject",
+          "prefab": "access/weapons/hackpad_wm.prefab"
+        },
+        "ViewModelPrefab": {
+          "_type": "gameobject",
+          "prefab": "access/weapons/hackpad_vm.prefab"
+        }
+      },
+      {
+        "__type": "Sandbox.BoxCollider",
+        "__guid": "8cccafec-8366-42af-81e1-b8812d194e46",
+        "__enabled": true,
+        "Center": "-0.023,0,0.67",
+        "Scale": "1.25,4.4,8.34",
+        "Static": false
+      },
+      {
+        "__type": "Sandbox.Rigidbody",
+        "__guid": "5826bd30-0d9b-4851-a02a-41d705ace87e",
+        "__enabled": true,
+        "Gravity": true,
+        "MotionEnabled": true
+      }
+    ],
+    "Children": [
+      {
+        "__guid": "d56e6af8-5afa-4735-afef-af7a9e68a33b",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "hackpad_dropped",
+        "Position": "0,0,0",
+        "Rotation": "0,0,0,1",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [
+          {
+            "__type": "Sandbox.ModelRenderer",
+            "__guid": "4cae5450-4a12-4c36-9ae9-7ede5f40c1fd",
+            "__enabled": true,
+            "Model": "access/field/hackpad.vmdl",
+            "RenderType": "On",
+            "Tint": "1,1,1,1"
+          }
+        ],
+        "Children": []
+      }
+    ]
+  },
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "ResourceVersion": 2,
+  "__references": [],
+  "__version": 2
+}

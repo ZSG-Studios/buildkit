@@ -13,6 +13,7 @@ public sealed class CircuitChipMachine
 {
 	CircuitValue[] lastInputs;
 	bool executing;
+	bool obsolete;
 	readonly bool handlesTick;
 	readonly bool handlesChat;
 	readonly List<string> timerNames = new();
@@ -342,10 +343,33 @@ public sealed class CircuitChipMachine
 	/// </summary>
 	public bool HandlesRemoved => Code.Handles( "removed" );
 
+	/// <summary>
+	/// Checks the originating program before dispatch or a queued scripted reset.
+	/// Slot layouts can change across compiler edits. Only explicit recovery may restart it.
+	/// </summary>
+	public bool CurrentProgram()
+	{
+		if ( obsolete ) return false;
+		var probe = Code.Current;
+		if ( probe is not null )
+		{
+			try { if ( probe() ) return true; }
+			catch ( Exception ex )
+			{
+				if ( !ex.Message.StartsWith( "The script closure is no longer current.", StringComparison.Ordinal ) ) throw;
+			}
+		}
+
+		obsolete = true;
+		Runtime.Halt( "Code changed. Aim the Expression Chip tool here and press Reload." );
+		return false;
+	}
+
 	bool Execute( System.Func<CircuitChipFrame, int> body, int slots, object[] args )
 	{
 		var r = Runtime;
 		if ( Halted || executing || body is null || !Chip.IsValid() ) return false;
+		if ( !CurrentProgram() ) return false;
 
 		executing = true;
 		LoadInputs();

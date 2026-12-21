@@ -38,7 +38,18 @@ public static class AlignPolicyTests
 
 		// The documented defaults.
 		check.Equal( 32, policy.MaxConstructs, "32 constructs" );
-		check.Near( 4608f, policy.MaxReach, 0.0001f, "4608 reach" );
+		check.Near( 1024f, policy.MaxReach, 0.0001f, "1024 reach" );
+		check.Equal( 512f, policy.MaxMoveDistance, "one action displacement" );
+		check.Equal( 512f, policy.MaxOffset, "per-axis offset" );
+		policy.MaxOffset = 4096f;
+		check.Equal( 512f, policy.OffsetCap, "permissive policy cannot expand player offsets" );
+		policy.MaxOffset = float.NaN;
+		check.Equal( 0f, policy.OffsetCap, "non-finite offset cap fails closed" );
+		check.Equal( 64f, policy.MaxGrid, "snap spacing" );
+		check.True( !policy.InReach( new Vector3( float.NaN, 0, 0 ), Vector3.Zero ), "invalid eye refused" );
+		policy.MaxReach = 4f;
+		check.True( !policy.InReach( Vector3.Zero, Vector3.Forward * 5f ), "stricter reach wins" );
+		policy.Reset();
 		check.Equal( 128, policy.MaxUndoMarkers, "128 undo markers" );
 		check.Equal( 4096, policy.MaxUndoMarkersTotal, "4096 undo markers server-wide" );
 		check.Equal( 10, policy.MaxRequestsPerSecond, "10 requests per second" );

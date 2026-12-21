@@ -6,7 +6,7 @@
     "Name": "circuit_display_sound",
     "Position": "0,0,0",
     "Rotation": "0,0,0,1",
-    "Scale": "0.12,0.24,0.24",
+    "Scale": "1,1,1",
     "Tags": "removable",
     "Enabled": true,
     "NetworkMode": 2,
@@ -19,16 +19,16 @@
         "__type": "Sandbox.ModelRenderer",
         "__guid": "c6a8df08-4411-46e8-8836-de0bfd9ac13b",
         "__enabled": true,
-        "Model": "models/dev/box.vmdl",
+        "Model": "circuit/field/sound_emitter.vmdl",
         "RenderType": "On",
-        "Tint": "0.180392,0.196078,0.219608,1"
+        "Tint": "1,1,1,1"
       },
       {
         "__type": "Sandbox.BoxCollider",
         "__guid": "55d8ddb1-94af-4508-b496-8a94abe1506a",
         "__enabled": true,
         "Center": "0,0,0",
-        "Scale": "50,50,50",
+        "Scale": "3.2,10,10",
         "Static": false
       },
       {

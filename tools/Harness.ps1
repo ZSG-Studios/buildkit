@@ -1,15 +1,6 @@
-<#
-.SYNOPSIS
-Shared helpers for driving the harness editor. Dot-source it: . "$PSScriptRoot/Harness.ps1"
-
-.DESCRIPTION
-The harness editor (sbox-cli --project harness) is one shared test bench. Only one check or
-test run may drive it at a time, so every run takes harness/.lock first (created exclusively,
-holding the caller's name) and waits while someone else holds it.
-#>
-
+# Single shared Buildkit Play editor and test lock.
 $script:BuildkitRoot = Split-Path -Parent $PSScriptRoot
-$script:HarnessFolder = Join-Path $script:BuildkitRoot 'harness'
+$script:HarnessFolder = Join-Path $script:BuildkitRoot 'play'
 $script:HarnessLock = Join-Path $script:HarnessFolder '.lock'
 
 function Get-SboxCli {
@@ -43,69 +34,58 @@ function Enter-Harness( [string] $Owner = 'check', [int] $TimeoutSeconds = 900 )
 	}
 }
 
-# The harness editor's process, or $null. Matched by its command line so other editors
-# (another project's) are never touched.
+function Confirm-MainProject {
+	$branch = git -C $script:BuildkitRoot branch --show-current
+	$primary = (git -C $script:BuildkitRoot worktree list --porcelain | Select-Object -First 1)
+	if ( $branch -ne 'main' -or $primary -ne ('worktree ' + $script:BuildkitRoot.Replace('\','/')) ) {
+		throw 'Buildkit Play requires the main branch in the primary checkout.'
+	}
+}
+
 function Get-HarnessProcess {
-	Get-CimInstance Win32_Process -Filter "Name = 'sbox-dev.exe'" |
-		Where-Object { $_.CommandLine -like '*harness.sbproj*' -and $_.CommandLine -like "*$script:BuildkitRoot*" } |
-		ForEach-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue } |
-		Select-Object -First 1
+	$project = Join-Path $script:HarnessFolder 'play.sbproj'
+	$instances = @( Get-CimInstance Win32_Process -Filter "Name = 'sbox-dev.exe'" )
+	$matched = @( $instances | Where-Object {
+		$_.CommandLine.Replace('/','\').IndexOf( $project, [StringComparison]::OrdinalIgnoreCase ) -ge 0
+	} )
+	if ( $matched.Count -gt 1 -or ( !$matched.Count -and $instances.Count ) ) {
+		throw 'Another editor is open. No additional editor will be launched.'
+	}
+	if ( $matched.Count ) { return Get-Process -Id $matched[0].ProcessId -ErrorAction Stop }
 }
 
-# Keeps the harness editor from crowding the PC: below-normal priority, and only the upper half
-# of the CPU cores, so the cores Windows and the user's apps favour stay free even while it compiles.
-function Set-HarnessLimits( $process ) {
-	try { if ( $process.PriorityClass -ne 'BelowNormal' ) { $process.PriorityClass = 'BelowNormal' } } catch {}
-	try {
-		$cores = [Environment]::ProcessorCount
-		if ( $cores -ge 4 -and $cores -le 62 ) {
-			$all = ( [long]1 -shl $cores ) - 1
-			$low = ( [long]1 -shl [int]( $cores / 2 ) ) - 1
-			$mask = [IntPtr]( $all -bxor $low )
-			if ( $process.ProcessorAffinity -ne $mask ) { $process.ProcessorAffinity = $mask }
-		}
-	} catch {}
-}
-
-# Starts the harness editor minimized at below-normal priority, so it never takes focus or
-# starves the rest of the PC, and waits until it answers. Call it only while holding the lock.
-function Start-HarnessEditor {
+function Start-HarnessEditor( [switch] $Interactive ) {
+	Confirm-MainProject
+	if ( Get-HarnessProcess ) { return }
 	$engine = Split-Path -Parent ( Split-Path -Parent ( Split-Path -Parent ( Get-SboxCli ) ) )
-	$project = Join-Path $script:HarnessFolder 'harness.sbproj'
-	$process = Start-Process -FilePath ( Join-Path $engine 'sbox-dev.exe' ) -ArgumentList @( '-project', "`"$project`"", '-mcp' ) -WindowStyle Minimized -PassThru
-	Start-Sleep -Seconds 5
-	Set-HarnessLimits $process
-	Wait-HarnessEditor
+	$project = Join-Path $script:HarnessFolder 'play.sbproj'
+	$style = if ( $Interactive ) { 'Normal' } else { 'Hidden' }
+	Start-Process -FilePath ( Join-Path $engine 'sbox-dev.exe' ) -ArgumentList @( '-project', "`"$project`"", '-mcp' ) -WindowStyle $style
 }
 
-# Waits until the harness editor answers (it takes a few minutes to load after starting).
+# Waits until the Buildkit Play editor answers (it takes a few minutes to load after starting).
 function Wait-HarnessEditor {
 	$cli = Get-SboxCli
 	Push-Location $script:HarnessFolder
 	try {
 		for ( $i = 0; $i -lt 60; $i++ ) {
-			& $cli --call editor_status *> $null
+			& $cli --connect $script:HarnessFolder --call editor_status *> $null
 			if ( $LASTEXITCODE -eq 0 ) { return }
 			Start-Sleep -Seconds 10
 		}
-		throw 'The harness editor did not answer within 10 minutes.'
+		throw 'The Buildkit Play editor did not answer within 10 minutes.'
 	}
 	finally { Pop-Location }
 }
 
-# Script loading in the editor leaks a little memory on every run. Before a run, while holding
-# the lock: start the editor if it is gone, and restart it if it has grown past the limit.
-function Confirm-HarnessEditor( [int] $MaxMemoryMB = 6144 ) {
-	$process = Get-HarnessProcess
-	if ( $process -and ( $process.PrivateMemorySize64 / 1MB ) -gt $MaxMemoryMB ) {
-		Write-Host "Harness editor uses $( [int]( $process.PrivateMemorySize64 / 1MB ) ) MB; restarting it."
-		Stop-Process -Id $process.Id -Force
-		Start-Sleep -Seconds 5
-		$process = $null
-	}
-	if ( -not $process ) { Start-HarnessEditor; return }
-	Set-HarnessLimits $process
-	Wait-HarnessEditor
+function Confirm-HarnessEditor {
+	& ( Join-Path $PSScriptRoot 'Open-Play.ps1' ) -NoLaunch
+	Confirm-MainProject
+	$project = Join-Path $script:HarnessFolder 'play.sbproj'
+	$editors = @( & ( Get-SboxCli ) --list | ConvertFrom-Json | ForEach-Object { $_ } |
+		Where-Object { $_.kind -eq 'editor' -and $_.project -eq $project } )
+	if ( $editors.Count -ne 1 ) { throw "Expected one running Buildkit Play editor for $project." }
+	$script:HarnessEditorId = $editors[0].pid
 }
 
 # The editor console's current position. Pass it to Get-HarnessConsoleProblems after a run.
@@ -115,10 +95,8 @@ function Get-HarnessConsoleCursor {
 	return 0
 }
 
-# Engine noise that isn't ours: hot-reload bookkeeping, frame-time and stall reports. Also our
-# own stylesheets: the harness mounts no addon, so they can't be found here (Check.ps1 checks
-# their paths statically instead).
-$script:ConsoleNoise = @( '^\[hotload/', '^\[engine/ToolsStallMonitor\]', '^\[Generic\] Warn: Borealis\.Vulkan:', '^\[Generic\] Warn: HotloadObjectIndex took ', '^\[Generic\] Warn: Error opening stylesheet: /(circuit|blueprint|stack|align)/' )
+# Missing Buildkit styles are errors in the shared Play project.
+$script:ConsoleNoise = @( '^\[hotload/', '^\[engine/ToolsStallMonitor\]', '^\[Generic\] Warn: Borealis\.Vulkan:', '^\[Generic\] Warn: HotloadObjectIndex took ' )
 
 # Every warning and error logged since $Since, except engine noise, as distinct message texts
 # (first line, with its first indented detail line). A run holds the lock, so they are its own.
@@ -144,7 +122,7 @@ function Exit-Harness {
 	Remove-Item -LiteralPath $script:HarnessLock -ErrorAction SilentlyContinue
 }
 
-# Calls one sbox-cli tool on the harness editor. Returns the raw output; throws on failure.
+# Calls one sbox-cli tool on the Buildkit Play editor. Returns the raw output; throws on failure.
 function Invoke-HarnessTool( [string] $Tool, [hashtable] $Arguments = $null ) {
 	$cli = Get-SboxCli
 	Push-Location $script:HarnessFolder
@@ -157,17 +135,17 @@ function Invoke-HarnessTool( [string] $Tool, [hashtable] $Arguments = $null ) {
 				if ( $PSVersionTable.PSVersion -lt [version]'7.3' -or $PSNativeCommandArgumentPassing -eq 'Legacy' ) {
 					$json = $json.Replace( '"', '\"' )
 				}
-				$output = & $cli --call $Tool $json 2>&1
+				$output = & $cli --connect $script:HarnessEditorId --call $Tool $json 2>&1
 			}
 			else {
-				$output = & $cli --call $Tool 2>&1
+				$output = & $cli --connect $script:HarnessEditorId --call $Tool 2>&1
 			}
 			if ( $LASTEXITCODE -eq 0 ) { break }
 			if ( "$output" -notmatch 'No running editor|timeout|timed out' ) { break }
 			Start-Sleep -Seconds 20
 		}
 		if ( $LASTEXITCODE -ne 0 ) {
-			throw "sbox-cli $Tool failed (is the harness editor open? sbox-cli --project harness): $output"
+			throw "sbox-cli $Tool failed (is the Buildkit Play editor open? tools/Open-Play.ps1): $output"
 		}
 		return ( $output | Out-String )
 	}
@@ -178,9 +156,6 @@ function Invoke-HarnessTool( [string] $Tool, [hashtable] $Arguments = $null ) {
 function Invoke-HarnessScript( [string] $BodyFile, [hashtable] $Replace = @{} ) {
 	$body = Get-Content $BodyFile -Raw
 	foreach ( $key in $Replace.Keys ) { $body = $body.Replace( "__${key}__", $Replace[$key] ) }
-	# Sandbox's own scripts, which the bodies keep loaded (see CompileScripts.cs).
-	$engine = Split-Path -Parent ( Split-Path -Parent ( Split-Path -Parent ( Get-SboxCli ) ) )
-	$body = $body.Replace( '__SANDBOX__', ( Join-Path $engine 'addons\sandbox\Assets' ) )
 	$path = Join-Path ( [IO.Path]::GetTempPath() ) ( 'buildkit-' + [guid]::NewGuid() + '.cs' )
 	[IO.File]::WriteAllText( $path, $body, [Text.UTF8Encoding]::new( $false ) )
 	try {

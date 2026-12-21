@@ -93,10 +93,16 @@ public static class CircuitCatalog
 		new( "input.numpad", "#circuit.component.numpad", Inputs, "dialpad", factory.CreateNumpadInput ),
 		new( "input.numpad_output", "#circuit.component.numpad_output", Inputs, "keyboard", factory.CreateNumpadOutput ),
 		new( "input.pod", "#circuit.component.pod", Inputs, "sports_esports", factory.CreatePodController ),
-		new( "input.camera", "#circuit.component.camera", Inputs, "videocam", factory.CreateCameraController ),
+		new( "control.fading_door", "#circuit.component.fading_door", Inputs, "door_front", factory.CreateFadingDoor ),
+		new( "input.keypad", "#circuit.component.keypad", Inputs, "dialpad", factory.CreateKeypad ),
+		new( "display.camera", "#circuit.component.feed_camera", Displays, "videocam", factory.CreateFeedCamera ),
+		new( "display.monitor", "#circuit.component.monitor", Displays, "monitor", factory.CreateMonitor ),
 		new( "display.lamp", "#circuit.component.lamp", Displays, "lightbulb", factory.CreateLamp ),
 		new( "display.indicator", "#circuit.component.indicator", Displays, "emoji_objects", factory.CreateIndicator ),
 		new( "display.text_screen", "#circuit.component.text_screen", Displays, "text_fields", factory.CreateTextScreen ),
+		new( "display.gauge", "#circuit.component.gauge", Displays, "text_fields", factory.CreateMeterScreen ),
+		new( "display.progress", "#circuit.component.progress", Displays, "text_fields", factory.CreateMeterScreen ),
+		new( "display.graph", "#circuit.component.graph", Displays, "text_fields", factory.CreateMeterScreen ),
 		new( "display.digital_screen", "#circuit.component.digital_screen", Displays, "grid_on", factory.CreateDigitalScreen ),
 		new( "display.console_screen", "#circuit.component.console_screen", Displays, "terminal", factory.CreateConsoleScreen ),
 		new( "display.sound_emitter", "#circuit.component.sound_emitter", Displays, "volume_up", factory.CreateSoundEmitter ),
@@ -109,6 +115,8 @@ public static class CircuitCatalog
 		new( "physics.vector_thruster", "#circuit.component.vector_thruster", Physics, "rocket_launch", factory.CreateVectorThruster ),
 		new( "physics.hoverball", "#circuit.component.hoverball", Physics, "flight", factory.CreateHoverball ),
 		new( "physics.hydraulic", "#circuit.component.hydraulic", Physics, "unfold_more", factory.CreateHydraulicController ),
+		new( "physics.servo", "#circuit.component.servo", Physics, "rotate_right", factory.CreateServo ),
+		new( "physics.magnet", "#circuit.component.magnet", Physics, "attractions", factory.CreateMagnet ),
 		new( "physics.weight", "#circuit.component.weight", Physics, "fitness_center", factory.CreateWeight ),
 		new( "physics.latch", "#circuit.component.latch", Physics, "link", factory.CreateWeldLatch ),
 		new( "comms.radio", "#circuit.component.radio", Comms, "settings_input_antenna", factory.CreateWirelessRadio ),
@@ -116,6 +124,8 @@ public static class CircuitCatalog
 		new( "comms.socket", "#circuit.component.socket", Comms, "electrical_services", factory.CreateDataSocket ),
 		new( "chip", "#circuit.chip.title", Chips, "developer_board", factory.CreateChipComponent ),
 	};
+
+	static readonly IReadOnlyList<CircuitCatalogEntry> builtins = entries.AsReadOnly();
 
 	// Search words for each entry and category: the English name the sheet shows, plus common
 	// synonyms. Search data only, never shown (scripts can't read translated titles).
@@ -130,11 +140,11 @@ public static class CircuitCatalog
 		[Trig] = "trigonometry trig angle",
 		[Vectors] = "vector vectors",
 		[Strings] = "string strings text",
-		[Inputs] = "input inputs controls",
-		[Displays] = "display displays output",
+		[Inputs] = "controls input inputs controls",
+		[Displays] = "media display displays output",
 		[Sensors] = "sensors sensor",
 		[Physics] = "physics",
-		[Comms] = "comms communication wireless",
+		[Comms] = "connections comms communication wireless",
 		[Chips] = "chips chip expression e2",
 		["gate.add"] = "add plus sum",
 		["gate.subtract"] = "subtract minus difference",
@@ -203,29 +213,34 @@ public static class CircuitCatalog
 		["gate.string_to_number"] = "text to number convert parse",
 		["input.button"] = "button press switch",
 		["input.constant"] = "constant value fixed",
-		["input.numpad"] = "numpad input keyboard key",
+		["input.numpad"] = "numpad input numpad output listen send keyboard key",
 		["input.numpad_output"] = "numpad output keyboard key",
-		["input.pod"] = "pod controller seat driver vehicle keys",
-		["input.camera"] = "camera controller view",
-		["display.lamp"] = "lamp light",
+		["input.pod"] = "pod controller seat controller driver vehicle keys",
+		["control.fading_door"] = "fading door fade existing owned prop apply attach access control security lock open close",
+		["input.keypad"] = "pin keypad code passcode access control security lock",
+		["display.camera"] = "cctv camera video screen feed surveillance security live",
+		["display.monitor"] = "cctv monitor cctv flatscreen flat screen flat panel tv television video feed surveillance security live display",
+		["display.lamp"] = "lamp light indicator level gradient colour color",
 		["display.indicator"] = "indicator light colour color",
-		["display.text_screen"] = "text screen display",
+		["display.text_screen"] = "screen text screen display gauge progress bar graph console screen lines pixels digital screen video monitor tv cctv monitor cctv flatscreen flat screen flat panel television",
 		["display.digital_screen"] = "digital screen pixels display",
 		["display.console_screen"] = "console screen lines display",
 		["display.sound_emitter"] = "sound emitter speaker audio",
-		["sensor.gps"] = "gps position location",
+		["sensor.gps"] = "motion sensor gps position location gyroscope rotation pitch roll yaw speedometer speed velocity",
 		["sensor.gyroscope"] = "gyroscope angle rotation",
 		["sensor.speedometer"] = "speedometer speed velocity",
-		["sensor.ranger"] = "ranger distance trace beam",
+		["sensor.ranger"] = "range sensor ranger distance trace beam",
 		["sensor.target_finder"] = "target finder nearest player prop",
-		["physics.forcer"] = "forcer push force",
+		["physics.forcer"] = "force beam forcer push pull force",
 		["physics.vector_thruster"] = "vector thruster thrust rocket",
 		["physics.hoverball"] = "hoverball controller hover height",
 		["physics.hydraulic"] = "hydraulic controller winch muscle length",
-		["physics.weight"] = "weight mass",
+		["physics.servo"] = "servo hinge steering angle rotation",
+		["physics.magnet"] = "magnet electromagnet pickup lifting crane",
+		["physics.weight"] = "adjustable weight mass",
 		["physics.latch"] = "weld latch nocollide",
 		["comms.radio"] = "wireless radio channel",
-		["comms.plug"] = "data plug",
+		["comms.plug"] = "data connector plug socket data plug data socket",
 		["comms.socket"] = "data socket",
 		["chip"] = "expression chip program code e2",
 	};
@@ -233,11 +248,21 @@ public static class CircuitCatalog
 	/// <summary>
 	/// The search words (English name and synonyms) of an entry id or category phrase, or "".
 	/// </summary>
-	public static string Words( string key ) => key is not null && words.TryGetValue( key, out var found ) ? found : "";
+	public static string Words( string key )
+	{
+		if ( key is null ) return "";
+		if ( words.TryGetValue( key, out var found ) ) return found;
+		var entry = CircuitExtensions.Find( key );
+		return entry is null ? "" : entry.Title + " " + entry.Category + " " + entry.Keywords;
+	}
+
+	/// <summary>Original entries only, in their original order.</summary>
+	public static IReadOnlyList<CircuitCatalogEntry> Builtins() => builtins;
+
 	/// <summary>
 	/// Every entry, in menu order.
 	/// </summary>
-	public static IReadOnlyList<CircuitCatalogEntry> All() => entries;
+	public static IReadOnlyList<CircuitCatalogEntry> All() => CircuitExtensions.Snapshot();
 
 	/// <summary>
 	/// The gates only, in menu order.
@@ -256,6 +281,6 @@ public static class CircuitCatalog
 			if ( string.Equals( entry.Id, id, StringComparison.Ordinal ) ) return entry;
 		}
 
-		return null;
+		return CircuitExtensions.Find( id );
 	}
 }

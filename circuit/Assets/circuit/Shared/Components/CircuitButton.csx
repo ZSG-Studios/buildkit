@@ -9,6 +9,9 @@ public sealed class CircuitButton : CircuitComponent, Component.IPressable
 	float onValue = 1;
 	float offValue;
 	bool toggle;
+	bool initialized;
+	readonly List<Guid> holders = new();
+	public override bool Thinks => true;
 
 	/// <summary>
 	/// Whether each press flips the button, rather than it being on only while held.
@@ -19,8 +22,13 @@ public sealed class CircuitButton : CircuitComponent, Component.IPressable
 		get => toggle;
 		set
 		{
+			if ( value == toggle ) return;
 			toggle = value;
-			if ( !toggle ) IsOn = false;
+			// IsOn can deserialize before Toggle. Only a subsequent host edit resets a latch.
+			if ( !Networking.IsHost || !initialized ) return;
+			if ( holders.Count > 0 ) CircuitHost.Hooks().Thinking?.Invoke( this, false );
+			holders.Clear();
+			IsOn = false;
 			Refresh();
 		}
 	}
@@ -93,6 +101,51 @@ public sealed class CircuitButton : CircuitComponent, Component.IPressable
 		Refresh();
 	}
 
+	GameObject cap;
+	float travel;
+	protected override void OnUpdate()
+	{
+		if ( !Scene.Camera.IsValid() || !CircuitField.Uses( GameObject, "button" ) ||
+			GameObject.GetComponent<ModelRenderer>()?.Model?.IsError != false ||
+			(cap.IsValid() && cap.GetComponent<ModelRenderer>()?.Model?.IsError != false) )
+		{
+			if ( cap.IsValid() ) cap.Destroy();
+			cap = null;
+			return;
+		}
+		if ( !cap.IsValid() )
+		{
+			if ( !CircuitField.Available( "button_cap" ) ) return;
+			var model = CircuitLooks.Model( CircuitField.Root + "button_cap.vmdl" );
+			if ( model is null || model.IsError ) return;
+			cap = new GameObject( true, "circuit_press_cap" );
+			cap.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked | GameObjectFlags.Hidden;
+			cap.NetworkMode = NetworkMode.Never;
+			cap.AddComponent<ModelRenderer>().Model = model;
+		}
+		travel += ( (IsOn ? 1f : 0f) - travel ) * Math.Clamp( Time.Delta * 18f, 0f, 1f );
+		cap.WorldTransform = new Transform( WorldTransform.PointToWorld( new Vector3( 0.84f - 0.34f * travel, 0, 0 ) ), WorldRotation, WorldScale );
+	}
+	protected override void OnEnabled()
+	{
+		// Attach may immediately emit Out. A saved Hold has no live pressers.
+		if ( Networking.IsHost )
+		{
+			initialized = true;
+			if ( !Toggle ) IsOn = false;
+		}
+		base.OnEnabled();
+		if ( Networking.IsHost ) CircuitHost.Hooks().Thinking?.Invoke( this, false );
+	}
+
+	protected override void OnDisabled()
+	{
+		holders.Clear();
+		if ( Networking.IsHost && !Toggle ) IsOn = false;
+		if ( cap.IsValid() ) cap.Destroy();
+		base.OnDisabled();
+	}
+
 	public bool CanPress( IPressable.Event e ) => true;
 
 	public bool Press( IPressable.Event e )
@@ -106,16 +159,41 @@ public sealed class CircuitButton : CircuitComponent, Component.IPressable
 	public void Release( IPressable.Event e ) => PushOnHost( false );
 
 	/// <summary>
-	/// A press or release from a player's machine. The host only takes it from a player whose pawn
-	/// is within MaxPressDistance of the button and who is under PressesPerSecond (the Press hook),
-	/// so nobody can work someone else's button from across the map or flood it.
+	/// The host checks reach and rate on press. Releasing only one's own hold must
+	/// still work after moving out of reach or consuming the last press allowance.
 	/// </summary>
 	[Rpc.Host]
-	public void PushOnHost( bool down )
-	{
-		var press = CircuitHost.Hooks().Press;
-		if ( press is not null && !press( this, Rpc.Caller ) ) return;
+	public void PushOnHost( bool down ) => PressFrom( Rpc.Caller, down );
 
-		Push( down );
+	public void PressFrom( Connection caller, bool down )
+	{
+		if ( !Networking.IsHost || caller is null || !Active ) return;
+		if ( !down )
+		{
+			if ( holders.Remove( caller.Id ) && holders.Count == 0 ) EndHold();
+			return;
+		}
+		var press = CircuitHost.Hooks().Press;
+		if ( press is null || !press( this, caller ) ) return;
+		if ( !Toggle )
+		{
+			if ( holders.Contains( caller.Id ) ) return;
+			holders.Add( caller.Id );
+			CircuitHost.Hooks().Thinking?.Invoke( this, true );
+		}
+		Push( true );
+	}
+
+	protected override void Think( float delta )
+	{
+		for ( int i = holders.Count - 1; i >= 0; i-- )
+			if ( Connection.Find( holders[i] ) is null ) holders.RemoveAt( i );
+		if ( holders.Count == 0 ) EndHold();
+	}
+
+	void EndHold()
+	{
+		CircuitHost.Hooks().Thinking?.Invoke( this, false );
+		if ( !Toggle && IsOn ) Push( false );
 	}
 }

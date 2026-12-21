@@ -117,6 +117,12 @@ public static class CircuitLimits
 	/// Why <paramref name="player"/> can't place another component now, or null. Counts the
 	/// spawn against their rate when it's allowed.
 	/// </summary>
+	public static string CheckEdit( Connection player )
+	{
+		if ( player is null ) return "circuit.refuse.unavailable";
+		return spawns.TryUse( player.Id, Time.NowDouble, CircuitPolicy.Current().SpawnsPerSecond ) ? null : "circuit.refuse.too_fast";
+	}
+
 	public static string CheckSpawn( Connection player )
 	{
 		if ( player is null ) return "circuit.refuse.unavailable";
@@ -191,7 +197,7 @@ public static class CircuitLimits
 		if ( IsPendingTarget( source ) ) return "circuit.refuse.no_target";
 		if ( caller is not null && !HasLiveOutgoing( source, output ) ) return "circuit.refuse.no_wire";
 
-		return CheckLink( caller ) ?? UnwireNow( source, output );
+		return CheckLink( caller ) ?? UnwireNow( caller, source, output );
 	}
 
 	/// <summary>
@@ -220,7 +226,7 @@ public static class CircuitLimits
 
 	// Removes every wire leaving source.output, through CircuitWiring (which releases group pairs
 	// and recounts), then evaluates once. The target list is copied first: removal mutates it.
-	static string UnwireNow( CircuitComponent source, string output )
+	static string UnwireNow( Connection caller, CircuitComponent source, string output )
 	{
 		var listeners = CircuitSystem.State().Listeners;
 		if ( !listeners.TryGetValue( source, out var targets ) ) return "circuit.refuse.no_wire";
@@ -228,8 +234,15 @@ public static class CircuitLimits
 		var fed = new List<CircuitComponent>();
 		foreach ( var target in targets )
 		{
-			if ( target.IsValid() && target.Wires.Any( x => x is not null && x.Source == source && string.Equals( x.Output, output, StringComparison.OrdinalIgnoreCase ) ) )
-				fed.Add( target );
+			if ( !target.IsValid() ) continue;
+			var found = false;
+			foreach ( var wire in target.Wires )
+			{
+				if ( wire is null || wire.Source != source || !string.Equals( wire.Output, output, StringComparison.OrdinalIgnoreCase ) ) continue;
+				if ( !CircuitWiring.CanRemove( caller, target, wire ) ) return "circuit.refuse.not_yours";
+				found = true;
+			}
+			if ( found ) fed.Add( target );
 		}
 
 		var removed = 0;
@@ -268,19 +281,23 @@ public static class CircuitLimits
 	}
 
 	/// <summary>
-	/// The Watch hook: <paramref name="viewer"/> watches <paramref name="target"/>'s readout from
-	/// now on, unless they changed what they watch too often this second (ReadoutWatchesPerSecond).
+	/// Only new watches spend ReadoutWatchesPerSecond. Releasing or failing to switch
+	/// stops the previous readout even when the window is full.
 	/// Only a component the viewer may see is watched (any, in Sandbox).
 	/// </summary>
 	public static void Watch( Connection viewer, CircuitComponent target )
 	{
 		if ( viewer is null ) return;
 
-		var watching = CircuitSystem.State().Watches.TryGetValue( viewer.Id, out var watch ) ? watch.Target : null;
-		if ( watching == target ) return;
-		if ( !watches.TryUse( viewer.Id, Time.NowDouble, CircuitPolicy.Current().ReadoutWatchesPerSecond ) ) return;
+		if ( !target.IsValid() )
+		{
+			CircuitSystem.Watch( viewer, null );
+			return;
+		}
 
-		CircuitSystem.Watch( viewer, target );
+		if ( CircuitSystem.State().Watches.TryGetValue( viewer.Id, out var watch ) && watch.Target == target ) return;
+		var admitted = watches.TryUse( viewer.Id, Time.NowDouble, CircuitPolicy.Current().ReadoutWatchesPerSecond );
+		CircuitSystem.Watch( viewer, admitted ? target : null );
 	}
 
 	/// <summary>

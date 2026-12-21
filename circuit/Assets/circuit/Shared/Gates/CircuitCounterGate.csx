@@ -8,6 +8,42 @@ public sealed class CircuitCounterGate : CircuitComponent
 	bool wasUp;
 	bool wasDown;
 	float step = 1;
+	int initialInputs;
+
+	/// <summary>
+	/// Active sources at copy time. Bits 1, 2 and 4 are Increment, Decrement and Reset.
+	/// </summary>
+	[Property, Hide]
+	public int ActiveInputs
+	{
+		get => ActiveInput( "Increment", 1 ) | ActiveInput( "Decrement", 2 ) | ActiveInput( "Reset", 4 );
+		set => initialInputs = value >= 0 && value <= 7 ? value : 0;
+	}
+
+	int ActiveInput( string input, int bit )
+	{
+		var wire = WireInto( input );
+		return wire is not null && wire.IsLive && wire.Source.Active ? bit : 0;
+	}
+
+	/// <summary>
+	/// Consume the copy hint once, never on re-enable.
+	/// </summary>
+	public int TakeInitialInputs()
+	{
+		var inputs = initialInputs;
+		initialInputs = 0;
+		return inputs;
+	}
+
+	/// <summary>
+	/// Consume only the interrupted directions, leaving live input history alone.
+	/// </summary>
+	public void DiscardInitialEdge( int inputs )
+	{
+		if ( (inputs & 1) != 0 ) wasUp = Increment;
+		if ( (inputs & 2) != 0 ) wasDown = Decrement;
+	}
 
 	/// <summary>
 	/// How much each count adds or takes away (-1000…1000).
@@ -57,10 +93,18 @@ public sealed class CircuitCounterGate : CircuitComponent
 		return null;
 	}
 
-	protected override void Evaluate()
+	protected override void Evaluate() => CountEdges( Increment, Decrement );
+
+	/// <summary>
+	/// The opposite direction may be a live or native input while a copied edge waits.
+	/// </summary>
+	public void EvaluateLiveInputs( int pending )
 	{
-		var up = Bool( "Increment" );
-		var down = Bool( "Decrement" );
+		CountEdges( (pending & 1) == 0 && Increment, (pending & 2) == 0 && Decrement );
+	}
+
+	void CountEdges( bool up, bool down )
+	{
 		var count = Output( "Count" ).Number;
 
 		if ( up && !wasUp ) count += Step;

@@ -38,7 +38,7 @@ public static class CircuitOwners
 	/// Name a player-created root from the host's owner, never from ownership data in a save.
 	/// Preserve custom labels and replace any prior SteamID64 prefixes on repeated copies.
 	/// </summary>
-	public static string HierarchyName( Connection owner, string name, string modelPath = null )
+	public static string HierarchyName( Connection owner, string name, string modelPath = null, GameObject root = null )
 	{
 		if ( owner is null ) return name;
 		var label = (name ?? "").Trim();
@@ -50,8 +50,20 @@ public static class CircuitOwners
 			label = label.Substring( 19 ).TrimStart();
 		}
 
-		if ( label.Length == 0 || label == "GameObject" || label == "Prop" || label == "prop" )
-			label = string.IsNullOrWhiteSpace( modelPath ) ? "Prop" : modelPath;
+		// Only these exact fixture defaults stand in for a model. A custom label may
+		// contain the same words. Look up the pasted root's own renderer only if needed.
+		var placeholder = label == "blueprint_test_prop" || label == "blueprint_test_loose";
+		if ( placeholder || label.Length == 0 || label == "GameObject" || label == "Prop" || label == "prop" )
+		{
+			if ( root.IsValid() )
+			{
+				modelPath = root.GetComponent<Prop>( true )?.Model?.Name;
+				if ( string.IsNullOrWhiteSpace( modelPath ) )
+					modelPath = root.GetComponent<ModelRenderer>( true )?.Model?.Name;
+			}
+			if ( !string.IsNullOrWhiteSpace( modelPath ) ) label = modelPath;
+			else if ( !placeholder ) label = "Prop";
+		}
 
 		if ( label.EndsWith( ".vmdl" ) || label.EndsWith( ".vmdl_c" ) )
 		{

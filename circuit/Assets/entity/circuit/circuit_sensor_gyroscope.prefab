@@ -6,7 +6,7 @@
     "Name": "circuit_sensor_gyroscope",
     "Position": "0,0,0",
     "Rotation": "0,0,0,1",
-    "Scale": "0.04,0.16,0.16",
+    "Scale": "1,1,1",
     "Tags": "removable",
     "Enabled": true,
     "NetworkMode": 2,
@@ -19,16 +19,16 @@
         "__type": "Sandbox.ModelRenderer",
         "__guid": "2feea1ca-aaaa-48a0-bd08-505f9e65826d",
         "__enabled": true,
-        "Model": "models/dev/box.vmdl",
+        "Model": "circuit/field/gyroscope.vmdl",
         "RenderType": "On",
-        "Tint": "0.498039,0.337255,0.788235,1"
+        "Tint": "1,1,1,1"
       },
       {
         "__type": "Sandbox.BoxCollider",
         "__guid": "0c032c42-eb1a-4bde-9d7a-706b85b2c6a8",
         "__enabled": true,
-        "Center": "0,0,0",
-        "Scale": "50,50,50",
+        "Center": "-0.004,0,0",
+        "Scale": "1.582,8,8",
         "Static": false
       },
       {

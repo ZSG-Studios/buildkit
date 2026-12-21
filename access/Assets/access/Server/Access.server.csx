@@ -1,0 +1,283 @@
+var accessServer = new AccessServer();
+AccessHooks.State().Step = accessServer.Step;
+
+/// <summary>Optional server installation. Only engine types cross the addon boundary.</summary>
+public sealed class AccessDoorBridge
+{
+	static readonly AccessDoorBridge state = new();
+	public static AccessDoorBridge State() => state;
+	public int Revision { get; private set; }
+	public System.Func<GameObject, Component> Resolve { get; private set; }
+	public System.Func<GameObject, bool, bool> Locked { get; private set; }
+	public System.Func<GameObject, GameObject, bool, bool> Allowed { get; private set; }
+	public System.Func<GameObject, GameObject, bool, bool> Unlock { get; private set; }
+	public System.Func<GameObject, string> Stamp { get; private set; }
+
+	public static void Install( System.Func<GameObject, Component> resolve,
+		System.Func<GameObject, bool, bool> locked,
+		System.Func<GameObject, GameObject, bool, bool> allowed,
+		System.Func<GameObject, GameObject, bool, bool> unlock,
+		System.Func<GameObject, string> stamp )
+	{
+		state.Revision++;
+		state.Resolve = resolve;
+		state.Locked = locked;
+		state.Allowed = allowed;
+		state.Unlock = unlock;
+		state.Stamp = stamp;
+	}
+}
+
+/// <summary>Per-caller one-second sliding window. Keep only recent timestamps, never engine objects.</summary>
+public sealed class AccessRate
+{
+	readonly Dictionary<Guid, List<double>> times = new();
+	readonly List<Guid> empty = new();
+	double lastSweep = double.NegativeInfinity;
+
+	static void Trim( List<double> row, double now )
+	{
+		while ( row.Count > 0 && (row[0] <= now - 1.0 || row[0] > now) ) row.RemoveAt( 0 );
+	}
+
+	public bool TryUse( Guid id, double now, int limit )
+	{
+		if ( now < lastSweep || now >= lastSweep + 1.0 )
+		{
+			lastSweep = now;
+			empty.Clear();
+			foreach ( var pair in times )
+			{
+				Trim( pair.Value, now );
+				if ( pair.Value.Count == 0 ) empty.Add( pair.Key );
+			}
+			foreach ( var key in empty ) times.Remove( key );
+		}
+		if ( !times.TryGetValue( id, out var row ) )
+		{
+			row = new List<double>();
+			times[id] = row;
+		}
+		Trim( row, now );
+		if ( row.Count >= limit ) return false;
+		row.Add( now );
+		return true;
+	}
+}
+
+/// <summary>One uninterrupted hold. Only the server supplies timestamps.</summary>
+public sealed class AccessHold
+{
+	public const double MaxGap = 0.4;
+	public const double PickSeconds = 3.0;
+	public const double HackSeconds = 5.0;
+
+	bool started, electronic, ended;
+	double first, last;
+
+	public void Cancel() => ended = true;
+
+	public bool Expired( double now ) => ended || !double.IsFinite( now ) ||
+		(started && (now < last || now > last + MaxGap));
+
+	public float Advance( double now, bool hack )
+	{
+		if ( Expired( now ) || (started && electronic != hack) )
+		{
+			Cancel();
+			return -1f;
+		}
+		if ( !started )
+		{
+			started = true;
+			first = now;
+			electronic = hack;
+		}
+		last = now;
+		var duration = electronic ? HackSeconds : PickSeconds;
+		if ( now < first + duration ) return Math.Clamp( (float)((now - first) / duration), 0.0001f, 0.9999f );
+		ended = true;
+		return 1f;
+	}
+}
+
+/// <summary>Identity only. An interrupted hold never retains a scene, pawn or door.</summary>
+public sealed class AccessAttempt
+{
+	public readonly AccessHold Hold = new();
+	public Guid PlayerId { get; set; }
+	public Guid WeaponId { get; set; }
+	public Guid RootId { get; set; }
+	public Guid DeviceId { get; set; }
+	public int Revision { get; set; }
+	public Guid AttributionId { get; set; }
+	public Guid OwnerId { get; set; }
+	public Guid NetworkOwnerId { get; set; }
+	public bool Mapped { get; set; }
+	public bool Claimed { get; set; }
+	public string Stamp { get; set; }
+}
+
+/// <summary>Only a held/released bit crosses the weapon boundary. Resolve the actual first hit on every step.</summary>
+public sealed class AccessServer
+{
+	public const float Reach = 96f;
+	readonly Dictionary<Guid, AccessAttempt> active = new();
+	readonly List<Guid> stale = new();
+	readonly AccessRate updates = new();
+	readonly AccessRate starts = new();
+	bool busy;
+
+	static bool Finite( Vector3 v ) => float.IsFinite( v.x ) && float.IsFinite( v.y ) && float.IsFinite( v.z );
+
+	public static bool InReach( Vector3 eye, Vector3 point ) =>
+		Finite( eye ) && Finite( point ) && eye.Distance( point ) <= Reach;
+
+	public float Step( BaseSandboxWeapon weapon, Connection caller, bool held )
+	{
+		if ( !Networking.IsHost || caller is null || caller.Id == Guid.Empty || busy ) return -1f;
+		var id = caller.Id;
+		active.TryGetValue( id, out var prior );
+		// A delayed holster or disable can arrive after another weapon has started a hold.
+		// Match by component identity even when the releasing weapon is no longer equipped.
+		if ( !held && (prior is null || !weapon.IsValid() || weapon.Id != prior.WeaponId) ) return 0f;
+
+		// Consume before callbacks so a refusal or exception cannot retain authorization.
+		active.Remove( id );
+		if ( !held )
+		{
+			prior?.Hold.Cancel();
+			return 0f;
+		}
+
+		busy = true;
+		try
+		{
+			var now = Time.NowDouble;
+			if ( !double.IsFinite( now ) || Connection.Find( id ) != caller || !updates.TryUse( id, now, 24 ) ||
+				!caller.Down( "attack1" ) || caller.Down( "reload" ) ) return -1f;
+			if ( prior is null )
+			{
+				stale.Clear();
+				foreach ( var pair in active )
+					if ( pair.Value.Hold.Expired( now ) || Connection.Find( pair.Key ) is null ) stale.Add( pair.Key );
+				foreach ( var key in stale ) active.Remove( key );
+				if ( !starts.TryUse( id, now, 10 ) )
+					return -1f;
+			}
+			return Advance( weapon, caller, now, prior );
+		}
+		catch
+		{
+			// External game hooks can throw even during the initial claim query.
+			// Never retry an action or leave progress available to a later heartbeat.
+			active.Remove( id );
+			prior?.Hold.Cancel();
+			return -1f;
+		}
+		finally
+		{
+			busy = false;
+		}
+	}
+
+	// Check the carried item itself. A holstered or remotely controlled weapon cannot act.
+	static bool Equipped( BaseSandboxWeapon weapon, Player player, PlayerInventory inventory, Connection caller )
+	{
+		if ( !weapon.IsValid() || !weapon.Active || weapon.GameObject.IsDestroyed || weapon.Scene != Game.ActiveScene ||
+			!player.IsValid() || !player.Active || player.GameObject.IsDestroyed || player.Network.Owner != caller ||
+			!(player.Health > 0) || !inventory.IsValid() || !inventory.Active || inventory.Player != player ) return false;
+		return weapon.GetComponentInParent<Player>( true ) == player && weapon.Inventory == inventory &&
+			inventory.ActiveWeapon == weapon && inventory.Weapons.Contains( weapon );
+	}
+
+	float Advance( BaseSandboxWeapon weapon, Connection caller, double now, AccessAttempt prior )
+	{
+		var electronic = weapon is AccessHackpadWeapon;
+		if ( !weapon.IsValid() || (!electronic && weapon is not AccessLockpickWeapon) ) return -1f;
+		var player = weapon.GetComponentInParent<Player>( true );
+		if ( !player.IsValid() ) return -1f;
+		var inventory = player.GetComponent<PlayerInventory>();
+		if ( !Equipped( weapon, player, inventory, caller ) ) return -1f;
+		var actor = player.GameObject;
+
+		var ray = player.EyeTransform.ForwardRay;
+		var end = ray.Project( Reach );
+		if ( !Finite( ray.Position ) || !Finite( end ) ) return -1f;
+		var hit = player.Scene.Trace.Ray( ray.Position, end ).IgnoreGameObjectHierarchy( actor ).Run();
+		if ( !hit.Hit || hit.StartedSolid || !hit.GameObject.IsValid() || hit.GameObject.IsDestroyed ||
+			!InReach( ray.Position, hit.HitPosition ) ) return -1f;
+
+		var bridge = AccessDoorBridge.State();
+		var revision = bridge.Revision;
+		var fitted = bridge.Resolve?.Invoke( hit.GameObject );
+		if ( fitted is not null && (!fitted.IsValid() || !fitted.Active) ) return -1f;
+		var leaf = AccessMappedDoor.Resolve( hit.GameObject );
+		if ( fitted.IsValid() == leaf.IsValid() ) return -1f;
+		var mapped = leaf.IsValid();
+		var root = mapped ? leaf : fitted.GameObject;
+		if ( root.IsDestroyed || root.IsProxy || root.Scene != player.Scene || (mapped && electronic) ||
+			!OwnableExtensions.HasAccess( hit.GameObject, caller ) || !OwnableExtensions.HasAccess( root, caller ) ) return -1f;
+		var attribution = root.GetComponentInParent<Ownable>( true );
+		if ( attribution.IsValid() && attribution.Owner != caller ) return -1f;
+		var owner = attribution.IsValid() ? attribution.Owner.Id : Guid.Empty;
+		var ownership = attribution.IsValid() ? attribution.Id : Guid.Empty;
+		var networkOwner = root.Network.Owner?.Id ?? Guid.Empty;
+		var claimed = mapped && AccessMapPolicy.Claimed( root );
+		var kind = "";
+		Component device;
+		if ( mapped )
+		{
+			device = root.GetComponent<Sandbox.Mapping.Door>( true );
+			if ( !AccessMappedDoor.Locked( root ) ||
+				(prior is null && !AccessMappedDoor.Allowed( root, actor )) ) return -1f;
+		}
+		else
+		{
+			device = fitted;
+			if ( bridge.Locked?.Invoke( root, electronic ) != true ||
+				bridge.Allowed?.Invoke( root, actor, electronic ) != true ) return -1f;
+			kind = bridge.Stamp?.Invoke( root );
+			if ( string.IsNullOrEmpty( kind ) || bridge.Unlock is null ) return -1f;
+		}
+		if ( bridge.Revision != revision || !device.IsValid() || !device.Active || device.GameObject != root ||
+			root.IsDestroyed ) return -1f;
+		var attempt = prior ?? new AccessAttempt
+		{
+			PlayerId = player.Id, WeaponId = weapon.Id, RootId = root.Id, DeviceId = device.Id,
+			Revision = revision, AttributionId = ownership, OwnerId = owner, NetworkOwnerId = networkOwner,
+			Mapped = mapped, Claimed = claimed, Stamp = kind
+		};
+		if ( attempt.PlayerId != player.Id || attempt.WeaponId != weapon.Id || attempt.RootId != root.Id ||
+			attempt.DeviceId != device.Id || attempt.Revision != revision || attempt.AttributionId != ownership ||
+			attempt.OwnerId != owner || attempt.NetworkOwnerId != networkOwner || attempt.Mapped != mapped ||
+			attempt.Claimed != claimed || attempt.Stamp != kind ) return -1f;
+
+		var progress = attempt.Hold.Advance( now, electronic );
+		if ( progress < 1f )
+		{
+			if ( progress > 0f ) active[caller.Id] = attempt;
+			return progress;
+		}
+		// Permission hooks may have changed the live component on the same object.
+		// Match the exact lookup used by the relevant adapter before handing off.
+		if ( !Equipped( weapon, player, inventory, caller ) || actor.GetComponent<Player>() != player ||
+			!root.IsValid() || root.IsDestroyed || root.IsProxy || !device.IsValid() || !device.Active ||
+			root.GetComponentInParent<Ownable>( true ) != attribution ||
+			(attribution.IsValid() && attribution.Owner != caller) ||
+			(root.Network.Owner?.Id ?? Guid.Empty) != networkOwner || bridge.Revision != revision ) return -1f;
+		if ( mapped )
+		{
+			if ( device is not Sandbox.Mapping.Door || root.GetComponent<Sandbox.Mapping.Door>() != device ||
+				AccessMappedDoor.Resolve( hit.GameObject ) != root || AccessMapPolicy.Claimed( root ) != attempt.Claimed ||
+				bridge.Resolve?.Invoke( hit.GameObject ) is not null ) return -1f;
+		}
+		else if ( bridge.Resolve?.Invoke( hit.GameObject ) != device ||
+			bridge.Stamp?.Invoke( root ) != attempt.Stamp ||
+			AccessMappedDoor.Resolve( hit.GameObject ).IsValid() ) return -1f;
+
+		if ( bridge.Revision != revision ) return -1f;
+		var unlocked = mapped ? AccessMappedDoor.Unlock( root, actor ) : bridge.Unlock?.Invoke( root, actor, electronic ) == true;
+		return unlocked ? 1f : -1f;
+	}
+}

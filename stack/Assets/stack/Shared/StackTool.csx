@@ -1,3 +1,5 @@
+using Sandbox.UI;
+
 /// <summary>
 /// Place copies of a prop in a row, in any direction, with offsets, rotation, welds and a live ghost.
 /// Primary stacks the prop under the crosshair, secondary turns to the next direction, reload resets
@@ -7,13 +9,13 @@
 [Icon( "stacks" )]
 [ClassName( "stack" )]
 [Group( "#tool.group.building" )]
-public sealed class StackTool : ToolMode
+public sealed class StackTool : ToolMode, ICustomSettingsSheet
 {
 
 	/// <summary>
 	/// The ghost shows at most this many copies, however many are asked for.
 	/// </summary>
-	public const int MaxGhosts = 50;
+	public const int MaxGhosts = StackRequest.MaxCount;
 
 	/// <summary>
 	/// Stacks of up to this many copies put each copy in the undo entry itself, so undo listeners see
@@ -22,11 +24,11 @@ public sealed class StackTool : ToolMode
 	/// </summary>
 	public const int DirectUndoMax = 4;
 
-	/// <summary>
-	/// How many copies to place.
-	/// </summary>
-	[Property, Range( 1, 100 ), Step( 1 ), Title( "#stack.setting.count" ), Group( "#stack.group.layout" ), Order( 0 )]
-	public int Count { get; set; } = 3;
+	int count = 3;
+
+	/// <summary>Clamp restored presets before the preview and the click read them.</summary>
+	[Property, Range( 1, 10 ), Step( 1 ), Title( "#stack.setting.count" ), Group( "#stack.group.layout" ), Order( 0 )]
+	public int Count { get => count; set => count = Math.Clamp( value, 1, StackRequest.MaxCount ); }
 
 	/// <summary>
 	/// Which way the stack grows.
@@ -51,6 +53,27 @@ public sealed class StackTool : ToolMode
 	/// </summary>
 	[Property, Title( "#stack.setting.rotation" ), Group( "#stack.group.layout" ), Order( 4 )]
 	public Angles Turn { get; set; }
+
+	/// <summary>Snap the movement and rotation offsets to their own grids.</summary>
+	[Property]
+	public bool GridLock { get; set; }
+
+	/// <summary>Offset spacing in world units.</summary>
+	[Property]
+	public float MoveGrid { get; set; } = 8f;
+
+	/// <summary>Offset rotation spacing in degrees.</summary>
+	[Property]
+	public float TurnGrid { get; set; } = 15f;
+
+	/// <summary>Apply the same bounds and grid to edited values and loaded presets.</summary>
+	public void NormalizeOffsets()
+	{
+		MoveGrid = StackOffsetGrid.Step( MoveGrid, 8f, StackRequest.MaxMoveGrid );
+		TurnGrid = StackOffsetGrid.Step( TurnGrid, 15f, StackRequest.MaxTurnGrid );
+		Offset = StackOffsetGrid.Move( Offset, GridLock ? MoveGrid : 0f );
+		Turn = StackOffsetGrid.Rotate( Turn, GridLock ? TurnGrid : 0f );
+	}
 
 	/// <summary>
 	/// Build the rotation up from copy to copy.
@@ -149,21 +172,36 @@ public sealed class StackTool : ToolMode
 		if ( !Networking.IsHost ) return;
 
 		var max = StackHost.Hooks().MaxPerStack;
-		var limit = max is null ? 0 : max();
+		var limit = max is null ? StackRequest.MaxCount : max();
 		if ( HostMaxPerStack != limit ) HostMaxPerStack = limit;
 	}
 
 	/// <summary>
 	/// The current settings as a layout.
 	/// </summary>
-	public StackLayout Layout() => new()
+	public StackLayout Layout()
 	{
-		Direction = Direction,
-		Space = Space,
-		Offset = Offset,
-		Rotation = Turn,
-		RotatePerItem = RotatePerItem
-	};
+		NormalizeOffsets();
+		return CurrentLayout();
+	}
+
+	StackLayout CurrentLayout()
+	{
+		return new StackLayout
+		{
+			Direction = Direction,
+			Space = Space,
+			Offset = Offset,
+			Rotation = Turn,
+			RotatePerItem = RotatePerItem
+		};
+	}
+
+	/// <summary>Build the custom offset controls and the remaining tool settings.</summary>
+	public void BuildSettingsSheet( Panel body )
+	{
+		body.AddChild<StackSettingsSheet>().Bind( this );
+	}
 
 	/// <summary>
 	/// The crosshair is valid over a prop the player may use when the count is within the host's limit
@@ -177,7 +215,8 @@ public sealed class StackTool : ToolMode
 		IsValidState = CanStack( source is not null, Count, HostMaxPerStack, Pending ) && !Leaving( source )
 			&& OwnableExtensions.HasAccess( source, Connection.Local );
 
-		if ( source is not null ) DrawGhosts( source );
+		var placements = GhostPlacements( source );
+		if ( placements is not null ) DrawGhosts( source, placements );
 
 		base.OnControl();
 	}
@@ -188,15 +227,44 @@ public sealed class StackTool : ToolMode
 	/// (<paramref name="pending"/> copies to come). Ownership is checked separately.
 	/// </summary>
 	public static bool CanStack( bool hasSource, int count, int hostMax, int pending )
-		=> hasSource && count >= 1 && (hostMax <= 0 || count <= hostMax) && pending <= 0;
+		=> hasSource && count >= 1 && count <= StackRequest.PlayerLimit( hostMax ) && pending <= 0;
 
-	/// <summary>
-	/// One tinted ghost of the prop per copy (up to <see cref="MaxGhosts"/>). Copies past the host's
-	/// limit are tinted invalid.
-	/// </summary>
-	void DrawGhosts( GameObject source )
+	StackLayout ghostLayout;
+	Transform ghostPose;
+	BBox ghostBounds;
+	List<Transform> ghosts;
+
+	/// <summary>Cache geometry only. A lost aim ends the preview without retaining the prop.</summary>
+	public IReadOnlyList<Transform> GhostPlacements( GameObject source )
 	{
-		var placements = StackPlacement.PlaceAll( Layout(), source.WorldTransform, StackSource.Bounds( source ), Math.Min( Count, MaxGhosts ) );
+		if ( !source.IsValid() )
+		{
+			ghosts = null;
+			ghostLayout = null;
+			return null;
+		}
+
+		NormalizeOffsets();
+		var pose = source.WorldTransform;
+		var bounds = StackSource.Bounds( source );
+		var copies = Math.Min( Count, MaxGhosts );
+		if ( ghosts is not null && ghosts.Count == copies &&
+			ghostPose.Position == pose.Position && ghostPose.Rotation == pose.Rotation && ghostPose.Scale == pose.Scale &&
+			ghostBounds.Mins == bounds.Mins && ghostBounds.Maxs == bounds.Maxs &&
+			ghostLayout.Direction == Direction && ghostLayout.Space == Space && ghostLayout.RotatePerItem == RotatePerItem &&
+			ghostLayout.Offset == Offset && ghostLayout.Rotation == Turn ) return ghosts;
+
+		var layout = CurrentLayout();
+		ghosts = StackPlacement.PlaceAll( layout, pose, bounds, copies );
+		ghostLayout = layout;
+		ghostPose = pose;
+		ghostBounds = bounds;
+		return ghosts;
+	}
+
+	/// <summary>Redraw every frame with current host limits, even when geometry is unchanged.</summary>
+	void DrawGhosts( GameObject source, IReadOnlyList<Transform> placements )
+	{
 		for ( int i = 0; i < placements.Count; i++ )
 		{
 			var valid = (HostMaxPerStack <= 0 || i < HostMaxPerStack) && StackPlacement.InWorld( placements[i] );
@@ -212,6 +280,7 @@ public sealed class StackTool : ToolMode
 		var select = TraceSelect();
 		if ( !select.IsValid() || StackSource.Find( select.GameObject ) is null ) return;
 
+		NormalizeOffsets();
 		Stack( select.GameObject, Count, (int)Direction, (int)Space, Offset, Turn, RotatePerItem,
 			Freeze, (int)Weld, NoCollide, CopyMaterial, CopyColour, CopyPhysics );
 		ShootEffects( select );

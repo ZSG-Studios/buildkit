@@ -80,8 +80,6 @@ public static class BuildkitScaleMemoryTests
 			["circuit ring inert"] = circuit.Inert.Count,
 			["circuit group queue"] = circuit.GroupQueue.Count,
 			["circuit group queued"] = circuit.GroupQueued.Count,
-			["circuit group verified"] = circuit.GroupVerified.Count,
-			["circuit group stable"] = circuit.GroupStable.Count,
 			["circuit group scratch"] = circuit.GroupScratch.Count,
 			["circuit neighbour scratch"] = circuit.NeighbourScratch.Count,
 			["circuit neighbour scratch b"] = circuit.NeighbourScratchB.Count,

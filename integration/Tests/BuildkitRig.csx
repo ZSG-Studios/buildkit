@@ -282,8 +282,9 @@ public sealed class BuildkitRig
 		var job = BlueprintCallers.For( Caller )?.Job;
 		if ( job is null ) return new List<GameObject>();
 
-		made.AddRange( job.Roots );
-		job.RunToEnd();
+		// Preparation populates Roots during the run. Track partial results too.
+		try { job.RunToEnd(); }
+		finally { made.AddRange( job.Roots ); }
 		CircuitSystem.Step( 0 );
 		return job.Roots.Where( x => x.IsValid() && !x.IsDestroyed ).ToList();
 	}

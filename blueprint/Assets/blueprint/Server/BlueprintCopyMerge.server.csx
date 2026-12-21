@@ -100,17 +100,14 @@ public sealed class BlueprintCopyMerge
 	}
 
 	/// <summary>
-	/// The merged copy as a blueprint tree, remembering <paramref name="origin"/>: the objects move out
-	/// of <see cref="Data"/> into the tree, so call it once, at the end. Its text is what
-	/// <see cref="WriteText"/> wrote, so <see cref="BlueprintData.From"/> takes the two together without
-	/// parsing the text again.
+	/// Host fields read by <see cref="BlueprintData.From"/>. Attach the objects once, at the end.
+	/// Only <see cref="WriteText"/> serializes the preview list used by the client ghost.
 	/// </summary>
 	public JsonObject WriteNode( Transform origin )
 	{
 		var root = new JsonObject();
 		root["Objects"] = Data.Objects;
 		root["Bounds"] = Json.ToNode( Data.Bounds );
-		root["PreviewModels"] = Json.ToNode( Data.PreviewModels );
 		root["Packages"] = StringsNode( Data.Packages );
 		root[BlueprintData.OriginKey] = Json.ToNode( origin );
 		return root;

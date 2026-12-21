@@ -1,0 +1,285 @@
+{
+  "@prefix": "safeguard",
+  "refuse": {
+    "en": "You do not have permission to change this build."
+  },
+  "page.name": {
+    "en": "Safeguard"
+  },
+  "page.retry": {
+    "en": "No reply. Refresh to reconnect."
+  },
+  "page.wait": {
+    "en": "Waiting for server…"
+  },
+  "page.sharing": {
+    "en": "Sharing"
+  },
+  "page.server": {
+    "en": "Server"
+  },
+  "page.refresh": {
+    "en": "Refresh"
+  },
+  "page.ready": {
+    "en": "Server settings received."
+  },
+  "page.busy": {
+    "en": "Too many requests. Refresh shortly."
+  },
+  "page.missing": {
+    "en": "Aim at your prop and refresh."
+  },
+  "page.denied": {
+    "en": "Request declined. Refresh to check access."
+  },
+  "page.grants": {
+    "en": "Access"
+  },
+  "page.motion": {
+    "en": "Movement"
+  },
+  "page.damage": {
+    "en": "Damage"
+  },
+  "page.guards": {
+    "en": "Guards"
+  },
+  "page.pickups": {
+    "en": "Pickups"
+  },
+  "page.builders": {
+    "en": "Choose a builder"
+  },
+  "page.scope": {
+    "en": "Share axis locks or collisions separately. Sandbox ownership rules still apply."
+  },
+  "page.solo": {
+    "en": "Another player must join before you can share."
+  },
+  "page.prop": {
+    "en": "Aimed prop"
+  },
+  "page.aim": {
+    "en": "Aim at one of your props and select Refresh."
+  },
+  "page.trusted": {
+    "en": "Trusted builder"
+  },
+  "page.broad": {
+    "en": "Applies to all eligible props you own, including future ones."
+  },
+  "page.reset": {
+    "en": "Revoke access"
+  },
+  "page.clearhint": {
+    "en": "Remove all prop grants and trusted builders for your builds."
+  },
+  "page.confirm": {
+    "en": "Confirm revoke all"
+  },
+  "page.clear": {
+    "en": "Revoke all"
+  },
+  "page.cancel": {
+    "en": "Cancel"
+  },
+  "page.locks": {
+    "en": "Axis locks"
+  },
+  "page.collisions": {
+    "en": "Collisions"
+  },
+  "page.revoke": {
+    "en": "Revoke"
+  },
+  "page.grant": {
+    "en": "Grant"
+  },
+  "page.off": {
+    "en": "Off"
+  },
+  "page.on": {
+    "en": "On"
+  },
+  "page.freeze": {
+    "en": "Freeze"
+  },
+  "page.remove": {
+    "en": "Remove"
+  },
+  "page.apply": {
+    "en": "Apply"
+  },
+  "page.number": {
+    "en": "Enter a whole number within the allowed range."
+  },
+  "page.danger": {
+    "en": "Confirm removal"
+  },
+  "page.threshold": {
+    "en": "Set the freeze threshold to zero or at least the speed cap."
+  },
+  "rule.help1": {
+    "en": "Temporary access"
+  },
+  "rule.seconds": {
+    "en": "Grant duration (s)"
+  },
+  "rule.limit": {
+    "en": "Recipient limit"
+  },
+  "rule.help2": {
+    "en": "Axis locks and collisions expire separately. One builder takes one slot even with both permissions. Set the limit to 0 to disable sharing."
+  },
+  "rule.help3": {
+    "en": "Physics"
+  },
+  "rule.enabled": {
+    "en": "All physics rules"
+  },
+  "rule.help4": {
+    "en": "Turning this off also disables damage rules, guards and pickup limits."
+  },
+  "rule.help5": {
+    "en": "Ghosting"
+  },
+  "rule.ghosting": {
+    "en": "Spawn and hold"
+  },
+  "rule.ghostonspawn": {
+    "en": "On spawn overlap"
+  },
+  "rule.ghostheld": {
+    "en": "While held"
+  },
+  "rule.ghostheldradius": {
+    "en": "Hold radius (units)"
+  },
+  "rule.help6": {
+    "en": "Players can pass through ghosted props. A radius of 0 ghosts held props at any distance."
+  },
+  "rule.help7": {
+    "en": "Player movement"
+  },
+  "rule.antipush": {
+    "en": "Prevent pushing"
+  },
+  "rule.pushspeed": {
+    "en": "Push speed (units/s)"
+  },
+  "rule.antisurf": {
+    "en": "Prevent surfing"
+  },
+  "rule.surfspeed": {
+    "en": "Surf speed (units/s)"
+  },
+  "rule.anticlimb": {
+    "en": "Prevent climbing"
+  },
+  "rule.help8": {
+    "en": "These rules can ghost moving props and held platforms independently of spawn and hold settings."
+  },
+  "rule.help9": {
+    "en": "Player damage"
+  },
+  "rule.blockpropdamage": {
+    "en": "Block prop impacts"
+  },
+  "rule.blockspawneddamage": {
+    "en": "Block spawned damage"
+  },
+  "rule.allowvehicledamage": {
+    "en": "Allow driven crashes"
+  },
+  "rule.help10": {
+    "en": "Spawned damage includes explosions from player-made objects. Driven vehicles can still hurt drivers and pedestrians when allowed."
+  },
+  "rule.help11": {
+    "en": "Released props"
+  },
+  "rule.throwlimit": {
+    "en": "Limit throws"
+  },
+  "rule.maxthrowspeed": {
+    "en": "Speed cap (units/s)"
+  },
+  "rule.freezethrowabove": {
+    "en": "Freeze above (units/s)"
+  },
+  "rule.help12": {
+    "en": "Above the freeze threshold, the prop stops. Set the threshold to 0 to use only the speed cap."
+  },
+  "rule.help13": {
+    "en": "World fixtures"
+  },
+  "rule.protectfixtures": {
+    "en": "Protect fixtures"
+  },
+  "rule.help14": {
+    "en": "Tagged fixtures resist damage and physgun grabs."
+  },
+  "rule.help15": {
+    "en": "Physics guards"
+  },
+  "rule.guards": {
+    "en": "Enable guards"
+  },
+  "rule.maxunfrozenperplayer": {
+    "en": "Unfrozen per player"
+  },
+  "rule.maxunfrozentotal": {
+    "en": "Unfrozen total"
+  },
+  "rule.help16": {
+    "en": "Freeze excess unfrozen props. Set a limit to 0 to disable it."
+  },
+  "rule.help17": {
+    "en": "Slow frames"
+  },
+  "rule.lagframems": {
+    "en": "Frame threshold (ms)"
+  },
+  "rule.lagframes": {
+    "en": "Consecutive frames"
+  },
+  "rule.lagaction": {
+    "en": "Guard action"
+  },
+  "rule.help18": {
+    "en": "A threshold of 0 disables this guard. Remove deletes moving player props that nobody is holding."
+  },
+  "rule.help19": {
+    "en": "Registered pickups"
+  },
+  "rule.pickups": {
+    "en": "Manage pickups"
+  },
+  "rule.pickuplifetime": {
+    "en": "Lifetime (s)"
+  },
+  "rule.pickupmaxspeed": {
+    "en": "Speed cap (units/s)"
+  },
+  "rule.pickupmergeradius": {
+    "en": "Merge radius (units)"
+  },
+  "rule.help20": {
+    "en": "Matching pickups merge when they come to rest close together. Set any of these values to 0 to disable that rule."
+  },
+  "rule.help21": {
+    "en": "Pickup limits"
+  },
+  "rule.pickuparearadius": {
+    "en": "Area radius (units)"
+  },
+  "rule.pickupsperarea": {
+    "en": "Per area"
+  },
+  "rule.maxpickupstotal": {
+    "en": "Server total"
+  },
+  "rule.help22": {
+    "en": "Over the limit, older pickups can disappear. Zero disables a limit or the area check."
+  }
+}

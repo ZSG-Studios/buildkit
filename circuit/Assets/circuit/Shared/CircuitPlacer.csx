@@ -1,4 +1,5 @@
 using Sandbox.UI;
+using System.Text.Json.Nodes;
 
 /// <summary>
 /// What the Component and Gate tools share, written once: places a Circuit catalogue entry on a
@@ -7,18 +8,215 @@ using Sandbox.UI;
 /// bridges the ToolMode members only a tool can reach through <see cref="CircuitPlaceHooks"/>, so
 /// the shared behaviour can't drift apart between the two tools.
 /// <para>
-/// The tools themselves are unrelated ToolMode subclasses, and neither can share a base class with
-/// the other: a tool that derives from another tool is left off the gun (Sandbox's toolgun skips a
-/// type when it already holds a subclass of it), and a base class of its own has to carry
-/// [HiddenToolMode] to stay out of the gun's count — which its subclasses would inherit, and
-/// Sandbox's tool menu (ToolsTab.GetGroups) then hides them all.
+/// Component and Gate are independent because Sandbox skips a tool type when its gun
+/// already holds a subclass. Both register by class name for the dedicated Circuit tab.
 /// </para>
 /// </summary>
 public sealed class CircuitPlacer
 {
 	readonly bool gatesOnly;
-	Model ghostModel;
+	bool linking;
+	public bool Linking
+	{
+		get => linking;
+		set { if ( linking != value ) Preview.Clear(); linking = value; }
+	}
+	public readonly CircuitEditPreview Preview = new();
+	public bool ExtensionMismatch { get; private set; }
+	bool editing;
+	public bool Editing
+	{
+		get => editing;
+		set
+		{
+			editing = value;
+			ExtensionMismatch = false;
+			if ( !value ) Preview.Clear();
+		}
+	}
+
+	public void CancelConfirmation()
+	{
+		confirmPart = null;
+		confirmNonce = Guid.Empty;
+		confirmSettings = null;
+		confirmEnds = null;
+	}
+
+	public bool DrawEdit( ToolMode tool, ToolMode.SelectionPoint select, bool valid )
+	{
+		var part = valid && select.IsValid() && !select.IsPlayer
+			? select.GameObject.GetComponentInParent<CircuitComponent>() : null;
+		ExtensionMismatch = part.IsValid() && DifferentExtension( part.CatalogId, Entry );
+		if ( ExtensionMismatch ) { Preview.Clear(); return false; }
+		if ( !Preview.Update( part, Entry, Settings, TvScale ) ) return false;
+		var current = CircuitLooks.Find( part.CatalogId, CircuitDistrict.Read( part.GameObject ) );
+		var next = CircuitLooks.Find( Entry, CircuitDistrict.Read( part.GameObject ) );
+		if ( current is null || next is null || !AttachmentsReady( Entry ) )
+		{
+			ModelMissing = true;
+			Preview.Clear();
+			return false;
+		}
+		var pose = CircuitEditPreview.Pose( part, next, TvScale );
+		if ( !CircuitPlacement.IsFinite( pose.Position ) || !CircuitPlacement.IsFinite( pose.Scale ) ) { Preview.Clear(); return false; }
+		// The host applies settings in place. Only replacement and resize need a new footprint.
+		var resize = !Preview.Removes && CircuitTvSize.Screen( Entry ) &&
+			Math.Abs( CircuitTvSize.Read( part ) - TvScale ) > 0.001f;
+		var clear = !(Preview.Removes || resize) || CircuitEditPreview.Clear( part, next, pose );
+		DrawBody( tool, next, pose, clear );
+		// A blocked frame invalidates even an in-flight loss receipt. Require a fresh preview.
+		if ( !clear )
+		{
+			Preview.Clear();
+			DrawBlockedFace( tool, next, pose );
+		}
+		return clear;
+	}
+
+	static void DrawBlockedFace( ToolMode tool, CircuitLookEntry look, Transform pose )
+	{
+		// Use the same mounting rotation as placement, with the casting bounds excluding conduits.
+		var mount = CircuitLooks.Place( new Transform( Vector3.Zero, Rotation.Identity ), look ).Rotation;
+		var facing = pose.Rotation * mount.Inverse;
+		var half = CircuitField.ColliderSize( look ) * pose.Scale * 0.5f;
+		var center = pose.PointToWorld( CircuitField.ColliderCenter( look ) );
+		if ( !CircuitPlacement.IsFinite( center ) || !CircuitPlacement.IsFinite( half ) ||
+			!CircuitPlacement.IsFinite( facing ) ) return;
+		var front = center + facing.Forward * ((half * mount.Forward).Length + 0.06f);
+		var right = facing.Right * (half * mount.Right).Length;
+		var up = facing.Up * (half * mount.Up).Length;
+		tool.DebugOverlay.Line( front - right - up, front + right - up, Color.Red );
+		tool.DebugOverlay.Line( front + right - up, front + right + up, Color.Red );
+		tool.DebugOverlay.Line( front + right + up, front - right + up, Color.Red );
+		tool.DebugOverlay.Line( front - right + up, front - right - up, Color.Red );
+	}
+
+	CircuitComponent confirmPart;
+	string confirmEntry;
+	string confirmFrom;
+	bool confirmMultiple;
+	string confirmSettings;
+	string confirmEnds;
+	Guid confirmOwner;
+	Guid confirmTargetOwner;
+	Guid confirmNonce;
+	int confirmRevision;
+	double confirmStarted;
+	float confirmScale;
+
+	// A repeated preview must not consume or refresh its original signature, even after expiry.
+	// A settings-only edit carries no nonce.
+	public static bool DuplicateFirst( Guid pending, Guid nonce, bool second ) =>
+		!second && nonce != Guid.Empty && nonce == pending;
+
+	public static bool CurrentNonce( Guid pending, double started, Guid nonce, double now ) =>
+		nonce != Guid.Empty && nonce == pending && now >= started && now - started < 6;
+
+	public string Edit( ToolMode.SelectionPoint point, string entry, string settings, float scale, CircuitPlaceHooks hooks,
+		Guid target, Guid nonce, bool second )
+	{
+		if ( DuplicateFirst( confirmNonce, nonce, second ) ) return null;
+		var now = Time.NowDouble;
+		var caller = Rpc.Caller;
+		var validNonce = second && CurrentNonce( confirmNonce, confirmStarted, nonce, now );
+		// A failed or superseded attempt consumes the previous authorization too.
+		confirmNonce = Guid.Empty;
+		if ( !hooks.FireToolAction( ToolInput.Primary ) ) return null;
+		if ( caller is null || !point.IsValid() || point.IsPlayer || !hooks.CanTarget( point ) || !Offers( entry ) ) return null;
+		var part = point.GameObject.GetComponentInParent<CircuitComponent>();
+		if ( !part.IsValid() || part.Id != target ) { CircuitRefuse.Send( caller, "circuit.refuse.no_target" ); return null; }
+		var multi = part is CircuitMagnet magnet && magnet.Multiple;
+		var confirmed = validNonce && part == confirmPart && confirmFrom == part.CatalogId && confirmMultiple == multi &&
+			confirmEntry == entry && confirmSettings == settings && confirmOwner == caller.Id && confirmEnds == part.WireEnds &&
+			confirmTargetOwner == (part.Owner?.Id ?? Guid.Empty) && confirmRevision == part.WireRevision && confirmScale == scale;
+		CancelConfirmation();
+		if ( (second && !confirmed) || (settings is not null && settings.Length > 65536) ||
+			(nonce != Guid.Empty) != CircuitEditPreview.Changes( part, entry, settings ) )
+		{
+			CircuitFixedNotice.Send( caller, "circuit.refuse.stale_preview" );
+			return null;
+		}
+		if ( DifferentExtension( part.CatalogId, entry ) )
+		{
+			CircuitRefuse.Send( caller, "circuit.edit.same_extension" );
+			return null;
+		}
+		var district = CircuitDistrict.Read( part.GameObject );
+		if ( !Ready( entry, district ) || !Ready( part.CatalogId, district ) )
+		{
+			CircuitFixedNotice.Send( caller, "circuit.refuse.model_missing" );
+			return null;
+		}
+		var apply = CircuitHost.Hooks().Edit;
+		if ( apply is null ) return null;
+		var request = new CircuitEditRequest { Target = part, Entry = entry, Settings = settings,
+			Scale = scale, Hooks = hooks, Confirmed = confirmed, Caller = caller };
+		var issue = apply( request );
+		if ( issue == "circuit.refuse.confirm_change" )
+		{
+			var receipt = CircuitEditPreview.PackLoss( request.LossRows, request.PairLoss );
+			var count = CircuitEditPreview.RowCount( receipt );
+			if ( second || nonce == Guid.Empty || count < 0 )
+			{
+				CircuitFixedNotice.Send( caller, second ? "circuit.refuse.stale_preview" : "circuit.refuse.preview_limit" );
+				return null;
+			}
+			confirmPart = part;
+			confirmFrom = part.CatalogId;
+			confirmMultiple = multi;
+			confirmOwner = caller.Id;
+			confirmTargetOwner = part.Owner?.Id ?? Guid.Empty;
+			confirmEntry = entry;
+			confirmSettings = settings;
+			confirmEnds = part.WireEnds;
+			confirmRevision = part.WireRevision;
+			confirmScale = scale;
+			confirmStarted = now;
+			confirmNonce = nonce;
+			return receipt;
+		}
+		if ( issue is not null ) CircuitFixedNotice.Send( caller, issue );
+		else hooks.Post( ToolInput.Primary );
+		return null;
+	}
+
+	static bool DifferentExtension( string current, string next ) => current != next &&
+		(CircuitExtensions.Find( current ) is not null || CircuitExtensions.Find( next ) is not null);
+
+	string missingCaption;
+	public int District { get; set; }
+	public bool ModelMissing { get; private set; }
+	public string MissingCaption => missingCaption ??= CircuitSheetPhrase.Resolve( "#circuit.refuse.model_missing" );
+
+	// Use the same required preview parts on the client and the host.
+	public static bool AttachmentsReady( string id )
+	{
+		if ( id == "display.camera" ) return CircuitField.Available( "cctv_lens" );
+		if ( id == "physics.servo" ) return CircuitField.Available( "servo_rotor" );
+		if ( id == "input.keypad" ) return CircuitField.Available( "key_idle" ) &&
+			CircuitField.Available( "key" ) && CircuitField.Available( "key_wide" );
+		if ( id == "input.button" ) return CircuitField.Available( "button_cap" );
+		return !id.StartsWith( "gate.", StringComparison.Ordinal ) || CircuitField.Available( "face" );
+	}
+
+	static bool Ready( string id, int district = 0 ) => id == "control.fading_door" ||
+		(CircuitLooks.Find( id, district ) is not null && AttachmentsReady( id ));
+
+	Material ghostFace;
 	string ghostEntry;
+	float tvScale = 1f;
+
+	public float TvScale
+	{
+		get => tvScale;
+		set
+		{
+			var next = CircuitTvSize.Clamp( value );
+			if ( next != tvScale ) Preview.Clear();
+			tvScale = next;
+		}
+	}
 
 	/// <summary>
 	/// Makes the shared placing behaviour; <paramref name="gatesOnly"/> selects gates or non-gate components.
@@ -32,13 +230,56 @@ public sealed class CircuitPlacer
 	/// <summary>
 	/// The catalogue id of what primary fire places.
 	/// </summary>
-	public string Entry { get; set; }
+	public string Entry
+	{
+		get { RefreshRegistration(); return selected; }
+		set
+		{
+			if ( selected == value ) { RefreshRegistration(); return; }
+			Preview.Clear();
+			heldAppearance = null;
+			selected = value;
+			selectedRegistration = CircuitExtensions.Find( value );
+			registrationRevision = CircuitExtensions.Revision();
+			if ( selectedRegistration is not null ) District = 0;
+			ExtensionMismatch = false;
+			ModelMissing = false;
+		}
+	}
+	string selected;
+	CircuitCatalogEntry selectedRegistration;
+	int registrationRevision;
+
+	// The tab can rebuild without choosing again. A new factory behind the same
+	// ID must start with its own defaults, even if no one observed the retirement.
+	void RefreshRegistration()
+	{
+		var revision = CircuitExtensions.Revision();
+		if ( registrationRevision == revision ) return;
+		registrationRevision = revision;
+		var current = CircuitExtensions.Find( selected );
+		if ( current == selectedRegistration ) return;
+		selectedRegistration = current;
+		Preview.Clear();
+		CancelConfirmation();
+		ExtensionMismatch = false;
+		ModelMissing = false;
+		Linking = false;
+		if ( current is null ) return;
+		District = 0;
+		ResetSettings();
+	}
 
 	/// <summary>
 	/// Settings copied from a placed component with secondary fire, as JSON. Only the component's
 	/// player-editable settings are applied, on the host.
 	/// </summary>
-	public string Settings { get; set; }
+	public string Settings
+	{
+		get { RefreshRegistration(); return copied; }
+		set { RefreshRegistration(); if ( copied != value ) Preview.Clear(); copied = value; }
+	}
+	string copied;
 
 	/// <summary>
 	/// Whether this tool only offers gates.
@@ -64,26 +305,80 @@ public sealed class CircuitPlacer
 		return entry is not null && entry.IsGate == gatesOnly;
 	}
 
+	// Pixels and Video can hold the draft between mode changes, but must
+	// never receive text settings in their placement or edit payload.
+	string heldAppearance;
+
+	static bool TextMode( string id )
+	{
+		switch ( id?.ToLowerInvariant() )
+		{
+			case "display.text_screen":
+			case "display.console_screen":
+			case "display.gauge":
+			case "display.graph":
+			case "display.progress": return true;
+			default: return false;
+		}
+	}
+
+	static string Appearance( string data )
+	{
+		if ( string.IsNullOrEmpty( data ) || data.Length > 65536 ) return null;
+		try
+		{
+			if ( JsonNode.Parse( data ) is not JsonObject source ) return null;
+			var result = new JsonObject();
+			var size = source["TextSize"];
+			if ( size is not null && size.GetValueKind() == System.Text.Json.JsonValueKind.Number )
+			{
+				var value = Json.FromNode<float>( size );
+				if ( float.IsFinite( value ) && value >= 4 && value <= 64 ) result["TextSize"] = Json.ToNode( value );
+			}
+			var tint = source["Colour"];
+			if ( tint is not null && tint.GetValueKind() == System.Text.Json.JsonValueKind.String &&
+				Color.TryParse( Json.FromNode<string>( tint ), out var colour ) &&
+				float.IsFinite( colour.r ) && float.IsFinite( colour.g ) && float.IsFinite( colour.b ) && float.IsFinite( colour.a ) )
+				result["Colour"] = Json.ToNode( colour );
+			return result.Count == 0 ? null : result.ToJsonString();
+		}
+		catch { return null; }
+	}
+
 	/// <summary>
 	/// Chooses what primary fire places, and forgets copied settings that belonged to something else.
 	/// </summary>
 	public void Choose( string id )
 	{
-		if ( !Offers( id ) || id == Entry ) return;
+		RefreshRegistration();
+		if ( !Offers( id ) || id == selected ) return;
 
+		var keep = CircuitTvSize.Screen( Entry ) && CircuitTvSize.Screen( id );
+		var appearance = keep && TextMode( Entry ) ? Appearance( Settings ) : heldAppearance;
+		var scale = TvScale;
+		Linking = false;
 		Entry = id;
-		Settings = null;
+		ResetSettings();
+		if ( !keep ) return;
+		TvScale = scale;
+		if ( TextMode( id ) ) Settings = appearance;
+		else heldAppearance = appearance;
 	}
 
 	/// <summary>
 	/// The reload hint: Reset settings while settings copied with secondary fire apply, else none.
 	/// </summary>
-	public string ResetHint => Settings is null ? null : "#circuit.hint.reset_settings";
+	public string ResetHint => Settings is null && heldAppearance is null ? null : "#circuit.hint.reset_settings";
 
 	/// <summary>
 	/// Drops copied settings, so the next placement uses the entry's defaults.
 	/// </summary>
-	public void ResetSettings() => Settings = null;
+	public void ResetSettings()
+	{
+		heldAppearance = null;
+		Settings = null;
+		TvScale = 1f;
+	}
 
 	/// <summary>
 	/// The searchable component list, for the tool's settings sheet.
@@ -93,13 +388,24 @@ public sealed class CircuitPlacer
 		body.AddChild( new CircuitCatalogSheet( this ) );
 	}
 
+	int PlacementDistrict( ToolMode.SelectionPoint select )
+	{
+		if ( !Editing || !select.IsValid() || select.IsPlayer ) return District;
+		var part = select.GameObject.GetComponentInParent<CircuitComponent>();
+		return part.IsValid() ? CircuitDistrict.Read( part.GameObject ) : District;
+	}
+
 	/// <summary>
 	/// Whether placing would work over <paramref name="select"/>: a surface, an entry this tool
 	/// offers chosen, and a surface the player may build on.
 	/// </summary>
 	public bool Validity( ToolMode.SelectionPoint select )
 	{
-		return select.IsValid() && Chosen is not null && OwnableExtensions.HasAccess( select.GameObject, Connection.Local );
+		var entry = Chosen;
+		ModelMissing = !Linking && entry is not null && !Ready( entry.Id, PlacementDistrict( select ) );
+		if ( ModelMissing || !select.IsValid() || entry is null ) return false;
+		if ( Entry == "control.fading_door" ) return CircuitDoorTarget.Find( select.GameObject, Connection.Local ).IsValid();
+		return OwnableExtensions.HasAccess( select.GameObject, Connection.Local );
 	}
 
 	/// <summary>
@@ -109,7 +415,9 @@ public sealed class CircuitPlacer
 	public ToolMode.SelectionPoint Placement( ToolMode tool )
 	{
 		var select = tool.TraceSelect();
-		return select.IsValid() && Chosen is not null ? select : default;
+		if ( !select.IsValid() || Chosen is null || (!Linking && !Ready( Entry, PlacementDistrict( select ) )) ) return default;
+		if ( Linking || Editing || Entry == "control.fading_door" ) return select;
+		return CircuitPlacement.Face( select, tool.Player.EyeTransform.Rotation );
 	}
 
 	/// <summary>
@@ -120,19 +428,60 @@ public sealed class CircuitPlacer
 	{
 		if ( !select.IsValid() ) return;
 
+		// The existing prop is the door. Never show a catalogue model or box at the hit point.
+		if ( Entry == "control.fading_door" )
+		{
+			var root = select.GameObject.Root;
+			var prop = root.IsValid() ? root.GetComponent<Prop>() : null;
+			var block = root.IsValid() ? root.GetComponent<BuilderProp>() : null;
+			var doorModel = prop.IsValid() ? prop.Model : CircuitDoorTarget.ReadyBlock( block, root ) ? block.Renderer.Model : null;
+			if ( doorModel is not null && !doorModel.IsError )
+				tool.DebugOverlay.Model( doorModel, color: CircuitLook.Ghost( valid ), transform: root.WorldTransform, castShadows: false );
+			return;
+		}
+
+		var surface = CircuitPlacement.Face( select, tool.Player.EyeTransform.Rotation ).WorldTransform();
+		if ( !CircuitPlacement.IsFinite( surface.Position ) ) return;
+		var look = CircuitLooks.Find( Entry, District );
+		if ( look is null || !AttachmentsReady( Entry ) ) return;
+		var transform = CircuitTvSize.Place( surface, look, TvScale );
+		DrawBody( tool, look, transform, valid );
+	}
+
+	void DrawBody( ToolMode tool, CircuitLookEntry look, Transform transform, bool valid )
+	{
+		var ghostModel = look?.Model();
+		if ( ghostModel is null || ghostModel.IsError ) return;
 		if ( ghostEntry != Entry )
 		{
 			ghostEntry = Entry;
-			ghostModel = CircuitLooks.Find( Entry )?.Model() ?? CircuitPlacement.BoxModel();
+			ghostFace = Entry.StartsWith( "gate." )
+				? Material.Load( CircuitField.Root + Entry.Replace( '.', '_' ) + ".vmat" ) : null;
 		}
 
-		var surface = select.WorldTransform();
-		if ( ghostModel is null || !CircuitPlacement.IsFinite( surface.Position ) ) return;
-
-		var look = CircuitLooks.Find( Entry );
-		var transform = look is not null ? CircuitLooks.Place( surface, look ) : CircuitPlacement.Place( surface, ghostModel );
-		var tint = look is not null ? CircuitLooks.GhostTint( look, valid ) : CircuitLook.Ghost( valid );
+		var tint = CircuitLooks.GhostTint( look, valid );
 		tool.DebugOverlay.Model( ghostModel, color: tint, transform: transform, castShadows: false );
+		if ( ghostFace is not null )
+		{
+			var face = new Transform( transform.Position + transform.Rotation.Forward * 0.025f, transform.Rotation, transform.Scale );
+			tool.DebugOverlay.Model( CircuitLooks.Model( CircuitField.Root + "face.vmdl" ), tint, 0, face, false, false, ghostFace );
+		}
+		else if ( Entry == "input.keypad" )
+			tool.DebugOverlay.Model( CircuitLooks.Model( CircuitField.Root + "key_idle.vmdl" ), color: tint, transform: transform, castShadows: false );
+		else if ( Entry == "input.button" || Entry == "display.camera" || Entry == "physics.servo" )
+		{
+			var mesh = Entry == "input.button" ? "button_cap" : Entry == "display.camera" ? "cctv_lens" : "servo_rotor";
+			tool.DebugOverlay.Model( CircuitLooks.Model( CircuitField.Root + mesh + ".vmdl" ),
+				color: tint, transform: RestPose( Entry, transform ), castShadows: false );
+		}
+	}
+
+	// Neutral positions match the first live update in the casting's local space.
+	public static Transform RestPose( string id, Transform body )
+	{
+		var offset = id == "display.camera" ? new Vector3( 2.40f, 0, 0 ) :
+			id == "physics.servo" ? new Vector3( 0, 0, 0.65f ) : new Vector3( 0.84f, 0, 0 );
+		return new Transform( body.PointToWorld( offset ), body.Rotation, body.Scale );
 	}
 
 	/// <summary>
@@ -145,7 +494,10 @@ public sealed class CircuitPlacer
 		var component = select.IsValid() ? select.GameObject.GetComponentInParent<CircuitComponent>() : null;
 		if ( !component.IsValid() || !Offers( component.CatalogId ) ) return;
 
+		heldAppearance = null;
 		Entry = component.CatalogId;
+		District = CircuitExtensions.Find( Entry ) is null ? CircuitDistrict.Read( component.GameObject ) : 0;
+		TvScale = CircuitTvSize.Read( component );
 		Settings = component.Serialize().ToJsonString();
 		tool.ShootEffects( select );
 	}
@@ -158,6 +510,11 @@ public sealed class CircuitPlacer
 	/// reach.
 	/// </summary>
 	public void Spawn( ToolMode.SelectionPoint point, string entryId, string settings, CircuitPlaceHooks hooks )
+	{
+		Spawn( point, entryId, settings, hooks, 1f );
+	}
+
+	public void Spawn( ToolMode.SelectionPoint point, string entryId, string settings, CircuitPlaceHooks hooks, float requestedScale, int district = 0 )
 	{
 		if ( !hooks.FireToolAction( ToolInput.Primary ) ) return;
 
@@ -180,18 +537,56 @@ public sealed class CircuitPlacer
 			return;
 		}
 
+		if ( !CircuitMeterScreen.Accepts( entryId, settings ) )
+		{
+			CircuitFixedNotice.Send( caller, "circuit.refuse.meter_range" );
+			return;
+		}
 		var spawn = CircuitHost.Hooks().Spawn;
 		var result = spawn is null
 			? CircuitHostResult.Refuse( "circuit.refuse.unavailable" )
-			: spawn( new CircuitSpawnRequest { Caller = caller, Entry = entryId, Surface = point.WorldTransform(), WeldTo = point.GameObject } );
+			: spawn( new CircuitSpawnRequest { Caller = caller, Entry = entryId, District = district, TvScale = CircuitTvSize.ForEntry( entryId, requestedScale ), Surface = point.WorldTransform(), WeldTo = point.GameObject } );
 		if ( !result.Ok )
 		{
-			CircuitRefuse.Send( caller, result.Reason );
+			CircuitFixedNotice.Send( caller, result.Reason );
 			return;
 		}
 
 		var go = result.Object;
-		hooks.Apply( go.GetComponent<CircuitComponent>( true ), settings );
+		if ( entryId == "control.fading_door" )
+		{
+			var root = point.GameObject.Root;
+			var door = root.GetComponent<CircuitFadingDoor>( true );
+			if ( !door.IsValid() || !go.IsValid() || go == root || go == point.GameObject )
+			{
+				CircuitRefuse.Send( caller, "circuit.refuse.unavailable" );
+				return;
+			}
+			hooks.Apply( door, settings );
+			hooks.Undo( go, CircuitCatalog.Find( entryId ).Title );
+			hooks.Post( ToolInput.Primary );
+			return;
+		}
+		var part = go.GetComponent<CircuitComponent>( true );
+		var extension = CircuitExtensions.Find( entryId );
+		if ( extension is not null )
+		{
+			var configured = false;
+			try
+			{
+				hooks.Apply( part, settings );
+				configured = go.IsValid() && !go.IsDestroyed && part.IsValid() && part.GameObject == go &&
+					part.CatalogId == entryId && CircuitExtensions.Find( entryId ) == extension;
+			}
+			catch { configured = false; }
+			if ( !configured )
+			{
+				if ( go.IsValid() && !go.IsDestroyed ) go.Destroy();
+				CircuitRefuse.Send( caller, "circuit.refuse.unknown_component" );
+				return;
+			}
+		}
+		else hooks.Apply( part, settings );
 
 		hooks.SetOwner( go );
 		go.NetworkSpawn( true, null );

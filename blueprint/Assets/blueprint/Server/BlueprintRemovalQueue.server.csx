@@ -1,13 +1,16 @@
-//
-// Generated from shared/server/RemovalQueue.server.csx.tmpl by tools/Sync-Shared.ps1. Edit the template, not this file.
-// Host only: lives in blueprint/Assets/blueprint/Server and is never sent to clients.
-//
+// Blueprint owns this host queue because later undos must not overtake earlier batches.
+// Each handover keeps its own timestamp and releases roots in reverse creation order.
+public sealed class BlueprintRemovalBatch
+{
+	public readonly double StartedMs = BlueprintClock.Now();
+	public readonly List<GameObject> Roots = new();
+}
 
 /// <summary>
 /// Removes Blueprint's big batches of objects (undo of a big paste or stack, a cancelled job) a few
 /// at a time, so no single frame destroys hundreds of objects. <see cref="Take"/> makes the roots
-/// inert at once (NotSaved, disabled) and <see cref="Step"/> destroys them, newest first, owner by
-/// owner, inside the addon's Removal lane and its per-step object cap.
+/// inert at once (NotSaved, disabled) and <see cref="Step"/> serves owners in rotation, oldest batch
+/// first and newest root first within a batch, inside the addon's Removal lane and its per-step object cap.
 /// <para>
 /// Inert in one call per root: the queue sets <see cref="GameObjectFlags.NotSaved"/> and disables
 /// the root. Enabled applies to the whole subtree, so from the frame of hand-over nothing under the
@@ -44,8 +47,7 @@
 public sealed class BlueprintRemovalQueue
 {
 	readonly HashSet<GameObject> pending = new();
-	// Per owner, in creation order: used as a stack, so the newest go first.
-	readonly Dictionary<Guid, List<GameObject>> byOwner = new();
+	readonly Dictionary<Guid, Queue<BlueprintRemovalBatch>> byOwner = new();
 	readonly BlueprintOwnerRing ring = new();
 	// Reused by the descendant walk.
 	readonly List<GameObject> walk = new();
@@ -53,7 +55,9 @@ public sealed class BlueprintRemovalQueue
 	// addon's next fixed step (a new Begin) starts a fresh cap.
 	BlueprintTickBudget windowBudget;
 	long windowWindows = -1;
-	int windowObjects;
+	long windowObjects;
+	bool immediate;
+	bool reservedInWindow;
 
 	/// <summary>
 	/// True while <see cref="Step"/> or <see cref="Flush"/> runs. A <see cref="Take"/> made then
@@ -86,6 +90,23 @@ public sealed class BlueprintRemovalQueue
 	/// </summary>
 	public int OwnerCount => ring.Count;
 
+	/// <summary>Age of the oldest pending handover, including skipped steps.</summary>
+	public double OldestElapsedSeconds
+	{
+		get
+		{
+			if ( pending.Count == 0 ) return 0;
+			var now = BlueprintClock.Now();
+			var oldest = now;
+			foreach ( var batches in byOwner.Values )
+				if ( batches.Count > 0 ) oldest = Math.Min( oldest, batches.Peek().StartedMs );
+			return (now - oldest) / 1000.0;
+		}
+	}
+
+	/// <summary>The deadline is diagnostic only. All removals still use the same lane.</summary>
+	public bool Overdue => OldestElapsedSeconds >= BlueprintPolicy.MaxRemovalSeconds;
+
 	/// <summary>
 	/// Hands <paramref name="roots"/> (in creation order) to the queue for <paramref name="owner"/>:
 	/// each valid root not already pending is marked NotSaved and disabled, so its whole subtree is
@@ -98,26 +119,39 @@ public sealed class BlueprintRemovalQueue
 	public int Take( IEnumerable<GameObject> roots, Guid owner, BlueprintTickBudget budget, int maxObjects )
 	{
 		var taken = 0;
-		if ( roots is not null )
+		BlueprintRemovalBatch batch = null;
+		var nested = Draining;
+		// Publish the batch before disabling roots. OnDisabled can enqueue another undo,
+		// but must not drain a partially collected batch.
+		Draining = true;
+		try
 		{
-			foreach ( var root in roots )
+			if ( roots is not null )
 			{
-				if ( !root.IsValid() || root.IsDestroyed ) continue;
-				if ( !pending.Add( root ) ) continue;
-				root.Flags |= GameObjectFlags.NotSaved;
-				// One call inert for the whole subtree: the engine applies Enabled to every
-				// descendant, so nothing under it is drawn, ticks, simulates or collides, and a
-				// client sees the object vanish at once instead of freezing in the air.
-				root.Enabled = false;
-				if ( !byOwner.TryGetValue( owner, out var list ) )
+				foreach ( var root in roots )
 				{
-					list = new List<GameObject>();
-					byOwner[owner] = list;
-					ring.Add( owner );
+					if ( !root.IsValid() || root.IsDestroyed || !pending.Add( root ) ) continue;
+					if ( batch is null )
+					{
+						if ( !byOwner.TryGetValue( owner, out var batches ) )
+						{
+							batches = new Queue<BlueprintRemovalBatch>();
+							byOwner[owner] = batches;
+							ring.Add( owner );
+						}
+						batch = new BlueprintRemovalBatch();
+						batches.Enqueue( batch );
+					}
+					batch.Roots.Add( root );
+					taken++;
+					root.Flags |= GameObjectFlags.NotSaved;
+					root.Enabled = false;
 				}
-				list.Add( root );
-				taken++;
 			}
+		}
+		finally
+		{
+			Draining = nested;
 		}
 		Taken += taken;
 		if ( !Draining && budget is not null )
@@ -131,68 +165,126 @@ public sealed class BlueprintRemovalQueue
 		return taken;
 	}
 
+	void UpdateWindow( BlueprintTickBudget budget )
+	{
+		if ( windowBudget == budget && windowWindows == budget.Windows ) return;
+		windowBudget = budget;
+		windowWindows = budget.Windows;
+		windowObjects = 0;
+		reservedInWindow = false;
+	}
+
+	/// <summary>
+	/// Reserves the entire immediate removal before any writes. Unlike a queued root it must
+	/// fit even in an empty window. While reserved, callbacks can enqueue but cannot drain.
+	/// </summary>
+	public bool TryBeginImmediate( BlueprintTickBudget budget, int maxObjects, int count )
+	{
+		if ( Draining || budget is null || count <= 0 || !budget.Has() ) return false;
+		// Only the queue driver can replace a lane. A request cannot open its own window.
+		if ( windowBudget is not null && budget != windowBudget ) return false;
+		if ( maxObjects > 0 && count > maxObjects ) return false;
+		UpdateWindow( budget );
+		if ( maxObjects > 0 && windowObjects + count > maxObjects ) return false;
+		windowObjects += count;
+		reservedInWindow = true;
+		immediate = true;
+		Draining = true;
+		return true;
+	}
+
+	/// <summary>
+	/// Call in finally after a successful reservation. Keep the reserved count even if a
+	/// callback failed partway through the work.
+	/// </summary>
+	public void EndImmediate( BlueprintTickBudget budget, double elapsed )
+	{
+		if ( !immediate || budget != windowBudget ) return;
+		try
+		{
+			budget.ChargeMs( elapsed );
+			if ( !BlueprintTickMeter.State().InTick ) budget.ChargeOutside( elapsed );
+		}
+		finally
+		{
+			immediate = false;
+			Draining = false;
+		}
+	}
+
 	/// <summary>
 	/// Destroys queued roots while <paramref name="budget"/> has time and the step's object window
 	/// (what this queue destroyed since the budget's last Begin) is under
 	/// <paramref name="maxObjects"/> (0 or less: no cap), one root per owner turn, each owner's
-	/// newest first. A root that would pass the cap waits for the next step, unless it is the
+	/// oldest batch first. A root that would pass the cap waits for the next step, unless it is the
 	/// window's first; the walk that counts a refused root's objects is charged to the lane too.
 	/// Returns the objects destroyed.
 	/// </summary>
 	public int Step( BlueprintTickBudget budget, int maxObjects )
 	{
 		if ( Draining || budget is null ) return 0;
-		if ( windowBudget != budget || windowWindows != budget.Windows )
-		{
-			windowBudget = budget;
-			windowWindows = budget.Windows;
-			windowObjects = 0;
-		}
+		// A different lane cannot erase a reservation via Step or a nested Take. Preserve
+		// ordinary driver replacement for queued work and after the original window ends.
+		if ( windowBudget is not null && budget != windowBudget && windowBudget.Windows == windowWindows
+			&& ( reservedInWindow || ( windowObjects > 0 && ring.Count == 0 ) ) ) return 0;
+		UpdateWindow( budget );
 		var objects = 0;
+		var probe = 0;
+		var misses = 0;
 		Draining = true;
 		try
 		{
 			while ( ring.Count > 0 && budget.Has() && ( maxObjects <= 0 || windowObjects < maxObjects ) )
 			{
-				var owner = ring.At( 0 );
-				if ( !byOwner.TryGetValue( owner, out var list ) || list.Count == 0 )
+				// Preserve first turn for a root that needs a fresh window. Look for
+				// smaller work behind it, stopping after a complete pass without progress.
+				if ( probe >= ring.Count )
 				{
-					byOwner.Remove( owner );
-					ring.Remove( owner );
-					continue;
+					if ( ring.Count == 1 || misses >= ring.Count - 1 ) break;
+					probe = 1;
 				}
-
-				var root = list[list.Count - 1];
-				list.RemoveAt( list.Count - 1 );
-				if ( !root.IsValid() || root.IsDestroyed )
+				var mark = budget.Mark();
+				try
 				{
-					pending.Remove( root );
-				}
-				else
-				{
-					var mark = budget.Mark();
-					var n = Count( root );
-					if ( maxObjects > 0 && windowObjects > 0 && windowObjects + n > maxObjects )
+					var owner = ring.At( probe );
+					var batches = byOwner[owner];
+					var list = batches.Peek().Roots;
+					var index = list.Count - 1;
+					var root = list[index];
+					if ( root.IsValid() && !root.IsDestroyed )
 					{
-						list.Add( root );
-						budget.Charge( mark );
-						break;
+						var n = Count( root );
+						if ( maxObjects > 0 && windowObjects > 0 && windowObjects + n > maxObjects )
+						{
+							if ( probe > 0 ) misses++;
+							probe++;
+							continue;
+						}
+
+						// Keep the original batch entry until Destroy succeeds. Reserve
+						// capacity first in case a failed call partially retires the root.
+						windowObjects += n;
+						root.Destroy();
+						objects += n;
+						Destroyed++;
+						ObjectsDestroyed += n;
 					}
 
-					root.Destroy();
-					budget.Charge( mark );
+					misses = 0;
+					list.RemoveAt( index );
 					pending.Remove( root );
-					windowObjects += n;
-					objects += n;
-					Destroyed++;
-					ObjectsDestroyed += n;
+					if ( list.Count == 0 ) batches.Dequeue();
+					if ( probe == 0 ) ring.Served( owner );
+					else if ( batches.Count > 0 ) probe++;
+					if ( batches.Count == 0 )
+					{
+						byOwner.Remove( owner );
+						ring.Remove( owner );
+					}
 				}
-
-				ring.Served( owner );
-				if ( list.Count == 0 )
+				finally
 				{
-					byOwner.Remove( owner );
-					ring.Remove( owner );
+					budget.Charge( mark );
 				}
 			}
 		}
@@ -214,6 +306,7 @@ public sealed class BlueprintRemovalQueue
 	/// </summary>
 	public int Flush()
 	{
+		if ( immediate ) return 0;
 		var roots = 0;
 		Draining = true;
 		try
@@ -244,9 +337,15 @@ public sealed class BlueprintRemovalQueue
 	public void Forget( Scene scene )
 	{
 		pending.RemoveWhere( ( GameObject go ) => !go.IsValid() || go.IsDestroyed || go.Scene != scene );
-		foreach ( var list in byOwner.Values )
+		foreach ( var batches in byOwner.Values )
 		{
-			list.RemoveAll( ( GameObject go ) => !go.IsValid() || go.IsDestroyed || go.Scene != scene );
+			var count = batches.Count;
+			for ( var i = 0; i < count; i++ )
+			{
+				var batch = batches.Dequeue();
+				batch.Roots.RemoveAll( ( GameObject go ) => !go.IsValid() || go.IsDestroyed || go.Scene != scene );
+				if ( batch.Roots.Count > 0 ) batches.Enqueue( batch );
+			}
 		}
 		foreach ( var pair in byOwner )
 		{
@@ -265,6 +364,8 @@ public sealed class BlueprintRemovalQueue
 		byOwner.Clear();
 		ring.Clear();
 		walk.Clear();
+		immediate = false;
+		reservedInWindow = false;
 		Draining = false;
 		Taken = 0;
 		Destroyed = 0;

@@ -1,0 +1,13 @@
+@import "/UI/Theme.scss";
+
+// The shared control layout travels with CircuitDoorSheet. Keep the authored
+// hardware thumbnail dimensions when the full addon stylesheet is mounted.
+.circuit-door
+{
+	.door-model { padding: 2px 8px; min-height: 44px; }
+	.door-thumb { width: 38px; height: 38px; }
+	.door-symbol { font-size: 22px; }
+	.door-button, .door-step { padding: 5px; }
+	.door-step { width: 30px; }
+	.door-field { max-width: 84px; }
+}

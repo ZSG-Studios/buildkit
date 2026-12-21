@@ -108,9 +108,13 @@ public static class BlueprintUndoSliceTests
 		check.True( small.Roots.All( x => x.IsValid() && !x.IsDestroyed ), "the older paste is untouched" );
 
 		// The next undo reaches the older entry at once, before the big one is gone.
+		var pair = small.Roots.ToList();
 		Player.RunUndo( world.Caller );
 		check.Equal( undone + 2, listener.Undone, "the next undo ran" );
-		check.True( small.Roots.All( x => !x.IsValid() || x.IsDestroyed ), "it removed the older paste" );
+		check.Equal( 2, pair.Count, "the older entry still identifies both linked roots" );
+		check.True( pair.All( x => x.IsValid() && !x.IsDestroyed && !x.Enabled && !x.Active &&
+			(x.Flags & GameObjectFlags.NotSaved) != 0 && BlueprintRemoval.IsPending( x ) ),
+			"the smaller undo goes inert immediately and waits behind the first undo" );
 		check.True( left.Any( x => x.IsValid() && !x.IsDestroyed ), "while the big one is still being removed" );
 
 		var steps = 0;
@@ -131,6 +135,8 @@ public static class BlueprintUndoSliceTests
 		check.Equal( 0, over, "every step stays within its limit plus one root" );
 		check.Equal( 0, tooMany, "no step removes more than RemoveObjectsPerTick objects" );
 		check.True( left.All( x => !x.IsValid() || x.IsDestroyed ), "every root is gone" );
+		check.True( pair.All( x => !x.IsValid() || x.IsDestroyed ), "both older roots are destroyed after draining" );
+		check.Equal( 0, BlueprintRemoval.Queue().PendingCount, "neither undo left pending roots" );
 		check.True( steps <= predicted, $"within the predicted steps: {steps} of {predicted}" );
 		check.Equal( 0, BlueprintRemoval.Queue().OwnerCount, "the queue ends empty" );
 		numbers.Add( $"removal_steps={steps} removal_ms_total={spent:0.###} objects={objects}" );

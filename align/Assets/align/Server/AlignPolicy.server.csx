@@ -17,9 +17,12 @@ public sealed class AlignPolicy
 	public int ConstructCap => Math.Clamp( MaxConstructs, 0, AlignConstructCodec.MaxItems );
 
 	/// <summary>
-	/// How far from the player's eyes a pick may be, in units (the toolgun reaches 4096).
+	/// How far from the player's eyes a pick or action target may be, in units.
 	/// </summary>
-	public float MaxReach { get; set; } = 4608f;
+	public float MaxReach { get; set; } = 1024f;
+
+	/// <summary>Use the tighter host limit and reject non-finite distances.</summary>
+	public bool InReach( Vector3 eye, Vector3 point ) => point.Distance( eye ) <= Math.Min( MaxReach, 1024f );
 
 	/// <summary>
 	/// How far outside the clicked object's bounds a picked point may be, in units.
@@ -29,12 +32,15 @@ public sealed class AlignPolicy
 	/// <summary>
 	/// How far one action may move an object, in units.
 	/// </summary>
-	public float MaxMoveDistance { get; set; } = 16384f;
+	public float MaxMoveDistance { get; set; } = 512f;
 
 	/// <summary>
 	/// The largest offset or nudge distance, per axis, in units.
 	/// </summary>
-	public float MaxOffset { get; set; } = 4096f;
+	public float MaxOffset { get; set; } = AlignOffsetGrid.PositionLimit;
+
+	/// <summary>A tighter host offset cap applies to nudges too.</summary>
+	public float OffsetCap => float.IsFinite( MaxOffset ) ? Math.Clamp( MaxOffset, 0f, AlignOffsetGrid.PositionLimit ) : 0f;
 
 	/// <summary>
 	/// The smallest and largest grid size, in units.
@@ -42,7 +48,7 @@ public sealed class AlignPolicy
 	public float MinGrid { get; set; } = 0.125f;
 
 	/// <inheritdoc cref="MinGrid"/>
-	public float MaxGrid { get; set; } = 1024f;
+	public float MaxGrid { get; set; } = 64f;
 
 	/// <summary>
 	/// How many undo markers one player keeps. Matches Sandbox's undo history length, so a marker
@@ -89,12 +95,12 @@ public sealed class AlignPolicy
 	public void Reset()
 	{
 		MaxConstructs = 32;
-		MaxReach = 4608f;
+		MaxReach = 1024f;
 		BoundsSlack = 16f;
-		MaxMoveDistance = 16384f;
-		MaxOffset = 4096f;
+		MaxMoveDistance = 512f;
+		MaxOffset = AlignOffsetGrid.PositionLimit;
 		MinGrid = 0.125f;
-		MaxGrid = 1024f;
+		MaxGrid = 64f;
 		MaxUndoMarkers = 128;
 		MaxUndoMarkersTotal = 4096;
 		MaxRequestsPerSecond = 10;

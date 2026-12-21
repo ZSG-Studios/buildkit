@@ -13,6 +13,7 @@
 public class CircuitComponent : Component
 {
 	CircuitPorts ports;
+	bool dynamicPorts;
 
 	/// <summary>
 	/// This component's ports, declared by <see cref="DefinePorts"/> on first use.
@@ -25,8 +26,12 @@ public class CircuitComponent : Component
 			{
 				ports = new CircuitPorts();
 				DefinePorts( ports );
+				dynamicPorts = this is CircuitSelector || this is CircuitMultiGate;
 			}
 
+			if ( !dynamicPorts ) return ports;
+			if ( this is CircuitSelector selector ) selector.UpdateTypes( ports );
+			else if ( this is CircuitMultiGate multi ) multi.Configure( ports );
 			return ports;
 		}
 	}
@@ -41,10 +46,43 @@ public class CircuitComponent : Component
 	/// Which catalogue entry this component was made from, so tools can copy it. Set by the spawner.
 	/// </summary>
 	[Property, Hide]
-	public string CatalogId { get; set; }
+	public string CatalogId
+	{
+		get => catalogId;
+		set
+		{
+			catalogId = value;
+			CircuitFormat = 2;
+		}
+	}
+
+	string catalogId;
+
+	// Never serialized. Fresh placement proves its own factory result. Other instances
+	// get one compatibility check, including when no definition is installed yet.
+	CircuitCatalogEntry extensionRegistration;
+	bool extensionChecked;
+
+	public bool BindFreshExtension( CircuitCatalogEntry entry )
+	{
+		if ( !Networking.IsHost || extensionChecked || GameObject.Enabled ||
+			entry is null || !entry.IsExtension || entry.Id != CatalogId ||
+			CircuitExtensions.Find( CatalogId ) != entry ) return false;
+		extensionChecked = true;
+		extensionRegistration = entry;
+		return true;
+	}
+
+	public bool MatchesExtension( CircuitCatalogEntry entry ) =>
+		entry is not null && extensionRegistration == entry && CatalogId == entry.Id &&
+		CircuitExtensions.Find( entry.Id ) == entry;
+
+	// Assigned with the catalogue entry, so a fresh component's zero default is never the saved version.
+	[Property, Hide]
+	public int CircuitFormat { get; set; }
 
 	/// <summary>
-	/// The live port values as one line, for the inspect and wire tools. Not synced: the host sends
+	/// Wire displays this line of live port values. The host sends
 	/// it only to players whose tool watches this component (<see cref="CircuitHostHooks.Watch"/>).
 	/// </summary>
 	public string Readout { get; set; }
@@ -85,15 +123,32 @@ public class CircuitComponent : Component
 	/// </summary>
 	protected virtual void Think( float delta ) { }
 
-	/// <summary>
-	/// Runs <see cref="Evaluate"/>. Called by the host's CircuitSystem.
-	/// </summary>
-	public void RunEvaluate() => Evaluate();
+	// Only host-generated instrument readings. Never send PIN digits, private text or entity identifiers.
+	[Sync( SyncFlags.FromHost ), Hide]
+	public string FieldText { get; set; } = "";
+	double nextSample;
+	public void RunEvaluate()
+	{
+		Evaluate();
+		if ( !Networking.IsHost ) return;
+		if ( this is CircuitConstant c ) FieldText = $"{c.Value:0.###}";
+		else if ( this is CircuitNumpadOutput key ) FieldText = $"{key.Pad}   {(key.On ? "ON" : "OFF")}";
+		else if ( this is CircuitWeight ) FieldText = $"{Output( "Mass" ).Number:0.##}";
+		else if ( this is CircuitHydraulicController actuator )
+			FieldText = actuator.Driving && Output( "Count" ).Number > 0 ? $"{actuator.Length:0.#}" : "IDLE";
+	}
 
 	/// <summary>
 	/// Runs <see cref="Think"/> for one tick of <paramref name="delta"/> seconds. Called by the host's CircuitSystem.
 	/// </summary>
-	public void RunThink( float delta ) => Think( delta );
+	public void RunThink( float delta )
+	{
+		Think( delta );
+		if ( this is CircuitChipComponent || !Networking.IsHost || Time.NowDouble < nextSample ) return;
+		nextSample = Time.NowDouble + 0.2;
+		var read = CircuitField.Reading( this );
+		if ( read is not null && read != FieldText ) FieldText = read;
+	}
 
 	/// <summary>
 	/// Runs on the host when another component sends <paramref name="value"/> in
@@ -131,6 +186,14 @@ public class CircuitComponent : Component
 	/// </summary>
 	[Sync( SyncFlags.FromHost )]
 	public string WireSources { get; set; } = "";
+
+	/// <summary>One sourceId:paint per live wire, including plain siblings. Empty uses WireSources.</summary>
+	[Sync( SyncFlags.FromHost )]
+	public string WirePaints { get; set; } = "";
+
+	/// <summary>Invalidate pending edits even when a replacement uses the same ports.</summary>
+	[Sync( SyncFlags.FromHost )]
+	public int WireRevision { get; set; }
 
 	/// <summary>
 	/// Every wire touching this component, as the wire tool's markers, listing line and settings
@@ -282,13 +345,18 @@ public class CircuitComponent : Component
 
 	/// <summary>
 	/// Sends <paramref name="text"/> as this component's readout to <paramref name="viewer"/> only
-	/// (and keeps it here). Host only; the host's CircuitSystem calls this for watched components.
+	/// on the host's readout tick. Each machine retains only its own viewer's readout.
 	/// </summary>
 	public void SendReadout( Connection viewer, string text )
 	{
 		if ( !Networking.IsHost || viewer is null ) return;
 
-		Readout = text;
+		if ( viewer == Connection.Local )
+		{
+			Readout = text;
+			return;
+		}
+
 		using ( Rpc.FilterInclude( viewer ) )
 		{
 			ShowReadout( text );
@@ -298,7 +366,8 @@ public class CircuitComponent : Component
 	[Rpc.Broadcast( NetFlags.HostOnly )]
 	void ShowReadout( string text )
 	{
-		Readout = text;
+		// The host receives its own readout directly, never through a guest broadcast.
+		if ( !Networking.IsHost ) Readout = text;
 	}
 
 	/// <summary>
@@ -454,19 +523,39 @@ public class CircuitComponent : Component
 		else output.Emit( this, (float)port.Value.Number );
 	}
 
+	CircuitLookPanels panelPool;
+
+	/// <summary>Local activation stamp. No saved or replicated presentation state.</summary>
+	public int FirstPanelRefresh { get; private set; }
+
 	protected override void OnEnabled()
 	{
 		base.OnEnabled();
 
-		// The client drawer reads synced WireSources ids against this machine's objects.
+		if ( Networking.IsHost && !extensionChecked )
+		{
+			// Claim the attempt before calling addon code, even on rejection or re-entry.
+			extensionChecked = true;
+			var entry = CircuitExtensions.Find( CatalogId );
+			if ( entry is not null )
+			{
+				if ( CircuitExtensions.MatchesRestored( entry, this ) ) extensionRegistration = entry;
+				if ( !this.IsValid() || GameObject.IsDestroyed || !Active ) return;
+			}
+		}
+
+		// The client drawer reads synced WirePaints or WireSources ids against this machine's objects.
 		CircuitWireRegistry.Register( this );
 		// The client panel pool draws parts' names and screens' faces near the camera.
-		CircuitLookPanels.Ensure( GameObject.Scene );
+		panelPool = CircuitLookPanels.Ensure( GameObject.Scene );
+		if ( panelPool.IsValid() ) FirstPanelRefresh = panelPool.NextRefresh;
 		if ( Networking.IsHost ) CircuitHost.Hooks().Attach?.Invoke( this );
 	}
 
 	protected override void OnDisabled()
 	{
+		if ( panelPool.IsValid() ) panelPool.Retire( GameObject.Id, Id );
+		panelPool = null;
 		CircuitWireRegistry.Forget( this );
 		if ( Networking.IsHost ) CircuitHost.Hooks().Detach?.Invoke( this );
 

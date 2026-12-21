@@ -9,7 +9,7 @@ using Sandbox.UI;
 [Title( "#circuit.chip.tool.name" )]
 [Icon( "memory" )]
 [ClassName( "circuit_chip" )]
-[Group( "#circuit.group" )]
+[HiddenToolMode]
 public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 {
 	readonly List<string> upload = new();
@@ -20,12 +20,35 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	readonly List<double> sentTimes = new();
 	int afterOutbox;
 	int outboxRequest;
+	int outboxReview;
+	int receivedReview;
+	double reviewDeadline;
+	int pendingReview;
+
+	public string LayoutWarning { get; private set; }
+	public bool ReviewingLayout => receivedReview != 0 && LayoutWarning is not null && HasProgramAnswer &&
+		Refusal == "circuit.refuse.chip_layout" && Time.NowDouble < reviewDeadline;
+
+	public void CancelLayoutReview()
+	{
+		if ( receivedReview == 0 ) return;
+		var review = receivedReview;
+		InvalidateProgramAnswer();
+		DismissLayout( review );
+	}
+
+	[Rpc.Host( NetFlags.OwnerOnly )]
+	public void DismissLayout( int review )
+	{
+		if ( pendingLayout is not null && pendingLayout.Caller == Rpc.Caller && review == pendingReview )
+			pendingLayout = null;
+	}
+
 	int nextRequest;
 	int pendingRequest;
 	string editorSource = CircuitChipSamples.Counter;
 	int total;
 	SelectionPoint afterPoint;
-	Model ghostModel;
 	bool aimedChip;
 
 	/// <summary>
@@ -48,12 +71,17 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	public void InvalidateProgramAnswer()
 	{
 		pendingRequest = 0;
+		receivedReview = 0;
+		LayoutWarning = null;
+		outboxReview = 0;
 		HasProgramAnswer = false;
 	}
 
 	/// <summary>Zero is reserved for actions unrelated to an editor submission.</summary>
 	public int BeginProgramRequest()
 	{
+		receivedReview = 0;
+		LayoutWarning = null;
 		nextRequest = nextRequest == int.MaxValue ? 1 : nextRequest + 1;
 		pendingRequest = nextRequest;
 		HasProgramAnswer = false;
@@ -61,12 +89,9 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	}
 
 	/// <summary>
-	/// The library path the editor saves to and loads from ("" for none). Not [Hide]: Sandbox's
-	/// Tools tab builds a tool's settings sheet only when the tool has a visible [Property] row
-	/// or a [Button] method (ToolsTab.HasSettings), and this is the Chip tool's one. The editor
-	/// replaces the property rows (ICustomSettingsSheet), so it still never shows as a row there.
+	/// The Circuit tab's Chip editor saves and loads this library path. Empty means no file.
 	/// </summary>
-	[Property, Title( "#circuit.chip.editor.name" )]
+	[Property, Hide, Title( "#circuit.chip.editor.name" )]
 	public string FileName { get; set; } = "";
 
 	/// <summary>
@@ -126,13 +151,16 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	public int Queued => outbox.Count;
 
 	/// <summary>
-	/// The description shown in the tool picker.
+	/// The description of the equipped tool.
 	/// </summary>
 	public override string Description => "#circuit.chip.tool.description";
 
 	/// <summary>
 	/// The editor.
 	/// </summary>
+	public int District { get; set; }
+	int uploadDistrict;
+
 	public void BuildSettingsSheet( Panel body )
 	{
 		body.AddChild( new CircuitChipEditor( this ) );
@@ -190,12 +218,30 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 
 		if ( !select.IsValid() || aimedChip ) return;
 
-		ghostModel ??= CircuitPlacement.BoxModel();
-		var surface = select.WorldTransform();
-		if ( ghostModel is null || !CircuitPlacement.IsFinite( surface.Position ) ) return;
+		var surface = CircuitPlacement.Face( select, Player.EyeTransform.Rotation ).WorldTransform();
+		if ( !TryPreviewPlacement( surface, out var ghostModel, out var placed, District ) ) return;
 
-		DebugOverlay.Model( ghostModel, color: CircuitLook.Ghost( IsValidState ), transform: CircuitPlacement.Place( surface, ghostModel ), castShadows: false );
+		DebugOverlay.Model( ghostModel, color: CircuitLook.Ghost( IsValidState ), transform: placed, castShadows: false );
 	}
+
+	/// <summary>The new chip's preview uses the same catalogue model and placement as the host.</summary>
+	public static bool TryPreviewPlacement( Transform surface, out Model model, out Transform placed, int district = 0 )
+	{
+		placed = default;
+		model = null;
+		if ( !CircuitPlacement.IsFinite( surface.Position ) || !CircuitPlacement.IsFinite( surface.Rotation ) ) return false;
+
+		var look = CircuitLooks.Find( "chip", district );
+		var candidate = look?.Model();
+		if ( !CanPreviewModel( candidate ) ) return false;
+
+		model = candidate;
+		placed = CircuitLooks.Place( surface, look );
+		return true;
+	}
+
+	/// <summary>Never draw the engine's error placeholder as a chip.</summary>
+	public static bool CanPreviewModel( Model model ) => model is not null && !model.IsError && CircuitDistrict.Matches( model, CircuitField.PathFor( "chip" ) );
 
 	/// <summary>
 	/// Takes in what the crosshair is on: sets <see cref="ToolMode.IsValidState"/> (a surface the local
@@ -203,8 +249,9 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	/// </summary>
 	public void Aim( SelectionPoint select )
 	{
-		IsValidState = select.IsValid() && OwnableExtensions.HasAccess( select.GameObject, Connection.Local );
 		aimedChip = select.IsValid() && select.GameObject.GetComponentInParent<CircuitChipComponent>() is not null;
+		IsValidState = select.IsValid() && OwnableExtensions.HasAccess( select.GameObject, Connection.Local )
+			&& (aimedChip || CircuitLooks.Find( "chip", District ) is not null);
 	}
 
 	protected override void OnUpdate()
@@ -286,6 +333,7 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	{
 		outbox.Clear();
 		outbox.AddRange( Cut( PackedBundle() ) );
+		outboxReview = action == 2 && ReviewingLayout ? receivedReview : 0;
 		outboxRequest = action == 1 || action == 2 ? BeginProgramRequest() : 0;
 		total = outbox.Count;
 		afterOutbox = action;
@@ -318,7 +366,7 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 		var action = afterOutbox;
 		afterOutbox = 0;
 		if ( action == 1 ) Check( outboxRequest );
-		else if ( action == 2 ) Upload( afterPoint, outboxRequest );
+		else if ( action == 2 ) Upload( afterPoint, outboxRequest, outboxReview, uploadDistrict );
 		return sent;
 	}
 
@@ -332,7 +380,15 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 		var select = TraceSelect();
 		if ( !select.IsValid() ) return;
 
-		afterPoint = select;
+		var fresh = select.GameObject.GetComponentInParent<CircuitChipComponent>() is null;
+		if ( fresh && CircuitLooks.Find( "chip", District ) is null )
+		{
+			Notices.AddNotice( "block", CircuitLook.Invalid, CircuitSheetPhrase.Resolve( "#circuit.refuse.model_missing" ), 3 );
+			return;
+		}
+
+		afterPoint = fresh ? CircuitPlacement.Face( select, Player.EyeTransform.Rotation ) : select;
+		uploadDistrict = District;
 		SendProgram( 2 );
 		ShootEffects( select );
 	}
@@ -427,8 +483,10 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	/// running it there.
 	/// </summary>
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	public void Upload( SelectionPoint point, int requestId = 0 )
+	public void Upload( SelectionPoint point, int requestId = 0, int reviewId = 0, int district = 0 )
 	{
+		var review = pendingLayout;
+		pendingLayout = null;
 		var packed = TakeUpload();
 		if ( !FireToolAction( ToolInput.Primary ) ) return;
 
@@ -453,10 +511,22 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 
 		var hook = CircuitChipHost.Hooks().Upload;
 		var target = point.GameObject.GetComponentInParent<CircuitChipComponent>();
-		var request = new CircuitChipRequest { Caller = caller, Bundle = packed, Target = target, Surface = point.WorldTransform(), WeldTo = point.GameObject };
+		var request = new CircuitChipRequest { Caller = caller, Bundle = packed, Target = target, District = district, Surface = point.WorldTransform(), WeldTo = point.GameObject };
+		if ( review is not null && target.IsValid() && review.Target == target && review.Bundle == packed &&
+			review.Caller == caller && reviewId == pendingReview && (requestId == 0 || reviewId != 0) && Time.NowDouble < pendingUntil )
+		{
+			request.LayoutReview = review.LayoutReview;
+			request.NativeReview = review.NativeReview;
+		}
 		var result = hook is null ? CircuitChipResult.Refuse( "circuit.refuse.unavailable" ) : hook( request );
 		if ( !result.Ok )
 		{
+			if ( result.Reason == "circuit.refuse.chip_layout" && target.IsValid() )
+			{
+				pendingLayout = request;
+				pendingReview = requestId;
+				pendingUntil = Time.NowDouble + 10;
+			}
 			Refuse( caller, result.Reason, result.Diagnostics, requestId );
 			return;
 		}
@@ -484,6 +554,7 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	[Rpc.Host( NetFlags.OwnerOnly )]
 	public void Check( int requestId = 0 )
 	{
+		pendingLayout = null;
 		var packed = TakeUpload();
 		var caller = Rpc.Caller;
 		var hook = CircuitChipHost.Hooks().Check;
@@ -500,6 +571,7 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	[Rpc.Host( NetFlags.OwnerOnly )]
 	public void Copy( SelectionPoint point )
 	{
+		pendingLayout = null;
 		if ( !FireToolAction( ToolInput.Secondary ) ) return;
 
 		var caller = Rpc.Caller;
@@ -542,6 +614,7 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	[Rpc.Host( NetFlags.OwnerOnly )]
 	public void Reset( SelectionPoint point )
 	{
+		pendingLayout = null;
 		if ( !FireToolAction( ToolInput.Reload ) ) return;
 
 		var caller = Rpc.Caller;
@@ -571,9 +644,52 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 		FirePostToolAction( ToolInput.Reload );
 	}
 
+	// Native labels resolve the recipient's phrase without changing the global language.
+	public static string LocalLayoutWarning()
+	{
+		Panel holder = null;
+		try
+		{
+			holder = new Panel();
+			var label = holder.AddChild<Label>();
+			label.Text = "#circuit.refuse.chip_layout";
+			return ResolveLayoutWarning( label.Text, null ) ?? "";
+		}
+		catch ( Exception ) { return ""; }
+		finally { if ( holder != null ) holder.Delete( true ); }
+	}
+
+	static bool ValidLayoutWarning( string line )
+	{
+		if ( string.IsNullOrEmpty( line ) || line.Length > 240 || line.Trim().Length == 0 ||
+			line.Contains( "#" ) || line.Contains( "circuit." ) || line.Contains( "<" ) || line.Contains( ">" ) ||
+			line.Contains( "{" ) || line.Contains( "}" ) ) return false;
+		foreach ( var c in line ) if ( char.IsControl( c ) ) return false;
+		return true;
+	}
+
+	public static string ResolveLayoutWarning( string local, string fallback ) =>
+		ValidLayoutWarning( local ) ? local : ValidLayoutWarning( fallback ) ? fallback : null;
+
+	static bool ShowLayoutWarning( string line )
+	{
+		try
+		{
+			if ( line is null || Notices.Current == null || Notices.Current.Panel == null ) return false;
+			return Notices.AddNotice( "block", CircuitLook.Invalid, line, 3f ) != null;
+		}
+		catch ( Exception ) { return false; }
+	}
+
 	void Refuse( Connection caller, string reason, string diagnostics, int requestId = 0 )
 	{
-		CircuitRefuse.Send( caller, reason );
+		// Only the owner with a current editor upload may show the review.
+		if ( requestId > 0 && reason == "circuit.refuse.chip_layout" )
+		{
+			Answer( reason, diagnostics, requestId, LocalLayoutWarning() );
+			return;
+		}
+		CircuitFixedNotice.Send( caller, reason );
 		Answer( reason, diagnostics, requestId );
 	}
 
@@ -582,11 +698,25 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	/// the host may send it, so another player can't fake an answer in this player's editor.
 	/// </summary>
 	[Rpc.Owner( NetFlags.HostOnly )]
-	public void Answer( string reason, string diagnostics, int requestId = 0 )
+	public void Answer( string reason, string diagnostics, int requestId = 0, string fallback = "" )
 	{
 		if ( requestId != 0 && requestId != pendingRequest ) return;
 		HasProgramAnswer = requestId != 0;
 		if ( HasProgramAnswer ) pendingRequest = 0;
+		receivedReview = 0;
+		LayoutWarning = null;
+		if ( requestId > 0 && reason == "circuit.refuse.chip_layout" )
+		{
+			var until = Time.NowDouble + 10;
+			var line = ResolveLayoutWarning( LocalLayoutWarning(), fallback );
+			if ( ShowLayoutWarning( line ) )
+			{
+				LayoutWarning = line;
+				receivedReview = requestId;
+				reviewDeadline = until;
+			}
+			else DismissLayout( requestId );
+		}
 		Refusal = reason;
 		Diagnostics = diagnostics ?? "";
 		Answers++;
@@ -628,5 +758,17 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 		Diagnostics = "";
 		Answers++;
 		return true;
+	}
+
+	CircuitChipRequest pendingLayout;
+	double pendingUntil;
+
+	protected override void OnDisabled()
+	{
+		pendingLayout = null;
+		receivedReview = 0;
+		LayoutWarning = null;
+		outboxReview = 0;
+		base.OnDisabled();
 	}
 }

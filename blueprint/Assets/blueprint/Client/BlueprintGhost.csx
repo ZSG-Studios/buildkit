@@ -8,13 +8,41 @@ public sealed class BlueprintGhost
 	BlueprintData data;
 	DuplicatorSpawner spawner;
 
+	/// <summary>Identifies a hold, even when the same blueprint is selected twice.</summary>
+	public int Revision { get; private set; }
+
+	/// <summary>Bounds are drawable while the owner waits for a frame to load the models.</summary>
+	public bool NeedsModels { get; private set; }
+
 	/// <summary>
 	/// Shows <paramref name="blueprint"/> from now on, or nothing for null.
 	/// </summary>
 	public void Load( BlueprintData blueprint )
 	{
+		Revision++;
 		data = blueprint;
-		spawner = blueprint is null ? null : DuplicatorSpawner.FromJson( blueprint.Text );
+		spawner = null;
+		NeedsModels = blueprint is not null;
+	}
+
+	/// <summary>Try once per hold. An unreadable preview leaves the placement box intact.</summary>
+	public bool Prepare( int revision )
+	{
+		if ( revision != Revision || !NeedsModels ) return false;
+		NeedsModels = false;
+		try
+		{
+			// BlueprintData.ToDuplication omits preview models. Let Sandbox read the
+			// original preview metadata, bones and packages on the owning thread.
+			var loaded = DuplicatorSpawner.FromJson( data.Text );
+			if ( revision != Revision || loaded is null ) return false;
+			spawner = loaded;
+			return true;
+		}
+		catch ( Exception )
+		{
+			return false;
+		}
 	}
 
 	/// <summary>

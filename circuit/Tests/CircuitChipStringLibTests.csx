@@ -60,7 +60,20 @@ public static class CircuitChipStringLibTests
 			check.Equal( "3", rig.Str( "toString(3)" ), "toString of whole numbers has no decimals" );
 			check.Equal( "ab3", rig.Str( "\"ab\" + 3" ), "strings join numbers" );
 
+			policy.MaxStringLength = 64;
+			var below = rig.Chip( "@persist R:string\nR = \"x\":repeat(63)" );
+			var exact = rig.Chip( "@persist R:string\nR = \"x\":repeat(64)" );
+			check.True( below.Running && exact.Running, "repeat accepts the exact limit" );
+			if ( below.Running && exact.Running )
+				check.Equal( 1, CircuitChipTestRig.Runtime( exact ).Quota.TickOps - CircuitChipTestRig.Runtime( below ).Quota.TickOps,
+					"repeat charges one extra op at 64 characters" );
+
 			policy.MaxStringLength = 10;
+			check.Equal( "ababababab", rig.Str( "\"ab\":repeat(5.9)" ), "repeat floors before checking the character limit" );
+			check.Equal( "", rig.Str( "\"\":repeat(10)" ), "empty repeat avoids division" );
+			var oversized = rig.Chip( "@persist R:string\nR = \"ab\":repeat(4611686018427387904)" );
+			check.True( !oversized.Running && CircuitChipTestRig.Error( oversized ).Contains( "String longer than 10 characters" ),
+				"repeat refuses an overflowing length with the normal string error" );
 			var big = rig.Chip( "@persist R:string\nR = \"abc\":repeat(100)" );
 			check.True( CircuitChipTestRig.Error( big ).Length > 0, "a result over MaxStringLength halts the chip" );
 			var joined = rig.Chip( "@persist R:string\nwhile (1) { R += \"abcdef\" }" );

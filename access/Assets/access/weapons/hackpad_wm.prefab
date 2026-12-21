@@ -1,0 +1,55 @@
+{
+  "RootObject": {
+    "__guid": "3f1ea88f-7871-438b-b122-ae26b3e89c99",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "hackpad_wm",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "1,1,1",
+    "Tags": "",
+    "Enabled": true,
+    "NetworkMode": 0,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 1,
+    "Components": [],
+    "Children": [
+      {
+        "__guid": "5377affc-d7fb-4e72-898d-551dbe413b0b",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "access_world_item",
+        "Position": "-0.18,-1.66,2.55",
+        "Rotation": "-0.14780941,0,0.98901586,0",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [
+          {
+            "__type": "Sandbox.ModelRenderer",
+            "__guid": "9b6b3f8b-6159-4917-a5a1-bb9155a6a51f",
+            "__enabled": true,
+            "Model": "access/field/hackpad.vmdl",
+            "RenderType": "On",
+            "Tint": "1,1,1,1"
+          }
+        ],
+        "Children": []
+      }
+    ]
+  },
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "ResourceVersion": 2,
+  "__references": [],
+  "__version": 2
+}

@@ -1,0 +1,512 @@
+using Sandbox.UI;
+
+/// <summary>Installed by the server. Only the host resolves the door and controls elapsed time.</summary>
+public sealed class AccessHooks
+{
+	static readonly AccessHooks hooks = new();
+	public static AccessHooks State() => hooks;
+	public System.Func<BaseSandboxWeapon, Connection, bool, float> Step { get; set; }
+}
+
+/// <summary>Local Hackpad cues. Only a matching host reply can advance the meter or finish it.</summary>
+public sealed class AccessHackFeedback
+{
+	int quarter;
+	bool listening;
+	double nextCue;
+	double nextFailure;
+	SoundHandle tone;
+
+	public void Begin()
+	{
+		Stop();
+		listening = true;
+		quarter = -1;
+	}
+
+	public void Stop()
+	{
+		listening = false;
+		if ( tone is not null ) tone.Stop();
+		tone = null;
+	}
+
+	// Zero is silent. Skip missed thresholds instead of playing catch-up sounds.
+	public float Cue( float value, double now )
+	{
+		if ( !listening || !float.IsFinite( value ) || value > 1f || value == 0f ) return 0f;
+		var terminal = value < 0f || value == 1f;
+		if ( terminal ) listening = false;
+		else
+		{
+			var stage = (int)(value * 4f);
+			if ( stage <= quarter ) return 0f;
+			quarter = stage;
+		}
+		if ( !terminal && now < nextCue ) return 0f;
+		if ( value < 0f && now < nextFailure ) return 0f;
+		if ( value < 0f ) nextFailure = now + 0.75;
+		nextCue = now + 0.35;
+		if ( terminal ) return value == 1f ? 1.5f : 0.7f;
+		return 0.9f + quarter * 0.12f;
+	}
+
+	public void Play( float value )
+	{
+		var pitch = Cue( value, Time.NowDouble );
+		if ( pitch == 0f ) return;
+		var path = value < 0f ? "sounds/ui/ui.undo.sound" :
+			value == 1f ? "sounds/ui/ui.spawn.sound" : "sounds/ui/ui.select.sound";
+		if ( !FileSystem.Mounted.FileExists( path + "_c" ) && !FileSystem.Mounted.FileExists( path ) ) return;
+		if ( tone is not null ) tone.Stop();
+		tone = global::Sandbox.Sound.Play( path );
+		if ( tone is null ) return;
+		tone.Volume = 0.22f;
+		tone.Pitch = pitch;
+	}
+}
+
+/// <summary>Require an observed up state before each press, including after equipping.</summary>
+public sealed class AccessPressLatch
+{
+	bool armed;
+	public Guid Current { get; private set; }
+
+	public bool Start( bool pressed )
+	{
+		// A held button can report Pressed repeatedly. Consume the down edge even
+		// if it arrived without Pressed, so a later repeat cannot start a gesture.
+		var start = armed && pressed && Current == Guid.Empty;
+		armed = false;
+		if ( start ) Current = Guid.NewGuid();
+		return start;
+	}
+
+	public Guid End( bool up )
+	{
+		var id = Current;
+		Current = Guid.Empty;
+		armed = up;
+		return id;
+	}
+
+	public bool Accepts( Guid id ) => id != Guid.Empty && id == Current;
+}
+
+/// <summary>One local input gesture and one independent host admission per weapon instance.</summary>
+public sealed class AccessGesture
+{
+	static readonly Color Denied = "#e53";
+	readonly AccessGrip grip = new();
+	readonly AccessPadScreen screen = new();
+	double showCompleteUntil;
+	AccessHackFeedback feedback;
+	bool posing;
+	AccessDisplay display;
+	GameObject rig;
+	SkinnedModelRenderer driver;
+	SkinnedModelRenderer arms;
+	ModelRenderer item;
+	double lastInput;
+	readonly AccessPressLatch press = new();
+	Guid gesture => press.Current;
+	Guid admitted;
+	Guid finished;
+	Connection owner;
+	double next;
+	int percent;
+
+	void Begin( BaseSandboxWeapon weapon )
+	{
+		showCompleteUntil = 0;
+		if ( weapon is AccessHackpadWeapon )
+		{
+			feedback ??= new AccessHackFeedback();
+			feedback.Begin();
+		}
+		percent = 0;
+		next = 0;
+	}
+
+	public void Control( BaseSandboxWeapon weapon, System.Action<Guid, bool> send )
+	{
+		if ( !LocalPlayer( weapon ).IsValid() ) return;
+		lastInput = Time.NowDouble;
+		var down = Input.Down( "attack1" );
+		var blocked = Input.Down( "reload" ) || Game.IsMainMenuVisible || InspectCursor.IsOpen;
+		if ( !down || Input.Released( "attack1" ) || blocked )
+		{
+			var id = press.End( !down && !blocked );
+			if ( id != Guid.Empty ) SendCancel( id, send );
+			return;
+		}
+		if ( press.Start( Input.Pressed( "attack1" ) ) ) Begin( weapon );
+		if ( gesture == Guid.Empty ) return;
+		var now = Time.NowDouble;
+		if ( now < next ) return;
+		next = now + 0.1;
+		send( gesture, true );
+	}
+
+	public void Cancel( System.Action<Guid, bool> send )
+	{
+		SendCancel( press.End( false ), send );
+	}
+
+	void SendCancel( Guid id, System.Action<Guid, bool> send )
+	{
+		feedback?.Stop();
+		percent = 0;
+		if ( id != Guid.Empty ) send( id, false );
+	}
+
+	void ClearHost( BaseSandboxWeapon weapon )
+	{
+		var caller = owner;
+		if ( admitted != Guid.Empty ) finished = admitted;
+		owner = null;
+		admitted = Guid.Empty;
+		var step = AccessHooks.State().Step;
+		if ( caller is not null && step is not null ) step( weapon, caller, false );
+	}
+
+	public void Disable( BaseSandboxWeapon weapon, System.Action<Guid, bool> send )
+	{
+		Cancel( send );
+		if ( Networking.IsHost ) ClearHost( weapon );
+		ReleaseVisuals();
+	}
+
+	// The nonce correlates progress only. No target, progress or unlock decision comes from the client.
+	public float Advance( BaseSandboxWeapon weapon, Connection caller, Guid id, bool held )
+	{
+		if ( !Networking.IsHost || caller is null || id == Guid.Empty ) return -1f;
+		if ( id == finished ) return 0f;
+		if ( !held )
+		{
+			if ( owner == caller && admitted == id ) ClearHost( weapon );
+			return 0f;
+		}
+		var step = AccessHooks.State().Step;
+		if ( !weapon.Active || weapon.Network.Owner != caller || step is null )
+		{
+			ClearHost( weapon );
+			return -1f;
+		}
+		if ( owner != caller || admitted != id )
+		{
+			ClearHost( weapon );
+			owner = caller;
+			admitted = id;
+		}
+		var value = step( weapon, caller, true );
+		if ( !float.IsFinite( value ) || value > 1f ) value = -1f;
+		if ( value < 0f || value == 1f ) ClearHost( weapon );
+		return value;
+	}
+
+	public void Receive( BaseSandboxWeapon weapon, Guid id, float value )
+	{
+		if ( !press.Accepts( id ) || !weapon.Active || weapon.IsProxy ) return;
+		if ( feedback is not null && LocalPlayer( weapon ).IsValid() ) feedback.Play( value );
+		if ( value >= 0f && value < 1f )
+		{
+			percent = (int)(value * 100f);
+			return;
+		}
+		press.End( false );
+		percent = 0;
+		var success = value == 1f;
+		showCompleteUntil = success ? Time.NowDouble + 0.45 : 0;
+		var key = success ? "#access.access.unlocked" : "#access.access.denied";
+		Notices.AddNotice( success ? "lock_open" : "block", success ? Color.Green : Denied, AccessDisplay.Phrase( key, success ? "Door unlocked" : "Access denied" ), 2 );
+	}
+
+	static Player LocalPlayer( BaseSandboxWeapon weapon )
+	{
+		if ( !weapon.Active || weapon.IsProxy ) return null;
+		var player = weapon.GetComponentInParent<Player>( true );
+		return player.IsValid() && player.IsLocalPlayer && player.Health > 0 &&
+			player.GetComponent<PlayerInventory>()?.ActiveWeapon == weapon ? player : null;
+	}
+
+	void ClearPose()
+	{
+		if ( !posing ) return;
+		posing = false;
+		grip.Clear();
+	}
+
+	void ReleaseRig()
+	{
+		screen.Clear();
+		ClearPose();
+		rig = null;
+		driver = null;
+		arms = null;
+		item = null;
+	}
+
+	void ReleaseVisuals()
+	{
+		showCompleteUntil = 0;
+		feedback?.Stop();
+		ReleaseRig();
+		if ( display is not null && !display.Retired ) display.Delete( true );
+		display = null;
+	}
+
+	// Cache only this equipped weapon's native clone. The driver can be hidden by
+	// the engine, so its separate arms and authored grip must follow visibility.
+	bool SyncGrip( GameObject model )
+	{
+		if ( !model.IsValid() )
+		{
+			ReleaseRig();
+			return false;
+		}
+		if ( rig != model )
+		{
+			ReleaseRig();
+			rig = model;
+			foreach ( var child in model.GetAllObjects( true ) )
+			{
+				if ( child.Name == "access_grip_driver" ) driver = child.GetComponent<SkinnedModelRenderer>( true );
+				if ( child.Name == "access_grip_arms" ) arms = child.GetComponent<SkinnedModelRenderer>( true );
+				if ( child.Name == "access_grip_item" ) item = child.GetComponent<ModelRenderer>( true );
+			}
+		}
+		var visible = driver.IsValid() && driver.Enabled && arms.IsValid() && item.IsValid();
+		if ( arms.IsValid() && arms.Enabled != visible ) arms.Enabled = visible;
+		if ( item.IsValid() && item.Enabled != visible ) item.Enabled = visible;
+		return visible && driver.Active && arms.Active && item.Active;
+	}
+
+	// Sandbox owns the hand rig, held model and camera effects through ViewModelPrefab.
+	public void Draw( BaseSandboxWeapon weapon, GameObject model, bool electronic, System.Action<Guid, bool> send )
+	{
+		var player = LocalPlayer( weapon );
+		if ( !player.IsValid() )
+		{
+			if ( gesture != Guid.Empty ) Cancel( send );
+			else press.End( false );
+			if ( posing || rig is not null || display is not null ) ReleaseVisuals();
+			return;
+		}
+		if ( display is null || display.Retired )
+		{
+			var hud = Notices.Current?.Panel?.Parent;
+			if ( hud is not null ) display = hud.AddChild<AccessDisplay>();
+		}
+
+		var now = Time.NowDouble;
+		if ( gesture != Guid.Empty && now - lastInput > 0.4 ) Cancel( send );
+		var progress = gesture != Guid.Empty ? percent : now < showCompleteUntil ? 100 : -1;
+		display?.ShowProgress( electronic, progress );
+		var visible = SyncGrip( model );
+		// Respect the native third-person and photo-mode exclusions. A released
+		// gesture still draws the resting hand so the grip can ease back to idle.
+		var camera = weapon.Scene.Camera;
+		if ( visible && camera.IsValid() && !camera.RenderExcludeTags.Has( "firstperson" ) )
+		{
+			posing = true;
+			grip.Draw( driver, arms, item, electronic, gesture != Guid.Empty, percent );
+			if ( electronic )
+				screen.Draw( item, progress );
+		}
+		else
+		{
+			screen.Clear();
+			ClearPose();
+		}
+	}
+}
+
+/// <summary>Local instrument lights parented to the first-person Hackpad glass.</summary>
+public sealed class AccessPadScreen
+{
+	GameObject track;
+	GameObject fill;
+	GameObject scan;
+	const float face = -1f;
+	int last = -1;
+
+	public static float Fraction( int value ) => Math.Clamp( value, 0, 100 ) * 0.01f;
+
+	void Strip( GameObject part, float depth, float x, float y, float width, float height )
+	{
+		if ( width > 0 )
+		{
+			part.LocalScale = new Vector3( 0.012f, width, height ) / Model.Cube.Bounds.Size;
+			part.LocalPosition = new Vector3( face * depth, face * x, y );
+		}
+		part.Enabled = width > 0;
+	}
+
+	public void Draw( ModelRenderer item, int value )
+	{
+		if ( value == last ) return;
+		if ( value < 0 )
+		{
+			if ( track.IsValid() ) track.Enabled = false;
+			if ( fill.IsValid() ) fill.Enabled = false;
+			if ( scan.IsValid() ) scan.Enabled = false;
+			last = -1;
+			return;
+		}
+		if ( !track.IsValid() || !fill.IsValid() || !scan.IsValid() )
+		{
+			Clear();
+			// The authored front of the terminal is local -X. All three overlay
+			// renderers follow its viewmodel without changing world geometry.
+
+			foreach ( var child in item.GameObject.Children )
+			{
+				if ( child.Name == "access_track" ) track = child;
+				if ( child.Name == "access_charge" ) fill = child;
+				if ( child.Name == "access_scan" ) scan = child;
+			}
+			if ( !track.IsValid() || !fill.IsValid() || !scan.IsValid() ) return;
+		}
+		var fraction = Fraction( value );
+		// Cover the printed battery strip and sweep upward across the padlock as receipts arrive.
+		Strip( track, 0.6f, 0, -0.15f, 3.27f, 0.32f );
+		Strip( fill, 0.625f, 1.55f * (fraction - 1f), -0.15f, 3.1f * fraction, 0.21f );
+		Strip( scan, 0.665f, 0, 0.12f + fraction * 1.69f, 3.14f, 0.052f );
+		last = value;
+	}
+
+	public void Clear()
+	{
+		if ( track.IsValid() ) track.Enabled = false;
+		if ( fill.IsValid() ) fill.Enabled = false;
+		if ( scan.IsValid() ) scan.Enabled = false;
+		track = fill = scan = null;
+		last = -1;
+	}
+}
+
+public sealed class AccessDisplay : Panel
+{
+	readonly Label label;
+	readonly Panel track;
+	readonly Panel fill;
+	public bool MeterVisible() => track.Style.Display == DisplayMode.Flex;
+	int shown = -2;
+	string caption;
+	string cancel;
+	public bool Retired { get; private set; }
+
+	public static string Phrase( string key, string fallback )
+	{
+		var probe = new Label();
+		try
+		{
+			probe.Text = key;
+			var text = probe.Text;
+			return string.IsNullOrEmpty( text ) || text == key || text == key.Substring( 1 ) ? fallback : text;
+		}
+		finally { probe.Delete( true ); }
+	}
+
+	public AccessDisplay()
+	{
+		StyleSheet.Parse( @"
+			AccessDisplay { position: absolute; left: 0; right: 0; bottom: 23%; flex-direction: column; align-items: center; pointer-events: none; }
+			AccessDisplay label { padding: 6px 12px; background-color: #14202bee; color: white; font-size: 17px; font-weight: 600; border-radius: 5px; }
+			AccessDisplay .signal-track { width: 224px; height: 12px; padding: 2px; margin-top: 3px; background-color: #101923; border-radius: 3px; }
+			AccessDisplay .signal-fill { height: 100%; background-color: #58f5db; border-radius: 2px; }
+		" );
+		label = AddChild<Label>();
+		track = AddChild<Panel>( "signal-track" );
+		fill = track.AddChild<Panel>( "signal-fill" );
+		track.Style.Display = DisplayMode.None;
+	}
+
+	public void ShowProgress( bool electronic, int value )
+	{
+		if ( Retired || shown == value ) return;
+		shown = value;
+		track.Style.Display = value >= 0 ? DisplayMode.Flex : DisplayMode.None;
+		if ( value >= 0 ) fill.Style.Width = Length.Percent( Math.Clamp( value, 0, 100 ) );
+		caption ??= Phrase( electronic ? "#access.access.hack" : "#access.access.pick", electronic ? "Hold to hack" : "Hold to pick" );
+		cancel ??= Phrase( "#access.access.cancel", "Cancel" );
+		label.Text = value == 100 ? "100%" : value < 0 ? caption : $"{caption}   {value}%   ·   {cancel}";
+	}
+
+	public override void OnDeleted()
+	{
+		Retired = true;
+		base.OnDeleted();
+	}
+}
+
+[Title( "#access.weapon.lockpick.name" )]
+[Description( "#access.weapon.lockpick.description" )]
+[Icon( "key" )]
+public sealed class AccessLockpickWeapon : BaseSandboxWeapon
+{
+	readonly AccessGesture hold = new();
+	public AccessLockpickWeapon() { UsesAmmo = false; }
+
+	void Send( Guid id, bool held ) => Pulse( id, held );
+	protected override void OnControl() => hold.Control( this, Send );
+	protected override void OnPreRender() => hold.Draw( this, ViewModel, false, Send );
+
+	protected override void OnHolstered()
+	{
+		hold.Disable( this, Send );
+		base.OnHolstered();
+	}
+
+	protected override void OnDisabled()
+	{
+		hold.Disable( this, Send );
+		base.OnDisabled();
+	}
+
+	[Rpc.Host( NetFlags.OwnerOnly )]
+	public void Pulse( Guid id, bool held )
+	{
+		var value = hold.Advance( this, Rpc.Caller, id, held );
+		if ( held ) Progress( id, value );
+	}
+
+	[Rpc.Owner( NetFlags.HostOnly )]
+	public void Progress( Guid id, float value ) => hold.Receive( this, id, value );
+}
+
+[Title( "#access.weapon.hackpad.name" )]
+[Description( "#access.weapon.hackpad.description" )]
+[Icon( "dialpad" )]
+public sealed class AccessHackpadWeapon : BaseSandboxWeapon
+{
+	readonly AccessGesture hold = new();
+	public AccessHackpadWeapon() { UsesAmmo = false; }
+
+	void Send( Guid id, bool held ) => Pulse( id, held );
+	protected override void OnControl() => hold.Control( this, Send );
+	protected override void OnPreRender() => hold.Draw( this, ViewModel, true, Send );
+
+	protected override void OnHolstered()
+	{
+		hold.Disable( this, Send );
+		base.OnHolstered();
+	}
+
+	protected override void OnDisabled()
+	{
+		hold.Disable( this, Send );
+		base.OnDisabled();
+	}
+
+	[Rpc.Host( NetFlags.OwnerOnly )]
+	public void Pulse( Guid id, bool held )
+	{
+		var value = hold.Advance( this, Rpc.Caller, id, held );
+		if ( held ) Progress( id, value );
+	}
+
+	[Rpc.Owner( NetFlags.HostOnly )]
+	public void Progress( Guid id, float value ) => hold.Receive( this, id, value );
+}

@@ -1,0 +1,6 @@
+{
+  "GhostHeld": false,
+  "MaxUnfrozenPerPlayer": 120,
+  "MaxUnfrozenTotal": 800,
+  "LagAction": "Freeze"
+}

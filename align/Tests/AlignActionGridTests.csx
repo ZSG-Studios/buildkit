@@ -28,8 +28,11 @@ public static class AlignActionGridTests
 
 			box.WorldPosition = new Vector3( 3000, 0, 0 );
 			snap.GridSize = 1e9f;
+			snap.GridAngle = 180f;
+			box.WorldRotation = Rotation.FromYaw( 70 );
 			act( Connection.Local, snap );
-			check.Near( 3072f, box.WorldPosition.x, 0.001f, "grid size clamped down to the maximum (1024)" );
+			AlignTestAsserts.Same( check, Rotation.FromYaw( 90 ), box.WorldRotation, "snap angle capped at 90" );
+			check.Near( 3008f, box.WorldPosition.x, 0.001f, "grid size clamped down to the maximum (64)" );
 
 			// Offset in the prop's axes.
 			box.WorldTransform = new Transform( new Vector3( 10, 0, 0 ), Rotation.FromYaw( 90 ) );
@@ -72,11 +75,18 @@ public static class AlignActionGridTests
 			act( Connection.Local, nudge );
 			check.Near( new Vector3( 0, 0.25f, -0.25f ), box.WorldPosition, 0.0001f, "a quarter unit down in the world" );
 
+			nudge.NudgeStep = 50f;
+			AlignActions.Solve( nudge, box.WorldTransform, out var large );
+			check.Near( 16f, large.Position.Distance( box.WorldPosition ), 0.001f, "nudge maximum" );
+			nudge.NudgeStep = 0.01f;
+			AlignActions.Solve( nudge, box.WorldTransform, out var small );
+			check.Near( 0.125f, small.Position.Distance( box.WorldPosition ), 0.001f, "nudge minimum" );
+
 			nudge.Mode = AlignActionMode.NudgeRotate;
 			nudge.NudgeDirection = AlignNudgeDirection.Up;
 			nudge.NudgeAngle = 90f;
 			act( Connection.Local, nudge );
-			check.Near( Vector3.Backward, box.WorldRotation.Forward, 0.001f, "turned 90 degrees around world up" );
+			check.Near( Rotation.FromYaw( 135 ).Forward, box.WorldRotation.Forward, 0.001f, "90 degree nudge capped at 45 around world up" );
 			check.Near( new Vector3( 0, 0.25f, -0.25f ), box.WorldPosition, 0.0001f, "in place" );
 		}
 		finally

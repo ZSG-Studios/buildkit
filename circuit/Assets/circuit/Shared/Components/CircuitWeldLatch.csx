@@ -73,7 +73,7 @@ public sealed class CircuitWeldLatch : CircuitComponent
 	{
 		var waiting = (Bool( "Weld" ) && !WeldJoint.IsValid()) || (Bool( "NoCollide" ) && !FilterJoint.IsValid());
 		var broken = Output( "Welded" ).IsOn != WeldJoint.IsValid() || Output( "NoCollided" ).IsOn != FilterJoint.IsValid();
-		if ( waiting || broken ) Evaluate();
+		if ( waiting || broken || WeldJoint.IsValid() || FilterJoint.IsValid() ) Evaluate();
 	}
 
 	/// <summary>
@@ -81,12 +81,14 @@ public sealed class CircuitWeldLatch : CircuitComponent
 	/// </summary>
 	public GameObject Find()
 	{
-		var trace = CircuitPhysics.Beam( this, Range );
+		var reach = CircuitPhysics.Range( Range );
+		if ( reach <= 0 || !CircuitMechanism.Allowed( this, Anchor() ) ) return null;
+		var trace = CircuitPhysics.Beam( this, reach );
 		var hit = trace.Hit ? trace.GameObject : null;
 		if ( !hit.IsValid() || ToolMode.IsWorldObject( hit ) ) return null;
 
 		var body = hit.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndAncestors );
-		if ( body is null || body.GameObject.Root == Anchor().Root || !CircuitPhysics.MayJoin( this, body.GameObject ) ) return null;
+		if ( !body.IsValid() || !Allowed( body.GameObject ) ) return null;
 
 		return body.GameObject;
 	}
@@ -96,30 +98,69 @@ public sealed class CircuitWeldLatch : CircuitComponent
 	/// </summary>
 	public GameObject Anchor() => CircuitPhysics.Welded( this ) ?? GameObject;
 
+	bool Allowed( GameObject target )
+	{
+		return target.IsValid() && target.Root != Anchor().Root && !ToolMode.IsWorldObject( target )
+			&& target.Components.Get<Rigidbody>( FindMode.EverythingInSelf ).IsValid()
+			&& CircuitMechanism.Allowed( this, target );
+	}
+
 	protected override void Evaluate()
 	{
+		if ( !Networking.IsHost ) return;
+		var anchor = Anchor();
 		var weld = Bool( "Weld" );
 		var noCollide = Bool( "NoCollide" );
-		var target = (weld && !WeldJoint.IsValid()) || (noCollide && !FilterJoint.IsValid()) ? Find() : null;
+		var allowed = (weld || noCollide) && CircuitMechanism.Allowed( this, anchor );
+		if ( WeldJoint.IsValid() )
+		{
+			var joint = WeldJoint.Components.Get<FixedJoint>( FindMode.EverythingInSelf );
+			if ( !weld || !allowed || WeldJoint.Parent != anchor || !joint.IsValid() || joint.IsBroken || !Allowed( joint.Body ) )
+				WeldJoint = CircuitPhysics.Drop( WeldJoint );
+		}
+		if ( FilterJoint.IsValid() )
+		{
+			var filter = FilterJoint.Components.Get<PhysicsFilter>( FindMode.EverythingInSelf );
+			if ( !noCollide || !allowed || FilterJoint.Parent != anchor || !filter.IsValid() || !Allowed( filter.Body ) )
+				FilterJoint = CircuitPhysics.Drop( FilterJoint );
+		}
 
-		if ( !weld ) WeldJoint = CircuitPhysics.Drop( WeldJoint );
-		else if ( !WeldJoint.IsValid() && target.IsValid() ) WeldJoint = CircuitPhysics.Join( Anchor(), target, true );
-
-		if ( !noCollide ) FilterJoint = CircuitPhysics.Drop( FilterJoint );
-		else if ( !FilterJoint.IsValid() && target.IsValid() ) FilterJoint = CircuitPhysics.Join( Anchor(), target, false );
+		if ( allowed && ((weld && !WeldJoint.IsValid()) || (noCollide && !FilterJoint.IsValid())) )
+		{
+			// Both controls refer to the same pair, even if the beam has moved since engagement.
+			var target = Joined();
+			if ( !target.IsValid() && MayQuery() ) target = Find();
+			if ( target.IsValid() )
+			{
+				if ( weld && !WeldJoint.IsValid() )
+				{
+					WeldJoint = CircuitPhysics.Join( anchor, target, true );
+					// The independent filter alone controls collision suppression.
+					WeldJoint.Components.Get<FixedJoint>().EnableCollision = true;
+				}
+				if ( noCollide && !FilterJoint.IsValid() ) FilterJoint = CircuitPhysics.Join( anchor, target, false );
+			}
+		}
 
 		Set( "Welded", WeldJoint.IsValid() );
 		Set( "NoCollided", FilterJoint.IsValid() );
 		Set( "Target", CircuitValue.Of( Joined() ) );
 	}
 
-	/// <summary>
-	/// What it's joined to now, or null.
-	/// </summary>
 	public GameObject Joined()
 	{
 		var weld = WeldJoint.IsValid() ? WeldJoint.Components.Get<FixedJoint>( FindMode.EverythingInSelf )?.Body : null;
 		return weld ?? (FilterJoint.IsValid() ? FilterJoint.Components.Get<PhysicsFilter>( FindMode.EverythingInSelf )?.Body : null);
+	}
+
+	protected override void OnDisabled()
+	{
+		if ( Networking.IsHost )
+		{
+			WeldJoint = CircuitPhysics.Drop( WeldJoint );
+			FilterJoint = CircuitPhysics.Drop( FilterJoint );
+		}
+		base.OnDisabled();
 	}
 
 	protected override void OnDestroy()

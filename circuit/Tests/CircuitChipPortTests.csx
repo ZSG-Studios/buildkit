@@ -1,7 +1,7 @@
 /// <summary>
 /// Chip ports: @inputs/@outputs become typed Circuit ports, Number/Bool ones also native signal
 /// slots; wired values reach the program and its outputs reach other components; a new program
-/// re-declares the ports, keeping wires whose name and kind still fit and dropping the rest;
+/// re-declares the ports, clearing both directions on layout changes;
 /// @trigger, ~Input, ->Port and $Delta behave like Expression 2.
 /// </summary>
 public static class CircuitChipPortTests
@@ -37,18 +37,20 @@ public static class CircuitChipPortTests
 			rig.Run( 1 );
 			check.Equal( 10.0, negate.Input( "A" ).Number, "native Out1 carries Out" );
 
-			// New program: A and Out stay (wires kept), Name changes kind, Flag goes.
+			// Remove the artificial native listener before testing direct host programming.
+			chip.Out1.Connections.Clear();
+			// New layout: even A and Out lose their wires.
 			var name = rig.Circuit.Spawn( "gate.string_length" );
 			check.Equal( null, rig.Circuit.Wire( chip, "Name", name, "A" ), "string output wired" );
 			Program( chip, "@inputs A\n@outputs Out Name\nOut = A + 1" );
 			check.Equal( "", CircuitChipTestRig.Error( chip ), "the new program runs" );
 			check.Equal( "A:Number", string.Join( " ", chip.Ports.Inputs.Select( x => x.Id + ":" + x.Type ) ), "inputs re-declared" );
 			check.Equal( "Out:Number Name:Number", string.Join( " ", chip.Ports.Outputs.Select( x => x.Id + ":" + x.Type ) ), "outputs re-declared" );
-			check.Equal( 1, chip.Wires.Count, "the wire into A is kept" );
-			check.Equal( 1, after.Wires.Count, "the wire from Out is kept" );
+			check.Equal( 0, chip.Wires.Count, "the wire into A is cleared" );
+			check.Equal( 0, after.Wires.Count, "the wire from Out is cleared" );
 			check.Equal( 0, name.Wires.Count, "the wire from Name (now a number) is dropped" );
 			rig.Circuit.Feed( add, "A", 4.0 );
-			check.Equal( 5.0, CircuitTestRig.Number( after ), "kept wires still work" );
+			check.Equal( 0.0, after.Input( "A" ).Number, "the former destination stays reset" );
 
 			Program( chip, "@inputs A:string\n@outputs Other" );
 			check.Equal( 0, chip.Wires.Count, "a number wire into a string input is dropped" );

@@ -39,12 +39,10 @@ public static class BlueprintBrowserTests
 			// Sandbox draws only the custom sheet for a tool with one, so the browser adds the settings rows.
 			var sheet = browser.Descendants.OfType<UISheet>().FirstOrDefault();
 			check.True( sheet is not null && sheet == browser.SettingsSheet, "the browser holds a settings sheet" );
-			// Scripts can't name SerializedProperty or read its Name, so the rows are counted: one per
-			// [Property] setting (Copy an area, Area size, Area takes connected, Paste frozen, Paste at
-			// original position, Keep constraints), none for the host's synced state.
+			// Count the six editable properties separately from the host's synced state.
 			var rows = (sheet?.Target as IEnumerable<object>)?.ToList();
 			check.True( rows is not null && rows.Count == 6, $"the sheet shows the six settings: {rows?.Count}" );
-			CheckSettingsRows( check, sheet, tool );
+			CheckSettingsRows( check, sheet, tool, body, mounted );
 			CheckNavigation( check, browser, mounted );
 
 			browser.ShowHolding();
@@ -146,7 +144,7 @@ public static class BlueprintBrowserTests
 	/// (the row labels are the settings' title phrases), so their order and a working control are checked
 	/// without naming SerializedProperty.
 	/// </summary>
-	static void CheckSettingsRows( BlueprintCheck check, UISheet sheet, BlueprintTool tool )
+	static void CheckSettingsRows( BlueprintCheck check, UISheet sheet, BlueprintTool tool, Panel body, bool mounted )
 	{
 		if ( sheet is null ) return;
 		sheet.Rebuild();
@@ -156,15 +154,20 @@ public static class BlueprintBrowserTests
 		var rows = sheet.Descendants.OfType<UISheetRow>().ToList();
 		check.True( rows.Count == 6, $"the sheet renders six rows: {rows.Count}" );
 
-		// Each label is the setting's phrase: English with Blueprint mounted, its key in the harness.
+		// Resolve the ordered title tokens independently. Only the script harness may show a bare key.
+		var reference = body.AddChild<Label>();
 		var expected = new List<string> { "area_select", "area_size", "area_connected", "frozen", "original", "constraints" };
-		var english = new List<string> { "Copy an area", "Area size", "Area takes connected", "Paste frozen", "Paste at original position", "Keep constraints" };
+		var english = new List<string> { "Copy an area", "Area size", "Include linked props", "Paste frozen", "Use original position", "Keep constraints" };
 		for ( var i = 0; i < expected.Count && i < rows.Count; i++ )
 		{
 			var label = rows[i].Descendants.OfType<Label>().FirstOrDefault( x => x.HasClass( "label" ) );
 			var text = label?.Text ?? "";
-			check.True( text == "blueprint.setting." + expected[i] || text == english[i], $"row {i} is {expected[i]}: {text}" );
+			var key = "blueprint.setting." + expected[i];
+			reference.Text = "#" + key;
+			check.True( text == reference.Text && (text == english[i] || (!mounted && text == key)),
+				$"row {i} expected [{english[i]}] key [{key}] resolved [{reference.Text}] rendered [{text}]" );
 		}
+		reference.Delete( true );
 
 		// The first row's switch edits the tool's Copy an area setting.
 		var first = rows.FirstOrDefault()?.Descendants.OfType<SwitchControl>().FirstOrDefault();

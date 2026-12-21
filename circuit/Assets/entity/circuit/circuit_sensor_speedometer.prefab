@@ -6,7 +6,7 @@
     "Name": "circuit_sensor_speedometer",
     "Position": "0,0,0",
     "Rotation": "0,0,0,1",
-    "Scale": "0.06,0.24,0.16",
+    "Scale": "1,1,1",
     "Tags": "removable",
     "Enabled": true,
     "NetworkMode": 2,
@@ -19,16 +19,16 @@
         "__type": "Sandbox.ModelRenderer",
         "__guid": "df9b0ad8-8dce-4a38-88ad-85e06a321647",
         "__enabled": true,
-        "Model": "models/dev/box.vmdl",
+        "Model": "circuit/field/speedometer.vmdl",
         "RenderType": "On",
-        "Tint": "0.819608,0.827451,0.839216,1"
+        "Tint": "1,1,1,1"
       },
       {
         "__type": "Sandbox.BoxCollider",
         "__guid": "b3565a37-9f66-43eb-b892-b328ccbfcc6e",
         "__enabled": true,
-        "Center": "0,0,0",
-        "Scale": "50,50,50",
+        "Center": "-0.004,0,0",
+        "Scale": "1.582,12,8",
         "Static": false
       },
       {

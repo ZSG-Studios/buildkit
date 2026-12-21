@@ -48,8 +48,19 @@ The server sets them (`BlueprintPolicy`): 500 objects and 8 million characters o
 2000 objects counting every child, a 1 second wait between pastes, half a second between copies and a second
 between loads, at most 100 downloadable packages per blueprint, pastes within 8192 units of you (every pasted
 object, also at the original position) and area copies centred within 8192 units, and no pasted object scaled
-more than 100 times. You run one paste at a time; when the server is busy your paste waits in line ("Paste
-queued: 2 ahead of it") and starts on its own. A paste stops and is removed if you leave before it finishes.
+more than 100 times.
+
+### When several players paste
+Each player can have one paste in progress. The server shares its work budget across players
+and pauses new paste work on overloaded steps. Small builds can finish right away. The two-minute
+limit starts when you request a paste and includes time in the queue. If time runs out or you leave,
+the server cancels that paste and removes any partial build.
+
+Undo hides queued objects immediately. The server works through removals as capacity allows,
+aiming to finish within two minutes. If the server stays overloaded, cleanup continues safely
+instead of discarding objects or forcing all remaining work into a single step.
+
+### Transfers
 A copy comes back, and a load goes up, at a steady pace (256k characters a second), so a big blueprint takes
 a few seconds; you copy again once the last copy has arrived ("Your last copy is still arriving"). When the server holds too much
 for everyone, a copy or load is refused for a moment ("The server is busy, try again soon").
@@ -67,14 +78,21 @@ network or fill the host's memory, and busy moments queue work instead of refusi
 **Time lanes.** Blueprint's host work runs in three fixed time budgets per fixed step (Buildkit's total is 8 ms per
 step, 40% of a 20 ms tick at 50 Hz, see `Docs/Rules.md`): the **Paste lane** (`PasteMsPerTick` 1.5 ms), the
 **Copy lane** (`CopyMsPerTick` 1.0 ms) and the **Removal lane** (`RemovalMsPerTick` 0.5 ms). Work is cut into
-items, and the lane checks its time before each one: the first item of a step always runs, later ones only
-while time is left, so a step spends at most its limit plus one item. Each item kind has a hard size: one walk
+items. The host checks available time before starting each item. An engine call already in progress
+can run past the budget. Each item kind has a hard size, such as one walk
 batch (the next roots looked at for their components), one read slice of at most `ReadSliceObjects` (8) objects,
 one batch of up to `PastePerTick` roots brought in, the constraint switch-on of one paste, one re-send batch of
 up to `ReleaseRootsPerTick` roots, one copy slice of `CopySliceRoots` (16) roots, one removed root. None of the
 lanes does anything on a catch-up step (the engine running a second step in one frame), so an overloaded server
 never doubles Blueprint's work. Turns go round by owner: a player with three pastes queued gets one turn per
 round, like everyone else.
+
+**Paste when there is room.** The host uses the current fixed interval. Paste work waits on catch-up
+steps, after a gap of at least 1.5 intervals or when the previous fixed step took at least 80% of
+the interval. It also waits if the current elapsed time plus the estimated cost of the next batch
+would reach that 80% threshold. Estimates use recent observations when available. A first call
+can still be expensive. Copy and removal lanes also defer work on overloaded steps. Small pastes can finish as soon as there is room. The 120-second deadline
+includes waiting in the queue. On timeout the host stops the paste and cleans up partial work.
 
 **Copy and paste are asynchronous.** The paste request only checks (shape, reach, spawn rules, allowances) and
 puts the paste in line; nothing is read in the RPC, and the status line shows *n/m* as it comes in. The copy
@@ -83,11 +101,12 @@ slice of `CopySliceRoots` roots a step (several players' copies take turns), wri
 it goes, and at its end the same checks run as before, the blueprint is held and its download starts. A second
 copy waits while one is being made ("Your last copy is still arriving").
 
-**Big undos go over a few steps.** Undoing (or cancelling, or discarding) a paste of more than `ImmediateRoots`
-roots hands them to the removal queue: at once they are hidden from everything (`NotSaved`, disabled with
+**Every undo shares the removal budget.** Undo, cancel and discard all queue roots. They are hidden immediately (`NotSaved`, disabled with
 everything under them, out of every selection), the undo-history entry goes as usual and the next undo reaches
-the older entry at once;
-then the Removal lane removes them newest first, owner by owner, at most `RemoveObjectsPerTick` objects a step.
+the older entry at once. The Removal lane rotates between owners. Each owner's oldest batch goes
+first, newest root first within that batch. The lane keeps the existing object and time budgets.
+The host tracks a 120-second cleanup target. Overdue work stays queued under sustained load
+so a deadline never forces a burst of destruction or leaves abandoned roots.
 32 roots or more show a "Removing n objects" notice. They still count toward Sandbox's prop limits until gone.
 
 | Field | Default | Scope | What it protects |
@@ -99,15 +118,14 @@ then the Removal lane removes them newest first, owner by owner, at most `Remove
 | `MaxGroupObjects` | 24 | per component | Objects, children counted, a component of roots that refer to each other in a cycle may hold; a bigger one, or one root alone with more, is refused at copy and paste ("too connected"). 0 or less lifts the cap. |
 | `RemovalMsPerTick` | 0.5 ms | server, per step | The Removal lane: queued roots removed, then the undo-bundle sweep in what is left. An undo's own burst draws from the same window. |
 | `RemoveObjectsPerTick` | 64 | server, per step | Objects removed per step, children and link partners counted; the first root of a step always goes. |
-| `ImmediateRoots` | 8 | per undo or cancel | Up to this many roots are removed at once, as before; more go through the removal queue. |
 | `MaxObjects` | 500 | per blueprint | Roots one copy, upload or paste may hold. |
 | `MaxTotalObjects` | 2000 | per blueprint | Objects counting every child; checked on the JSON before any reading. It also bounds the largest group read in one go (Known limits). |
 | `MaxChars` | 8,000,000 | per blueprint | Text size of one transfer. |
 | `ChunkChars` | 16,000 | per chunk | Size of one transfer RPC. |
 | `PastePerTick` | 4 | per paste, per tick | Roots one paste spawns in a tick (and in one item). |
 | `PasteObjectsPerTick` | 64 | per paste, per tick | Objects (children counted) one paste spawns in a tick; a bigger root still comes in, alone. |
-| `ServerPasteObjectsPerTick` | 32 (was 256) | server, per tick | Objects all pastes bring onto the network together, a network-create cap beside the Paste lane; the step's first root always comes in, so nothing starves. |
-| `PrepareObjectsPerTick` | 8 (was 16) | server, per tick | Objects read (deserialized) or walked for pastes in a tick, beside the Paste lane. Roots that refer to each other are one group, read together; other roots are read a few per tick. The first read of a tick always goes ahead; later ones wait, and the owner whose read waited goes first next step. Reading costs about 0.55 to 0.7 ms per object (`BlueprintCostTests`, `integration/Docs/Scale.md`). |
+| `ServerPasteObjectsPerTick` | 32 (was 256) | server, per tick | Objects all pastes bring onto the network together, a network-create cap beside the Paste lane; the first root can exceed the object allowance on an admitted turn. |
+| `PrepareObjectsPerTick` | 8 (was 16) | server, per tick | Objects read (deserialized) or walked for pastes in a tick, beside the Paste lane. Roots that refer to each other are one group, read together; other roots are read a few per tick. The first read may exceed the object allowance on a healthy step. A deferred read retains its place. Reading costs about 0.55 to 0.7 ms per object (`BlueprintCostTests`, `integration/Docs/Scale.md`). |
 | `ReadObjectsPerMinute` | 4000 | per player, per minute | Objects one player's pastes may make the host read, refilled steadily; a full allowance holds a minute's worth. A paste over what is left is refused ("Slow down a little"); a blueprint bigger than the whole allowance pastes once it is full. |
 | `ServerReadObjectsPerSecond` | 400 | server, per second | Objects read for all pastes together; reads wait, oldest first, while it is spent. It saves up to `MaxTotalObjects`, so the largest group can always be read, and bounds how often one can be: one 2000-object group every 5 seconds. |
 | `ReleaseRootsPerTick` | 8 | per paste, per tick | Roots re-sent to clients after a paste switches its constraints on; each root is re-sent once, however many joints it holds. |
@@ -143,7 +161,7 @@ wanting smaller worst cases lowers both; a host allowing bigger contraptions rai
 the bigger single read with it. `ServerReadObjectsPerSecond` and `ReadObjectsPerMinute` still bound how often
 anyone can make the host read at all.
 
-Measured in the editor (single machine; `Tests/BlueprintCostTests.csx`, `BlueprintCopySliceTests`,
+Historical measurements before the current scheduling changes (single editor machine; `Tests/BlueprintCostTests.csx`, `BlueprintCopySliceTests`,
 `BlueprintBudgetTests`, `BlueprintUndoSliceTests`, `BlueprintPasteRequestTests`), warm unless said:
 - 500-prop copy: the RPC (checks and area selection, nothing serialized) 8 to 22 ms warm depending on how
   full the scene is; before, the whole copy was serialized in the RPC: 48 to 52 ms for the same 500 props.

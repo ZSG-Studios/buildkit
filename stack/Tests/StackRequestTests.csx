@@ -28,15 +28,18 @@ public static class StackRequestTests
 		check.Equal( StackDirection.Up, bad.Layout.Direction, "unknown direction becomes up" );
 		check.Equal( StackSpace.Prop, bad.Layout.Space, "unknown space becomes prop" );
 		check.Near( 0f, bad.Layout.Offset.x, 0.001f, "NaN offset becomes 0" );
-		check.Near( StackRequest.MaxOffset, bad.Layout.Offset.y, 0.001f, "huge offset clamped" );
-		check.Near( -StackRequest.MaxOffset, bad.Layout.Offset.z, 0.001f, "huge negative offset clamped" );
+		check.Near( 512f, bad.Layout.Offset.y, 0.001f, "huge offset clamped" );
+		check.Near( -512f, bad.Layout.Offset.z, 0.001f, "huge negative offset clamped" );
+		var wide = StackRequest.From( 1, 0, 0, new Vector3( -512.125f, 64.125f, 511.875f ), Angles.Zero,
+			false, false, 0, false, false, false, false );
+		check.Near( new Vector3( -512f, 64.125f, 511.875f ), wide.Layout.Offset, 0.001f, "host clamps each axis independently beyond slider travel" );
 		check.Near( 0f, bad.Layout.Rotation.pitch, 0.001f, "infinite angle becomes 0" );
-		check.Near( 360f, bad.Layout.Rotation.yaw, 0.001f, "big angle clamped" );
-		check.Near( -360f, bad.Layout.Rotation.roll, 0.001f, "big negative angle clamped" );
+		check.Near( 180f, bad.Layout.Rotation.yaw, 0.001f, "big angle clamped" );
+		check.Near( -180f, bad.Layout.Rotation.roll, 0.001f, "big negative angle clamped" );
 		check.Equal( StackWeld.None, bad.Weld, "unknown weld becomes none" );
 		check.Equal( StackWeld.None, StackRequest.From( 1, 0, 0, Vector3.Zero, Angles.Zero, false, false, 3, false, false, false, false ).Weld, "weld past the end becomes none" );
 
-		check.Equal( StackRequest.MaxCount, StackRequest.From( int.MaxValue, 0, 0, Vector3.Zero, Angles.Zero, false, false, 0, false, false, false, false ).Count, "count capped" );
+		check.Equal( 10, StackRequest.From( int.MaxValue, 0, 0, Vector3.Zero, Angles.Zero, false, false, 0, false, false, false, false ).Count, "count capped" );
 
 		return check.Result();
 	}

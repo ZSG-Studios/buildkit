@@ -61,7 +61,7 @@ public static class BlueprintServerHost
 
 			// A root waiting for removal (any addon's undo or cancel) is out of reach.
 			if ( BlueprintSelector.IsLeaving( request.Target ) ) return BlueprintResult.Refuse( "blueprint.refuse.no_target" );
-			if ( !canAccess( request.Target ) ) return BlueprintResult.Refuse( "blueprint.refuse.not_yours" );
+			if ( !canAccess( request.Target ) || !BlueprintBuildGuard.Allows( caller, request.Target, true ) ) return BlueprintResult.Refuse( "blueprint.refuse.not_yours" );
 		}
 
 		// One copy coming back at a time: a cooldown alone would let downloads pile up. That also goes
@@ -89,6 +89,9 @@ public static class BlueprintServerHost
 		if ( objects.Count == 0 ) return BlueprintResult.Refuse( "blueprint.refuse.nothing_selected" );
 		if ( objects.Count > policy.MaxObjects ) return BlueprintResult.Refuse( "blueprint.refuse.too_many" );
 
+		foreach ( var go in objects )
+			if ( !BlueprintBuildGuard.Allows( caller, go, true ) ) return BlueprintResult.Refuse( "blueprint.refuse.not_yours" );
+
 		// Serializing costs the host by the object: all players' copies together serialize only so many
 		// objects a second.
 		if ( !driver.TakeCopyObjects( RealTime.Now, objects.Count ) ) return BlueprintResult.Refuse( "blueprint.refuse.server_busy" );
@@ -97,7 +100,7 @@ public static class BlueprintServerHost
 		// of roots at a time (BlueprintCopyJob) and runs the checks at its end. The player is told it
 		// is being made, and watches its progress like a paste's.
 		var origin = BlueprintPlacement.Origin( request.Point, request.Yaw );
-		var job = new BlueprintCopyJob( Game.ActiveScene, session, caller, objects, origin, request.Send );
+		var job = new BlueprintCopyJob( Game.ActiveScene, session, caller, objects, origin, request.Send ) { Access = canAccess };
 		session.CopyJob = job;
 		driver.EnqueueCopy( job );
 
@@ -222,6 +225,7 @@ public static class BlueprintServerHost
 	/// </summary>
 	public static BlueprintResult Paste( BlueprintPasteRequest request )
 	{
+		var expiresAtMs = BlueprintClock.Now() + BlueprintPolicy.MaxPasteSeconds * 1000.0;
 		var policy = BlueprintPolicy.Current();
 		var caller = request?.Caller;
 		var refused = CheckCaller( caller, policy );
@@ -231,8 +235,8 @@ public static class BlueprintServerHost
 		var session = BlueprintCallers.For( caller );
 		var clip = session.Clip;
 		if ( clip is null ) return BlueprintResult.Refuse( "blueprint.refuse.no_copy" );
-		if ( clip.IsFailed ) return BlueprintResult.Refuse( "blueprint.refuse.packages" );
-		if ( !clip.IsReady ) return BlueprintResult.Refuse( "blueprint.refuse.loading" );
+		refused = BlueprintClip.PackageRefusal( clip.IsReady, clip.Spawner.Loading is { IsCompleted: true } );
+		if ( refused is not null ) return BlueprintResult.Refuse( refused );
 		if ( session.IsPasting ) return BlueprintResult.Refuse( "blueprint.refuse.busy" );
 		if ( RealTime.Now - session.LastPaste < policy.PasteCooldown ) return BlueprintResult.Refuse( "blueprint.refuse.cooldown" );
 
@@ -251,6 +255,7 @@ public static class BlueprintServerHost
 		if ( refused is not null ) return BlueprintResult.Refuse( refused );
 
 		var scene = Game.ActiveScene;
+		// Aim supplies only a position. No existing surface is edited or joined to the new roots.
 		var spawner = clip.Spawner;
 		if ( !BlueprintSpawnEvents.Allow( scene, spawner, placement, caller ) ) return BlueprintResult.Refuse( "blueprint.refuse.not_allowed" );
 
@@ -261,7 +266,11 @@ public static class BlueprintServerHost
 		// may make the host read only so many objects a minute.
 		if ( !session.TakeReads( RealTime.Now, clip.Data.TotalObjects ) ) return BlueprintResult.Refuse( "blueprint.refuse.cooldown" );
 
-		var job = new BlueprintPasteJob( scene, caller, clip.Data, placement, request.Frozen, request.KeepConstraints ) { Clusters = clip.Clusters, MeasureFrom = from };
+		var job = new BlueprintPasteJob( scene, caller, clip.Data, placement, request.Frozen, request.KeepConstraints )
+		{
+			ExpiresAtMs = expiresAtMs, Admission = session, Clusters = clip.Clusters, MeasureFrom = from
+		};
+		if ( job.Expired( BlueprintClock.Now() ) ) return BlueprintResult.Refuse( BlueprintPasteJob.TimeoutReason );
 		job.OnPrepared = ( BlueprintPasteJob read ) => Accept( read, request, spawner, placement, from );
 
 		session.Job = job;
@@ -292,13 +301,19 @@ public static class BlueprintServerHost
 		if ( !(job.MeasuredScale <= policy.MaxScale) ) return "blueprint.refuse.too_large";
 
 		var scene = Game.ActiveScene;
+		if ( job.StopIfExpired() ) return job.Refusal;
+		var denied = job.AdmissionRefusal();
+		if ( denied is not null ) return denied;
 		if ( request.OnUndo is not null )
 		{
 			// One object in the undo history per paste: the root itself, or a bundle of every root.
 			var bundle = job.Roots.Count == 1 ? null : BlueprintUndoBundle.Create( scene, job.Roots, job.OwnerId );
 			var undo = bundle is null ? job.Roots[0] : bundle.GameObject;
 			job.Bundle = bundle;
-			if ( !request.OnUndo( undo ) )
+			if ( job.StopIfExpired() ) return job.Refusal;
+			var registered = request.OnUndo( undo );
+			if ( job.StopIfExpired() ) return job.Refusal;
+			if ( !registered )
 			{
 				bundle?.GameObject.DestroyImmediate();
 				job.Bundle = null;
@@ -306,21 +321,27 @@ public static class BlueprintServerHost
 			}
 		}
 
-		job.Warmup = Warmup( scene, spawner );
+		Warmup( job, scene, spawner );
+		if ( job.StopIfExpired() ) return job.Refusal;
+		denied = job.AdmissionRefusal();
+		if ( denied is not null ) return denied;
 		request.OnCreated?.Invoke( job.Roots.ToList() );
+		if ( job.StopIfExpired() ) return job.Refusal;
+		denied = job.AdmissionRefusal();
+		if ( denied is not null ) return denied;
 		BlueprintSpawnEvents.Spawned( scene, spawner, placement, request.Caller, job.Roots );
 		return null;
 	}
 
 	// Sandbox's Duplicator builds building block models before it pastes them. BuilderPolicy already
 	// refused this paste through the spawn events if the player may not build.
-	static System.Threading.Tasks.Task<bool> Warmup( Scene scene, DuplicatorSpawner spawner )
+	static void Warmup( BlueprintPasteJob job, Scene scene, DuplicatorSpawner spawner )
 	{
 		var keys = spawner?.BuilderBlocks?.Keys;
-		if ( keys is null || keys.Count == 0 ) return null;
+		if ( keys is null || keys.Count == 0 ) return;
 
 		var queue = scene.GetSystem<BuilderBuildQueue>();
-		return queue is null ? null : queue.Prewarm( keys );
+		if ( queue is not null ) job.StartWarmup( queue, keys );
 	}
 
 	static string PlacementRefusal( BlueprintPasteRequest request, BlueprintData data, BlueprintPolicy policy )
@@ -372,6 +393,8 @@ public static class BlueprintServerHost
 		var session = BlueprintCallers.For( caller );
 		if ( session is null ) return BlueprintResult.Refuse( "blueprint.refuse.unavailable" );
 
+		// A staged copy must not refill the clipboard after an explicit clear.
+		session.CopyJob?.Stop();
 		session.Clip = null;
 		session.Upload.Reset();
 		session.Download.Reset();

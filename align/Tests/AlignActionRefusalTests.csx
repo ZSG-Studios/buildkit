@@ -46,6 +46,28 @@ public static class AlignActionRefusalTests
 			act( Connection.Local, nudge );
 			check.Equal( markers, Game.ActiveScene.GetAll<AlignUndoMarker>().Count(), "a refused action makes no undo marker" );
 
+			// Even a legacy, permissive policy cannot widen the player's limits.
+			policy.MaxMoveDistance = 16384f;
+			var start = box.WorldPosition;
+			var points = new AlignConstructSet();
+			AlignTestScene.Add( points, AlignConstructKind.Point, start, Vector3.Zero );
+			AlignTestScene.Add( points, AlignConstructKind.Point, start + Vector3.Forward * 512f, Vector3.Zero );
+			AlignTestScene.Add( points, AlignConstructKind.Point, start + Vector3.Forward * 513f, Vector3.Zero );
+			var move = new AlignActionRequest
+			{
+				Mode = AlignActionMode.MoveToPoint, Target = box, Constructs = points,
+				SourceSlot = 1, TargetSlot = 2, Eye = start + Vector3.Up * 1025f
+			};
+			check.Equal( "align.refuse.too_far", AlignActions.Act( Connection.Local, move ).Reason, "outside player reach" );
+			move.Eye = start + Vector3.Up * 1024f;
+			move.TargetSlot = 3;
+			check.Equal( "align.refuse.too_far", AlignActions.Act( Connection.Local, move ).Reason, "513 unit displacement" );
+			check.Near( start, box.WorldPosition, 0.001f, "both refusals preserve pose" );
+			check.Equal( markers, Game.ActiveScene.GetAll<AlignUndoMarker>().Count(), "neither refusal adds undo" );
+			move.TargetSlot = 2;
+			check.Equal( null, AlignActions.Act( Connection.Local, move ).Reason, "exact reach and movement boundaries" );
+			check.Near( start + Vector3.Forward * 512f, box.WorldPosition, 0.001f, "512 unit displacement" );
+
 			// A child collider moves its whole networked object (here, itself when not networked).
 			check.Equal( box, AlignMover.MovableRoot( box ), "an unnetworked object moves itself" );
 			check.Equal( null, AlignMover.MovableRoot( null ), "nothing for nothing" );

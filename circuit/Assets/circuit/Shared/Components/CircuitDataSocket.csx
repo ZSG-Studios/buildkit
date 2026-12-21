@@ -12,7 +12,6 @@ public sealed class CircuitDataSocket : CircuitComponent
 {
 	float range = 16;
 	bool weld = true;
-	bool wasEject;
 	double scannedAt = double.NegativeInfinity;
 
 	/// <summary>
@@ -86,14 +85,15 @@ public sealed class CircuitDataSocket : CircuitComponent
 	protected override void Evaluate()
 	{
 		var eject = Bool( "Eject" );
-		if ( eject && !wasEject ) Release();
-		wasEject = eject;
+		if ( eject && (Plug is not null || Hold.IsValid()) ) Release();
 		Exchange();
 	}
 
 	protected override void Think( float delta )
 	{
-		if ( Plug is not null && (!Plug.IsValid() || !Plug.Active || Plug.WorldPosition.Distance( WorldPosition ) > Range * 2) ) Release();
+		if ( Plug is not null && (!Plug.IsValid() || !Plug.Active || Plug.Socket != this || Bool( "Eject" ) ||
+			Plug.Scene != Scene || Plug.WorldPosition.Distance( WorldPosition ) > Range * 2 ||
+			!CircuitPhysics.MayTouch( this, Plug.GameObject )) ) Release();
 		if ( !Plug.IsValid() && !Bool( "Eject" ) )
 		{
 			var now = Time.NowDouble;
@@ -138,7 +138,9 @@ public sealed class CircuitDataSocket : CircuitComponent
 	/// </summary>
 	public bool Connect( CircuitDataPlug plug )
 	{
-		if ( !Networking.IsHost || Plug.IsValid() || !plug.IsValid() || plug.Socket.IsValid() || !CircuitPhysics.MayTouch( this, plug.GameObject ) ) return false;
+		if ( !Networking.IsHost || !Active || Bool( "Eject" ) || Plug.IsValid() || !plug.IsValid() || !plug.Active ||
+			plug.Socket.IsValid() || plug.Scene != Scene || plug.GameObject.Root == GameObject.Root ||
+			plug.WorldPosition.Distance( WorldPosition ) > Range || !CircuitPhysics.MayTouch( this, plug.GameObject ) ) return false;
 
 		Plug = plug;
 		plug.Socket = this;
@@ -159,7 +161,7 @@ public sealed class CircuitDataSocket : CircuitComponent
 		var plug = Plug;
 		Plug = null;
 
-		if ( plug.IsValid() )
+		if ( plug.IsValid() && plug.Socket == this )
 		{
 			plug.Socket = null;
 			plug.Carry( null );
@@ -178,6 +180,7 @@ public sealed class CircuitDataSocket : CircuitComponent
 		var plug = Plug.IsValid() ? Plug : null;
 		foreach ( var slot in CircuitDataPlug.Slots ) Set( "Out" + slot, plug is null ? 0.0 : plug.Input( slot )?.Number ?? 0 );
 		Set( "Connected", plug is not null );
+		FieldText = plug is not null ? "LINK" : "";
 		plug?.Carry( this );
 	}
 

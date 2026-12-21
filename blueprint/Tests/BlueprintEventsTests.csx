@@ -32,13 +32,22 @@ public static class BlueprintEventsTests
 			check.Equal( "blueprint.refuse.empty", world.Paste( new Vector3( 0f, 0f, 300f ) ), "pasting it is refused as empty" );
 			check.True( BlueprintCallers.For( world.Caller ).Job is null, "an empty paste queues nothing" );
 
-			// A blueprint whose packages are still installing (or failed to) can't paste yet.
-			var withPackage = System.Text.Json.Nodes.JsonNode.Parse( text ).AsObject();
-			withPackage["Packages"] = new System.Text.Json.Nodes.JsonArray( "buildkittest.nosuchpackage" );
-			check.Equal( null, world.Upload( withPackage.ToJsonString(), policy.ChunkChars ), "a blueprint with a package uploads" );
-			var pending = world.Paste( new Vector3( 0f, 0f, 300f ) );
-			check.True( pending == "blueprint.refuse.loading" || pending == "blueprint.refuse.packages", "a blueprint without its packages is refused: " + pending );
+			// Constructing a spawner with a cloud package starts a real download.
+			// Exercise the host decision with deterministic installation states instead.
+			check.Equal( "blueprint.refuse.loading", BlueprintClip.PackageRefusal( false, false ), "pending installation" );
+			check.Equal( "blueprint.refuse.packages", BlueprintClip.PackageRefusal( false, true ), "failed installation" );
+			check.Equal( null, BlueprintClip.PackageRefusal( true, true ), "installed packages" );
+			check.Equal( null, BlueprintClip.PackageRefusal( true, false ), "no dependencies" );
+
+			// Tightening the package allowance after upload must reject a real paste before enqueue.
+			check.Equal( null, world.Upload( text, policy.ChunkChars ), "the package-free copy uploads" );
+			var clip = BlueprintCallers.For( world.Caller ).Clip;
+			clip.Data.Packages.Add( "buildkit.offline" );
+			var limit = policy.MaxPackages;
+			policy.MaxPackages = 0;
+			check.Equal( "blueprint.refuse.too_many_packages", world.Paste( new Vector3( 0f, 0f, 300f ) ), "package limit rechecked" );
 			check.True( BlueprintCallers.For( world.Caller ).Job is null, "it queues nothing" );
+			policy.MaxPackages = limit;
 
 			// A paste of someone who left is cancelled and their state dropped on the next action.
 			check.Equal( null, world.Upload( text, policy.ChunkChars ), "the real copy uploads" );

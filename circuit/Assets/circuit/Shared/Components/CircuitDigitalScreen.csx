@@ -246,6 +246,31 @@ public sealed class CircuitDigitalScreen : CircuitComponent
 		return new Transform( centre, body.Rotation * Rotation.FromPitch( 90 ), width / Math.Max( 1, plane.Bounds.Size.x ) );
 	}
 
+	/// <summary>Transform the housing's front once. A zero scale means there is no drawable face.</summary>
+	public static Transform Backing( Transform body, Model housing, float width, Model plane )
+	{
+		var invalid = new Transform( Vector3.Zero, Rotation.Identity, Vector3.Zero );
+		if ( housing is null || housing.IsError || !CircuitDistrict.Matches( housing, CircuitField.Root + "monitor.vmdl" ) ||
+			plane is null || plane.IsError ||
+			!CircuitPlacement.IsFinite( body.Position ) || !CircuitPlacement.IsFinite( body.Rotation ) ||
+			!CircuitPlacement.IsFinite( body.Scale ) || body.Scale.x <= 0 || body.Scale.y <= 0 || body.Scale.z <= 0 ||
+			!float.IsFinite( width ) || width < 8f || width > 256f ) return invalid;
+
+		var bounds = housing.Bounds;
+		var size = bounds.Size;
+		var span = plane.Bounds.Size.x;
+		if ( !CircuitPlacement.IsFinite( size ) || size.x <= 0 || size.y <= 0 || size.z <= 0 ||
+			!float.IsFinite( span ) || span <= 0 ) return invalid;
+		var front = body.PointToWorld( bounds.Center + Vector3.Forward * (size.x * 0.5f) );
+		// Fit the square to the glass before applying the housing scale.
+		var extent = Math.Min( width, size.z - 1.4f ) * body.Scale.y;
+		if ( !CircuitPlacement.IsFinite( front ) || !float.IsFinite( extent ) || extent <= 0 ) return invalid;
+		var backing = FacePlane( new Transform( front, body.Rotation ), 0f, extent, plane );
+		if ( !CircuitPlacement.IsFinite( backing.Position ) || !CircuitPlacement.IsFinite( backing.Rotation ) ||
+			!CircuitPlacement.IsFinite( backing.Scale ) || backing.Scale.x <= 0 ) return invalid;
+		return backing;
+	}
+
 	/// <summary>Top-left pixel centre and axes as seen looking into the front of the screen.</summary>
 	public static Transform PixelGrid( Transform face, float width, int side )
 	{
@@ -268,16 +293,17 @@ public sealed class CircuitDigitalScreen : CircuitComponent
 		}
 		if ( solid is null || solid.IsError ) return;
 
-		var look = CircuitLooks.Find( CatalogId );
-		var depth = (look?.Size.y ?? 10) * 0.5f;
-		var face = FacePlane( WorldTransform, depth, Width, plane );
+		var housing = GetComponent<ModelRenderer>()?.Model;
+		var face = Backing( WorldTransform, housing, Width, plane );
+		if ( face.Scale.x <= 0 ) return;
+		var width = face.Scale.x * Math.Max( 1f, plane.Bounds.Size.x );
 		// Zero-duration, depth-tested, no shadows. Black pixels need no separate draw.
 		DebugOverlay.Model( plane, Color.Black, 0f, face, false, false, solid );
 
 		if ( side <= 0 || side * side != decoded.Length ) return;
 
-		var pixel = Width / side;
-		var grid = PixelGrid( face, Width, side );
+		var pixel = width / side;
+		var grid = PixelGrid( face, width, side );
 		var across = grid.Rotation.Right * pixel;
 		var down = -grid.Rotation.Up * pixel;
 

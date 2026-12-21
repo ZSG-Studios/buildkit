@@ -2,39 +2,138 @@
   "__guid": "cab86a5f-53a2-4ad5-ac16-ad4f1339eff8",
   "GameObjects": [
     {
-      "__guid": "1e08a5f7-41fe-41a3-bdb2-a43763dfc032",
+      "__guid": "dca1da43-fa7c-4053-929b-75c75214f2af",
       "__version": 2,
       "Flags": 0,
-      "Name": "Map",
+      "Name": "Buildkit test ground",
       "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Scale": "327.68,327.68,1",
+      "Tags": "world",
+      "Enabled": true,
+      "NetworkMode": 0,
+      "NetworkTransmit": false,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "cbcbad3f-ef80-4e10-9b15-640c4fbf42e5",
+          "__enabled": true,
+          "Flags": 0,
+          "Model": "models/dev/plane.vmdl",
+          "MaterialOverride": "materials/default.vmat",
+          "Tint": "0.36,0.42,0.39,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "d900ce9e-f80d-4ba5-a1ab-e115ad76f3c3",
+          "__enabled": true,
+          "Flags": 0,
+          "Scale": "100,100,32",
+          "Center": "0,0,-16",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ],
+      "Children": []
+    },
+    {
+      "__guid": "02872ab0-92d2-4986-8b53-c7d2cbf6f684",
+      "__version": 2,
+      "Flags": 0,
+      "Name": "Buildkit spawn",
+      "Position": "0,0,4",
       "Rotation": "0,0,0,1",
       "Scale": "1,1,1",
       "Tags": "",
       "Enabled": true,
-      "NetworkMode": 2,
-      "NetworkFlags": 0,
-      "NetworkOrphaned": 0,
-      "NetworkTransmit": true,
-      "OwnerTransfer": 1,
+      "NetworkMode": 0,
+      "NetworkTransmit": false,
       "Components": [
         {
-          "__type": "Sandbox.MapInstance",
-          "__guid": "4bb52c33-7551-4803-93d4-58e0bead047f",
+          "__type": "Sandbox.SpawnPoint",
+          "__guid": "b5507627-3903-42d7-8f83-11bcdf332258",
+          "__enabled": true,
+          "Flags": 0
+        }
+      ],
+      "Children": []
+    },
+    {
+      "__guid": "3ada57d8-89ed-4734-92ac-2610026db05e",
+      "__version": 2,
+      "Flags": 0,
+      "Name": "Sun",
+      "Position": "0,0,0",
+      "Rotation": "-0.1913417,0.4619398,0.3314136,0.8001031",
+      "Scale": "1,1,1",
+      "Tags": "light_directional,light",
+      "Enabled": true,
+      "NetworkMode": 0,
+      "NetworkTransmit": false,
+      "Components": [
+        {
+          "__type": "Sandbox.DirectionalLight",
+          "__guid": "2719fffc-5028-4e95-9ddf-fe9136978052",
           "__enabled": true,
           "Flags": 0,
-          "__version": 1,
-          "EnableCollision": true,
-          "MapName": "3819030036",
-          "NoOrigin": false,
-          "OnComponentDestroy": null,
-          "OnComponentDisabled": null,
-          "OnComponentEnabled": null,
-          "OnComponentFixedUpdate": null,
-          "OnComponentStart": null,
-          "OnComponentUpdate": null,
-          "OnMapLoaded": null,
-          "OnMapUnloaded": null,
-          "UseMapFromLaunch": false
+          "LightColor": "0.98,0.95,0.9,1",
+          "Shadows": true,
+          "SkyColor": "0.31,0.36,0.42,1"
+        }
+      ],
+      "Children": []
+    },
+    {
+      "__guid": "e1a8d8b4-0372-4f6a-989d-256954ba68f7",
+      "__version": 2,
+      "Flags": 0,
+      "Name": "Daylight",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Scale": "1,1,1",
+      "Tags": "skybox",
+      "Enabled": true,
+      "NetworkMode": 0,
+      "NetworkTransmit": false,
+      "Components": [
+        {
+          "__type": "Sandbox.SkyBox2D",
+          "__guid": "72253583-3d7e-401c-b6c9-6eb45eefe9c0",
+          "__enabled": true,
+          "Flags": 0,
+          "SkyMaterial": "materials/skybox/skybox_day_01.vmat",
+          "Tint": "1,1,1,1"
+        },
+        {
+          "__type": "Sandbox.EnvmapProbe",
+          "__guid": "75ee9863-6a66-4fb8-aae9-c1b04fd46028",
+          "__enabled": true,
+          "Flags": 0,
+          "Texture": "textures/cubemaps/default2.vtex",
+          "Bounds": {
+            "Mins": "-16384,-16384,-512",
+            "Maxs": "16384,16384,16384"
+          },
+          "MaxDistance": 24576,
+          "Projection": "Sphere",
+          "RenderDynamically": false,
+          "UpdateStrategy": "OnEnabled"
+        }
+      ],
+      "Children": []
+    },
+    {
+      "__guid": "d685202e-6745-43ce-ba62-3387353c25ac",
+      "__version": 2,
+      "Name": "Buildkit Play frame meter",
+      "Enabled": true,
+      "NetworkMode": 0,
+      "NetworkTransmit": false,
+      "Components": [
+        {
+          "__type": "BuildkitPlayMeter",
+          "__guid": "a492374e-c917-42a3-9c41-d50384c6a492",
+          "__enabled": true
         }
       ],
       "Children": []

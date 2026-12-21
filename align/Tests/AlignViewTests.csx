@@ -47,8 +47,16 @@ public static class AlignViewTests
 
 			// Buttons are Sandbox's themed UIButton: Average and Clear in the header, From, To and an
 			// icon-only Remove (its phrase in the tooltip) on every row.
-			var buttons = sheet.Descendants.OfType<UIButton>().ToList();
-			check.Equal( 2 + 4 * 3, buttons.Count, "two header buttons and three per row" );
+			var constructButtonCount = 0;
+			foreach ( var section in sheet.Children )
+			{
+				if ( !section.HasClass( "align-header" ) && !section.HasClass( "align-list" ) ) continue;
+				var buttons = section.Descendants.OfType<UIButton>().ToList();
+				check.Equal( section.HasClass( "align-header" ) ? 2 : 4 * 3, buttons.Count, "construct section button count" );
+				check.True( buttons.All( x => x.HasClass( "menu-control" ) ), "construct buttons have Sandbox's control style" );
+				constructButtonCount += buttons.Count;
+			}
+			check.Equal( 2 + 4 * 3, constructButtonCount, "two construct header buttons and three per row" );
 			var firstRow = Rows( sheet )[0].Descendants.OfType<UIButton>().ToList();
 			check.True( firstRow.Count == 3 && firstRow[0].HasClass( "active" ) && !firstRow[1].HasClass( "active" ), "the source row's From button is active" );
 			if ( firstRow.Count == 3 )
@@ -57,13 +65,17 @@ public static class AlignViewTests
 				check.Equal( "", firstRow[2].Text ?? "", "remove has no text" );
 				check.Equal( "close", firstRow[2].Icon, "remove shows its icon" );
 			}
-			check.True( buttons.All( x => x.HasClass( "menu-control" ) ), "every button has Sandbox's control style" );
+			CheckOffsetButtons( check, sheet );
 
+			var originalRow = Rows( sheet )[0];
 			tool.SourceSlot = 2;
 			tool.TargetSlot = 1;
 			sheet.Tick();
 			check.True( Rows( sheet )[1].HasClass( "source" ), "the chosen source is marked after a change" );
 			check.True( Rows( sheet )[0].HasClass( "target" ), "the chosen target is marked after a change" );
+			check.True( firstRow.Count == 3 && Rows( sheet )[0] == originalRow && !originalRow.HasClass( "source" ) &&
+				!firstRow[0].HasClass( "active" ) && firstRow[1].HasClass( "active" ),
+				"changing slots updates the same row and buttons in place" );
 
 			set.RemoveAt( 3 );
 			sheet.Tick();
@@ -72,6 +84,31 @@ public static class AlignViewTests
 			set.Clear();
 			sheet.Tick();
 			check.Equal( 0, Rows( sheet ).Count, "no rows when empty" );
+
+			anchor = new GameObject( true, "align_test_moving_anchor" );
+			tool.SourceSlot = 0;
+			tool.TargetSlot = 0;
+			set.Add( AlignConstruct.Create( AlignConstructKind.Point, AlignPickMode.HitPosition, anchor, origin, Vector3.Zero ) );
+			AlignTestScene.Add( set, AlignConstructKind.Point, Vector3.Up, Vector3.Zero );
+			AlignTestScene.Add( set, AlignConstructKind.Point, Vector3.Right, Vector3.Zero );
+			sheet.Tick();
+			var anchored = Rows( sheet )[0];
+			var version = set.Version;
+			var before = AlignConstructCodec.Encode( set );
+			anchor.WorldPosition += Vector3.Up * 16f;
+			sheet.Tick();
+			check.True( version == set.Version && before != AlignConstructCodec.Encode( set ) &&
+				Rows( sheet )[0] == anchored && anchored.HasClass( "source" ), "moving anchor changes the world snapshot without rebuilding rows" );
+			check.Near( origin + Vector3.Up * 16f, set.Items[0].WorldOrigin(), 0.001f, "moving point follows its anchor" );
+			anchor.DestroyImmediate();
+			sheet.Tick();
+			check.True( version == set.Version && anchored.HasClass( "gone" ) && !anchored.HasClass( "source" ) &&
+				Rows( sheet )[1].HasClass( "source" ) && Rows( sheet )[2].HasClass( "target" ),
+				"automatic picks skip an anchor lost before host pruning" );
+			tool.SourceSlot = 1;
+			sheet.Tick();
+			check.True( tool.SourceIndex() == -1 && !Rows( sheet ).Any( x => x.HasClass( "source" ) ),
+				"an explicit dead slot never silently selects a survivor" );
 
 			check.Equal( "#align.kind.plane", AlignConstructNames.Kind( AlignConstructKind.Plane ), "kind phrase" );
 			check.Equal( "#align.pick.attachment", AlignConstructNames.Pick( AlignPickMode.Attachment ), "pick phrase" );
@@ -125,6 +162,36 @@ public static class AlignViewTests
 		check.Near( origin + Vector3.Forward * AlignConstructDraw.PlaneSize, lines[13].To, 0.001f, "normal arrow along the normal" );
 
 		check.Near( Vector3.Up, (lines[16].From + lines[16].To) * 0.5f, 0.001f, "pending click drawn where it was clicked" );
+	}
+
+	static void CheckOffsetButtons( AlignCheck check, AlignConstructSheet sheet )
+	{
+		var panels = sheet.Descendants.OfType<AlignOffsetPanel>().ToList();
+		check.Equal( 1, panels.Count, "one offset editor" );
+		if ( panels.Count != 1 ) return;
+
+		var panel = panels[0];
+		var buttons = panel.Descendants.OfType<UIButton>().ToList();
+		check.Equal( 6, buttons.Count, "six offset buttons" );
+		check.True( buttons.Any( button => button.HasClass( "grid-lock" ) ), "offset editor has Grid Lock" );
+		check.True( buttons.Any( button => button.HasClass( "zero" ) ), "offset editor has reset" );
+
+		var moveGroups = 0;
+		var turnGroups = 0;
+		foreach ( var section in panel.Descendants )
+		{
+			var move = section.HasClass( "move-grid" );
+			if ( !move && !section.HasClass( "turn-grid" ) ) continue;
+			if ( move ) moveGroups++;
+			else turnGroups++;
+			var stepButtons = section.Descendants.OfType<UIButton>().ToList();
+			var grid = move ? "move grid" : "turn grid";
+			check.Equal( 2, stepButtons.Count, grid + " has two step buttons" );
+			check.True( stepButtons.Any( button => button.HasClass( "decrease" ) ), grid + " has a decrease button" );
+			check.True( stepButtons.Any( button => button.HasClass( "increase" ) ), grid + " has an increase button" );
+		}
+		check.Equal( 1, moveGroups, "offset editor has one move grid step group" );
+		check.Equal( 1, turnGroups, "offset editor has one turn grid step group" );
 	}
 
 	static List<Panel> Rows( Panel sheet ) => sheet.Descendants.Where( x => x.HasClass( "align-row" ) ).ToList();

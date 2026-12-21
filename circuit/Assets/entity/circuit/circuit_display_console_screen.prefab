@@ -6,7 +6,7 @@
     "Name": "circuit_display_console_screen",
     "Position": "0,0,0",
     "Rotation": "0,0,0,1",
-    "Scale": "0.06,0.44,0.32",
+    "Scale": "1,1,1",
     "Tags": "removable",
     "Enabled": true,
     "NetworkMode": 2,
@@ -19,16 +19,16 @@
         "__type": "Sandbox.ModelRenderer",
         "__guid": "e0c0cb09-0dc9-413c-9120-04a1a0ae0976",
         "__enabled": true,
-        "Model": "models/dev/box.vmdl",
+        "Model": "circuit/field/monitor.vmdl",
         "RenderType": "On",
-        "Tint": "0.062745,0.090196,0.062745,1"
+        "Tint": "1,1,1,1"
       },
       {
         "__type": "Sandbox.BoxCollider",
         "__guid": "b1e43550-93b6-4888-93df-13e2b24de03a",
         "__enabled": true,
         "Center": "0,0,0",
-        "Scale": "50,50,50",
+        "Scale": "1.5,41,23.5",
         "Static": false
       },
       {

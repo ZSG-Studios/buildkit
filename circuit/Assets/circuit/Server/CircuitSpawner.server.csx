@@ -10,17 +10,8 @@
 public static class CircuitSpawner
 {
 	/// <summary>
-	/// The model every Circuit component uses (see <see cref="CircuitPlacement"/>).
-	/// </summary>
-	public const string ModelPath = CircuitPlacement.ModelPath;
-
-	/// <summary>
-	/// How big the box is, as a fraction of the model.
-	/// </summary>
-	public const float Scale = CircuitPlacement.Scale;
-
-	/// <summary>
-	/// Makes the requested component just off the surface, welded to the object it was placed on
+	/// A fading door attaches to the existing prop and returns only an undo marker.
+	/// Other components are made just off the surface, welded to the object they were placed on
 	/// or frozen when that is null or the world. The object starts
 	/// disabled and not networked: the tool sets its owner, then spawns it.
 	/// </summary>
@@ -35,9 +26,15 @@ public static class CircuitSpawner
 		if ( !CircuitPlacement.IsFinite( transform.Position ) || !CircuitPlacement.IsFinite( transform.Rotation ) )
 			return CircuitHostResult.Refuse( "circuit.refuse.no_surface" );
 
-		var look = CircuitLooks.Find( entry.Id );
-		var model = look is not null ? look.Model() : CircuitPlacement.BoxModel();
-		var placed = look is not null ? CircuitLooks.Place( transform, look ) : CircuitPlacement.Place( transform, model );
+		if ( entry.Id == "control.fading_door" ) return CircuitDoorAttach.Attach( request );
+
+		var look = CircuitLooks.Find( entry.Id, request.District );
+		var model = look?.Model();
+		if ( model is null || model.IsError || !CircuitPlacer.AttachmentsReady( entry.Id ) )
+			return CircuitHostResult.Refuse( "circuit.refuse.model_missing" );
+		var placed = CircuitTvSize.Place( transform, look, request.TvScale );
+		if ( !CircuitPlacement.IsFinite( placed.Position ) || !CircuitPlacement.IsFinite( placed.Scale ) )
+			return CircuitHostResult.Refuse( "circuit.refuse.no_surface" );
 
 		var go = new GameObject( false, CircuitOwners.HierarchyName( request.Caller, "circuit_" + entry.Id.Replace( '.', '_' ) ) );
 		go.WorldTransform = placed;
@@ -45,15 +42,30 @@ public static class CircuitSpawner
 
 		var renderer = go.AddComponent<ModelRenderer>();
 		renderer.Model = model;
-		if ( look is not null ) renderer.Tint = look.Tint;
+		renderer.Tint = look.Tint;
 		var collider = go.AddComponent<BoxCollider>();
-		collider.Scale = model?.Bounds.Size ?? new Vector3( 50 );
-		collider.Center = model?.Bounds.Center ?? Vector3.Zero;
+		collider.Scale = model.Bounds.Size;
+		collider.Center = model.Bounds.Center;
+		CircuitField.Fit( look, renderer, collider );
 		var body = go.AddComponent<Rigidbody>();
 
-		var component = entry.Create( go );
-		component.CatalogId = entry.Id;
+		var component = entry.IsExtension ? CreateExtension( entry, go ) : entry.Create( go );
+		if ( !component.IsValid() || component.GameObject != go )
+		{
+			// Only retire our inactive candidate, never a foreign factory result.
+			if ( go.IsValid() && !go.IsDestroyed ) go.Destroy();
+			return CircuitHostResult.Refuse( "circuit.refuse.unknown_component" );
+		}
+		if ( !entry.IsExtension ) component.CatalogId = entry.Id;
+		if ( component is CircuitDigitalScreen grid ) grid.Width = 17.2f;
 
+		// Extension creation can change the selected support. Check it immediately before welding.
+		if ( weldTo is not null && (!weldTo.IsValid() || weldTo.IsDestroyed ||
+			(!ToolMode.IsWorldObject( weldTo ) && !CircuitServerAdapter.CanBuild( request.Caller, weldTo ))) )
+		{
+			go.Destroy();
+			return CircuitHostResult.Refuse( "circuit.refuse.not_yours" );
+		}
 		if ( weldTo.IsValid() && !ToolMode.IsWorldObject( weldTo ) )
 		{
 			var joint = go.AddComponent<FixedJoint>();
@@ -71,5 +83,20 @@ public static class CircuitSpawner
 		}
 
 		return CircuitHostResult.Done( go );
+	}
+
+	static CircuitComponent CreateExtension( CircuitCatalogEntry entry, GameObject go )
+	{
+		try
+		{
+			var part = entry.Create( go );
+			if ( !go.IsValid() || go.IsDestroyed || go.Enabled || go.Root != go ||
+				!part.IsValid() || part.GameObject != go || !part.Enabled ||
+				go.Components.GetAll<CircuitComponent>( FindMode.EverythingInSelf ).Count() != 1 ) return null;
+			part.CatalogId = entry.Id;
+			if ( part.Ports is null || go.IsDestroyed || !part.BindFreshExtension( entry ) ) return null;
+			return part;
+		}
+		catch { return null; }
 	}
 }

@@ -25,10 +25,14 @@ public sealed class CircuitComponentEntry
 	public long AttachedAt;
 
 	/// <summary>
-	/// How long ago (real seconds) it attached, for the migration lane's settle time
-	/// (MigrateAfterSeconds).
+	/// The first successful host evaluation has completed, even if no output changed.
 	/// </summary>
-	public RealTimeSince AttachedAge;
+	public bool Evaluated;
+
+	/// <summary>
+	/// Present only during a restored memory gate's unresolved first sample.
+	/// </summary>
+	public CircuitMemorySample Sample;
 
 	/// <summary>
 	/// Whether it is a chip (counted in <see cref="CircuitSystemState.ChipsByOwner"/>).
@@ -39,4 +43,16 @@ public sealed class CircuitComponentEntry
 	/// Whether it is a chip whose program runs (counted in <see cref="CircuitSystemState.RunningByOwner"/>).
 	/// </summary>
 	public bool Running;
+}
+
+/// <summary>
+/// Exact connections that existed at initial attachment, never saved or synced.
+/// </summary>
+public sealed class CircuitMemorySample
+{
+	public int Inputs;
+	// Store / In / Increment, then Data / unused / Decrement. Reset is always bit 4.
+	public CircuitWire First;
+	public CircuitWire Second;
+	public CircuitWire Reset;
 }

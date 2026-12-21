@@ -1,0 +1,101 @@
+{
+  "RootObject": {
+    "__guid": "651bdbc7-cd33-4ec6-913c-8d55f0d0ec7e",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "lockpick",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "1,1,1",
+    "Tags": "",
+    "Enabled": true,
+    "NetworkMode": 2,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 1,
+    "Components": [
+      {
+        "__type": "AccessLockpickWeapon",
+        "__guid": "040b7500-0057-44f6-903e-d8a518f974d6",
+        "__enabled": true,
+        "DisplayName": "#access.weapon.lockpick.name",
+        "PreferredSlot": 5,
+        "SlotOrder": 2,
+        "HoldBone": "hold_r",
+        "HoldType": "pistol",
+        "Handedness": "Right",
+        "UsesAmmo": false,
+        "UsesClips": false,
+        "AutoReload": false,
+        "UsableByNpcs": false,
+        "PrimaryAutomatic": true,
+        "SecondaryAutomatic": false,
+        "StartingAmmo": 0,
+        "DroppedGameObject": {
+          "_type": "gameobject",
+          "go": "b519831b-6211-4e4e-bfef-ad4b5145789a"
+        },
+        "WorldModelPrefab": {
+          "_type": "gameobject",
+          "prefab": "access/weapons/lockpick_wm.prefab"
+        },
+        "ViewModelPrefab": {
+          "_type": "gameobject",
+          "prefab": "access/weapons/lockpick_vm.prefab"
+        }
+      },
+      {
+        "__type": "Sandbox.BoxCollider",
+        "__guid": "81118294-a59f-40c0-b1cd-bfe273bf7f7f",
+        "__enabled": true,
+        "Center": "1.67,-0.013,0.03",
+        "Scale": "7.95,1.24,0.75",
+        "Static": false
+      },
+      {
+        "__type": "Sandbox.Rigidbody",
+        "__guid": "d06dad4a-d8e7-438b-820f-8f3e9de2cd1d",
+        "__enabled": true,
+        "Gravity": true,
+        "MotionEnabled": true
+      }
+    ],
+    "Children": [
+      {
+        "__guid": "b519831b-6211-4e4e-bfef-ad4b5145789a",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "lockpick_dropped",
+        "Position": "0,0,0",
+        "Rotation": "0,0,0,1",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [
+          {
+            "__type": "Sandbox.ModelRenderer",
+            "__guid": "ab606e4b-85cc-4834-966a-e5140c8dfb4b",
+            "__enabled": true,
+            "Model": "access/field/lockpick.vmdl",
+            "RenderType": "On",
+            "Tint": "1,1,1,1"
+          }
+        ],
+        "Children": []
+      }
+    ]
+  },
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "ResourceVersion": 2,
+  "__references": [],
+  "__version": 2
+}

@@ -1,0 +1,9 @@
+Layer0
+{
+ shader "standard.vfx"
+ TextureColor "circuit/field/gate_string_find.png"
+ TextureNormal "materials/default/default_normal.tga"
+ TextureAmbientOcclusion "materials/default/default_ao.tga"
+ g_flModelTintAmount "0.000"
+ TextureRoughness "materials/default/default_rough.tga"
+}

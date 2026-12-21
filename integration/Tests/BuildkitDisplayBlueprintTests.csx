@@ -8,8 +8,13 @@ public static class BuildkitDisplayBlueprintTests
 	{
 		var check = new BuildkitCheck();
 		var rig = new BuildkitRig( -2 );
+		var clock = CircuitClock.State();
+		var previous = clock.Override;
+		var now = CircuitClock.Now();
 		try
 		{
+			// This fixture checks round-trip state. CircuitBudgetTests measures real work.
+			clock.Override = () => now;
 			var ids = new[] { "input.constant", "gate.greater", "display.lamp", "display.indicator",
 				"display.text_screen", "display.console_screen", "display.digital_screen", "display.sound_emitter" };
 			var original = new List<CircuitComponent>();
@@ -96,6 +101,7 @@ public static class BuildkitDisplayBlueprintTests
 		}
 		finally
 		{
+			clock.Override = previous;
 			rig.Clean();
 		}
 

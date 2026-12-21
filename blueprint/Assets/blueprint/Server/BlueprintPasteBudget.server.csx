@@ -8,6 +8,22 @@
 /// </summary>
 public sealed class BlueprintPasteBudget
 {
+	// Reserve the final fifth of the engine step. This does not extend the paste lane.
+	public static double WorkWindow( double intervalMs ) => intervalMs * 0.8;
+
+	/// <summary>All samples are milliseconds. Direct, unmetered steps have no fixed interval.</summary>
+	public static bool Pressured( bool catchUp, double intervalMs, double gapMs, double priorWorkMs, double elapsedMs )
+		=> Pressured( catchUp, intervalMs, gapMs, priorWorkMs, elapsedMs, 0 );
+
+	public static bool Pressured( bool catchUp, double intervalMs, double gapMs, double priorWorkMs, double elapsedMs, double predictedMs )
+	{
+		if ( catchUp ) return true;
+		if ( !(intervalMs > 0) || !double.IsFinite( intervalMs ) ) return false;
+		var window = WorkWindow( intervalMs );
+		return gapMs >= 1.5 * intervalMs || priorWorkMs >= window ||
+			Math.Max( 0.0, elapsedMs ) + Math.Max( 0.0, predictedMs ) >= window;
+	}
+
 	/// <summary>
 	/// The step this allowance was reset for: the runner stamps its budgets once per step and reuses the
 	/// objects, so no step allocates them again.

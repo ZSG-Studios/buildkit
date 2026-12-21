@@ -10,7 +10,7 @@ public static class CircuitSplitChoiceTests
 		var gateIds = ids.Where( id => id.StartsWith( "gate.", StringComparison.Ordinal ) ).ToList();
 		var componentIds = ids.Except( gateIds ).ToList();
 		check.Equal( 65, gateIds.Count, "the catalog has the baseline 65 gates" );
-		check.Equal( 27, componentIds.Count, "the catalog has the baseline 27 non-gates" );
+		check.Equal( 35, componentIds.Count, "Component includes the display camera only" );
 		check.True( gate.Choices.Select( entry => entry.Id ).SequenceEqual( gateIds ), "Gate shows each gate once, in catalog order" );
 		check.True( component.Choices.Select( entry => entry.Id ).SequenceEqual( componentIds ), "Component shows each non-gate once, in catalog order" );
 

@@ -6,7 +6,7 @@
     "Name": "circuit_physics_forcer",
     "Position": "0,0,0",
     "Rotation": "0,0,0,1",
-    "Scale": "0.16,0.18,0.18",
+    "Scale": "1,1,1",
     "Tags": "removable",
     "Enabled": true,
     "NetworkMode": 2,
@@ -19,16 +19,16 @@
         "__type": "Sandbox.ModelRenderer",
         "__guid": "cb3e7c42-c672-4452-b550-f03e74bc5009",
         "__enabled": true,
-        "Model": "models/dev/box.vmdl",
+        "Model": "circuit/field/forcer.vmdl",
         "RenderType": "On",
-        "Tint": "0.352941,0.419608,0.498039,1"
+        "Tint": "1,1,1,1"
       },
       {
         "__type": "Sandbox.BoxCollider",
         "__guid": "a6937c8c-cf25-45ee-844d-a8f4992aa8c8",
         "__enabled": true,
         "Center": "0,0,0",
-        "Scale": "50,50,50",
+        "Scale": "5.15,8,8",
         "Static": false
       },
       {

@@ -1,60 +1,113 @@
-//
-// Client: draws the wire tool's port markers for the one part under the crosshair.
-//
+using Sandbox.UI;
 
-/// <summary>
-/// Draws the wire tool's port markers in the world, from the list
-/// <see cref="CircuitPortPick"/> laid out for the aimed part. The debug overlay is what Circuit
-/// already draws with in a real game — wire lines, screen text and pixels — so it is the one
-/// world drawing that reliably works: it needs no scene objects, no panels and no addon assets
-/// (the harness mounts none), and its text billboards at a world point, which is what a marker
-/// that always faces the player needs. Cost: one marker per port of the ONE part under the
-/// crosshair, plus the pending wire's line — nothing for parts nobody aims at, and nothing at all
-/// past <see cref="CircuitView.DrawDistance"/> of the camera.
-/// </summary>
-public static class CircuitPortMarkers
+/// <summary>One tool-local readout with no cursor, focus, collision or replicated objects.</summary>
+public sealed class CircuitPortMarkers
 {
-	/// <summary>
-	/// The colour a marker glows while it would complete the wire being made.
-	/// </summary>
 	public static readonly Color Glow = "#7ce38b";
+	public static readonly Color Dimmed = Color.White.WithAlpha( 0.35f );
 
-	/// <summary>
-	/// The tint of a marker that wouldn't complete it.
-	/// </summary>
-	public static readonly Color Dimmed = Color.White.WithAlpha( 0.22f );
+	GameObject surface;
+	Sandbox.WorldPanel panel;
+	Panel body;
+	CircuitPortMarker first;
+	readonly List<Panel> cards = new();
+	readonly List<Panel> signals = new();
 
-	/// <summary>
-	/// The dot under a marker that already has wires.
-	/// </summary>
-	public static readonly Color WiredDot = "#3fa9f5";
-
-	/// <summary>
-	/// Draws one marker per port: its id in its kind's signal colour (a coloured dot instead when
-	/// <paramref name="names"/> is off), a dot underneath when the port already has wires, the
-	/// marker under the crosshair a little larger. Colours arrive on the markers themselves, set
-	/// by the tool each frame (the accent for the port a wire starts on, <see cref="Glow"/> for
-	/// ports that would take the other end, <see cref="Dimmed"/> for the rest).
-	/// </summary>
-	public static void Draw( IReadOnlyList<CircuitPortMarker> markers, bool names, string hoveredPortId, Vector3 partPosition )
+	public void Hide()
 	{
-		if ( !CircuitView.Near( partPosition ) ) return;
+		// Disabling a WorldPanel releases its panel tree. Retire the cached cards with it.
+		if ( surface is not null ) Close();
+	}
 
+	public void Close()
+	{
+		if ( surface.IsValid() )
+		{
+			surface.Enabled = false;
+			surface.Destroy();
+		}
+		surface = null;
+		panel = null;
+		body = null;
+		first = null;
+		cards.Clear();
+		signals.Clear();
+	}
+
+	void Open()
+	{
+		surface = new GameObject( false, "circuit_port_cards" );
+		surface.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked | GameObjectFlags.Hidden;
+		surface.NetworkMode = NetworkMode.Never;
+		surface.Tags.Add( "circuit_monitor_surface" );
+		panel = surface.AddComponent<Sandbox.WorldPanel>();
+		panel.LookAtCamera = false;
+		panel.InteractionRange = 0f;
+		surface.Enabled = true;
+		body = panel.GetPanel().AddChild<Panel>( "wire-float" );
+		body.StyleSheet.Load( "/circuit/Client/CircuitToolSheets.scss" );
+		body.StyleSheet.Load( "/circuit/Client/CircuitMotionCards.scss" );
+	}
+
+	void Build( IReadOnlyList<CircuitPortMarker> markers, CircuitPortCardLayout layout )
+	{
+		body.DeleteChildren( true );
+		body.SetClass( "wire-motion", layout.Motion );
+		cards.Clear();
+		signals.Clear();
+		panel.PanelSize = new Vector2( layout.Columns * CircuitPortCardLayout.CellWidth, layout.Rows * CircuitPortCardLayout.CellHeight );
+		var columns = new List<Panel>();
+		for ( var i = 0; i < layout.Columns; i++ )
+			columns.Add( body.AddChild<Panel>( "wire-column" ) );
 		for ( var i = 0; i < markers.Count; i++ )
 		{
 			var marker = markers[i];
-			var hovered = string.Equals( marker.Port.Id, hoveredPortId, StringComparison.OrdinalIgnoreCase );
-
-			if ( names )
+			var input = marker.Port.IsInput;
+			var column = layout.ColumnOf( marker );
+			if ( layout.Motion && marker.Heading is not null )
 			{
-				DebugOverlay.Text( marker.Position, marker.Port.Id, CircuitPortPick.TextSize + (hovered ? 4f : 0f), TextFlag.Center, marker.Colour, 0, false );
+				var title = columns[column].AddChild<Label>( "wire-motion-group" );
+				title.Style.Height = Length.Percent( 100f / layout.Rows );
+				title.Text = marker.Heading;
 			}
-			else
-			{
-				DebugOverlay.Sphere( new Sphere( marker.Position, hovered ? 3.2f : 2.4f ), marker.Colour );
-			}
+			var cell = columns[column].AddChild<Panel>( "wire-cell" );
+			cell.Style.Height = Length.Percent( 100f / layout.Rows );
+			var card = cell.AddChild<Panel>( "wire-card" );
+			cards.Add( card );
+			signals.Add( card.AddChild<Panel>( "wire-signal" ) );
+			CircuitSheetPhrase.Set( card.AddChild<Label>( "wire-direction" ), input ? "#circuit.wire.in" : "#circuit.wire.out" );
+			var name = card.AddChild<Label>( "wire-port-id" );
+			name.Text = marker.Port.Id;
+			name.SetClass( "long-id", marker.Port.Id.Length > 9 );
+			card.AddChild<IconPanel>( "wire-linked" ).Text = "link";
+		}
+		first = markers[0];
+	}
 
-			if ( marker.Wired ) DebugOverlay.Sphere( new Sphere( marker.Position + Vector3.Down * 8f, 1.8f ), WiredDot );
+	public void Draw( IReadOnlyList<CircuitPortMarker> markers, bool names, CircuitPort hovered, CircuitPortCardLayout layout )
+	{
+		if ( markers.Count == 0 || layout.Rows == 0 || !CircuitView.Near( layout.Centre ) )
+		{
+			Hide();
+			return;
+		}
+		if ( !surface.IsValid() || !surface.Enabled || !panel.IsValid() )
+		{
+			Close();
+			Open();
+		}
+		surface.WorldTransform = new Transform( layout.Centre, Rotation.LookAt( -layout.View.Forward, layout.View.Up ), layout.Unit * 20f );
+		if ( first != markers[0] || cards.Count != markers.Count ) Build( markers, layout );
+		body.SetClass( "compact", !names );
+		for ( var i = 0; i < markers.Count; i++ )
+		{
+			var marker = markers[i];
+			var card = cards[i];
+			card.SetClass( "hot", marker.Port == hovered );
+			card.SetClass( "linked", marker.Wired );
+			card.SetClass( "incompatible", marker.Colour == Dimmed );
+			card.SetClass( "compatible", marker.Colour == Glow );
+			signals[i].Style.BackgroundColor = marker.Colour;
 		}
 	}
 }

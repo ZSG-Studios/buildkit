@@ -232,12 +232,6 @@ public sealed class CircuitSystemState
 	public readonly CircuitTickBudget Grouping = new CircuitTickBudget { Name = "grouping" };
 
 	/// <summary>
-	/// The migration lane (CircuitPolicySettings.MigrationMsPerTick): converting legacy link-pair
-	/// wires to data wires, opened at the start of every step and skipped on catch-up steps.
-	/// </summary>
-	public readonly CircuitTickBudget Migration = new CircuitTickBudget { Name = "migration" };
-
-	/// <summary>
 	/// How many grouping checks (ensures, release checks) this step has made, against
 	/// CircuitPolicySettings.GroupChecksPerTick. Reset at the start of every step.
 	/// </summary>
@@ -261,27 +255,6 @@ public sealed class CircuitSystemState
 	/// The objects in <see cref="GroupQueue"/>, so a pair is queued once.
 	/// </summary>
 	public readonly HashSet<GameObject> GroupQueued = new();
-
-	/// <summary>
-	/// Per wired component: the root's joint-count hash at its last grouping sweep visit. It never
-	/// skips anything: every visit re-ensures the pairs regardless, because a root with pairs still
-	/// missing has an unchanged stamp, and skipping on it would deadlock the missing pairs. The
-	/// stamp only feeds <see cref="GroupStable"/> — its run of unchanged visits tells the migration
-	/// lane the root has settled.
-	/// </summary>
-	public readonly Dictionary<CircuitComponent, int> GroupVerified = new();
-
-	/// <summary>
-	/// Per wired component: how many sweep visits in a row have shown the same
-	/// <see cref="GroupVerified"/> stamp (the root settled). The migration lane migrates a
-	/// component's legacy wires at 2. Kept in step with <see cref="GroupVerified"/>.
-	/// </summary>
-	public readonly Dictionary<CircuitComponent, int> GroupStable = new();
-
-	/// <summary>
-	/// Where the migration lane carries on next tick (an index into <see cref="Order"/>).
-	/// </summary>
-	public int MigrationCursor;
 
 	/// <summary>
 	/// The wire-undo tokens (one per wiring click group), their index and their hidden root.

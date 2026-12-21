@@ -1,0 +1,1 @@
+# Blueprint tests run offline and expect no cloud warnings.

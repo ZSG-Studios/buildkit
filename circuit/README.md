@@ -1,91 +1,143 @@
 # Circuit
 
-Wire gates, sensors, screens, controls and physics components together so they drive each other. Works with Sandbox's own wires: Circuit's number and on/off ports are ordinary Sandbox signal ports.
+Wire gates, sensors, screens, controls and physics devices together. Number and on/off ports also work with Sandbox signals.
 
-Part of [Buildkit](../README.md). Status: Phase 5 (core, tools, gates and the component catalogue) and Phase 4 (the Expression Chip; see [Docs/Plan.md](../Docs/Plan.md)).
+Circuit is part of [Buildkit](../README.md) and can run independently in Sandbox. On a server, the host must install Circuit. For local play with all four addons, use [Open-Play.ps1](../tools/Open-Play.ps1).
 
 ## Where to find it
-Open **Q → Tools → Circuit**. Choose **Gate** for logic and maths, or **Component** for controls, displays, sensors, physics parts, communications and Chip. Search the list, select a row, close the menu and left-click a surface. Choose **Wire** to connect two labelled ports.
+Open **Q → Circuit** and select a device or gate directly. Its settings appear alongside the list. Close the menu and left-click a surface to place it. Wire, Expression chip and Door have their own entries. Align, Stack and Blueprint stay in **Q → Tools**.
 
-Circuit is an addon for Sandbox: it loads only in a Sandbox game that has the addon. The tools are in the spawn menu (**Q**), **Tools** tab, **Circuit** group: Wire, Gate, Inspect, Component and Chip. Locally, `tools/Open-Play.ps1` from the repository opens Buildkit Play with all four addons. On a server, the server must run the addon. Every tool shows its panel in the tool settings: Wire's lists the three steps of wiring and the aimed part's ports, Inspect's lists the shown part's ports and their live values.
+Use **Wire** to connect ports, edit wires and watch live values. Use **Door** to fit hardware or turn an owned barrier into a **Fading Door**. Use **Expression Chip** for programmable logic.
 
 ## Tools
-All of them are in the toolgun's **Circuit** group.
+Search **component** to list the 22 device families or **gate** to list all 65 gates. You can also search by name, such as **Delay** or **XOR**. Search **inspect** or **pin** to find **Wire**.
+
+### Door
+
+Freeze a prop or Build Tool blockout you own and leave room for the swing. Choose **Door**, select hardware and aim at the panel. Adjust height and offset, right-click to switch sides, or reload to reset the mount. Left-click to install. Close and unlock the door before replacing hardware or undoing an installation.
+
+- **Bare** uses no handle. Press Use to push, crouch and press Use to pull, or press Use again to close.
+- **Handle** opens and closes an unlocked door.
+- **Key lock** uses the host’s ownership and permission checks. Crouch and press Use to toggle the lock.
+- **Keypad** accepts four to six digits. Press Use on the numbered keys and SET to configure it, then enter the PIN and press OK. Changing the hardware clears the PIN.
+- **Smart lock** uses the host game's Use action and supports lock controls through Wire.
+
+Connect **Open**, **Close**, **Lock** or **Unlock** to an authorized source. Read **IsOpen**, **Locked** and **Denied** to display the result. A blocked swing leaves the door in place. Games authorize their own map doors through the [door adapter](Docs/Architecture.md#door-adapter).
+
+### Choose a district
+
+Before placing a device, gate or chip, open **Model** and choose **Industrial**, **Residential**, **Commercial** or **Underground**. Check the housing in the preview. The district leaves the ports unchanged. Editing an installed device or uploading a program to an existing chip keeps its housing. Door hardware also has a **Model** choice. Bare doors and Fading Doors keep the original barrier.
 
 ### Wire (`circuit_wire`)
-Wiring is three steps: aim at a part to see its ports, click one port, click the port on the other end.
+Choose a colour in **Wire**. Click an output and a compatible input to connect them directly. Either end can come first. On a part with a single clear choice you can click the body. Aim at a specific port when there is more than one compatible destination.
 
-| Input | Does |
-|---|---|
-| Primary | Click a port to start a wire from it; click a port on the other end to finish. Output first or input first, both work |
-| Secondary | On a port that has wires: unwire it — an output takes every wire it fed off in one click |
-| Reload | While a wire is being made: cancel it |
+When devices overlap, press **middle mouse** to cycle through them without starting a connection. The visible port card takes priority over a device behind it.
 
-The part under the crosshair shows every port as a labelled marker: inputs in one row, outputs in another above it, each named and coloured by the kind of value it carries (blue numbers, green on/off, and so on), with a dot under the ports that already have wires. While a wire is being made, a line runs from its port to your crosshair and the ports that would take the other end glow green; the crosshair turns red over ports that wouldn't. Aiming at a wired port lists where its wires go ("A ← Button/Out") in the status line and in the tool's pane. Clicking the port a wire starts on again cancels it, as does reload. An input takes one wire: wiring it again replaces the old wire. Kinds must match, except numbers and on/off, which convert (non-zero is on; on is 1). Turn off "Show port names" to show coloured dots without labels. Wires are drawn as lines and are saved, duplicated and undone with your contraption (one undo per wire).
+Aim at a part to see its live values in Wire settings. Choose **Pin** and turn off **Follow aim** to keep that part on screen while you aim elsewhere. Turn **Follow aim** back on to track the current target. **Unpin** clears the saved part. Only one part is watched at a time. Putting Wire away clears the pin, watch and unfinished edits.
 
-### Gate (`circuit_gate`)
+Choose **Edit** beside a connected input. For an output with several connections, choose the exact destination and input. Check the displayed source and destination before editing. Choose **Change source** or **Change destination**, then left-click a compatible port. A new destination must be free. You can also change the path, colour, thickness and visibility. The original connection carries its signal until **Save wire** succeeds. **Cancel edit** or Reload discards the draft.
+
+| Control | While connecting | With no pending wire |
+|---|---|---|
+| Left click | Finish on a compatible port | Select the first port |
+| Right click | Add a bend on a surface | Aim directly at a wired port to disconnect it |
+| Reload | Cancel the pending wire | Leave existing wires alone |
+
+By default, wires appear while you hold Wire. Right-click a surface during a connection to add a bend. Bends follow their supports. Enable **Snap bends to 90°** for square corners. Turn on **Show cable during play** and choose **Cable thickness** for a visible cable. Use the eye beside a wired input to change visibility without disconnecting it. Click the starting port again to cancel a draft. Undo removes the last connection.
+
+Choose **Match ports**, click one source, then click up to four destination devices. In Wire settings, review the matches under each device. Pick individual occupied inputs to replace or use **Replace all matches** across the preview. Select up to 64 inputs, then choose **Connect selected**. The whole selection must fit the remaining server allowance (30 connections per second by default). If it exceeds that allowance, select fewer inputs. If another player edits a destination, refresh and review the selection again. One undo restores replaced connections and preserves later edits.
+
+A dot marks a connected port. Aim at it to see what it connects to. Right-click a connected input to remove its Circuit wire, or an output to remove all its outgoing Circuit wires. Use the Sandbox link tool to remove individual native links. An input accepts one wire, so making a new connection replaces the old one. Moving an existing wire to an occupied input is refused. Port types must match, except that numbers and on/off convert automatically. Turn off **Show port names** for compact markers.
+
+### Place a gate
 | Input | Does |
 |---|---|
 | Primary | Place the chosen gate on what you aim at: welded onto a prop, frozen on the world |
 | Secondary | On a placed gate: copy its kind and settings, so the next one placed matches |
 
-Choose the gate from the searchable list in the tool settings (the chosen one has the accent border and a check). A tinted ghost shows where it will go, red when it can't.
+Select the gate itself under **Q → Circuit**. Its settings appear alongside the list. A red preview means placement is blocked.
 
-### Component (`circuit_spawn`)
+### Place a device
 | Input | Does |
 |---|---|
 | Primary | Place the chosen component on what you aim at: welded onto a prop, frozen on the world |
 | Secondary | On a placed component: copy its kind and settings, so the next one placed matches |
 
-Component lists the 27 non-gate parts. Gate lists the 65 gates. Expression Chip also has its own programming tool.
-
-### Inspect (`circuit_inspect`)
-| Input | Does |
-|---|---|
-| Primary | Pin the component you aim at (again: unpin), so you can watch it from anywhere |
-| Reload | Unpin (shown only while something is pinned) |
-
-The status line shows the aimed (else the pinned) component's inputs and outputs live, for example `A = 1, B = 2 → Out = 3`. The pinned one is marked with an accent dot. The tool's pane lists the same ports with their values, one row each; "Follow the aimed part" (on) keeps it on what you aim at, off pins it to the pinned component.
+Select a device to see its settings and modes. For example, choose **Data Connector** and then **Plug** or **Socket**. To change a barrier, choose **Door → Fading Door**.
 
 ### Expression Chip (`circuit_chip`)
 | Input | Does |
 |---|---|
-| Primary | On a surface: place a chip running the editor's program. On one of your chips: upload the program to it (wires whose port name and kind still match stay connected) |
+| Primary | Place a chip on a surface or upload the editor program to one of your chips |
 | Secondary | On a chip: copy its program (and its included files) into the editor |
 | Reload | On a chip: restart it, clearing an error |
 
-The editor and the language are described below.
+Code-only uploads keep the wiring. Changing a port name, direction, type, order or count requires confirmation even on an unwired chip. A reset supports up to 16 native Sandbox link pairs across both directions combined by default. This covers one link on each of the eight native inputs and eight native outputs. Each additional destination counts as another link. If cleanup is busy, the server asks you to slow down. Wait a moment and review the change again. The program and wires stay intact. Each link must still pass safety checks. Circuit wires count separately. If over the limit, disconnect excess links with the Sandbox link tool and upload again for a fresh review. To confirm, upload the same program to the same chip again within 10 seconds. This removes all remaining connections, even on unchanged ports. Reconnect any compatible links you need. **Cancel** keeps the running program and remaining wiring, but cannot restore manually removed links.
 
 ## Gates
-Arithmetic, comparison, logic, memory (latch, toggle, counter), time (timer, pulse, delay), selection (if, select), trigonometry in degrees, vectors and angles, and text. See [Docs/Architecture.md](Docs/Architecture.md#gates) for every gate and its ports.
+Arithmetic, comparison, logic, memory (latch, toggle, counter), time (timer, pulse, delay), selection (if, select), trigonometry in degrees, vectors and angles, and text. See [Docs/Architecture.md](Docs/Architecture.md#gates) for every gate and its ports. In **Select**, wire a number to **Index** to choose the input (1 selects **A**). The first data wire determines the value type. Disconnecting the last data wire clears that choice even if **Index** is still connected.
+
+Changing **Delay (seconds)** keeps your wires connected. Changes already in the queue keep their original timing. If you set the delay to zero, new values still wait behind any earlier changes. Once the queue is empty, the next change passes through immediately.
 
 ## Components
-Choose a part in the **Component** or **Gate** tool settings, then click a surface to place it. Circuit parts have no direct entries in **Entities**. See [What parts look like](#what-parts-look-like) and [Components and their ports](Docs/Architecture.md#components).
+To build your first circuit, place **Button** and **Light**. Select **Wire** and click **Out** on the button and **On** on the light. Hold Use on the button to light it. Turn on Toggle to keep it lit after releasing the button.
 
-- **Input:** Button (press with use; hold or toggle), Constant (a fixed number and text), Numpad input (a key of the seated player, or a numpad output on the same pad of yours), Numpad output (presses your numpad inputs without a wire), Pod controller (the keys, aim and driver of whoever sits in a seat on the contraption), Camera controller (while Activate is on, the seated player sees from it).
-- **Display:** Lamp, Indicator (fades between two colours), Text screen, Console screen (scrolling lines), Digital screen (a grid of up to 32×32 pixels), Sound emitter.
-- **Sensors:** GPS, Gyroscope, Speedometer, Ranger (a beam out of its face), Target finder (nearest player or prop).
-- **Physics:** Forcer (pushes what its beam touches, if it's yours or nobody's), Vector thruster, Hoverball controller (holds a height), Hydraulic controller (sets the length of Sandbox hydraulics, winches and muscles on the prop it's welded to), Weight, Weld latch (welds or no-collides what its beam touches, if it's yours or nobody's).
-- **Comms:** Wireless radio (four values on a numbered channel; yours only, unless shared with everyone), Data plug and socket (bring a plug to a socket to connect four values each way; a socket only takes plugs that are yours or nobody's; Eject lets go).
+| Group | Devices |
+| --- | --- |
+| Controls | Button, Keypad, Numpad, Seat Controller, Constant |
+| Media | Camera, Screen, Light, Speaker |
+| Sensors | Motion Sensor, Range Sensor, Target Finder |
+| Physics | Force Beam, Vector Thruster, Hoverball, Hydraulic Controller, Adjustable Weight, Weld Latch, Servo, Magnet |
+| Connections | Radio, Data Connector |
+
+**Edit placed device** applies the selected configuration to an existing part. Settings such as Hold and Toggle keep wires. When changing a function or mode, review the incoming and outgoing connections in tool settings. An asterisk marks a native Sandbox link. A reset supports up to 16 of these links by default. Click the same device again within 6 seconds to confirm removal of all listed connections. If the host cannot safely remove a native link, disconnect it in Sandbox before trying again.
+
+**Link mechanisms** lets you select a placed Servo or Hydraulic Controller and click nearby compatible mechanisms to add or remove them. Green lines show the selection. A single eligible mechanism can be selected automatically. Connect Angle for Servo or Length for Hydraulic Controller.
+
+Motion Sensor reports position, rotation and velocity simultaneously. Numpad has Listen and Send modes. Data Connector has Plug and Socket modes. Light can illuminate a room or act as a status indicator.
+
+For **Speaker**, choose one of ten sounds under **Sound**, such as **Vehicle horn** or **Engine stop**. Use the speaker icon to audition the selection locally for up to three seconds. Click again to stop. Wire **Play** to start the sound when the signal turns on and stop it when the signal turns off. Enable **Loop** to repeat while powered. Wired **Volume** and **Pitch** override the settings. A wired volume of zero is silent.
+
+On **Light**, a Circuit wire connected to **Level** takes priority over a Sandbox signal on the same input. Disconnect the Circuit wire to use the Sandbox signal. A connected zero shows the low end of the gradient. **Color** overrides the gradient, including black. **On** controls room lighting when **Cast Light** is enabled.
 
 The face of a component is the side facing away from the surface it was placed on: beams, screens and thrust use it.
 
+### Turn a prop or blockout into a fading door
+
+1. Choose **Door → Fading Door** and left-click a prop or Build Tool blockout you own. The barrier keeps its model and position. While open, it stays visible at 55% of its original opacity. Closing restores its original tint and opacity.
+2. Choose **Circuit → Controls → Keypad**. Place it, enter four to six digits with **Use** and press **SET**. Connect **Grant** on the Keypad to **Open** on the barrier with **Wire**. Enter the PIN and press **OK** to test it.
+3. Timed activation opens the passage for the configured delay. Hold keeps the passage open while powered, including when power returns before an obstruction clears. Toggle changes state on each rising edge. Close takes priority in every mode. After Close, release Open and activate it again to reopen. The prop waits for the opening to clear before becoming solid again.
+4. Undo the Fading Door action to remove the behaviour and keep the original prop. Undo any later wiring actions first.
+
+### Set up a Screen
+
+Choose Text, Console, Pixels, Video, Gauge, Progress Bar or Graph. **Screen size** adjusts the housing from half to double size. For a meter, wire **Value** and choose the minimum, maximum and units.
+
+For a live picture, place a **Camera**, set **Screen** to **Video**, then connect the Camera’s **Camera** output to the Screen’s **Camera** input. Wire **Position** to move the viewpoint or **Angle** to steer it. Each unwired input follows the physical lens. **Relative to itself** uses the camera’s local coordinates. Turn it off for world coordinates.
+
+Only the player who owns both devices can view the feed. The picture appears on the Screen while you keep control of your own view. **Off** on the Screen blanks that Screen. **Off** on the Camera cuts the feed to all its Screens.
+
+The viewer renders up to two feeds locally, with at most one capture per update. One nearby screen can use 768 × 432 at up to 24 frames per second. Distant and secondary screens use 320 × 180 at up to 10 frames per second. Actual rates depend on your frame rate. The host sends the feed identity and camera pose. The video stays on your machine.
+
 ## What parts look like
-Every part is shaped like what it is, coloured, and carries its name on its face, so a board can be read without the inspect tool. One table (`CircuitLooks`) decides it, and the placement ghost shows the part's own look before you place it.
+The 65 gates share a housing with an operation symbol. Screen modes share one housing, as do both Numpad modes. A Fading Door keeps the selected prop. Use the placement preview to check the face and orientation before installing a part.
 
-- **Gates** are flat chips, coloured by family: arithmetic blue, comparison orange, logic green, memory purple, time yellow, selection teal, trigonometry pink, vectors cyan, text sand — the gate's name is on the chip.
-- **Screens** are monitors with a lit face: the text screen shows its text white on black, the console screen shows its lines as a green terminal, and the digital screen glows amber with its pixels over it.
-- **Light:** the lamp is a bulb that glows in its colour while On is wired on (a real light, up to one per part); the indicator is a small dome that fades between its off and on colours.
-- **Controls:** the button is a box with a red cap; constant and the numpads are keypads; the pod controller and camera are bigger bodies (the camera wears a camera shape).
-- **Sensors and physics** are small instruments in their own colours (GPS and target finder are spheres, the ranger is a thin wand, the thruster is a long block, the hoverball is a red ball, the weight a heavy slab, and so on).
-- **Comms:** the radio is a slim body that stands off the wall like a mast; the plug is small and bright amber, the socket flat and dark amber, so a pair is easy to spot.
+- **Keypad** — Aim directly at each key and press **Use**. Enter four to six digits and press **SET** to configure your own pad. Enter the PIN and press **OK** to try it. Press **RESET** twice to clear your own PIN. The face masks your digits and leaves you in control of the player.
+- **Sensors and physics** — Use the placement preview to check which way a sensor or thruster will face.
+- **Data Connector** — Place one **Plug** and one **Socket**. Check that their mating faces line up.
 
-Names and screen text are drawn by one pool of at most 48 text panels shared over everything within about 12 metres of your view, so a map full of parts costs no more than a handful of panels; beyond that distance parts keep their shape and colour, and screens keep their face. One model renderer and at most one light per part — nothing extra is networked per part: the look rides the part's own saved, networked state, so dupes, saves and late joiners all see it.
+Nearby instrument readings and screen text share up to 48 panels within 500 units (about 12 metres) of the camera. Move closer if a reading is difficult to see.
 
 ## Expression Chip
 The **Expression Chip** tool programs chips in a language that follows Wiremod's Expression 2. The editor highlights code as you type. Click a suggestion to complete a name or insert a function call. Lexer errors appear locally. Use **Check** for full host diagnostics. To get started, write a program (or start from the Counter, Hologram Spinner or Chat Command sample), press **Check** to list problems with their lines (click one to jump to it), and **Save**/**Delete** named files in your library (`circuit/chips/` in your data folder; `lib/math` makes a folder). The open file has the accent border and a check in the list; a bad name or a missing file shows a red notice. Saved files can be pulled into other programs with `#include "lib/math"`.
 
-`@inputs`/`@outputs` become ports that wire like any gate; number ports also appear as Sandbox signals. A chip that runs too long, keeps too much data, recurses too deeply or calls `error()` halts and shows the reason in red above it; the server and other chips keep running. Checking, uploading and resetting more than a few times a second is refused ("Slow down a little"). `hideChat` only hides your own chat lines. The language guide, every function and every limit are in [Docs/Chip.md](Docs/Chip.md).
+`@inputs` and `@outputs` become ports that wire like any gate. In declaration order, the first eight number or Boolean inputs also map to Sandbox signals `In1` through `In8`. Outputs follow the same rule independently for `Out1` through `Out8`. Other ports remain available by name through Circuit. A chip that runs too long, keeps too much data, recurses too deeply or calls `error()` halts and shows the reason in red above it; the server and other chips keep running. Checking, uploading and resetting more than a few times a second is refused ("Slow down a little"). `hideChat` only hides your own chat lines. The language guide, every function and every limit are in [Docs/Chip.md](Docs/Chip.md).
+
+## Copying a circuit with Blueprint
+
+If Blueprint is installed, include the devices and any props supporting wire bends in the selection. Save the build, load it and paste it. Check the new connections with **Wire**. A routed bend follows the copied support. A Chip keeps its program and included files. Wired inputs read from the pasted sources and unwired inputs start at their defaults.
+
+Only current-format Circuit parts and wires can be pasted. If a build mixes supported and unsupported Circuit data, Blueprint refuses the whole paste before placing anything. The original file stays intact. There is no automatic conversion. Keep the original and rebuild unsupported parts with the current tools.
 
 ## With Sandbox wires
 Number and on/off ports show up in Sandbox's own wiring, so you can drive a light, thruster or door from a gate, or feed a button into a gate, with the normal Sandbox link tool. The Circuit wire tool connects Circuit components to each other.
@@ -95,16 +147,15 @@ Circuit is built for busy servers (64 players and more, each with wired contrapt
 
 Every budget below is in the policy objects (`CircuitPolicy`, its `Components`, and `CircuitChipPolicy`), so a server (DarkRP Next, for example) can tune it; 0 turns a budget off where noted.
 
-**Time lanes.** All of Buildkit shares 8 ms of host time per fixed step, 40% of a 20 ms step at the default 50 Hz, so the game keeps the rest. Besides the lanes, gate evaluations that a player's action, a stock input or a paste sets off between two steps settle at once up to their own server-wide allowance, `MaxWorkMsBetweenSteps` (8 ms per step interval), and that time is charged to the next step's gate lane (at most one full lane), so a busy frame is followed by a lighter step. Circuit's share is split into lanes, each a time budget per step; a lane always admits the one item it started, so a step spends at most its lane plus one item, and what doesn't fit carries on next step:
+**Time lanes.** The steady host lanes share an 8 ms budget per fixed step at the default 50 Hz. Removal and other event lanes have separate budgets. Individual steps can run longer. Besides the lanes, gate evaluations that a player's action, a stock input or a paste sets off between two steps settle at once up to their own server-wide allowance, `MaxWorkMsBetweenSteps` (8 ms per step interval), and that time is charged to the next step's gate lane (at most one full lane), so a busy frame is followed by a lighter step. Circuit's share is split into lanes, each a time budget per step; work already in progress can finish beyond its budget. Remaining work carries over to the next step.
 
 | Lane | Default | Work in it |
 |---|---|---|
 | `MaxWorkMsPerTick` (gates) | 2 ms | gate evaluations and the tidy-up sweeps (dead wires, owner changes, departed and inert components); evaluation time spent between steps (a wire made, a paste, a stock Sandbox input) is carried into the next step, up to one full lane |
 | `ServerTimePerTickMs` (chips) | 2.5 ms | every chip run: turns, input, chat and start runs |
 | `RemovedEventMsPerTick` (chip `removed` events) | 2 ms | chips' `removed` events when many chips go at once |
-| `RemovalMsPerTick` (removal) | 0.5 ms | destroying a chip's holograms past `ImmediateRoots` (8), at most `RemoveObjectsPerTick` (64) objects a step; skipped on catch-up steps |
+| `RemovalMsPerTick` (removal) | 0.5 ms | resetting native links and destroying a chip's holograms past `ImmediateRoots` (8), at most `RemoveObjectsPerTick` (64) objects a step; skipped on catch-up steps |
 | `GroupMsPerTick` / `GroupChecksPerTick` (grouping) | 0.25 ms / 32 checks | joining wired roots with at most one ManualLink pair per root pair (making a pair, the sweep's grouping repair, releasing pairs whose last wire went); runs on catch-up steps too |
-| `MigrationMsPerTick` / `MigrationsPerTick` (migration, a Bulk lane) | 0.5 ms / 32 wires | converting legacy per-wire link pairs to data wires; skipped on catch-up steps |
 
 These are the 64-player defaults. Before them a single step could spend 20 ms on gates, 12 ms on chips and any amount on `removed` events; a host with fewer players can raise them in the policy (the old values are in the table below).
 
@@ -119,9 +170,10 @@ These are the 64-player defaults. Before them a single step could spend 20 ms on
 | `MaxWorkPerOwnerPerTick` | 2000 | player | one player's busy circuits starving everyone else's (owners are served in turn) |
 | `MaxWorkMsPerOwnerPerTick` / `MaxWorkMsPerTick` | 1 / 2 (were 8 / 20) | player / server | host time spent evaluating gates per tick, timed as they run (chips have their own time budgets); the rest waits a tick |
 | `MaxWorkMsBetweenSteps` | 8 | server | gate evaluations a player's action, a stock input or a paste sets off between two steps: they settle at once up to this, the rest wait for the step, and the time is charged to the next step's gate lane |
+| `MaxNativeResetPairs` | 16 | confirmed edit | Safety ceiling for native Sandbox links removed together. Each pair uses two objects from the shared removal budget. Values above 16 are capped at 16. Zero or less blocks resets involving native links. Circuit wires count separately. |
 | `RemovalMsPerTick` / `RemoveObjectsPerTick` / `ImmediateRoots` | 0.5 / 64 / 8 | server | destroying many holograms at once: up to `ImmediateRoots` go at once, the rest are taken (no longer counted, found or usable as targets) and destroyed in the removal lane |
 | `PruneComponentsPerTick` | 64 | server | the tidy-up sweep's cost per tick |
-| `ReadoutEveryTicks` / `MaxReadoutChars` | 5 / 256 | watcher | readout traffic: only a player aiming the inspect or wire tool at a component gets its readout |
+| `ReadoutEveryTicks` / `MaxReadoutChars` | 5 / 256 | watcher | readout traffic: only the player watching the component in Wire receives its readout |
 | `ReadoutWatchesPerSecond` | 10 | player | watch-request spam |
 | `PhysicsQueriesPerOwnerPerTick` / `PhysicsQueriesPerTick` | 64 / 512 | player / server | traces and sphere queries (rangers, forcers, finders, chip finds) |
 | `RangerTracesPerSecond` | 20 | ranger | traces from one ranger |
@@ -148,7 +200,7 @@ These are the 64-player defaults. Before them a single step could spend 20 ms on
 | `FindsPerSecond`, `MaxFindRange`, `MaxFindResults` | 10, 4096, 64 | chip | find queries (they also use the physics query budget) |
 | `MaxChipMemoryCells`, `MaxTimers`, `PrintsPerSecond` | 131072, 32, 4 | chip | memory, timers and chat output |
 
-Measured in the play-mode tests (one machine, scripts interpreted): an idle tick with about 520 live gates costs 0.26 ms (1.9 ms when every component is swept every tick); 100 idle chips add almost nothing once they sleep (0.17 ms per tick including the sweep, 0.75 ms before chips slept); detaching 200 components costs about 1–2 ms; compiling a small program costs about 0.25–0.6 ms and a cache hit 0.02 ms. The integration scale test's 2000 wired gates tick idle in about 0.4 ms.
+Earlier local play-mode measurements (one machine, scripts interpreted): an idle tick with about 520 live gates costs 0.26 ms (1.9 ms when every component is swept every tick); 100 idle chips add almost nothing once they sleep (0.17 ms per tick including the sweep, 0.75 ms before chips slept); detaching 200 components costs about 1–2 ms; compiling a small program costs about 0.25–0.6 ms and a cache hit 0.02 ms. The integration scale test's 2000 wired gates tick idle in about 0.4 ms.
 
 With the lanes (same machine): 2000 gates all changing at once settle over 27–79 steps with no step over 2.05 ms of gate time (the largest single item 0.12–0.34 ms), where before one step took up to its old 20 ms budget; 64 chips with a costly `removed` event removed in one call cost 3.1–4.6 ms instead of 60–87 ms (2 events ran, 62 skipped); a 64-member wireless channel emptying at once makes 0 deliveries (nobody is left to reset), where each leaver used to send a reset to every remaining member (about 2000 sends).
 
@@ -157,8 +209,6 @@ With the lanes (same machine): 2000 gates all changing at once settle over 27–
 ## Known limits
 Accepted trade-offs, with the reason:
 - **One wire per input.** Wiring an input again replaces its wire, as in Wiremod; to combine several sources, put a gate in between.
-- **Inspect shows numbers and port ids only.** The tool's status line isn't translated, so it carries no component names (the aimed component is what you're looking at).
-- **Wire beams are plain lines** in the accent colour (a debug line), not wirebox's `wire.vpcf` rope: that effect uses the legacy particle system, which wirebox itself marks as broken. They may not show in every view mode.
 - **The Circuit wire tool wires Circuit to Circuit only.** Scripts can't find stock components' signal ports (attribute reflection is blocked), so use Sandbox's own link tool between Circuit and stock entities; it works because Circuit's number and on/off ports are real signal ports.
 - **Port values aren't saved.** After a duplicate, a save or a Blueprint paste, unwired inputs start at their defaults and wired inputs are pulled fresh from their sources.
 - **Catalogue search matches English names.** Scripts can't translate text, so the search compares against English search words kept with each entry (its shown name and common synonyms, such as "join" or "concat" for Join text) and the last part of its phrase key, not the translated titles. A player searching in another language finds entries only by those English words.
@@ -167,7 +217,7 @@ Accepted trade-offs, with the reason:
 - **A target finder's outputs can be up to a tenth of a second old** (it looks 10 times a second, so many finders don't each run a physics query every tick).
 - **Components nobody owns share one sound rate.** Sound emitters whose owner has left (or that were never owned) count together as one player for `SoundsPerPlayerPerSecond`, so between them they start at most 20 sounds a second. Giving each one its own window would let orphaned emitters escape the per-owner limit.
 - **The chip memory walk's time isn't asserted by tests.** The walk after each run is timed into the tick's CPU time, so the soft time quota covers it, but how long it takes depends on the host; the tests check only that its timer is stopped afterwards.
-- **Readouts are cut and per watcher.** The inspect and wire tools show at most `MaxReadoutChars` (256) characters of a component's ports, ending in "…", and only for what you aim at or pinned; a chip's readout starts with its ops and CPU µs. Syncing every readout to everyone cost megabytes a second on a full server.
+- **Readouts are cut and per watcher.** Wire shows at most `MaxReadoutChars` (256) characters of a component's ports, ending in "…", and only for the aimed or pinned component; a chip's readout starts with its ops and CPU µs. Syncing every readout to everyone cost megabytes a second on a full server.
 - **A screen shows its newest content at most 8 times a second.** Faster changes in between are skipped, not queued; a player whose screens send more than `DisplayCharsPerPlayerPerSecond` characters in a second sees updates wait for the next second. Same-colour pixel runs aren't merged into one draw (the look can't be checked by the automated tests).
 - **Busy circuits run a tick late under load.** When an owner passes `MaxWorkPerOwnerPerTick` or `MaxWorkMsPerOwnerPerTick` (or the server `MaxWorkPerTick` or `MaxWorkMsPerTick`), the rest of their components evaluate next tick; when chips pass `OwnerTimePerTickMs` or `ServerTimePerTickMs`, their timers and intervals run on a later tick (late, not lost), and input changes and chat lines are handled on the chip's next turn. Within one owner the chips that waited longest go first, so with many busy chips each runs about every (chips / turns per tick) ticks. The time budgets are measured, so how much fits in a tick depends on the host's speed.
 - **Components past a component cap stay inert.** One that arrives past `MaxComponentsPerPlayer` or `MaxComponentsTotal` (a Blueprint or Duplicator paste, a save, an owner given afterwards) keeps its place but doesn't evaluate, think, send or count; its readout says "Too many components". It comes alive within a few seconds once there is room. The place tools refuse instead.
@@ -193,27 +243,27 @@ Accepted trade-offs, with the reason:
 
 ## Not automated
 These need a person with mouse and keyboard in a real game:
-- Wire tool in the world: the port markers on the aimed part (names, signal colours, the wired dots, spread over the part's top, legible from two to eight metres), the green glow on ports that would take the wire being made and the dim on the rest, the line from the started port to the crosshair, the hint line at each step ("Click an output or an input", "Click a compatible port", "Cancel wire", "Right-click to unwire"), the listing of where a port's wires go in the status line, and the crosshair turning red over a port that doesn't fit. The pick, the flow and the hints are tested on the host; what the markers look like is not.
+- Connect two parts with Wire. Check the port cards and wire colour. Add a bend on a movable prop, move the prop and check the bend follows. Put Wire away and check that only cables marked **Show cable during play** stay visible. Test cancelling a draft and disconnecting a port.
 - A wire's link pair getting its owner before it is network spawned: the test sees both ends owned and enabled afterwards, but can't see the order (read `CircuitWireTool.Link`).
 - Wire beams drawing between components and following them as they move; beams on a client that joined later.
-- Gate/Component tool: placing on props and the world, the placement ghost (shape, position and green/red tint), secondary copy, undo removes the gate, the catalogue sheet (search, category headings, selection highlight, theme look), the tools' icons in the tool list.
-- Inspect tool: status text, pinning across the map, the pin marker, the Unpin hint showing only while something is pinned.
+- Select a device and a gate directly in **Q → Circuit**. Check the preview on props and world surfaces, secondary copy, Undo, search, headings, selection highlight and both themes.
+- Aim at two parts in turn, pin the first and check its values while aiming at the second. Unpin and reopen the menu twice. Check that port rows still respond. Edit one branch of a shared output and verify that the other branches stay connected.
 - Driving stock entities through Sandbox's link tool (thruster, light, door) and a button into a gate, in play.
 - Clients: readouts and native outputs syncing to a second player; refusal messages appearing.
 - Duplicator/save round trip of a wired contraption through Sandbox's UI.
 - Tool RPC refusal `not_yours` (aiming at someone else's prop): the host has access to everything, so it can't be triggered in a single-player test.
 - Forcers, latches and sockets leaving a second player's props (and that player) alone: tested with a component nobody owns against a prop of yours, since the host has access to everything.
-- Components in play: pressing a Button with use; numpad keys, the pod controller and the camera view from a real seat (Sandbox's ControlSystem and camera events); lamps, indicators and screens drawing on clients; sound emitters being heard; forces, hoverballs, hydraulics, latches and plug welds behaving physically over time.
-- Confirm the Entities menu has no Circuit entries. Check that Gate and Component have separate lists under Tools and that placement and undo work after a script reload.
+- Try Button and Keypad with Use, both Numpad modes, Seat Controller from a real seat, Camera on a Video Screen, all seven Screen modes, Light and Speaker. Check physics under load and mate a Data Connector Plug with a Socket.
+- Confirm the Entities menu has no Circuit entries. Check that Circuit tools are absent from Tools, gates and devices have separate sections under Circuit and that placement and undo work after a script reload.
 - The time lanes under real frames: the tests call the step directly and time it, so how a full server feels (frame pacing, catch-up steps, the deferred destroy cost landing next frame) needs a real 64-player session.
 - Expression Chip editor: typing in the multi-line editor, inline syntax colours, clicking completions, the problems list and jumping to a line, the sample list, Save/Delete/New in the file library (the open file's accent border and check, the red notice for a bad name or a missing file, the buttons' look), and the tool's primary/secondary/reload input with real traces and its Upload program / Place chip hint (the host halves of upload, check, copy and reset are tested).
 - Chips in play: the red error label over a halted chip; `print` reaching the owner's chat and `hint` notices; real chat messages reaching `event chat` and `hideChat` hiding them (the host path is tested with direct calls); holograms drawing on clients (the synced model and colour are tested on the host); sounds being heard; `applyForce` moving props physically over time (the capped force is tested); chip native signals in Sandbox's link tool.
 - Copying or uploading to someone else's chip (`not_yours`): the host has access to everything in a single-player test.
 - Owner RPCs refusing other clients: the chip tool's `Answer` and `Receive` are `[Rpc.Owner( NetFlags.HostOnly )]`, so another player can't swap your program or fake results; a single-player test has no second client to try.
 - Chip editor confirmations: New, opening a file or sample, copying a chip over unsaved changes, and Delete need a second click within 3 seconds (the guard's logic is tested; the notice and clicks aren't).
-- Unwiring from a client: reload reads the host's synced list of wired inputs (`WiredInputs`, tested on the host) instead of the unsynced wire list.
+- Unwiring from a client: right-click reads the host's synced list of wired inputs (`WiredInputs`, tested on the host) instead of the unsynced wire list.
 - A second player's chat reaching another player's chip (and not being hidden by it): a single-player test has one connection, so this is tested with a chip owned by nobody.
-- Chips duplicated or saved through Sandbox's UI and pasted with Blueprint (cloning is tested).
-- Readouts over the network: the inspect and wire tools ask the host to watch what they aim at, and the status line fills in on a client (the tests check the host side and the per-watcher filter, not a second machine).
-- Screens and the camera on a client: text, console and digital screens update at most 8 times a second and stop drawing past 3000 units; the camera controller's view reaches only the seated player.
+- Save a wired Chip, a typed Select gate and a bend on a supporting prop with Blueprint. Restart the map, load the build, paste it and change the copied input. Check the output, move the copied support and undo the paste. Try a mixed unsupported build separately and confirm nothing appears.
+- With a guest watching a part in Wire, change an input on the host. Verify the guest sees the new value and that switching away ends the watch.
+- Check screen text at close range, then step beyond 500 units. Check a Video Screen as the owner and as a second player. Only the owner should see the picture. Check that disabling either endpoint clears the picture without changing the player’s view.
 - Pressing a button from across the map does nothing; pressing it by hand works.

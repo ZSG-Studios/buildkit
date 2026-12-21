@@ -213,8 +213,8 @@ expressions and blocks may nest (the host's own call depth), which only matters 
 unusual code: "The program is nested too deeply".
 
 A chip with nothing to do (no interval, timer, `runOnTick` or tick event, nothing spent lately)
-costs the host nothing per tick until an input, a chat line or a reset wakes it. The inspect and
-wire tools show a chip's ops and CPU time for its last tick at the start of its readout.
+costs the host nothing per tick until an input, a chat line or a reset wakes it. Wire
+shows a chip's ops and CPU time for its last tick at the start of its readout.
 
 ## Samples
 

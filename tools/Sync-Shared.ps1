@@ -30,6 +30,7 @@ $addons = @(
 	@{ Folder = 'stack';     Prefix = 'Stack';     Addon = 'Stack';     Skip = @() }
 	# Align removes nothing in bulk and serves one request at a time, so it has no removal queue or owner ring.
 	@{ Folder = 'align';     Prefix = 'Align';     Addon = 'Align';     Skip = @( 'Removal.server.csx.tmpl', 'RemovalQueue.server.csx.tmpl', 'OwnerRing.server.csx.tmpl', 'RemovalTests.csx.tmpl', 'OwnerRingTests.csx.tmpl' ) }
+	@{ Folder = 'safeguard'; Prefix = 'Safeguard'; Addon = 'Safeguard'; TestsOnly = $true; Skip = @() }
 	# Not an addon: cross-addon tests, which get the test helpers only.
 	@{ Folder = 'integration'; Prefix = 'Buildkit'; Addon = 'Buildkit'; TestsOnly = $true; Skip = @() }
 )
@@ -51,10 +52,18 @@ foreach ( $addon in $addons ) {
 	foreach ( $entry in $templates ) {
 		if ( $addon.TestsOnly -and $entry.AddonOnly ) { continue }
 		$template = $entry.File
+		# Only these two runners use the standalone scene sampler.
+		if ( $template.Name -like "FixedPressure*.tmpl" -and $addon.Folder -notin "stack", "circuit" ) { continue }
 		# Kit.csx.tmpl -> CircuitKit.csx; TickBudget.server.csx.tmpl -> StackTickBudget.server.csx
 		$name = $addon.Prefix + $template.Name.Substring( 0, $template.Name.Length - '.tmpl'.Length )
 		$into = $entry.Into -f $addon.Folder
 		$target = Join-Path $root "$($addon.Folder)/$into/$name"
+
+		# Blueprint owns its FIFO batch queue. Skip would delete this required source.
+		if ( $addon.Folder -eq 'blueprint' -and $template.Name -eq 'RemovalQueue.server.csx.tmpl' ) {
+			if ( !(Test-Path -LiteralPath $target -PathType Leaf) ) { throw "Missing Blueprint queue: $target" }
+			continue
+		}
 
 		if ( $addon.Skip -contains $template.Name ) {
 			if ( Test-Path $target ) {

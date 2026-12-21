@@ -2,6 +2,28 @@
 
 Public names other code may use. Keep this current when adding or changing one. Side is where it runs.
 
+## Host permission hook
+
+Copying checks the source and any distinct hit object with `duplicate = true`. Welding to the original also checks edit rights on the source. Chain welds and No Collide require edit rights on the previous body. A builder allowed to copy but denied edits on the source can still make unattached copies.
+
+| Host API | Purpose |
+|---|---|
+| `StackBuildGuard.Install( System.Func<Connection, GameObject, bool, bool> check )` | Replace the optional callback. Passing `null` clears it. |
+| `StackBuildGuard.Current()` | Return the installed delegate or `null`. |
+| `StackBuildGuard.Allows( Connection caller, GameObject target, bool duplicate )` | Check the additional policy only. Returns true with no callback. Stock checks still apply. |
+
+Install once from a server adapter in a game that loads both Stack and Safeguard. Skip this example if the game already installs the [Buildkit bridge](../../play/Assets/Server/BuildkitSafeguardBridge.server.csx).
+
+```csharp
+var guard = SafeguardHost.For( Game.ActiveScene );
+StackBuildGuard.Install( ( caller, target, duplicate ) =>
+    guard.IsValid() && guard.Active && guard.Scene == Game.ActiveScene &&
+    guard.AllowsExisting( caller, target,
+        duplicate ? SafeguardAction.Duplicate : SafeguardAction.Edit ) );
+```
+
+Refresh the binding for each scene. Keep the callback read-only. An exception, a nested call to this guard or replacing the callback during a check denies that check. To compose policies, capture the previous delegate with `Current()` before installation and require both policies to pass.
+
 ## How a stack flows
 1. The owner presses primary on a prop. `StackTool` sends its settings to the host (`Stack` RPC, `Rpc.Host( NetFlags.OwnerOnly )`).
 2. Host: the RPC clamps every value (`StackRequest.From`) and calls `StackTool.Act`: `FireToolAction` (a listener may cancel: a quiet refusal, the listener already told the player) → the target isn't on its way out (`StackTool.Leaving`: a root flagged NotSaved, such as a copy waiting in a removal queue: `stack.refuse.no_target`) → target access (what `CanTarget` checks, for the caller) → `StackHost.Hooks().Start` (null on clients: `stack.refuse.unavailable`).

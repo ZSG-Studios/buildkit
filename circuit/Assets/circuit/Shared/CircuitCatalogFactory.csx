@@ -73,9 +73,13 @@ public sealed class CircuitCatalogFactory
 	public CircuitComponent CreateNumpadInput( GameObject go ) => go.AddComponent<CircuitNumpadInput>();
 	public CircuitComponent CreateNumpadOutput( GameObject go ) => go.AddComponent<CircuitNumpadOutput>();
 	public CircuitComponent CreatePodController( GameObject go ) => go.AddComponent<CircuitPodController>();
-	public CircuitComponent CreateCameraController( GameObject go ) => go.AddComponent<CircuitCameraController>();
+	public CircuitComponent CreateFadingDoor( GameObject go ) => go.AddComponent<CircuitFadingDoor>();
+	public CircuitComponent CreateKeypad( GameObject go ) => go.AddComponent<CircuitKeypad>();
+	public CircuitComponent CreateFeedCamera( GameObject go ) => go.AddComponent<CircuitFeedCamera>();
+	public CircuitComponent CreateMonitor( GameObject go ) => go.AddComponent<CircuitMonitor>();
 	public CircuitComponent CreateLamp( GameObject go ) => CircuitLamp.Build( go );
 	public CircuitComponent CreateIndicator( GameObject go ) => go.AddComponent<CircuitIndicator>();
+	public CircuitComponent CreateMeterScreen( GameObject go ) => go.AddComponent<CircuitMeterScreen>();
 	public CircuitComponent CreateTextScreen( GameObject go ) => go.AddComponent<CircuitTextScreen>();
 	public CircuitComponent CreateDigitalScreen( GameObject go ) => go.AddComponent<CircuitDigitalScreen>();
 	public CircuitComponent CreateConsoleScreen( GameObject go ) => go.AddComponent<CircuitConsoleScreen>();
@@ -89,6 +93,8 @@ public sealed class CircuitCatalogFactory
 	public CircuitComponent CreateVectorThruster( GameObject go ) => go.AddComponent<CircuitVectorThruster>();
 	public CircuitComponent CreateHoverball( GameObject go ) => go.AddComponent<CircuitHoverball>();
 	public CircuitComponent CreateHydraulicController( GameObject go ) => go.AddComponent<CircuitHydraulicController>();
+	public CircuitComponent CreateServo( GameObject go ) => go.AddComponent<CircuitServo>();
+	public CircuitComponent CreateMagnet( GameObject go ) => go.AddComponent<CircuitMagnet>();
 	public CircuitComponent CreateWeight( GameObject go ) => go.AddComponent<CircuitWeight>();
 	public CircuitComponent CreateWeldLatch( GameObject go ) => go.AddComponent<CircuitWeldLatch>();
 	public CircuitComponent CreateWirelessRadio( GameObject go ) => go.AddComponent<CircuitWirelessRadio>();

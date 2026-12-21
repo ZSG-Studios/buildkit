@@ -328,16 +328,33 @@ public sealed class CircuitChipStatements
 				var ascending = by > 0;
 				if ( updateSlot >= 0 )
 				{
-					// Avoid dispatching a delegate per iteration. The loop and the
-					// statement can fail separately, before the counter is touched.
-					for ( var i = from; ascending ? i <= to : i >= to; i += by )
+					// The first loop charge still sees the for location. This single
+					// update runs no other statements, so its location then stays current.
+					// Select the frame's storage once. Read the slot only after both charges.
+					var values = localUpdate ? locals : runtime.Globals;
+					var index = from;
+					while ( ascending ? index <= to : index >= to )
 					{
 						runtime.Spend( 1 );
 						runtime.Line = updateLine;
 						runtime.File = updateFile;
 						runtime.Spend( 1 );
-						var values = localUpdate ? locals : runtime.Globals;
-						values[updateSlot] = (double)values[updateSlot] + change;
+						var value = (double)values[updateSlot] + change;
+						index += by;
+
+						// No index reads, calls or other statements in this body. Keep each
+						// floating-point addition and comparison, including non-advancing steps.
+						// Publish the slot before any charge that could observe or halt it.
+						var pairs = runtime.Quota.UncheckedPairs( runtime.Policy );
+						var done = 0;
+						while ( done < pairs && (ascending ? index <= to : index >= to) )
+						{
+							value += change;
+							index += by;
+							done++;
+						}
+						if ( done > 0 ) runtime.Spend( 2 * done );
+						values[updateSlot] = value;
 					}
 					return CircuitChipFlow.Next;
 				}

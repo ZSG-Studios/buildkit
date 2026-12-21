@@ -25,7 +25,8 @@ public static class AlignActionTurnTests
 
 			rotate.RotateAngle = 10000f;
 			act( Connection.Local, rotate );
-			check.Near( new Vector3( 0, 10, 0 ), box.WorldPosition, 0.01f, "a huge angle is clamped to one full turn, which ends where it started" );
+			check.Near( new Vector3( 0, -10, 0 ), box.WorldPosition, 0.01f, "a huge angle is clamped to a half-turn about the line" );
+			check.Near( Vector3.Right, box.WorldRotation.Forward, 0.001f, "the half-turn also reverses facing" );
 
 			var mirrorBox = scene.Box( new Vector3( 40, 5, 0 ), Rotation.FromYaw( 30 ) );
 			var planes = new AlignConstructSet();

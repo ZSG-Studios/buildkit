@@ -66,6 +66,19 @@ public static class CircuitBus
 	/// slots it last sent go back to their default (for the others at the next step), and a waiting
 	/// component takes its place. Costs O(the slots it sent), not O(the channel).
 	/// </summary>
+	public static void ReleaseRadio( CircuitWirelessRadio radio, string slot )
+	{
+		radio.ReleaseSlot( slot );
+		if ( !state.ChannelOf.TryGetValue( radio, out var channel ) ||
+			!state.Senders.TryGetValue( channel, out var senders ) ||
+			!senders.TryGetValue( slot, out var owner ) || owner != radio ) return;
+		senders.Remove( slot );
+		if ( state.HeldSlots.TryGetValue( radio, out var held ) ) held.Remove( slot );
+		if ( state.Latest.TryGetValue( channel, out var latest ) ) latest[slot] = CircuitValue.Of( 0.0 );
+		if ( !state.ResetDue.TryGetValue( channel, out var due ) ) state.ResetDue[channel] = due = RentDue();
+		due.Add( slot );
+	}
+
 	public static void Leave( CircuitComponent component )
 	{
 		if ( component is null ) return;
@@ -112,11 +125,26 @@ public static class CircuitBus
 	/// </summary>
 	public static void Send( CircuitComponent sender, string channel, string slot, CircuitValue value )
 	{
-		if ( sender is null || value is null || string.IsNullOrEmpty( slot ) ) return;
+		if ( sender is null || string.IsNullOrEmpty( slot ) ) return;
 		if ( !state.ChannelOf.TryGetValue( sender, out var joined ) || joined != channel ) return;
+		// A native disconnect releases the claim even if the last sample was zero.
+		if ( value is null )
+		{
+			if ( sender is CircuitWirelessRadio ended ) ReleaseRadio( ended, slot );
+			return;
+		}
 
 		if ( !state.Latest.TryGetValue( channel, out var latest ) ) state.Latest[channel] = latest = new Dictionary<string, CircuitValue>();
 		if ( !state.Senders.TryGetValue( channel, out var senders ) ) state.Senders[channel] = senders = new Dictionary<string, CircuitComponent>();
+		if ( sender is CircuitWirelessRadio radio )
+		{
+			if ( senders.TryGetValue( slot, out var current ) && current != sender )
+			{
+				if ( !radio.Conflicts.Contains( slot ) ) radio.Conflicts += slot;
+				return;
+			}
+			if ( radio.Conflicts.Contains( slot ) ) radio.Conflicts = radio.Conflicts.Replace( slot, "" );
+		}
 		latest[slot] = value;
 		if ( !senders.TryGetValue( slot, out var previous ) || previous != sender )
 		{
@@ -255,6 +283,12 @@ public static class CircuitBus
 			if ( !next.IsValid() || !next.Active ) continue;
 
 			Join( next, channel );
+			// Changes made while waiting were never broadcast. Retry once after admission.
+			if ( next is CircuitWirelessRadio admitted && state.ChannelOf.ContainsKey( next ) )
+			{
+				admitted.RetryAfterAdmission();
+				CircuitSystem.MarkDirty( admitted );
+			}
 			members = state.Members.TryGetValue( channel, out found ) ? found : null;
 			if ( !state.Waiting.ContainsKey( channel ) ) break;
 		}

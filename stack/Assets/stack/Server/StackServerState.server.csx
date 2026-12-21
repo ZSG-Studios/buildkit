@@ -78,7 +78,11 @@ public sealed class StackServerState
 		}
 
 		if ( indexed.Count == live ) return;
+		ReconcileJobs();
+	}
 
+	void ReconcileJobs()
+	{
 		// Rare: a job left the queue without the tick (a test cleared it).
 		queueBuffer.Clear();
 		foreach ( var job in Queue )

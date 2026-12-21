@@ -41,11 +41,12 @@ public sealed class CircuitWeight : CircuitComponent
 	{
 		var limits = CircuitHost.Limits();
 		var wanted = Number( "Mass" ) > 0 ? (float)Number( "Mass" ) : BaseMass;
-		return Clean( wanted, limits.MinMass, limits.MaxMass, BaseMass );
+		return Math.Clamp( float.IsFinite( wanted ) ? wanted : BaseMass, limits.MinMass, limits.MaxMass );
 	}
 
 	protected override void Evaluate()
 	{
+		if ( !Networking.IsHost ) return;
 		var wanted = Wanted();
 		var body = GameObject.Components.Get<Rigidbody>( FindMode.EverythingInSelf );
 		if ( body is not null ) body.MassOverride = wanted;

@@ -13,7 +13,7 @@ public sealed class StackHostHooks
 	public System.Func<StackStart, StackRefusal> Start { get; set; }
 
 	/// <summary>
-	/// The most copies one stack may have right now (the policy's limit), or 0 for no limit.
+	/// The player's copy ceiling, reduced by any stricter server policy.
 	/// </summary>
 	public System.Func<int> MaxPerStack { get; set; }
 

@@ -23,6 +23,12 @@ public sealed class CircuitChipSource : TextEntry
 
 	public bool HasRange() => Label.SelectionStart != Label.SelectionEnd;
 
+	public bool PaletteChanged()
+	{
+		var ink = palette["var"].ComputedStyle?.FontColor;
+		return ink.HasValue && !ink.Value.Equals( styles["var"].FontColor );
+	}
+
 	public bool Highlight( CircuitChipLexResult lexed )
 	{
 		if ( Label.Text != Text || lexed is null ) return false;

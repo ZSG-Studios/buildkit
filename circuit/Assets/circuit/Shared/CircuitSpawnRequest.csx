@@ -13,6 +13,10 @@ public sealed class CircuitSpawnRequest
 	/// The catalogue id of what to place.
 	/// </summary>
 	public string Entry { get; set; }
+	public int District { get; set; }
+
+	/// <summary>Requested monitor size. The host clamps it when placing.</summary>
+	public float TvScale { get; set; } = 1f;
 
 	/// <summary>
 	/// The surface point: its position, and a rotation whose forward points out of the surface.

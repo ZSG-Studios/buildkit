@@ -1,10 +1,67 @@
 /// <summary>
-/// Display: a light that shines while On is on. Its colour is the Color input (red, green, blue
-/// 0–255), or its Colour setting while that input is black. On is also a Sandbox signal input.
+/// On controls the room light. Level or Color can drive the lens independently.
+/// A wired Color, including black, overrides Level and the base colour.
 /// </summary>
 [Title( "#circuit.component.lamp" ), Icon( "lightbulb" )]
 public sealed class CircuitLamp : CircuitComponent
 {
+	float offValue;
+	float onValue = 1;
+	Color offColor = new Color( 0.9f, 0.2f, 0.15f );
+	Color onColor = new Color( 0.2f, 0.9f, 0.3f );
+	/// <summary>
+	/// The value shown fully in the "off" colour.
+	/// </summary>
+	[Property, ClientEditable, Title( "#circuit.setting.off_value" )]
+	public float OffValue
+	{
+		get => offValue;
+		set
+		{
+			offValue = Clean( value, -1000000, 1000000, 0 );
+			Refresh();
+		}
+	}
+
+	/// <summary>
+	/// The value shown fully in the "on" colour.
+	/// </summary>
+	[Property, ClientEditable, Title( "#circuit.setting.on_value" )]
+	public float OnValue
+	{
+		get => onValue;
+		set
+		{
+			onValue = Clean( value, -1000000, 1000000, 1 );
+			Refresh();
+		}
+	}
+
+	/// <summary>
+	/// The colour at the off value.
+	/// </summary>
+	[Property, ClientEditable, Title( "#circuit.setting.off_color" )]
+	public Color OffColor
+	{
+		get => offColor;
+		set { offColor = value; Refresh(); }
+	}
+
+	/// <summary>
+	/// The colour at the on value.
+	/// </summary>
+	[Property, ClientEditable, Title( "#circuit.setting.on_color" )]
+	public Color OnColor
+	{
+		get => onColor;
+		set { onColor = value; Refresh(); }
+	}
+
+	[Property, ClientEditable, Title( "#circuit.setting.cast_light" )]
+	public bool CastLight { get; set; } = true;
+
+	[Sync( SyncFlags.FromHost )] public bool IndicatorActive { get; set; }
+	bool pendingIndicator;
 	Color color = new Color( 1, 0.9f, 0.7f );
 	float radius = 256;
 	float brightness = 1;
@@ -20,7 +77,7 @@ public sealed class CircuitLamp : CircuitComponent
 	readonly CircuitSendBucket sends = new();
 
 	/// <summary>
-	/// Its colour while the Color input is black.
+	/// Its colour with no gradient or RGB cable.
 	/// </summary>
 	[Property, ClientEditable, Title( "#circuit.setting.color" )]
 	public Color Colour
@@ -71,6 +128,111 @@ public sealed class CircuitLamp : CircuitComponent
 	[SignalInput]
 	public bool On { get => Bool( "On" ); set => Receive( "On", value ); }
 
+	bool nativeLevel;
+	ManualLink levelLink;
+	Component levelSource;
+	string levelOutput;
+	float nativeReading;
+	int levelCursor;
+
+	[SignalInput]
+	public float Level
+	{
+		get => (float)Number( "Level" );
+		set
+		{
+			if ( !Networking.IsHost ) return;
+			// Hydraulic position and motor angle can stay silent after a change.
+			// Keep that delivery only for the live carrier, even when masked.
+			if ( !CurrentLevelLink() ) FindLevelLink( true );
+			if ( levelLink is not null ) nativeReading = value;
+			bool first = !nativeLevel;
+			if ( IsWired( "Level" ) )
+			{
+				if ( levelLink is not null ) nativeLevel = true;
+				return;
+			}
+			nativeLevel = true;
+			var same = Level == value;
+			Receive( "Level", value );
+			if ( first && same ) Refresh();
+		}
+	}
+
+	bool LevelStamp( ManualLink link )
+	{
+		return link.IsValid() && !link.GameObject.IsDestroyed && link.GameObject.Parent == GameObject &&
+			link.SignalTarget == this && link.SignalSource.IsValid() && !link.SignalSource.GameObject.IsDestroyed &&
+			string.Equals( link.SignalInputId, "Level", StringComparison.OrdinalIgnoreCase );
+	}
+
+	bool CurrentLevelLink()
+	{
+		return LevelStamp( levelLink ) && levelLink.SignalSource == levelSource && levelLink.SignalOutputId == levelOutput;
+	}
+
+	void ForgetLevelLink()
+	{
+		levelLink = null;
+		levelSource = null;
+		levelOutput = null;
+		nativeReading = 0;
+	}
+
+	void FindLevelLink( bool delivery = false )
+	{
+		if ( levelLink is not null ) ForgetLevelLink();
+		var children = GameObject.Children;
+		if ( children.Count == 0 )
+		{
+			levelCursor = 0;
+			return;
+		}
+		// A one-off delivery must bind now or be discarded. Its carrier can
+		// precede the sweep cursor or lie beyond this sweep's eight children.
+		if ( delivery || levelCursor >= children.Count ) levelCursor = 0;
+		var stop = delivery ? children.Count : Math.Min( children.Count, levelCursor + 8 );
+		while ( levelCursor < stop )
+		{
+			var child = children[levelCursor];
+			levelCursor++;
+			if ( !child.IsValid() || child.IsDestroyed ) continue;
+			var link = child.Components.Get<ManualLink>( FindMode.EverythingInSelf );
+			if ( !LevelStamp( link ) ) continue;
+			levelLink = link;
+			levelSource = link.SignalSource;
+			levelOutput = link.SignalOutputId;
+			levelCursor = 0;
+			return;
+		}
+		if ( levelCursor >= children.Count ) levelCursor = 0;
+	}
+
+	// Select can connect a steady zero without a delivery, or lose a source
+	// without a release. Inspect only direct stock carriers in the host sweep.
+	public bool CheckLevelLink()
+	{
+		if ( !Networking.IsHost || CurrentLevelLink() ) return false;
+		var lost = levelLink is not null;
+		FindLevelLink();
+		var changed = lost && !IsWired( "Level" ) && Accept( "Level", CircuitValue.Of( 0.0 ) );
+		if ( levelCursor != 0 ) return changed;
+		var connected = levelLink is not null;
+		if ( connected == nativeLevel ) return changed;
+		nativeLevel = connected;
+		if ( !connected && !lost && !IsWired( "Level" ) ) Accept( "Level", CircuitValue.Of( 0.0 ) );
+		return true;
+	}
+
+	// Called only when the named input is removed. Never replay a stock event.
+	public bool ResetLevel()
+	{
+		if ( !Networking.IsHost || IsWired( "Level" ) ) return false;
+		if ( !CurrentLevelLink() ) FindLevelLink();
+		nativeLevel = levelLink is not null;
+		return Accept( "Level", CircuitValue.Of( (double)nativeReading ) ) || !nativeLevel;
+	}
+
 	/// <summary>
 	/// Adds a lamp, and the light it drives, to a new object.
 	/// </summary>
@@ -84,13 +246,21 @@ public sealed class CircuitLamp : CircuitComponent
 	protected override void DefinePorts( CircuitPorts ports )
 	{
 		ports.Input( "On", CircuitType.Bool );
+		ports.Input( "Level", CircuitType.Number );
 		ports.Input( "Color", CircuitType.Vector );
 	}
 
 	protected override void Evaluate()
 	{
 		var rgb = Vector( "Color" );
-		var tint = rgb.IsNearZeroLength ? Colour : new Color( Math.Clamp( rgb.x, 0, 255 ) / 255, Math.Clamp( rgb.y, 0, 255 ) / 255, Math.Clamp( rgb.z, 0, 255 ) / 255 );
+		var level = nativeLevel || IsWired( "Level" );
+		var colored = IsWired( "Color" ) || !rgb.IsNearZeroLength;
+		var span = (double)OnValue - OffValue;
+		var reading = Number( "Level" );
+		var amount = span == 0 ? (reading >= OnValue ? 1 : 0) : (reading - OffValue) / span;
+		var tint = level ? Color.Lerp( OffColor, OnColor, (float)Math.Clamp( amount, 0, 1 ) ) : Colour;
+		pendingIndicator = level || IsWired( "Color" );
+		if ( colored ) tint = new Color( Math.Clamp( rgb.x, 0, 255 ) / 255, Math.Clamp( rgb.y, 0, 255 ) / 255, Math.Clamp( rgb.z, 0, 255 ) / 255 );
 		Offer( Bool( "On" ), Quantise( tint ) );
 	}
 
@@ -123,7 +293,7 @@ public sealed class CircuitLamp : CircuitComponent
 
 	void Offer( bool lit, Color tint )
 	{
-		waiting = lit != Lit || tint != Tint;
+		waiting = pendingIndicator != IndicatorActive || lit != Lit || tint != Tint;
 		pendingLit = lit;
 		pendingTint = tint;
 		if ( !Send( Time.NowDouble ) && waiting ) CircuitHost.Hooks().Thinking?.Invoke( this, true );
@@ -139,6 +309,7 @@ public sealed class CircuitLamp : CircuitComponent
 		if ( !sends.Take( now, CircuitHost.Limits().IndicatorUpdatesPerSecond ) ) return false;
 		if ( !(CircuitHost.Hooks().Display?.Invoke( this, 4 ) ?? true) ) return false;
 
+		IndicatorActive = pendingIndicator;
 		if ( Lit != pendingLit ) Lit = pendingLit;
 		if ( Tint != pendingTint ) Tint = pendingTint;
 		waiting = false;
@@ -163,7 +334,7 @@ public sealed class CircuitLamp : CircuitComponent
 		if ( !light.IsValid() ) light = GameObject.Components.Get<PointLight>( FindMode.EverythingInSelf );
 		if ( light is null ) return;
 
-		if ( light.Enabled != Lit ) light.Enabled = Lit;
+		if ( light.Enabled != (Lit && CastLight) ) light.Enabled = Lit && CastLight;
 
 		// Only touch the light when something changed: setting it marks the scene light dirty.
 		var glow = Tint * Brightness;
@@ -175,16 +346,28 @@ public sealed class CircuitLamp : CircuitComponent
 			light.LightColor = glow;
 		}
 
-		if ( shown == Lit && shownTint == Tint ) return;
+		var lens = Lit || IndicatorActive;
+		if ( shown == lens && shownTint == Tint && model.IsValid() ) return;
 
-		shown = Lit;
+		shown = lens;
 		shownTint = Tint;
 		if ( !model.IsValid() ) model = GameObject.Components.Get<ModelRenderer>( FindMode.EverythingInSelf );
-		if ( model is not null ) model.Tint = Lit ? Tint : BulbTint();
+		if ( model is not null ) model.Tint = lens ? Tint : BulbTint();
 	}
 
 	/// <summary>
 	/// The unlit bulb's colour: this lamp's look (the warm bulb), or white for a lamp without one.
 	/// </summary>
-	public Color BulbTint() => CircuitLooks.Find( CatalogId )?.Tint ?? Color.White;
+	public Color BulbTint() => CircuitField.Uses( GameObject, "lamp" )
+		? new Color( 0.16f, 0.19f, 0.2f ) : CircuitLooks.Find( CatalogId )?.Tint ?? Color.White;
+
+	protected override void OnDisabled()
+	{
+		if ( light.IsValid() ) light.Enabled = false;
+		if ( model.IsValid() && !GameObject.IsDestroyed ) model.Tint = BulbTint();
+		model = null;
+		ForgetLevelLink();
+		levelCursor = 0;
+		base.OnDisabled();
+	}
 }

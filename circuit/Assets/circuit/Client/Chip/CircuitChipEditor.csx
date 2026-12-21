@@ -8,6 +8,8 @@ public sealed class CircuitChipEditor : Panel
 	readonly TextEntry nameEntry;
 	readonly CircuitChipSource source;
 	readonly Label status;
+	readonly Panel layoutReview;
+	readonly Label layoutWarning;
 	readonly Label position;
 	readonly Panel fileList;
 	readonly Panel problems;
@@ -28,7 +30,32 @@ public sealed class CircuitChipEditor : Panel
 		this.tool = tool;
 		AddClass( "circuit-chip-editor" );
 		StyleSheet.Load( "/circuit/Client/Chip/CircuitChipEditor.scss" );
+		// Override the low-contrast Delete colours on guests with an older sheet.
+		StyleSheet.Parse( @"
+			@import ""/UI/Theme.scss"";
 
+			@mixin component-theme
+			{
+				.circuit-chip-editor .row > UIButton.button.delete {
+					background-color: $ui-well;
+					color: $ui-text-strong;
+					IconPanel, .iconpanel { color: $ui-danger; }
+				}
+			}
+
+			@import ""/UI/Theme/Apply.scss"";
+		" );
+
+		layoutReview = AddChild<Panel>( "chip-layout-review" );
+		layoutWarning = layoutReview.AddChild<Label>( "layout-warning" );
+		var cancel = layoutReview.AddChild<UIButton>();
+		cancel.AddClass( "layout-cancel" );
+		cancel.Icon = "close";
+		cancel.Text = CircuitSheetPhrase.Resolve( "#circuit.edit.cancel" );
+		cancel.AddEventListener( "onclick", ( PanelEvent e ) => CancelReview() );
+		UpdateReview();
+
+		CircuitDistrictPicker.Add( this, () => tool.District, value => tool.District = value, style => CircuitField.PathFor( "chip", style ) );
 		nameEntry = AddChild<TextEntry>( "name" );
 		nameEntry.Placeholder = "#circuit.chip.editor.name";
 		shownName = tool.FileName ?? "";
@@ -63,6 +90,20 @@ public sealed class CircuitChipEditor : Panel
 		button.AddEventListener( "onclick", click );
 	}
 
+	public void CancelReview()
+	{
+		tool.CancelLayoutReview();
+		UpdateReview();
+	}
+
+	void UpdateReview()
+	{
+		var reviewing = tool.ReviewingLayout;
+		var line = reviewing ? tool.LayoutWarning : "";
+		if ( layoutWarning.Text != line ) layoutWarning.Text = line;
+		layoutReview.Style.Display = reviewing ? DisplayMode.Flex : DisplayMode.None;
+	}
+
 	public override void Tick()
 	{
 		base.Tick();
@@ -95,9 +136,10 @@ public sealed class CircuitChipEditor : Panel
 		}
 		if ( analysed == shownSource && lexed is not null )
 		{
-			if ( !painted ) painted = source.Highlight( lexed );
+			if ( !painted || source.PaletteChanged() ) painted = source.Highlight( lexed );
 			if ( shownCaret != source.CaretPosition ) RefreshSuggestions();
 		}
+		UpdateReview();
 		if ( tool.Answers != shownAnswers || showingProgramAnswer != tool.HasProgramAnswer )
 		{
 			shownAnswers = tool.Answers;
@@ -291,7 +333,8 @@ public sealed class CircuitChipEditor : Panel
 
 	void RefreshProblems()
 	{
-		if ( tool.Refusal is not null && tool.Refusal != "circuit.chip.refuse.errors" ) status.Text = "#" + tool.Refusal;
+		if ( tool.Refusal is not null && tool.Refusal != "circuit.chip.refuse.errors" && tool.Refusal != "circuit.refuse.chip_layout" )
+			status.Text = CircuitSheetPhrase.Resolve( "#" + tool.Refusal );
 		else if ( shownAnswers > 0 ) status.Text = "";
 
 		var list = CircuitChipDiagnostic.Unpack( tool.Diagnostics );

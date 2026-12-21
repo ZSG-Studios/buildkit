@@ -57,9 +57,9 @@ public static class CircuitClientTests
 	{
 		var gate = rig.Spawn( "gate.add" );
 		var other = rig.Spawn( "gate.add" );
-		check.Equal( null, CircuitInspectTool.PinHint( null, null ), "inspect: no Pin hint at nothing" );
-		check.Equal( "#circuit.hint.pin", CircuitInspectTool.PinHint( gate, other ), "Pin over a component" );
-		check.Equal( "#circuit.hint.unpin", CircuitInspectTool.PinHint( gate, gate ), "Unpin over the pinned one" );
+		check.Equal( null, CircuitWireTool.PinHint( null, null ), "wire: no Pin hint at nothing" );
+		check.Equal( "#circuit.hint.pin", CircuitWireTool.PinHint( gate, other ), "Pin over a component" );
+		check.Equal( "#circuit.hint.unpin", CircuitWireTool.PinHint( gate, gate ), "Unpin over the pinned one" );
 
 		check.Equal( null, CircuitChipTool.ChipHint( false, "#circuit.chip.hint.copy" ), "chip: no Copy hint without a chip aimed" );
 		check.Equal( "#circuit.chip.hint.copy", CircuitChipTool.ChipHint( true, "#circuit.chip.hint.copy" ), "Copy over a chip" );

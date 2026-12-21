@@ -34,7 +34,9 @@ public static class CircuitChipIterationFlowTests
 			"for (Row = 1, 2) { for (Row = Row, 3) { R = R * 10 + Row }\nR = R * 10 + Row }", 1231232, -1 );
 
 		// A failed Spend counts the attempted op, records its statement and prevents mutation.
+		Probe( check, "first round still reports the loop", "for (I = 1, 3) {\nR++\n}", 0, 2, 1, 2 );
 		Probe( check, "fail before first increment", "for (I = 1, 3) {\nR++\n}", 0, 3, 2, 3 );
+		Probe( check, "next round retains the update location", "for (I = 1, 3) {\nR++\n}", 1, 4, 3, 3 );
 		Probe( check, "fail before second increment", "for (I = 1, 3) {\nR++\n}", 1, 5, 4, 3 );
 		Probe( check, "fail on break", "for (I = 1, 3) {\nR++\nbreak\n}", 1, 4, 3, 4 );
 		Probe( check, "fail on continue", "for (I = 1, 3) {\nR++\ncontinue\n}", 1, 4, 3, 4 );

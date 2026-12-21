@@ -69,6 +69,7 @@ public sealed class CircuitDataPlug : CircuitComponent
 	{
 		foreach ( var slot in Slots ) Set( "Out" + slot, from is null ? 0.0 : from.Input( slot )?.Number ?? 0 );
 		Set( "Connected", from is not null );
+		FieldText = from is not null ? "LINK" : "";
 	}
 
 	protected override void OnEnabled()
@@ -79,6 +80,7 @@ public sealed class CircuitDataPlug : CircuitComponent
 
 	protected override void OnDisabled()
 	{
+		if ( Networking.IsHost && Socket.IsValid() ) Socket.Release();
 		enabled.Remove( this );
 		base.OnDisabled();
 	}

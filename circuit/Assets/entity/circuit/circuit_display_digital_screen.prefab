@@ -6,7 +6,7 @@
     "Name": "circuit_display_digital_screen",
     "Position": "0,0,0",
     "Rotation": "0,0,0,1",
-    "Scale": "0.06,0.36,0.36",
+    "Scale": "1,1,1",
     "Tags": "removable",
     "Enabled": true,
     "NetworkMode": 2,
@@ -19,16 +19,16 @@
         "__type": "Sandbox.ModelRenderer",
         "__guid": "f164e84a-5d7d-4800-8440-34d376e59d34",
         "__enabled": true,
-        "Model": "models/dev/box.vmdl",
+        "Model": "circuit/field/monitor.vmdl",
         "RenderType": "On",
-        "Tint": "0.078431,0.078431,0.078431,1"
+        "Tint": "1,1,1,1"
       },
       {
         "__type": "Sandbox.BoxCollider",
         "__guid": "f0b9d76d-6e1c-4c3e-af3a-7d5dc87c4c3b",
         "__enabled": true,
         "Center": "0,0,0",
-        "Scale": "50,50,50",
+        "Scale": "1.5,41,23.5",
         "Static": false
       },
       {
@@ -42,6 +42,7 @@
         "__type": "CircuitDigitalScreen",
         "__guid": "12fcc1c0-4bec-42bf-86c9-46d7bdd2ca81",
         "__enabled": true,
+        "Width": 17.2,
         "CatalogId": "display.digital_screen"
       }
     ],

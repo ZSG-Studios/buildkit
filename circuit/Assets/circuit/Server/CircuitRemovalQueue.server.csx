@@ -53,7 +53,9 @@ public sealed class CircuitRemovalQueue
 	// addon's next fixed step (a new Begin) starts a fresh cap.
 	CircuitTickBudget windowBudget;
 	long windowWindows = -1;
-	int windowObjects;
+	long windowObjects;
+	bool immediate;
+	bool reservedInWindow;
 
 	/// <summary>
 	/// True while <see cref="Step"/> or <see cref="Flush"/> runs. A <see cref="Take"/> made then
@@ -131,6 +133,53 @@ public sealed class CircuitRemovalQueue
 		return taken;
 	}
 
+	void UpdateWindow( CircuitTickBudget budget )
+	{
+		if ( windowBudget == budget && windowWindows == budget.Windows ) return;
+		windowBudget = budget;
+		windowWindows = budget.Windows;
+		windowObjects = 0;
+		reservedInWindow = false;
+	}
+
+	/// <summary>
+	/// Reserves the entire immediate removal before any writes. Unlike a queued root it must
+	/// fit even in an empty window. While reserved, callbacks can enqueue but cannot drain.
+	/// </summary>
+	public bool TryBeginImmediate( CircuitTickBudget budget, int maxObjects, int count )
+	{
+		if ( Draining || budget is null || count <= 0 || !budget.Has() ) return false;
+		// Only the queue driver can replace a lane. A request cannot open its own window.
+		if ( windowBudget is not null && budget != windowBudget ) return false;
+		if ( maxObjects > 0 && count > maxObjects ) return false;
+		UpdateWindow( budget );
+		if ( maxObjects > 0 && windowObjects + count > maxObjects ) return false;
+		windowObjects += count;
+		reservedInWindow = true;
+		immediate = true;
+		Draining = true;
+		return true;
+	}
+
+	/// <summary>
+	/// Call in finally after a successful reservation. Keep the reserved count even if a
+	/// callback failed partway through the work.
+	/// </summary>
+	public void EndImmediate( CircuitTickBudget budget, double elapsed )
+	{
+		if ( !immediate || budget != windowBudget ) return;
+		try
+		{
+			budget.ChargeMs( elapsed );
+			if ( !CircuitTickMeter.State().InTick ) budget.ChargeOutside( elapsed );
+		}
+		finally
+		{
+			immediate = false;
+			Draining = false;
+		}
+	}
+
 	/// <summary>
 	/// Destroys queued roots while <paramref name="budget"/> has time and the step's object window
 	/// (what this queue destroyed since the budget's last Begin) is under
@@ -142,57 +191,57 @@ public sealed class CircuitRemovalQueue
 	public int Step( CircuitTickBudget budget, int maxObjects )
 	{
 		if ( Draining || budget is null ) return 0;
-		if ( windowBudget != budget || windowWindows != budget.Windows )
-		{
-			windowBudget = budget;
-			windowWindows = budget.Windows;
-			windowObjects = 0;
-		}
+		// A different lane cannot erase a reservation via Step or a nested Take. Preserve
+		// ordinary driver replacement for queued work and after the original window ends.
+		if ( windowBudget is not null && budget != windowBudget && windowBudget.Windows == windowWindows
+			&& ( reservedInWindow || ( windowObjects > 0 && ring.Count == 0 ) ) ) return 0;
+		UpdateWindow( budget );
 		var objects = 0;
 		Draining = true;
 		try
 		{
 			while ( ring.Count > 0 && budget.Has() && ( maxObjects <= 0 || windowObjects < maxObjects ) )
 			{
-				var owner = ring.At( 0 );
-				if ( !byOwner.TryGetValue( owner, out var list ) || list.Count == 0 )
+				var mark = budget.Mark();
+				try
 				{
-					byOwner.Remove( owner );
-					ring.Remove( owner );
-					continue;
-				}
-
-				var root = list[list.Count - 1];
-				list.RemoveAt( list.Count - 1 );
-				if ( !root.IsValid() || root.IsDestroyed )
-				{
-					pending.Remove( root );
-				}
-				else
-				{
-					var mark = budget.Mark();
-					var n = Count( root );
-					if ( maxObjects > 0 && windowObjects > 0 && windowObjects + n > maxObjects )
+					var owner = ring.At( 0 );
+					if ( !byOwner.TryGetValue( owner, out var list ) || list.Count == 0 )
 					{
-						list.Add( root );
-						budget.Charge( mark );
-						break;
+						byOwner.Remove( owner );
+						ring.Remove( owner );
+						continue;
 					}
 
-					root.Destroy();
-					budget.Charge( mark );
-					pending.Remove( root );
-					windowObjects += n;
-					objects += n;
-					Destroyed++;
-					ObjectsDestroyed += n;
-				}
+					var index = list.Count - 1;
+					var root = list[index];
+					if ( root.IsValid() && !root.IsDestroyed )
+					{
+						var n = Count( root );
+						if ( maxObjects > 0 && windowObjects > 0 && windowObjects + n > maxObjects ) break;
 
-				ring.Served( owner );
-				if ( list.Count == 0 )
+						// Retain the entry on failure and reserve this window's capacity
+						// before Destroy can run callbacks or partially retire the root.
+						windowObjects += n;
+						root.Destroy();
+						objects += n;
+						Destroyed++;
+						ObjectsDestroyed += n;
+					}
+
+					// Nested Take can append to this same list during Destroy.
+					list.RemoveAt( index );
+					pending.Remove( root );
+					ring.Served( owner );
+					if ( list.Count == 0 )
+					{
+						byOwner.Remove( owner );
+						ring.Remove( owner );
+					}
+				}
+				finally
 				{
-					byOwner.Remove( owner );
-					ring.Remove( owner );
+					budget.Charge( mark );
 				}
 			}
 		}
@@ -214,6 +263,7 @@ public sealed class CircuitRemovalQueue
 	/// </summary>
 	public int Flush()
 	{
+		if ( immediate ) return 0;
 		var roots = 0;
 		Draining = true;
 		try
@@ -265,6 +315,8 @@ public sealed class CircuitRemovalQueue
 		byOwner.Clear();
 		ring.Clear();
 		walk.Clear();
+		immediate = false;
+		reservedInWindow = false;
 		Draining = false;
 		Taken = 0;
 		Destroyed = 0;

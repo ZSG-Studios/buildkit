@@ -28,6 +28,19 @@ public sealed class CircuitWireRecord
 	/// The source's output id.
 	/// </summary>
 	public string Output { get; set; }
+
+	/// <summary>Transient identity distinguishes re-routes between the same ports.</summary>
+	public CircuitWire Wire { get; set; }
+	public CircuitWire Previous { get; set; }
+	// Only an explicit live edit restores across targets. Batch undo stays input-local.
+	public CircuitComponent PreviousTarget { get; set; }
+	public string AppliedKey { get; set; }
+	public string PreviousKey { get; set; }
+	// Batch links are initially paint-only. Preserve later cable edits even
+	// when they leave the wire instance and both endpoints unchanged.
+	public bool Batch { get; set; }
+	public CircuitRoute AppliedRoute { get; set; }
+	public int AppliedPaint { get; set; }
 }
 
 /// <summary>
@@ -83,7 +96,15 @@ public sealed class CircuitWireUndoToken : Component
 	/// </summary>
 	public void Record( CircuitComponent target, string input, CircuitComponent source, string output )
 	{
-		Records.Add( new CircuitWireRecord { Target = target, Input = input, Source = source, Output = output } );
+		var wire = target.WireInto( input );
+		if ( wire is not null && wire.Source == source && string.Equals( wire.Output, output, StringComparison.OrdinalIgnoreCase ) )
+			Remember( target, wire );
+	}
+
+	/// <summary>Keep the instance just added without another search through the inputs.</summary>
+	public void Remember( CircuitComponent target, CircuitWire wire )
+	{
+		Records.Add( new CircuitWireRecord { Target = target, Input = wire.Input, Source = wire.Source as CircuitComponent, Output = wire.Output, Wire = wire } );
 	}
 
 	/// <summary>
@@ -95,16 +116,39 @@ public sealed class CircuitWireUndoToken : Component
 		if ( Undone ) return 0;
 
 		Undone = true;
+		// A grouped undo must not change any still-live wire if one affected endpoint was revoked.
+		var caller = Connection.Find( OwnerId );
+		foreach ( var record in Records )
+		{
+			if ( record.AppliedKey is not null || !CircuitWireUndo.RecordIsLive( record ) ) continue;
+			if ( !CircuitWiring.CanRemove( caller, record.Target, record.Wire ) ||
+				(record.Previous is not null && !CircuitWiring.CanRemove( caller, record.Target, record.Previous )) ) return 0;
+		}
 		var removed = 0;
 		foreach ( var record in Records )
 		{
-			var target = record.Target;
-			if ( !target.IsValid() ) continue;
-
-			var wire = target.WireInto( record.Input );
-			if ( wire is null || wire.Source != record.Source || !string.Equals( wire.Output, record.Output, StringComparison.OrdinalIgnoreCase ) ) continue;
-
-			CircuitWiring.RemoveWire( target, wire );
+			if ( !CircuitWireUndo.RecordIsLive( record ) ) continue;
+			if ( record.AppliedKey is not null )
+			{
+				if ( CircuitWiring.UndoRewire( record, caller ) ) removed++;
+				continue;
+			}
+			CircuitWiring.RemoveWire( record.Target, record.Wire );
+			var old = record.Previous;
+			if ( old is not null && old.Source is CircuitComponent source && source.IsValid() && caller is not null &&
+				OwnableExtensions.HasAccess( source.GameObject, caller ) && OwnableExtensions.HasAccess( record.Target.GameObject, caller ) &&
+				CircuitWiring.Check( source, old.Output, record.Target, old.Input ) is null )
+			{
+				CircuitWiring.BindSelection( source, old.Output, record.Target, old.Input );
+				record.Target.Wires.Add( old );
+				record.Target.WireRevision++;
+				CircuitSystem.Listen( source, record.Target );
+				CircuitSystem.Recount( record.Target );
+				if ( old.Route?.Custom == true ) CircuitWiring.SyncPaths( record.Target );
+				record.Target.Accept( old.Input, source.Output( old.Output ) );
+				CircuitSystem.MarkDirty( record.Target );
+				CircuitGrouping.Ensure( source.GameObject.Root, record.Target.GameObject.Root );
+			}
 			removed++;
 		}
 
@@ -134,7 +178,9 @@ public sealed class CircuitWireUndo
 	readonly Queue<CircuitWireUndoToken> all = new();
 	readonly Dictionary<Guid, Queue<CircuitWireUndoToken>> byOwner = new();
 	readonly Dictionary<Guid, Dictionary<int, CircuitWireUndoToken>> latestByOwnerGroup = new();
-	readonly List<Guid> departed = new();
+	readonly Queue<Guid> owners = new();
+	readonly Queue<Guid> departed = new();
+	int ownersLeft;
 	GameObject root;
 
 	/// <summary>
@@ -154,11 +200,18 @@ public sealed class CircuitWireUndo
 	public int TrackedObjects => byObject.Count;
 
 	/// <summary>
-	/// How many owner ids the departed list holds. The list is scratch for
-	/// <see cref="PruneDeparted"/> — gathered when the prune starts and emptied when it returns —
-	/// so this reads 0 outside that call. Read-only, so tests outside the class can count it.
+	/// Owners waiting for another turn. Each turn checks for a reconnect first.
 	/// </summary>
 	public int DepartedCount => departed.Count;
+
+	/// <summary>Continue the current pass between periodic connection checks.</summary>
+	public bool PrunePending => ownersLeft > 0 || departed.Count > 0;
+
+	/// <summary>Mark a pass due even when this step must skip the removal lane.</summary>
+	public void SchedulePrune()
+	{
+		if ( !PrunePending ) ownersLeft = owners.Count;
+	}
 
 	/// <summary>
 	/// Whether <paramref name="go"/> is a listed token's object.
@@ -223,6 +276,7 @@ public sealed class CircuitWireUndo
 		{
 			queue = new Queue<CircuitWireUndoToken>();
 			byOwner[owner] = queue;
+			owners.Enqueue( owner );
 		}
 
 		queue.Enqueue( token );
@@ -323,8 +377,8 @@ public sealed class CircuitWireUndo
 	/// (CircuitPolicySettings.MaxWireUndosPerPlayer). Each visit walks the token's records and each
 	/// record does a linear <c>WireInto</c> on its target, so uncapped the walk grew with every
 	/// token on the server (64 players at the cap is 16,384 tokens a step). Capped, a step visits
-	/// 256 tokens at most, and even at that worst case the whole set still gets its turn every 64
-	/// steps (about a second at 64 tick) — the longest a dead token's destruction waits for its
+	/// 256 tokens at most, and with a full visit budget the whole set gets its turn every 64
+	/// steps (about a second at 64 tick). A busy removal lane can delay a dead token's
 	/// turn (its wires are already gone, so nothing else changes). Tokens past the cap keep their
 	/// place in the rotation.
 	/// </summary>
@@ -337,59 +391,102 @@ public sealed class CircuitWireUndo
 	/// the token count. Called a slice per tick from <see cref="CircuitSystem.Step"/>. Returns how
 	/// many were destroyed.
 	/// </summary>
-	public int Sweep( int max )
+	public int Sweep( int max, bool metered = false )
 	{
 		var removed = 0;
 		var visits = Math.Min( SweepVisits, all.Count );
 		while ( all.Count > 0 && removed < max && visits-- > 0 )
 		{
 			var token = all.Dequeue();
-			if ( !token.IsValid() || token.Undone ) continue;
+			if ( !token.IsValid() || token.GameObject.IsDestroyed || token.Undone ) continue;
 			if ( !token.AllDead )
 			{
 				all.Enqueue( token );
 				continue;
 			}
 
-			Kill( token );
+			if ( !metered ) Kill( token );
+			else if ( !TryKill( token ) )
+			{
+				all.Enqueue( token );
+				break;
+			}
 			removed++;
 		}
 
 		return removed;
 	}
 
+	// Tokens are standalone, hidden leaves. Reserve before unlinking a live token.
+	bool TryKill( CircuitWireUndoToken token )
+	{
+		var removal = CircuitRemoval.Queue();
+		var budget = CircuitSystem.State().Removal;
+		if ( !removal.TryBeginImmediate( budget, CircuitPolicy.Current().RemoveObjectsPerTick, 1 ) ) return false;
+		var start = CircuitClock.Now();
+		try { Kill( token ); }
+		finally { removal.EndImmediate( budget, CircuitClock.Now() - start ); }
+		return true;
+	}
+
+	/// <summary>Combined owner discovery and token visits, including stale entries.</summary>
+	public const int PruneVisits = 256;
+
 	/// <summary>
-	/// Destroys the tokens of every player not in <paramref name="connected"/> in
-	/// <paramref name="scene"/>. Their wires stay. Called a step's slice from
-	/// <see cref="CircuitSystem.Step"/>. Returns how many tokens were destroyed.
+	/// Rotate one token per departed owner, retaining the next turn on budget refusal.
+	/// Each owner is in exactly one queue. Never inspect or disconnect the saved wires.
 	/// </summary>
 	public int PruneDeparted( Scene scene, HashSet<Guid> connected )
 	{
 		if ( scene is null ) return 0;
 
-		departed.Clear();
-		foreach ( var owner in byOwner.Keys )
+		SchedulePrune();
+		var visits = 0;
+		while ( ownersLeft > 0 && visits < PruneVisits / 2 )
 		{
-			if ( owner != Guid.Empty && (connected is null || !connected.Contains( owner )) ) departed.Add( owner );
+			ownersLeft--;
+			visits++;
+			var owner = owners.Dequeue();
+			if ( owner == Guid.Empty || (connected is not null && connected.Contains( owner )) ) owners.Enqueue( owner );
+			else departed.Enqueue( owner );
 		}
 
 		var removed = 0;
-		foreach ( var owner in departed )
+		while ( departed.Count > 0 && visits++ < PruneVisits )
 		{
-			if ( !byOwner.TryGetValue( owner, out var queue ) ) continue;
-
-			while ( queue.Count > 0 )
+			var owner = departed.Peek();
+			if ( connected is not null && connected.Contains( owner ) )
 			{
-				var token = queue.Dequeue();
-				if ( token.IsValid() && token.Scene == scene ) Kill( token );
-				removed++;
+				owners.Enqueue( departed.Dequeue() );
+				continue;
 			}
 
-			byOwner.Remove( owner );
-			latestByOwnerGroup.Remove( owner );
-		}
+			var queue = byOwner[owner];
+			if ( queue.Count > 0 )
+			{
+				var token = queue.Peek();
+				if ( !token.IsValid() || token.GameObject.IsDestroyed || token.Undone ) queue.Dequeue();
+				else if ( token.Scene != scene )
+				{
+					owners.Enqueue( departed.Dequeue() );
+					continue;
+				}
+				else
+				{
+					// Unlist dequeues this exact head only after the reservation succeeds.
+					if ( !TryKill( token ) ) break;
+					removed++;
+				}
+			}
 
-		departed.Clear();
+			departed.Dequeue();
+			if ( queue.Count > 0 ) departed.Enqueue( owner );
+			else
+			{
+				byOwner.Remove( owner );
+				latestByOwnerGroup.Remove( owner );
+			}
+		}
 		return removed;
 	}
 
@@ -413,6 +510,9 @@ public sealed class CircuitWireUndo
 
 		byObject.Clear();
 		byOwner.Clear();
+		owners.Clear();
+		departed.Clear();
+		ownersLeft = 0;
 		latestByOwnerGroup.Clear();
 		if ( root.IsValid() ) root.DestroyImmediate();
 		root = null;
@@ -427,7 +527,10 @@ public sealed class CircuitWireUndo
 		if ( !target.IsValid() ) return false;
 
 		var wire = target.WireInto( record.Input );
-		return wire is not null && wire.Source == record.Source
-			&& string.Equals( wire.Output, record.Output, StringComparison.OrdinalIgnoreCase );
+		if ( wire is null || wire != record.Wire || wire.Source != record.Source ) return false;
+		if ( record.AppliedKey is not null && wire.Route != record.AppliedRoute ) return false;
+		if ( record.Batch && (wire.Route != record.AppliedRoute || wire.Route?.Custom == true ||
+			(wire.Route?.Paint ?? 0) != record.AppliedPaint || (wire.Route?.Width ?? 0.2f) != 0.2f) ) return false;
+		return string.Equals( wire.Output, record.Output, StringComparison.OrdinalIgnoreCase );
 	}
 }

@@ -15,7 +15,7 @@
 // slice, one batch of roots, the constraint switch-on, or one re-send batch); Prepare, Step( n ) and
 // RunToEnd run a paste by hand. Reach, scale and real numbers are measured on each slice as it is
 // read, so the host's checks after the last read don't walk the whole paste again. A cancelled or
-// discarded paste of more than ImmediateRoots roots hands them to BlueprintRemoval instead of
+// discarded paste hands its roots to BlueprintRemoval instead of
 // destroying them in one call, and a paste whose undo bundle was undone while it was still coming in
 // cancels: no unreleased root is switched on.
 //
@@ -37,6 +37,7 @@ public sealed class BlueprintPasteJob
 	readonly JsonArray source;
 	readonly int totalObjects;
 	readonly Transform placement;
+	readonly Transform? copyOrigin;
 	readonly bool frozen;
 	readonly bool keepConstraints;
 	readonly List<GameObject> deferredObjects = new();
@@ -44,6 +45,8 @@ public sealed class BlueprintPasteJob
 	readonly List<int> sizes = new();
 	readonly List<GameObject> refresh = new();
 	readonly List<GameObject> linked = new();
+	Dictionary<GameObject, GameObject> linkParents;
+	int firstLinkChild;
 	readonly List<int> sliceRoots = new();
 	int refreshed;
 	bool releasing;
@@ -134,8 +137,8 @@ public sealed class BlueprintPasteJob
 	public bool IsReading => started && !IsPrepared && !IsDone;
 
 	/// <summary>
-	/// The roots re-sent to clients once the paste is in: those holding constraints, and those linked or
-	/// wired to another root. Filled when the last root comes in.
+	/// Constraint targets, linked roots and their independently networked link children.
+	/// Filled after the last root comes in.
 	/// </summary>
 	public IReadOnlyList<GameObject> RefreshTargets => refresh;
 
@@ -165,6 +168,63 @@ public sealed class BlueprintPasteJob
 	/// The refusal that ended a paste read on a later tick, or null.
 	/// </summary>
 	public string Refusal { get; set; }
+
+	public const string TimeoutReason = "blueprint.refuse.paste_timeout";
+
+	// Absolute host time, including the queue. A manually constructed job has no
+	// admission deadline until assigned one. The per-turn CPU budget is separate.
+	public double ExpiresAtMs { get; set; } = double.PositiveInfinity;
+	internal BlueprintCaller Admission { get; set; }
+
+	internal string AdmissionRefusal()
+	{
+		if ( Admission is null ) return null;
+		if ( scene != Game.ActiveScene || owner is null || Connection.Find( OwnerId ) != owner ||
+			Admission.Job != this || BlueprintCallers.For( owner ) != Admission ) return "blueprint.refuse.dropped";
+		var reason = BlueprintPolicy.Current().Allow?.Invoke( owner );
+		return IsDone ? Refusal ?? "blueprint.refuse.dropped" : reason;
+	}
+
+	bool StopIfDenied()
+	{
+		var reason = AdmissionRefusal();
+		if ( reason is null ) return IsDone;
+		if ( !IsDone )
+		{
+			Refusal = reason;
+			if ( Admission?.Job == this ) Admission.Job = null;
+			Cancel();
+			if ( owner is not null && Connection.Find( OwnerId ) == owner ) BlueprintRefuse.Send( owner, Refusal );
+		}
+		return true;
+	}
+
+	public bool Expired( double nowMs ) => !IsDone && nowMs >= ExpiresAtMs;
+
+	internal bool StopIfExpired()
+	{
+		if ( !IsDone && ExpiresAtMs != double.PositiveInfinity && Expired( BlueprintClock.Now() ) ) Expire();
+		return IsDone;
+	}
+
+	public void Expire()
+	{
+		if ( IsDone ) return;
+
+		// Latch before disabling anything. Callbacks can cancel this job or install
+		// a new one. Neither should repeat rollback or clear another job.
+		var session = Admission;
+		Refuse( TimeoutReason );
+		DropWarmup();
+		OnPrepared = null;
+		if ( session?.Job == this ) session.Job = null;
+
+		// Even a single root must wait for the removal lane on overloaded ticks.
+		// The regular bundle sweep retires the undo holder once its members are gone.
+		BlueprintRemoval.Take( Roots, OwnerId, null, 0 );
+		if ( owner is not null && owner.Id == OwnerId && Connection.Find( OwnerId ) == owner )
+			BlueprintRefuse.Send( owner, TimeoutReason );
+	}
 
 	/// <summary>
 	/// Where reach is measured from while the paste is read (the pasting player's position), or null to
@@ -213,6 +273,7 @@ public sealed class BlueprintPasteJob
 		owner = pastedBy;
 		OwnerId = pastedBy?.Id ?? Guid.Empty;
 		source = blueprint?.Objects;
+		copyOrigin = blueprint?.Origin;
 		totalObjects = blueprint?.TotalObjects ?? 0;
 		placement = at;
 		this.frozen = frozen;
@@ -235,7 +296,7 @@ public sealed class BlueprintPasteJob
 	/// </summary>
 	public string PrepareStep( BlueprintPasteDriver driver )
 	{
-		if ( IsDone ) return Refusal ?? "blueprint.refuse.empty";
+		if ( StopIfExpired() ) return Refusal ?? "blueprint.refuse.empty";
 		if ( IsPrepared ) return null;
 		if ( source is null || source.Count == 0 ) return Refuse( "blueprint.refuse.empty" );
 		if ( !scene.IsValid() )
@@ -244,13 +305,24 @@ public sealed class BlueprintPasteJob
 			return Refuse( "blueprint.refuse.unavailable" );
 		}
 
+		var denied = AdmissionRefusal();
+		if ( denied is not null )
+		{
+			Discard();
+			return Refuse( denied );
+		}
+
 		// The first paste of a held blueprint walks it for its groups first, within the same budget.
 		started = true;
-		Clusters ??= new BlueprintClusters();
+		if ( Clusters is null || ((Clusters.IsComplete || Clusters.Walked > 0) && !Clusters.Matches( source )) )
+			Clusters = new BlueprintClusters();
 		Clusters.GroupCap = BlueprintPolicy.Current().MaxGroupObjects;
 		var walked = Clusters.Walked;
 		var complete = Clusters.IsComplete;
-		if ( !Clusters.Step( source, driver ) ) return null;
+		var walkedAll = Clusters.Step( source, driver );
+		if ( StopIfExpired() ) return Refusal;
+		if ( !walkedAll ) return null;
+		if ( Clusters.UnsupportedCircuit ) return Refuse( BlueprintCircuitFormat.Refusal );
 
 		// Under the runner, walking is an item of its own: the first group is read on the next turn.
 		if ( driver is not null && !complete && Clusters.Walked > walked ) return null;
@@ -267,6 +339,7 @@ public sealed class BlueprintPasteJob
 
 		if ( idMap is null )
 		{
+			if ( !Clusters.Available() ) return Refuse( "blueprint.refuse.circuit_unavailable" );
 			idMap = BlueprintSanitizer.FreshIds( Ids ?? Clusters.Ids );
 			byIndex = new GameObject[source.Count];
 		}
@@ -297,9 +370,12 @@ public sealed class BlueprintPasteJob
 				sliceEnd++;
 			}
 
+			if ( StopIfExpired() ) return Refusal;
 			if ( driver is not null && !driver.TryReserve( sliceObjects ) ) return null;
 
 			var refused = ReadGroup( sliceRoots, sceneIds );
+			if ( refused == TimeoutReason ) Expire();
+			if ( StopIfExpired() ) return Refusal;
 			if ( refused is not null )
 			{
 				Discard();
@@ -328,8 +404,10 @@ public sealed class BlueprintPasteJob
 		byIndex = new GameObject[0];
 		if ( Roots.Count == 0 ) return Refuse( "blueprint.refuse.empty" );
 
+		if ( StopIfExpired() ) return Refusal;
 		IsPrepared = true;
 		var refusal = OnPrepared?.Invoke( this );
+		if ( StopIfExpired() ) return Refusal ?? "blueprint.refuse.dropped";
 		if ( refusal is not null )
 		{
 			Discard();
@@ -352,9 +430,11 @@ public sealed class BlueprintPasteJob
 
 				// Each root is copied and rewritten on its own: the held blueprint stays as it is.
 				var obj = original.DeepClone().AsObject();
+				if ( Clusters.HasCircuit ) BlueprintCircuitFormat.PreparePaths( obj, idMap, copyOrigin, placement );
 				BlueprintSanitizer.Rewrite( obj, idMap, sceneIds );
 
 				// An object the engine wouldn't read (a NaN or infinite transform throws): not a blueprint.
+				if ( ExpiresAtMs != double.PositiveInfinity && Expired( BlueprintClock.Now() ) ) return TimeoutReason;
 				var go = Read( obj );
 				if ( go is null ) return "blueprint.refuse.bad_file";
 
@@ -365,6 +445,7 @@ public sealed class BlueprintPasteJob
 			}
 		}
 
+		if ( StopIfExpired() ) return Refusal;
 		read.RemoveAll( x => !x.IsValid() );
 		if ( BlueprintBlocklist.FindBlocked( read ) is not null ) return "blueprint.refuse.blocked";
 
@@ -375,7 +456,7 @@ public sealed class BlueprintPasteJob
 			if ( frozen ) BlueprintConstraints.Freeze( root );
 			BlueprintConstraints.Defer( root, deferredObjects, deferredComponents );
 			SetOwner( root );
-			if ( LinksOut( root ) ) linked.Add( root );
+			CollectLinks( root );
 		}
 
 		return null;
@@ -400,21 +481,27 @@ public sealed class BlueprintPasteJob
 		}
 	}
 
-	// A root with a link or wire (ManualLink) to another root. Roots come onto the network a few per
-	// tick, so clients that are already connected may get this one before the root its link points at,
-	// and see the link to nothing; it is re-sent once every root is in.
-	static bool LinksOut( GameObject root )
+	// A root can have several link children. Remember them during the existing read slice.
+	// Their network roots are only known after spawning.
+	void CollectLinks( GameObject root )
 	{
+		var found = false;
 		foreach ( var link in root.GetComponentsInChildren<ManualLink>( true, true ) )
 		{
-			if ( link.Body.IsValid() && link.Body.Root != root ) return true;
+			if ( !link.Body.IsValid() || link.Body.Root == root ) continue;
+			found = true;
+			if ( link.GameObject == root ) continue;
+			linkParents ??= new Dictionary<GameObject, GameObject>();
+			linkParents[link.GameObject] = root;
 		}
 
-		return false;
+		if ( found ) linked.Add( root );
 	}
 
 	string Refuse( string reason )
 	{
+		linkParents = null;
+		Admission = null;
 		Refusal = reason;
 		IsCancelled = true;
 		IsDone = true;
@@ -450,7 +537,7 @@ public sealed class BlueprintPasteJob
 	void SetOwner( GameObject root )
 	{
 		Ownable.Set( root, owner );
-		root.Name = BlueprintOwners.HierarchyName( owner, root.Name, root.GetComponent<Prop>( true )?.Model?.Name );
+		root.Name = BlueprintOwners.HierarchyName( owner, root.Name, root: root );
 
 		// Constraints can have their own owner, which takes priority over the root.
 		foreach ( var child in root.GetComponentsInChildren<Ownable>( true, false ) )
@@ -480,8 +567,9 @@ public sealed class BlueprintPasteJob
 	/// </summary>
 	public bool Step( BlueprintPasteBudget budget )
 	{
-		if ( IsDone ) return true;
+		if ( StopIfExpired() ) return true;
 		if ( !IsPrepared ) return false;
+		if ( StopIfDenied() ) return true;
 
 		// Its undo ran while it was still coming in: the bundle handed every root to removal, so nothing
 		// more is switched on and the paste ends cancelled.
@@ -494,12 +582,30 @@ public sealed class BlueprintPasteJob
 
 		// Building block models are built over the next frames first, as Sandbox's Duplicator does,
 		// so bringing the blocks in doesn't stall a frame.
-		if ( Warmup is { IsCompleted: false } ) return false;
-		if ( Warmup is not null && !(Warmup.IsCompletedSuccessfully && Warmup.Result) )
+		if ( Warmup is not null )
 		{
-			Cancel();
-			budget.Items++;
-			return true;
+			if ( !Warmup.IsCompleted ) return false;
+			var ready = Warmup.IsCompletedSuccessfully && CheckModels( budget );
+			if ( StopIfExpired() ) return true;
+			if ( !ready )
+			{
+				Cancel();
+				budget.Items++;
+				return true;
+			}
+			if ( checkedKeys < warmKeys.Count )
+			{
+				budget.Items++;
+				return false;
+			}
+			DropWarmup();
+			// The driver charged this turn as model readiness. Admit spawning separately
+			// so it gets a fresh pressure and budget check, even for a cached recipe.
+			if ( budget.OneItem )
+			{
+				budget.Items++;
+				return false;
+			}
 		}
 
 		if ( !releasing )
@@ -513,16 +619,21 @@ public sealed class BlueprintPasteJob
 				if ( roots > 0 && BlueprintClock.Now() >= budget.DeadlineMs ) break;
 
 				// A root removed or waiting for removal (its paste was undone) is never switched on.
+				if ( StopIfExpired() ) return true;
 				var go = Roots[Spawned++];
 				if ( !go.IsValid() || go.IsDestroyed || BlueprintRemoval.IsPending( go ) ) continue;
 
+				if ( StopIfDenied() ) return true;
 				go.NetworkSpawn( true, null );
-
-				// Without a network session there's nothing to spawn on, but the object still comes in.
-				if ( !go.Enabled ) go.Enabled = true;
 				roots++;
 				budget.Rooted++;
 				budget.Spend( size );
+				if ( StopIfExpired() ) return true;
+
+				// Without a network session there's nothing to spawn on, but the object still comes in.
+				if ( StopIfDenied() ) return true;
+				if ( !go.Enabled ) go.Enabled = true;
+				if ( StopIfExpired() ) return true;
 			}
 
 			if ( roots > 0 ) budget.Items++;
@@ -531,7 +642,10 @@ public sealed class BlueprintPasteJob
 			// Under the runner, switching the constraints on is an item of its own.
 			if ( budget.OneItem && roots > 0 ) return false;
 
+			if ( StopIfExpired() ) return true;
+			if ( StopIfDenied() ) return true;
 			BlueprintConstraints.Enable( deferredObjects, deferredComponents, refresh );
+			if ( StopIfExpired() ) return true;
 
 			// Roots linked or wired to another root are re-sent too, each once, so clients that got a link
 			// before the root it points at see it whole.
@@ -542,6 +656,19 @@ public sealed class BlueprintPasteJob
 			}
 
 			linked.Clear();
+			// Refreshing a parent does not resend its independently spawned ManualLink stamps.
+			// Keep the parent order, sharing both deduplication and the release budget.
+			firstLinkChild = refresh.Count;
+			if ( linkParents is not null )
+			{
+				foreach ( var pair in linkParents )
+				{
+					var child = pair.Key;
+					if ( child.IsValid() && !child.IsDestroyed && child.IsNetworkRoot &&
+						child.Root == pair.Value && seen.Add( child ) ) refresh.Add( child );
+				}
+			}
+			if ( StopIfExpired() ) return true;
 			releasing = true;
 			budget.Items++;
 			if ( budget.OneItem && refresh.Count > 0 ) return false;
@@ -553,25 +680,30 @@ public sealed class BlueprintPasteJob
 		{
 			if ( sent > 0 && BlueprintClock.Now() >= budget.DeadlineMs ) break;
 
-			BlueprintConstraints.Refresh( refresh[refreshed++] );
+			if ( StopIfExpired() ) return true;
+			var target = refresh[refreshed];
+			if ( linkParents is null || refreshed < firstLinkChild || (target.IsValid() && !target.IsDestroyed &&
+				target.IsNetworkRoot && target.Root == linkParents[target] && !BlueprintRemoval.IsPending( target )) )
+				BlueprintConstraints.Refresh( target );
+			refreshed++;
 			limit--;
 			sent++;
 			budget.Released++;
 		}
 
 		if ( sent > 0 ) budget.Items++;
+		if ( StopIfExpired() ) return true;
 		if ( refreshed >= refresh.Count ) Finish();
 		return IsDone;
 	}
 
 	/// <summary>
-	/// Reads the paste if it isn't yet and runs it to the end at once.
+	/// Reads and runs the paste immediately unless native model builds are still pending.
 	/// </summary>
 	public void RunToEnd()
 	{
 		if ( !IsDone && !IsPrepared && Prepare() is not null ) return;
 
-		Warmup = null;
 		Step( int.MaxValue );
 	}
 
@@ -579,25 +711,69 @@ public sealed class BlueprintPasteJob
 	/// Building block models still being built before the paste may bring objects in, or null.
 	/// Completes false if the scene shut down first, which cancels the paste.
 	/// </summary>
-	public System.Threading.Tasks.Task<bool> Warmup { get; set; }
+	public System.Threading.Tasks.Task<bool> Warmup { get; private set; }
+	BuilderBuildQueue warmQueue;
+	List<BuilderShapeKey> warmKeys;
+	int checkedKeys;
+
+	public void StartWarmup( BuilderBuildQueue queue, HashSet<BuilderShapeKey> keys )
+	{
+		if ( StopIfExpired() ) return;
+		checkedKeys = 0;
+		warmQueue = queue;
+		warmKeys = keys.ToList();
+		Warmup = queue.Prewarm( warmKeys );
+	}
+
+	// Breen cannot read Task<bool>.Result. BuilderBuildQueue only completes false
+	// on disposal. Require its original live scene and queue, and the same cache
+	// condition as the queue's AllCached, before bringing in the first root.
+	bool CheckModels( BlueprintPasteBudget budget )
+	{
+		if ( !scene.IsValid() || scene.IsDestroyed || warmQueue is null ||
+			scene.GetSystem<BuilderBuildQueue>() != warmQueue || warmKeys is null ) return false;
+		// Resume a long verification on the next turn without consuming spawn allowance.
+		var first = checkedKeys;
+		while ( checkedKeys < warmKeys.Count )
+		{
+			if ( checkedKeys > first && BlueprintClock.Now() >= Math.Min( budget.DeadlineMs, ExpiresAtMs ) ) break;
+			if ( !BuilderModelCache.Contains( warmKeys[checkedKeys] ) ) return false;
+			checkedKeys++;
+		}
+		return true;
+	}
+
+	void DropWarmup()
+	{
+		Warmup = null;
+		warmQueue = null;
+		warmKeys = null;
+	}
 
 	void Finish()
 	{
+		linkParents = null;
 		// Roots waiting for removal count as gone.
-		IsCancelled = !Roots.Any( x => x.IsValid() && !x.IsDestroyed && !BlueprintRemoval.IsPending( x ) );
+		var gone = !Roots.Any( x => x.IsValid() && !x.IsDestroyed && !BlueprintRemoval.IsPending( x ) );
+		if ( StopIfExpired() ) return;
+		Admission = null;
+		IsCancelled = gone;
 		IsDone = true;
 	}
 
 	/// <summary>
-	/// Stops the paste and removes everything it made: at once when that is
-	/// <see cref="BlueprintPolicy.ImmediateRoots"/> roots or fewer, otherwise through the removal queue
+	/// Stops the paste and queues its roots for removal
 	/// (<see cref="BlueprintPasteDriver.RemoveRoots"/>), which hides them at once.
 	/// </summary>
 	public void Cancel()
 	{
-		BlueprintPasteDriver.RemoveRoots( scene, Roots, OwnerId, false );
+		if ( IsDone ) return;
+		Admission = null;
 		IsCancelled = true;
 		IsDone = true;
+		linkParents = null;
+		DropWarmup();
+		BlueprintPasteDriver.RemoveRoots( scene, Roots, OwnerId, false );
 	}
 
 	/// <summary>
@@ -665,12 +841,14 @@ public sealed class BlueprintPasteJob
 	}
 
 	/// <summary>
-	/// Removes everything a prepared paste read. For a paste refused after <see cref="Prepare"/>: it never
-	/// reached the world or the network, so <see cref="BlueprintPolicy.ImmediateRoots"/> roots or fewer
-	/// go at once (DestroyImmediate), more through the removal queue.
+	/// Queues the roots of a refused, prepared paste before they reach the network.
 	/// </summary>
 	public void Discard()
 	{
+		if ( IsDone ) return;
+		Admission = null;
+		linkParents = null;
+		DropWarmup();
 		BlueprintPasteDriver.RemoveRoots( scene, Roots, OwnerId, true );
 		Roots.Clear();
 		sizes.Clear();

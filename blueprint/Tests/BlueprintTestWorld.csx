@@ -8,6 +8,7 @@
 public sealed class BlueprintTestWorld
 {
 	readonly List<GameObject> made = new();
+	readonly List<BlueprintPasteJob> accepted = new();
 
 	/// <summary>
 	/// The centre of this test's lane.
@@ -225,7 +226,9 @@ public sealed class BlueprintTestWorld
 		} );
 
 		LastTotal = result.Total;
-		if ( !result.Refused ) made.AddRange( PastedRoots() );
+		// Admission only enqueues. The runner populates Roots later, and the next request
+		// may replace the caller's Job before this fixture cleans up.
+		if ( !result.Refused && BlueprintCallers.For( Caller )?.Job is { } job ) accepted.Add( job );
 		return result.Reason;
 	}
 
@@ -310,6 +313,13 @@ public sealed class BlueprintTestWorld
 		BlueprintPasteDriver.StopAll( Game.ActiveScene );
 		BlueprintCallers.Forget( Caller );
 		BlueprintPolicy.Current().Reset();
+
+		// StopAll handles unfinished jobs. Completed jobs already left the runner.
+		foreach ( var job in accepted )
+		{
+			if ( job.IsDone && !job.IsCancelled ) made.AddRange( job.Roots );
+		}
+		accepted.Clear();
 
 		foreach ( var go in made )
 		{

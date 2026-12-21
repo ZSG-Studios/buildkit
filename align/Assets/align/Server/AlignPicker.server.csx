@@ -25,7 +25,7 @@ public static class AlignPicker
 		var hit = hitTransform.Position;
 		var normal = AlignMath.Normalize( hitTransform.Rotation.Forward );
 		if ( !AlignMath.IsFinite( hitTransform ) ) return "align.refuse.bad_point";
-		if ( hit.Distance( request.Eye ) > policy.MaxReach ) return "align.refuse.too_far";
+		if ( !policy.InReach( request.Eye, hit ) ) return "align.refuse.too_far";
 		if ( !isWorld && !target.GetBounds().Grow( policy.BoundsSlack ).Contains( hit ) ) return "align.refuse.bad_point";
 
 		set.Prune();

@@ -6,7 +6,7 @@
     "Name": "circuit_comms_plug",
     "Position": "0,0,0",
     "Rotation": "0,0,0,1",
-    "Scale": "0.1,0.1,0.1",
+    "Scale": "1,1,1",
     "Tags": "removable",
     "Enabled": true,
     "NetworkMode": 2,
@@ -19,16 +19,16 @@
         "__type": "Sandbox.ModelRenderer",
         "__guid": "0426258c-6ba7-4427-847f-f9f9c412fde7",
         "__enabled": true,
-        "Model": "models/dev/box.vmdl",
+        "Model": "circuit/field/plug.vmdl",
         "RenderType": "On",
-        "Tint": "0.878431,0.658824,0.235294,1"
+        "Tint": "1,1,1,1"
       },
       {
         "__type": "Sandbox.BoxCollider",
         "__guid": "7165c5ac-5a1b-4c41-bfdd-ac2985729111",
         "__enabled": true,
         "Center": "0,0,0",
-        "Scale": "50,50,50",
+        "Scale": "4.65,6,6",
         "Static": false
       },
       {

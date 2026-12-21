@@ -3,18 +3,34 @@
 //
 
 /// <summary>
-/// Every library function chips may call, built once from the library files (one per area,
+/// Every library function chips may call, built once per script generation (one file per area,
 /// each with a <c>Register</c> method). This table is the only way player code reaches the
 /// engine: there is no reflection, no file access and no scripting access from a chip.
 /// </summary>
 public static class CircuitChipLibrary
 {
-	static readonly CircuitChipFunctions table = Build();
-
 	/// <summary>
-	/// The function table.
+	/// Check a side-effect-free capture before trusting either set of compiled callbacks.
+	/// Never probe or retry player code. Live machines keep their own state.
 	/// </summary>
-	public static CircuitChipFunctions Table() => table;
+	public static CircuitChipFunctions Table()
+	{
+		var state = CircuitChipSystem.State();
+		var current = state.LibraryForGeneration;
+		if ( current is not null )
+		{
+			try { return current(); }
+			catch ( Exception ex )
+			{
+				if ( !ex.Message.StartsWith( "The script closure is no longer current.", StringComparison.Ordinal ) ) throw;
+			}
+		}
+
+		var table = Build();
+		CircuitChipSystem.ClearCache();
+		state.LibraryForGeneration = () => table;
+		return table;
+	}
 
 	static CircuitChipFunctions Build()
 	{

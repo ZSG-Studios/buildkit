@@ -244,7 +244,7 @@ public sealed class CircuitValue
 	}
 
 	/// <summary>
-	/// A short readout of the value, as the inspect tool shows it.
+	/// A short readout of the value, as Wire shows it.
 	/// </summary>
 	public override string ToString()
 	{

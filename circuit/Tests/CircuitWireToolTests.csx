@@ -19,6 +19,46 @@ public static class CircuitWireToolTests
 		return check.Result();
 	}
 
+	// Exercise the actual tool trace, including hosts where TraceSelect has no selection
+	// for a detached tool. The nearest solid must block the gate.
+	static void TraceBody( CircuitCheck check, CircuitTestRig rig, Player player, CircuitWireTool tool )
+	{
+		var ray = player.EyeTransform.ForwardRay;
+		var surface = new Transform( ray.Project( 54f ), Rotation.LookAt( -ray.Forward ) );
+		var result = CircuitSpawner.Spawn( new CircuitSpawnRequest { Caller = Connection.Local, Entry = "gate.add", Surface = surface } );
+		var body = rig.Keep( result.Object );
+		check.True( result.Ok && body.IsValid(), "place a gate in front of the tool" );
+		if ( !body.IsValid() ) return;
+
+		body.NetworkSpawn( true, null );
+		var gate = body.Components.Get<CircuitComponent>( FindMode.EverythingInSelf );
+		var blocker = rig.Object( "circuit_test_wire_blocker", ray.Project( 28f ) );
+		blocker.AddComponent<BoxCollider>().Scale = new Vector3( 12f, 12f, 12f );
+		tool.OnControl();
+		check.True( tool.Aimed is null && tool.AimedPort is null, "a closer solid blocks selection" );
+		blocker.DestroyImmediate();
+		var trace = Game.ActiveScene.Trace.Ray( ray.Position, ray.Project( 180f ) ).IgnoreGameObjectHierarchy( player.GameObject ).Run();
+		var hitName = trace.GameObject.IsValid() ? trace.GameObject.Name : "<none>";
+		check.True( trace.GameObject == body, $"the physical ray reaches the gate (hit={hitName}, distance={trace.Distance})" );
+
+		tool.OnControl();
+		check.True( tool.Aimed == gate && tool.AimedPort == gate.Ports.FindOutput( "Out" ), "aim selects the visible gate output" );
+		tool.PressPort( tool.Aimed, tool.AimedPort );
+		check.True( tool.Connecting, "selected gate starts a connection" );
+		tool.OnControl();
+		tool.PressPort( tool.Aimed, tool.AimedPort );
+		check.True( !tool.Connecting, "selecting the same gate again cancels" );
+		tool.OnControl();
+		check.True( tool.Aimed == gate && tool.AimedPort == gate.Ports.FindOutput( "Out" ), "gate can be selected again" );
+		blocker = rig.Object( "circuit_test_wire_cover", ray.Project( 28f ) );
+		blocker.AddComponent<BoxCollider>().Scale = new Vector3( 12f, 12f, 12f );
+		tool.OnControl();
+		check.True( tool.Aimed is null && tool.AimedPort is null, "a blocker clears the remembered gate" );
+		blocker.DestroyImmediate();
+		body.DestroyImmediate();
+		tool.Aim( default );
+	}
+
 	// The pure pick and layout: no scene, just ports and maths.
 	static void Pick( CircuitCheck check )
 	{
@@ -61,6 +101,37 @@ public static class CircuitWireToolTests
 
 	// The whole flow on the host, through a tool on the local player the way the other tool tests
 	// hold one: its host RPCs run the action chain for real.
+	static void Travel( CircuitCheck check, CircuitWireTool tool, CircuitComponent part )
+	{
+		var markers = new List<CircuitPortMarker>();
+		CircuitPortPick.BuildCards( part, markers );
+		var layout = new CircuitPortCardLayout();
+		var centre = CircuitWireDrawer.Center( part.GameObject );
+		var view = Game.ActiveScene.Camera.WorldRotation;
+		var height = (part.GameObject.Components.Get<ModelRenderer>()?.Model?.Bounds.Size.z ?? 50f)
+			* MathF.Abs( part.GameObject.WorldScale.z ) * 0.5f;
+		foreach ( var distance in new[] { 96f, 256f, 512f } )
+		{
+			var eye = centre - view.Forward * distance;
+			layout.Place( markers, centre, height, eye, view.Up );
+			foreach ( var card in markers )
+			foreach ( var side in new[] { -0.48f, 0.48f } )
+			{
+				var corner = card.Position + layout.View.Right * (CircuitPortCardLayout.CellWidth * layout.Unit * side)
+					+ layout.View.Up * (CircuitPortCardLayout.CellHeight * layout.Unit * side);
+				tool.AimAtPorts( part, new Ray( eye, view.Forward ) );
+				for ( var step = 1; step <= 16; step++ )
+				{
+					var point = centre + (corner - centre) * (step / 16f);
+					tool.AimAtPorts( null, new Ray( eye, (point - eye).Normal ) );
+					if ( !tool.Aimed.IsValid() ) break;
+				}
+				check.True( tool.Aimed == part && tool.AimedPort == card.Port, $"travel to {card.Port.Id} edge {side} at {distance}" );
+			}
+		}
+		tool.Aim( default );
+	}
+
 	static void Flow( CircuitCheck check )
 	{
 		var rig = new CircuitTestRig();
@@ -78,36 +149,69 @@ public static class CircuitWireToolTests
 		{
 			CircuitLimits.Reset();
 			policy.LinksPerSecond = 0;
+			TraceBody( check, rig, player, tool );
 
 			var a = rig.Spawn( "gate.add", new Vector3( 0, 0, 600 ) );
 			var b = rig.Spawn( "gate.negate", new Vector3( 0, 40, 600 ) );
 			var b2 = rig.Spawn( "gate.negate", new Vector3( 0, 80, 600 ) );
+			Travel( check, tool, b );
 			var eye = a.WorldPosition - a.WorldRotation.Forward * 100;
 			tool.AimAtPorts( a, new Ray( eye, a.WorldRotation.Forward ) );
+			check.True( tool.AimedPort == a.Ports.FindOutput( "Out" ), "a body click selects the unique output" );
+			check.True( !tool.UnwireReady, "body fallback cannot unwire a port" );
 			var top = a.WorldPosition + a.WorldRotation.Up * CircuitPortPick.RowLift;
 			tool.AimAtPorts( null, new Ray( eye, (top - eye).Normal ) );
 			check.True( tool.Aimed == a, "the part stays selected while moving off its body toward its ports" );
 			tool.AimAtPorts( null, new Ray( eye, -a.WorldRotation.Forward ) );
 			check.True( tool.Aimed is null && tool.AimedPort is null, "looking away clears the floating ports" );
 
-			// Output first: click the output, then the input — done.
-			tool.PressPort( a, a.Ports.FindOutput( "Out" ) );
+			// Direct hits on bodies can start, cancel and restart a connection.
+			check.Equal( 0, tool.WirePaint, "the default paint uses the accent" );
+			tool.WirePaint = 5;
+			tool.AimAtPorts( a, new Ray( eye, a.WorldRotation.Forward ) );
+			tool.PressPort( tool.Aimed, tool.AimedPort );
+			tool.AimAtPorts( a, new Ray( eye, a.WorldRotation.Forward ) );
+			tool.PressPort( tool.Aimed, tool.AimedPort );
+			check.True( !tool.Connecting && listener.Posted == 0, "second body click cancels without a link" );
+			check.True( tool.PendingPart is null && tool.PendingPort is null, "cancel clears both pending endpoints" );
+			check.Equal( 5, tool.WirePaint, "cancel keeps the selected colour" );
+			tool.AimAtPorts( a, new Ray( eye, a.WorldRotation.Forward ) );
+			tool.PressPort( tool.Aimed, tool.AimedPort );
 			check.True( tool.Connecting && tool.PendingPart == a && tool.PendingPort == a.Ports.FindOutput( "Out" ), "the first click starts a wire from that port" );
 			check.True( b.WireInto( "A" ) is null, "and makes no wire yet" );
+			check.True( !tool.PressPort( null, null ) && tool.PendingPart == a && listener.Posted == 0,
+				"an empty selection leaves the endpoint pending and sends nothing" );
 			check.True( tool.WouldConnect( b.Ports.FindInput( "A" ) ), "the input glows as a valid other end" );
 			check.True( !tool.WouldConnect( a.Ports.FindOutput( "Out" ) ), "a same-direction port doesn't" );
-			check.True( tool.PressPort( b, b.Ports.FindInput( "A" ) ), "the second click makes the wire" );
+			var secondEye = b.WorldPosition - b.WorldRotation.Forward * 100;
+			tool.AimAtPorts( b, new Ray( secondEye, b.WorldRotation.Forward ) );
+			check.True( tool.AimedPort == b.Ports.FindInput( "A" ), "body picks the only compatible destination" );
+			check.True( tool.PressPort( tool.Aimed, tool.AimedPort ), "the second click makes the wire" );
+			tool.AimAtPorts( a, new Ray( eye, a.WorldRotation.Forward ) );
+			check.True( tool.AimedPort == a.Ports.FindOutput( "Out" ) && !tool.UnwireReady, "wired body can be selected again without offering accidental deletion" );
 			check.True( !tool.Connecting, "and the wire is no longer being made" );
 			var wire = b.WireInto( "A" );
 			check.True( wire is not null && wire.Source == a && string.Equals( wire.Output, "Out", StringComparison.Ordinal ) && wire.Format == 1, "output then input: the wire is data on the target" );
+			check.Equal( 5, wire?.Route?.Paint ?? -1, "output-first link saves the selected paint" );
+			check.True( tool.PendingPart is null && tool.PendingPort is null, "completion clears the pending selection" );
 			check.Equal( 1, listener.Posted, "one made wire, one tool action" );
 
 			// Input first: the same wire the other way round.
+			tool.WirePaint = 8;
 			tool.PressPort( b2, b2.Ports.FindInput( "A" ) );
+			tool.AimAtPorts( a, new Ray( eye, a.WorldRotation.Forward ) );
+			check.True( tool.AimedPort == a.Ports.FindOutput( "Out" ), "input first finds the correct output again" );
 			tool.PressPort( a, a.Ports.FindOutput( "Out" ) );
 			var wire2 = b2.WireInto( "A" );
 			check.True( wire2 is not null && wire2.Source == a && string.Equals( wire2.Output, "Out", StringComparison.Ordinal ), "input then output: the same wire" );
+			check.Equal( 8, wire2?.Route?.Paint ?? -1, "input-first link saves its selected paint" );
+			check.Equal( 5, wire?.Route?.Paint ?? -1, "a later colour does not change the earlier wire" );
 			check.Equal( 2, listener.Posted, "two made wires, two tool actions" );
+
+			tool.PressPort( b, b.Ports.FindOutput( "Out" ) );
+			tool.AimAtPorts( a, new Ray( eye, a.WorldRotation.Forward ) );
+			check.True( tool.Aimed == a && tool.AimedPort is null, "two compatible inputs require a specific marker" );
+			tool.CancelWire();
 
 			// A second port whose kind doesn't fit is refused here, before anything is sent, and
 			// the wire stays open for a valid other end (or for reload).
@@ -123,6 +227,8 @@ public static class CircuitWireToolTests
 			check.True( tool.Connecting, "the wire stays open" );
 			tool.CancelWire();
 			check.True( !tool.Connecting && listener.Posted == posted, "reload's cancel leaves nothing behind" );
+			check.True( tool.PendingPart is null && tool.PendingPort is null, "reload clears the pending selection" );
+			check.Equal( 8, tool.WirePaint, "reload keeps the selected paint" );
 
 			// Clicking the starting port again cancels too, sending nothing.
 			tool.PressPort( a, a.Ports.FindOutput( "Out" ) );

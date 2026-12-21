@@ -11,6 +11,9 @@ public sealed class CircuitNumpadInput : CircuitChannelComponent, IPlayerControl
 	bool keyDown;
 	bool padDown;
 	bool held;
+	bool toggle;
+	bool initialized;
+	bool waitForRelease;
 
 	/// <summary>
 	/// The key or input action that presses it, read from its owner, or from whoever sits in a
@@ -26,14 +29,31 @@ public sealed class CircuitNumpadInput : CircuitChannelComponent, IPlayerControl
 	public int Pad
 	{
 		get => pad;
-		set => pad = Math.Clamp( value, 0, 9 );
+		set
+		{
+			pad = Math.Clamp( value, 0, 9 );
+			if ( Joined is not null ) Tune();
+		}
 	}
 
 	/// <summary>
 	/// Whether each press flips it, rather than it being on only while held.
 	/// </summary>
 	[Property, ClientEditable, Title( "#circuit.setting.toggle" )]
-	public bool Toggle { get; set; }
+	public bool Toggle
+	{
+		get => toggle;
+		set
+		{
+			if ( value == toggle ) return;
+			toggle = value;
+			// IsOn can deserialize before Toggle. Only a subsequent host edit resets a latch.
+			if ( !Networking.IsHost || !initialized ) return;
+			waitForRelease = held;
+			IsOn = false;
+			Refresh();
+		}
+	}
 
 	/// <summary>
 	/// Out while on (±1,000,000).
@@ -77,9 +97,32 @@ public sealed class CircuitNumpadInput : CircuitChannelComponent, IPlayerControl
 
 	protected override void Evaluate() => Set( "Out", IsOn ? (double)OnValue : 0.0 );
 
+	protected override void OnEnabled()
+	{
+		// Clear a saved Hold before Attach emits Out and Tune joins the live channel.
+		if ( Networking.IsHost )
+		{
+			initialized = true;
+			if ( !Toggle )
+			{
+				// Retuned clears padDown before the bus replays a live sender.
+				// A cached key sample from before disable is not a live Hold.
+				keyDown = false;
+				IsOn = false;
+			}
+		}
+		base.OnEnabled();
+	}
+
 	/// <summary>
 	/// The host's control tick: whether the key is held now.
 	/// </summary>
+	protected override void Retuned()
+	{
+		padDown = false;
+		Apply();
+	}
+
 	public void OnControl() => PressKey( Key.Down() );
 
 	/// <summary>
@@ -96,7 +139,7 @@ public sealed class CircuitNumpadInput : CircuitChannelComponent, IPlayerControl
 	/// </summary>
 	public override void Hear( string channel, string slot, CircuitValue value )
 	{
-		if ( slot != CircuitNumpadOutput.Slot ) return;
+		if ( channel != Joined || slot != CircuitNumpadOutput.Slot ) return;
 
 		padDown = value.IsOn;
 		Apply();
@@ -107,6 +150,8 @@ public sealed class CircuitNumpadInput : CircuitChannelComponent, IPlayerControl
 		if ( !Networking.IsHost ) return;
 
 		var down = keyDown || padDown;
+		if ( !down ) waitForRelease = false;
+		if ( waitForRelease ) return;
 		var pressed = down && !held;
 		held = down;
 

@@ -1,5 +1,5 @@
 /// <summary>
-/// Scale: the crowd timeline (spec section 5). 16 simulated owners (64 with BuildkitScale.Crowd64),
+/// Scale: the crowd timeline (spec section 5). 16 simulated owners (64 with tools/Test.ps1 -Crowd64),
 /// each with 30 frozen props, 40 gates in 2 welded, wired chains on 2 plates, a busy chip (a
 /// calibrated loop at 90% of SoftOpsPerTick that also makes 8 holograms and moves one every tick),
 /// an idle chip, a text screen and 4 lamps. Then up to 600 direct ticks in engine order (each addon's
@@ -27,17 +27,16 @@ public static class BuildkitScaleCrowdTests
 	const int WireBurst = 20;
 	const int Holograms = 8;
 
+	public static string Run64() => Crowd( 1, 64 );
+
 	public static string Run()
 	{
-		// A cold chip timeout is an acceptance failure even if a warm retry would pass.
-		if ( BuildkitScale.Crowd64 ) return Crowd( 1 );
-
 		var attempt = 0;
-		return BuildkitScale.Retry( () => Crowd( ++attempt ) );
+		return BuildkitScale.Retry( () => Crowd( ++attempt, 16 ) );
 	}
 
 	// The whole crowd run: build the world, run the timeline, assert, clean. Returns the failures.
-	static string Crowd( int attempt )
+	static string Crowd( int attempt, int owners )
 	{
 		var check = new BuildkitCheck();
 		var scale = new BuildkitScale( "crowd" );
@@ -48,7 +47,6 @@ public static class BuildkitScaleCrowdTests
 		var initialListeners = state.Listeners.Count;
 		var chipState = CircuitChipSystem.State();
 		var stackState = StackServerHost.State();
-		var owners = BuildkitScale.Crowd64 ? 64 : 16;
 		var existing = scene.GetAllObjects( false ).ToHashSet();
 		var made = new List<GameObject>();
 		var tracked = new List<GameObject>();
@@ -175,7 +173,6 @@ public static class BuildkitScaleCrowdTests
 			double copyCharge = 0;
 			double stackCopiesCharge = 0;
 			double removedCharge = 0;
-			double migrationCharge = 0;
 			double circuitRemovalCharge = 0;
 			double stackRemovalCharge = 0;
 			double blueprintRemovalCharge = 0;
@@ -403,7 +400,6 @@ public static class BuildkitScaleCrowdTests
 					copyCharge += driver.Copy.Spent;
 					stackCopiesCharge += stackState.Copies.Spent;
 					removedCharge += chipState.RemovedEvents.Spent;
-					migrationCharge += state.Migration.Spent;
 					circuitRemovalCharge += state.Removal.Spent;
 					stackRemovalCharge += stackState.Removal.Spent;
 					blueprintRemovalCharge += driver.Removal.Spent;
@@ -458,12 +454,11 @@ public static class BuildkitScaleCrowdTests
 			scale.Add( "avg_copy_charge_ms", copyCharge / samples );
 			scale.Add( "avg_stackCopies_charge_ms", stackCopiesCharge / samples );
 			scale.Add( "avg_removed_charge_ms", removedCharge / samples );
-			scale.Add( "avg_migration_charge_ms", migrationCharge / samples );
 			scale.Add( "avg_circuitRemoval_charge_ms", circuitRemovalCharge / samples );
 			scale.Add( "avg_stackRemoval_charge_ms", stackRemovalCharge / samples );
 			scale.Add( "avg_blueprintRemoval_charge_ms", blueprintRemovalCharge / samples );
 			scale.Add( "avg_steady_lanes_ms", ( gatesCharge + chipsCharge + groupingCharge + pasteCharge + copyCharge + stackCopiesCharge ) / samples );
-			scale.Add( "avg_event_lanes_ms", ( removedCharge + migrationCharge + circuitRemovalCharge + stackRemovalCharge + blueprintRemovalCharge ) / samples );
+			scale.Add( "avg_event_lanes_ms", ( removedCharge + circuitRemovalCharge + stackRemovalCharge + blueprintRemovalCharge ) / samples );
 			var sorted = totals.OrderBy( x => x ).ToList();
 			var p99 = BuildkitScale.Percentile( sorted, 0.99 );
 			var worst = totals.Count > 0 ? totals.Max() : 0;
@@ -556,7 +551,6 @@ public static class BuildkitScaleCrowdTests
 	{
 		if ( !state.Gates.Within( 0.5 ) ) fails.Add( $"tick {tick}: the gate lane spent {state.Gates.Spent:0.00} ms" );
 		if ( !state.Grouping.Within( 0.5 ) ) fails.Add( $"tick {tick}: the grouping lane spent {state.Grouping.Spent:0.00} ms" );
-		if ( !state.Migration.Within( 0.5 ) ) fails.Add( $"tick {tick}: the migration lane spent {state.Migration.Spent:0.00} ms" );
 		if ( !state.Removal.Within( 0.5 ) ) fails.Add( $"tick {tick}: Circuit's removal lane spent {state.Removal.Spent:0.00} ms" );
 		if ( !chipState.Chips.Within( 0.5 ) ) fails.Add( $"tick {tick}: the chip lane spent {chipState.Chips.Spent:0.00} ms" );
 		if ( !chipState.RemovedEvents.Within( 0.5 ) ) fails.Add( $"tick {tick}: the chip removed lane spent {chipState.RemovedEvents.Spent:0.00} ms" );

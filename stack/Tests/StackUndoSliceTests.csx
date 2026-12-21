@@ -102,6 +102,7 @@ public static class StackUndoSliceTests
 			StackRemoval.Flush();
 
 			Measure( check, placed, now );
+			Threshold( check, placed );
 		}
 		finally
 		{
@@ -114,6 +115,38 @@ public static class StackUndoSliceTests
 		}
 
 		return check.Result();
+	}
+
+	static void Threshold( StackCheck check, List<GameObject> placed )
+	{
+		var queue = StackRemoval.Queue();
+		check.Equal( 8, StackServerHost.Policy().ImmediateRoots, "default immediate threshold" );
+		foreach ( var live in new[] { 8, 9, 12 } )
+		{
+			var bundle = StackUndoBundle.Create( Game.ActiveScene );
+			placed.Add( bundle.GameObject );
+			bundle.OwnerId = Guid.NewGuid();
+			var copies = Loose( placed, live + 1 );
+			foreach ( var copy in copies ) bundle.Add( copy );
+			// The bundle retains a dead entry before the threshold and live roots beyond it.
+			copies[0].DestroyImmediate();
+			copies.RemoveAt( 0 );
+			check.Equal( live + 1, bundle.Members.Count, "dead member remains in the bundle" );
+
+			// Suppress the burst so every handed-over root can be checked by identity.
+			StackServerHost.OpenRemoval( true );
+			var before = queue.Taken;
+			check.True( StackServerHost.Removed( bundle ), $"handled {live} live roots" );
+			check.Equal( 0, bundle.Members.Count, "bundle released every reference" );
+			var queued = live > 8 ? live : 0;
+			check.Equal( (long)queued, queue.Taken - before, $"handover count for {live} live roots" );
+			check.Equal( queued, queue.PendingCount, "only live roots are pending" );
+			if ( live == 8 )
+				check.True( copies.All( x => !x.IsValid() || x.IsDestroyed ), "eight live roots removed immediately" );
+			else
+				check.True( copies.All( x => StackRemoval.IsPending( x ) && !x.Enabled ), "entire live list queued and inert, including the tail" );
+			check.Equal( queued, StackRemoval.Flush(), "all queued roots cleaned up" );
+		}
 	}
 
 	// Real clock, default policy: 20 bundles of 50 undone in one call, then stepped until empty.

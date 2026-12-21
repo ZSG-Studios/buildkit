@@ -205,7 +205,10 @@ public static class AlignServerHost
 	{
 		if ( caller is null ) return "align.refuse.unavailable";
 
-		if ( rate.PruneDue( Time.Now, AlignRateLimit.PruneInterval ) ) Prune( Game.ActiveScene, Connected(), caller );
+		// PruneDue advances the timer. Leave cleanup due until the request lane has time.
+		if ( meter.HasTime( Time.NowDouble, policy.RequestsMsPerTick ) &&
+			rate.PruneDue( Time.Now, AlignRateLimit.PruneInterval ) )
+			Prune( Game.ActiveScene, Connected(), caller );
 
 		return Admit( caller.Id, Time.NowDouble, Time.Now );
 	}

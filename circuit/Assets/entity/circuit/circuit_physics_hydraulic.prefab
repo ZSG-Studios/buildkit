@@ -6,7 +6,7 @@
     "Name": "circuit_physics_hydraulic",
     "Position": "0,0,0",
     "Rotation": "0,0,0,1",
-    "Scale": "0.24,0.08,0.08",
+    "Scale": "1,1,1",
     "Tags": "removable",
     "Enabled": true,
     "NetworkMode": 2,
@@ -19,16 +19,16 @@
         "__type": "Sandbox.ModelRenderer",
         "__guid": "0ff04d29-3a07-4465-8f37-bad2abec1667",
         "__enabled": true,
-        "Model": "models/dev/box.vmdl",
+        "Model": "circuit/field/hydraulic.vmdl",
         "RenderType": "On",
-        "Tint": "0.603922,0.643137,0.678431,1"
+        "Tint": "1,1,1,1"
       },
       {
         "__type": "Sandbox.BoxCollider",
         "__guid": "013e9785-b463-4771-bd3e-cf5db5e45098",
         "__enabled": true,
         "Center": "0,0,0",
-        "Scale": "50,50,50",
+        "Scale": "11.66,4,4",
         "Static": false
       },
       {

@@ -4,10 +4,9 @@
 //
 
 /// <summary>
-/// {{Addon}}'s one host removal queue (see <see cref="{{Prefix}}RemovalQueue"/>). A bundle of more
-/// than the Policy's ImmediateRoots roots is handed over with <see cref="Take"/> instead of being
-/// destroyed in one call; the addon's fixed update runs <see cref="Step"/> in its Removal lane,
-/// skipped on catch-up steps.
+/// {{Addon}}'s one host removal queue (see <see cref="{{Prefix}}RemovalQueue"/>). Hand roots to
+/// <see cref="Take"/> for immediate deactivation. The fixed update drains the queue through
+/// <see cref="Step"/> when the removal lane has headroom. Catch-up steps skip destruction.
 /// <example><code>
 /// var taken = {{Prefix}}Removal.Take( members, ownerId, state.RemovalBudget, policy.RemoveObjectsPerTick );
 /// if ( taken &gt;= 32 ) // send the '{{Folder}}.notice.removing' notice with the count

@@ -5,18 +5,17 @@ using Sandbox.UI;
 /// placed on, or frozen on the world. Secondary fire copies an existing component's kind and
 /// settings, so the next one placed matches it. The component list is a searchable sheet.
 /// <para>
-/// A thin shell over <see cref="CircuitPlacer"/>, the placing behaviour it shares with the gate
-/// tool. It derives from ToolMode directly so Sandbox's tool menu lists it: the two tools once
-/// shared a hidden base class, and its [HiddenToolMode] marker (inherited, like every class
-/// attribute) had the menu filter both of them out of the Circuit group.
+/// The Circuit tab equips this mode by class name. It shares <see cref="CircuitPlacer"/> with Gates.
 /// </para>
 /// </summary>
 [Title( "#circuit.tool.spawn.name" )]
 [Icon( "widgets" )]
 [ClassName( "circuit_spawn" )]
-[Group( "#circuit.group" )]
+[HiddenToolMode]
 public sealed class CircuitSpawnTool : ToolMode, ICustomSettingsSheet
 {
+	readonly CircuitActionCaptions actionCaptions = new();
+
 	readonly CircuitPlacer place = new CircuitPlacer( false );
 	CircuitPlaceHooks hooks;
 
@@ -28,8 +27,12 @@ public sealed class CircuitSpawnTool : ToolMode, ICustomSettingsSheet
 	/// <summary>
 	/// The catalogue id of what primary fire places.
 	/// </summary>
-	[Property, Title( "#circuit.setting.component" )]
+	[Property, Hide, Title( "#circuit.setting.component" )]
 	public string Entry { get => place.Entry; set => place.Entry = value; }
+
+	/// <summary>Uniform size multiplier for the TV, edited in the component catalogue.</summary>
+	[Property, Hide, Range( 0.5f, 2f )]
+	public float TvScale { get => place.TvScale; set => place.TvScale = value; }
 
 	/// <summary>
 	/// Settings copied from a placed component with secondary fire, as JSON. Only the component's
@@ -39,9 +42,10 @@ public sealed class CircuitSpawnTool : ToolMode, ICustomSettingsSheet
 	public string Settings { get => place.Settings; set => place.Settings = value; }
 
 	/// <summary>
-	/// The description shown in the tool picker.
+	/// The description of the equipped tool.
 	/// </summary>
-	public override string Description => "#circuit.tool.spawn.description";
+	public override string Description =>
+		actionCaptions?.For( this, "#circuit.tool.spawn.description" ) ?? "#circuit.tool.spawn.description";
 
 	/// <summary>
 	/// Whether this tool only offers gates (it doesn't).
@@ -93,11 +97,48 @@ public sealed class CircuitSpawnTool : ToolMode, ICustomSettingsSheet
 	public static void NormalizeRestoredChoice( CircuitPlacer place )
 	{
 		if ( CircuitCatalog.Find( place.Entry )?.IsGate == true ) place.Choose( "input.button" );
+		else if ( CircuitExtensions.Find( place.Entry ) is not null ) place.District = 0;
 	}
 
-	string ReadPrimaryHint() => "#circuit.hint.place";
+	CircuitComponent controller;
+	Guid highlighted;
+	string ReadPrimaryHint() => place.Linking ? (controller.IsValid() ? actionCaptions.For( this, "#circuit.hint.toggle_target" ) : actionCaptions.For( this, "#circuit.hint.select_controller" )) : place.Editing ? (place.Preview.Waiting ? actionCaptions.For( this, "#circuit.edit.confirm" ) : actionCaptions.For( this, "#circuit.hint.edit" )) : "#circuit.hint.place";
 	string ReadSecondaryHint() => "#circuit.hint.copy";
-	string ReadReloadHint() => ResetHint;
+	string ReadReloadHint() => place.Editing ? actionCaptions.For( this, "#circuit.edit.cancel" ) : ResetHint;
+
+	string sameExtensionCaption;
+	public override ToolStatus? Status
+	{
+		get
+		{
+			if ( place.ModelMissing && !place.Linking && !IsProxy && Connection.Local is not null )
+				return new ToolStatus( place.MissingCaption );
+			if ( place.Editing && !place.Linking && place.ExtensionMismatch && !IsProxy && Connection.Local is not null )
+				return new ToolStatus( sameExtensionCaption ??= CircuitSheetPhrase.Resolve( "#circuit.edit.same_extension" ) );
+			return place.Editing && place.Preview.HasTarget
+				? new ToolStatus( place.Preview.Summary, place.Preview.Ports ) : null;
+		}
+	}
+
+	void ReloadAction()
+	{
+		if ( !place.Editing ) { ResetSettings(); return; }
+		place.Editing = false;
+		CancelEdit();
+	}
+
+	[Rpc.Host( NetFlags.OwnerOnly )]
+	public void CancelEdit() => place.CancelConfirmation();
+
+	protected override void OnDisabled()
+	{
+		actionCaptions.Release();
+		controller = null;
+		highlighted = Guid.Empty;
+		place.Preview.Clear();
+		place.CancelConfirmation();
+		base.OnDisabled();
+	}
 	bool ForwardFireToolAction( ToolInput input ) => FireToolAction( input );
 	bool ForwardCanTarget( ToolMode.SelectionPoint point ) => CanTarget( point );
 	void ForwardApply( Component component, string settings ) => ApplyConfiguration( component, settings );
@@ -112,7 +153,7 @@ public sealed class CircuitSpawnTool : ToolMode, ICustomSettingsSheet
 
 		RegisterAction( ToolInput.Primary, ReadPrimaryHint, OnPlace );
 		RegisterAction( ToolInput.Secondary, ReadSecondaryHint, OnCopy );
-		RegisterAction( ToolInput.Reload, ReadReloadHint, ResetSettings );
+		RegisterAction( ToolInput.Reload, ReadReloadHint, ReloadAction );
 	}
 
 	/// <summary>
@@ -123,22 +164,122 @@ public sealed class CircuitSpawnTool : ToolMode, ICustomSettingsSheet
 	{
 		var select = TraceSelect();
 		IsValidState = place.Validity( select );
+		if ( place.Editing && !IsProxy ) IsValidState = place.DrawEdit( this, select, IsValidState );
+		else place.Preview.Clear();
 
+		// Dispatch uses the last yellow highlight. Only publish the next one after the click.
 		base.OnControl();
+		highlighted = Guid.Empty;
 
-		place.Ghost( this, select, IsValidState );
+		if ( place.Linking )
+		{
+			if ( !controller.IsValid() || !controller.Active || controller.CatalogId != Entry ) { controller = null; return; }
+			if ( controller is CircuitServo servo )
+				foreach ( var hinge in servo.Targets )
+					if ( hinge.IsValid() ) Scene.DebugOverlay.Line( controller.WorldPosition, hinge.WorldPosition, Color.Green );
+			if ( controller is CircuitHydraulicController hydraulic )
+				foreach ( var item in hydraulic.Linked )
+					if ( item.IsValid() ) Scene.DebugOverlay.Line( controller.WorldPosition, item.WorldPosition, Color.Green );
+			if ( select.IsValid() && !select.IsPlayer )
+			{
+				var pick = CircuitMechanism.Pick( controller, select.GameObject.Root, select.WorldTransform().Position );
+				if ( pick.IsValid() )
+				{
+					highlighted = pick.Id;
+					Scene.DebugOverlay.Line( controller.WorldPosition, pick.WorldPosition, Color.Yellow );
+					Scene.DebugOverlay.Box( BBox.FromPositionAndSize( pick.WorldPosition, 4f ), Color.Yellow );
+				}
+			}
+			return;
+		}
+		controller = null;
+		if ( !place.Editing ) place.Ghost( this, select, IsValidState );
 	}
 
 	/// <summary>
 	/// Places this tool's chosen entry at the surface under the crosshair.
 	/// </summary>
+	[Rpc.Host( NetFlags.OwnerOnly )]
+	public void EditPlaced( SelectionPoint point, string id, string settings, float scale, Guid target, Guid nonce, bool second )
+	{
+		if ( !Active ) { place.CancelConfirmation(); return; }
+		var rows = place.Edit( point, id, settings, scale, Wiring(), target, nonce, second );
+		if ( rows is not null ) ReceiveLoss( nonce, rows, CircuitEditWarning.Template( rows ) );
+	}
+
+	[Rpc.Owner( NetFlags.HostOnly )]
+	public void ReceiveLoss( Guid nonce, string rows, string fallback )
+	{
+		if ( Active && !IsProxy && place.Editing && !place.Linking ) place.Preview.ReceiveWarned( nonce, rows, fallback );
+	}
+
+	static bool BuildEnd( Connection caller, GameObject end )
+	{
+		var check = CircuitHost.Hooks().CanBuild;
+		return end.IsValid() && check is not null && check( caller, end ) && (end == end.Root || check( caller, end.Root ));
+	}
+
+	[Rpc.Host( NetFlags.OwnerOnly )]
+	public void Link( SelectionPoint point, CircuitComponent device, Guid expected )
+	{
+		if ( !FireToolAction( ToolInput.Primary ) || !device.IsValid() || device.Scene != Scene || !point.IsValid() ||
+			point.IsPlayer || Rpc.Caller is null || !CanTarget( point ) || !OwnableExtensions.HasAccess( device.GameObject, Rpc.Caller ) ) return;
+		var root = point.GameObject.Root;
+		var at = point.WorldTransform().Position;
+		var item = CircuitMechanism.PickExpected( device, root, at, expected );
+		if ( !item.IsValid() || !BuildEnd( Rpc.Caller, device.GameObject ) || !BuildEnd( Rpc.Caller, point.GameObject ) ||
+			!BuildEnd( Rpc.Caller, item.GameObject ) ) return;
+		Joint joint = item is LengthConstraintEntity length ? length.Joint : item as HingeJoint;
+		if ( joint is not null && (!joint.IsValid() || !BuildEnd( Rpc.Caller, joint.GameObject ) ||
+			!BuildEnd( Rpc.Caller, joint.Body ) || (joint.AnchorBody is not null && !BuildEnd( Rpc.Caller, joint.AnchorBody )) ||
+			(joint.Object1 is not null && !BuildEnd( Rpc.Caller, joint.Object1 )) ||
+			(joint.Object2 is not null && !BuildEnd( Rpc.Caller, joint.Object2 ))) ) return;
+		var ok = false;
+		if ( device is CircuitServo servo && item is HingeJoint hinge ) ok = servo.Toggle( hinge );
+		if ( device is CircuitHydraulicController hydraulic && item is LengthConstraintEntity cylinder ) ok = hydraulic.Toggle( cylinder );
+		if ( !ok ) { CircuitRefuse.Send( Rpc.Caller, "circuit.refuse.no_target" ); return; }
+		if ( device.GameObject.Network.Active ) device.GameObject.Network.Refresh( device );
+		FirePostToolAction( ToolInput.Primary );
+	}
+
 	void OnPlace()
 	{
 		var select = place.Placement( this );
+		if ( place.Linking )
+		{
+			if ( !select.IsValid() || select.IsPlayer ) return;
+			var candidate = select.GameObject.GetComponentInParent<CircuitComponent>();
+			if ( candidate.IsValid() && candidate.CatalogId == Entry ) controller = candidate == controller ? null : candidate;
+			else if ( controller.IsValid() && controller.Active && controller.CatalogId == Entry )
+			{
+				// A changed aim must not select a different sibling, even if the host still sees the old one.
+				var pick = CircuitMechanism.PickExpected( controller, select.GameObject.Root, select.WorldTransform().Position, highlighted );
+				Link( select, controller, pick.IsValid() ? highlighted : Guid.Empty );
+			}
+			return;
+		}
+		if ( place.Editing )
+		{
+			if ( !IsValidState || !select.IsValid() || select.IsPlayer ) return;
+			var part = select.GameObject.GetComponentInParent<CircuitComponent>();
+			if ( !place.Preview.Matches( part, Entry, Settings, place.TvScale ) ) { place.Preview.Clear(); return; }
+			var second = place.Preview.Waiting;
+			var nonce = place.Preview.Press();
+			EditPlaced( select, Entry, Settings, place.TvScale, part.Id, nonce, second );
+			return;
+		}
 		if ( !select.IsValid() ) return;
 
-		Spawn( select, Entry, Settings );
+		if ( CircuitTvSize.Screen( Entry ) ) SpawnScreen( select, Entry, Settings, TvScale, place.District );
+		else Spawn( select, Entry, Settings, place.District );
 		ShootEffects( select );
+	}
+
+	/// <summary>Send the preview multiplier with this placement, including on a remote owner.</summary>
+	[Rpc.Host( NetFlags.OwnerOnly )]
+	public void SpawnScreen( SelectionPoint point, string id, string settings, float scale, int district = 0 )
+	{
+		if ( CircuitTvSize.Screen( id ) ) place.Spawn( point, id, settings, Wiring(), scale, district );
 	}
 
 	/// <summary>
@@ -151,9 +292,9 @@ public sealed class CircuitSpawnTool : ToolMode, ICustomSettingsSheet
 	/// <paramref name="settings"/> (only the component's player-editable ones are applied).
 	/// </summary>
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	public void Spawn( ToolMode.SelectionPoint point, string entryId, string settings )
+	public void Spawn( ToolMode.SelectionPoint point, string entryId, string settings, int district = 0 )
 	{
-		place.Spawn( point, entryId, settings, Wiring() );
+		place.Spawn( point, entryId, settings, Wiring(), 1f, district );
 	}
 
 	/// <summary>

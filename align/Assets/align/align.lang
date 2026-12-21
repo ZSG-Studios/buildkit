@@ -1,5 +1,15 @@
 {
   "@prefix": "align",
+  "setting.grid_lock": { "en": "Grid Lock" },
+  "axis.reset": { "en": "Reset" },
+  "axis.smaller": { "en": "Smaller grid step" },
+  "axis.larger": { "en": "Larger grid step" },
+  "axis.x": { "en": "X" },
+  "axis.y": { "en": "Y" },
+  "axis.z": { "en": "Z" },
+  "axis.pitch": { "en": "Pitch" },
+  "axis.yaw": { "en": "Yaw" },
+  "axis.roll": { "en": "Roll" },
   "tool.name": { "en": "Align" },
   "tool.description": { "en": "Move, rotate and mirror props precisely using points, lines and planes." },
 

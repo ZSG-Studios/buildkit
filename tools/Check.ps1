@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Checks the four Buildkit addons for the rules in Docs/Rules.md.
+Checks the Buildkit addons for the rules in Docs/Rules.md.
 
 .DESCRIPTION
 Static checks (always run, no editor needed):
@@ -11,15 +11,13 @@ Static checks (always run, no editor needed):
   - every top-level type a script declares starts with the addon's prefix (or I + prefix)
   - every "#<addon>.key" phrase a script uses exists in that addon's .lang file
 
-Compile check (-Compile): attaches through sbox-cli to an open s&box editor on harness/ and
-compiles every addon's scripts with the engine's script compiler (tools/CompileScripts.cs).
-It never launches an editor; open one with: sbox-cli --project harness
+The optional compile check uses the same main-branch Play editor as Test.ps1.
 #>
 param(
-	# Also compile the scripts in the harness editor.
+	# Also compile the scripts in Buildkit Play.
 	[switch] $Compile,
 
-	# Limit -Compile to these addon folders, comma separated (circuit,blueprint,stack,align). Default: all.
+	# Limit -Compile to these addon folders, comma separated (circuit,blueprint,stack,align,access,safeguard). Default: all.
 	[string] $Only
 )
 
@@ -35,6 +33,8 @@ $addons = @(
 	@{ Folder = 'blueprint'; Prefix = 'Blueprint' }
 	@{ Folder = 'stack';     Prefix = 'Stack' }
 	@{ Folder = 'align';     Prefix = 'Align' }
+	@{ Folder = 'access';    Prefix = 'Access' }
+	@{ Folder = 'safeguard'; Prefix = 'Safeguard' }
 )
 
 # Shared copies
@@ -111,19 +111,41 @@ foreach ( $addon in $addons | Where-Object { -not $Only -or ( $Only -split ',' )
 	}
 }
 
+# Test fixtures are mounted in Play and otherwise appear in the player's Tools menu.
+foreach ( $name in @( $addons.Folder ) + @( 'integration' ) ) {
+	if ( $Only -and ( $Only -split ',' ) -notcontains $name ) { continue }
+	$tests = Join-Path $root "$name/Tests"
+	if ( -not ( Test-Path $tests ) ) { continue }
+	foreach ( $file in Get-ChildItem $tests -Recurse -File -Filter '*.csx' ) {
+		$source = Get-Content -Raw -LiteralPath $file.FullName
+		foreach ( $tool in [regex]::Matches( $source, '(?m)^\s*(?<attributes>(?:\[[^\]]+\]\s*)*)(?:(?:public|internal|sealed|abstract|partial|static)\s+)*class\s+(\w+)\s*:\s*(?:Sandbox\.)?ToolMode\b' ) ) {
+			if ( $tool.Groups['attributes'].Value -notmatch '\bHiddenToolMode(?:Attribute)?\b' ) {
+				Fail "$name/Tests/$($file.Name) declares a visible test tool. Reuse a hidden configuration helper."
+			}
+		}
+	}
+}
+
 # Across addons: a top-level type name declared twice would collide when the addons load together.
 $declared | Group-Object { ( $_ -split ' ' )[0] } | Where-Object { $_.Count -gt 1 } | ForEach-Object { Fail "type $( $_.Name ) is declared more than once: $( $_.Group -join ', ' )" }
 
 if ( $Compile ) {
 	. ( Join-Path $PSScriptRoot 'Harness.ps1' )
 	$selected = @( $addons | Where-Object { -not $Only -or ( $Only -split ',' ) -contains $_.Folder } )
-	# Cross-addon tests compile against all four addons together.
+	# Cross-addon tests compile against all addons together.
 	$folders = @( $selected | ForEach-Object { $_.Folder } ) + @( if ( ( Test-Path ( Join-Path $root 'integration' ) ) -and ( -not $Only -or ( $Only -split ',' ) -contains 'integration' ) ) { 'integration' } )
 
+	$startedPlay = $false
 	Enter-Harness "check-compile:$( $folders -join ',' )"
 	try {
 		Confirm-HarnessEditor
+		$status = Invoke-HarnessTool 'editor_status' | ConvertFrom-Json
+		if ( $status.IsPlaying -or $status.SceneHasUnsavedChanges ) { throw 'Finish play and save pending scene changes before compiling.' }
 		$cursor = Get-HarnessConsoleCursor
+		if ( $status.IsCompiling -or -not $status.LastCompileSucceeded ) { throw 'Wait for the editor to finish compiling successfully.' }
+		Invoke-HarnessTool 'play_start' | Out-Null
+		$startedPlay = $true
+		Start-Sleep -Seconds 15
 		$report = Invoke-HarnessScript ( Join-Path $PSScriptRoot 'CompileScripts.cs' ) @{ ROOT = $root; ADDONS = ( $folders -join ',' ) }
 		foreach ( $folder in $folders ) {
 			$result = $report.( $folder )
@@ -134,7 +156,10 @@ if ( $Compile ) {
 		Get-HarnessConsoleProblems $cursor | ForEach-Object { Fail "console: $_" }
 	}
 	catch { Fail "compile: $_" }
-	finally { Exit-Harness }
+	finally {
+		try { if ( $startedPlay ) { Invoke-HarnessTool 'play_stop' | Out-Null } }
+		finally { Exit-Harness }
+	}
 }
 
 if ( $failures.Count -gt 0 ) {

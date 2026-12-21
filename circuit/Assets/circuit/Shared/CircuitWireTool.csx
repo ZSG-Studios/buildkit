@@ -4,46 +4,542 @@ using Sandbox.UI;
 /// Wires Circuit components together the way Wiremod players expect: click an output, click an
 /// input, done — either end first. With the tool out, the part under the crosshair shows every
 /// port as a labelled marker in its kind's signal colour (<see cref="CircuitPortPick"/> lays the
-/// two rows out, <c>CircuitPortMarkers</c> draws them); ports that would take the other end of
+/// cards out, <c>CircuitPortMarkers</c> draws them); ports that would take the other end of
 /// the wire being made glow green, the rest dim. Aiming at a wired port lists where its wires go
-/// (in the status line and the settings pane); right-click unwires that port in one click;
+/// (in the status line and the settings pane); right-click disconnects an idle port;
 /// reload cancels a wire being made. The host still validates every wire as before.
 /// </summary>
 [Title( "#circuit.tool.wire.name" )]
 [Icon( "cable" )]
 [ClassName( "circuit_wire" )]
-[Group( "#circuit.group" )]
+[HiddenToolMode]
 public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 {
+	readonly CircuitActionCaptions actionCaptions = new();
+
+	// The world panel has no physics collider. Resolve its rectangle before the
+	// body under it, including title rows, padding and empty cells.
+	bool overCards;
+	CircuitComponent overlapFront;
+
+	public override string MenuAction => Aimed.IsValid() ? actionCaptions.For( this, "#circuit.hint.wire_cycle" ) : null;
+
+	bool KeepCards( CircuitComponent hit, Ray ray, float hitDepth )
+	{
+		if ( !Available( markerPart ) || hit == markerPart || !hit.IsValid() ) return false;
+		var depth = layout.CardDepth( ray );
+		if ( depth <= 0f || hitDepth < depth ) return false;
+		AimAtPorts( null, ray );
+		return markerPart.IsValid() && overCards;
+	}
+
+	// Middle mouse deliberately moves through the stack. Do not skip walls,
+	// players or unrelated props. Recheck a deeper choice while looking through
+	// its front object, and forget it as soon as the two no longer overlap.
+	public void AimStack( Player player, Ray ray, bool cycle )
+	{
+		var previous = Aimed;
+		CircuitComponent first = null;
+		CircuitComponent choice = null;
+		var next = false;
+		foreach ( var trace in Scene.Trace.Ray( ray.Position, ray.Project( 1024f ) )
+			.IgnoreGameObjectHierarchy( player.GameObject ).RunAll().OrderBy( x => x.Distance ) )
+		{
+			var body = trace.GameObject;
+			if ( !body.IsValid() || body.Root.Tags.Has( "player" ) || body.GetComponentInParent<Player>().IsValid() ) break;
+			var part = body.GetComponentInParent<CircuitComponent>();
+			if ( !Available( part ) || player.EyeTransform.Position.Distance( trace.EndPosition ) > 1024f ) break;
+			if ( first is null ) first = part;
+			if ( !cycle && first != overlapFront ) break;
+			if ( part == previous )
+			{
+				if ( !cycle ) { choice = part; break; }
+				next = true;
+			}
+			else if ( next ) { choice = part; break; }
+		}
+		if ( choice is null ) choice = first;
+		overlapFront = null;
+		if ( !Available( choice ) ) { Aim( default ); return; }
+		SetAimed( choice );
+		AimAtPorts( choice, ray );
+		if ( choice != first ) overlapFront = first;
+	}
+
 	readonly List<CircuitPortMarker> markers = new();
-	readonly List<CircuitPortMarker> pendingMarkers = new();
+	readonly CircuitPortCardLayout layout = new();
+	readonly CircuitPortMarkers readout = new();
+	int lastSlots;
+	string lastEnds;
 	readonly List<CircuitWireEnd> listingScratch = new();
 	readonly CircuitWatcher watcher = new();
 	CircuitComponent markerPart;
 	CircuitComponent pendingPart;
 	CircuitPort pendingPort;
 	CircuitPortMarker pickedMarker;
+	bool directPort;
 	int undoGroup;
+	public bool Matching { get; set; }
+	public readonly CircuitBatch Batch = new();
 
-	/// <summary>
-	/// Whether markers show their port's name (on), or only a coloured dot (off). Not [Hide]:
-	/// Sandbox's Tools tab builds a tool's settings sheet only when the tool has a visible
-	/// [Property] row or a [Button] method (ToolsTab.HasSettings), and this is the Wire tool's
-	/// one — the pane replaces the property rows (ICustomSettingsSheet), so it still never shows
-	/// as a row there. It persists like every tool property.
-	/// </summary>
-	[Property, Title( "#circuit.setting.port_names" )]
+	public bool ManualInput( string id ) => ManualInputFor( Batch, id );
+
+	public bool ManualInputFor( CircuitBatch row, string id )
+	{
+		if ( !Matching || Editing || row is null || !Batch.Rows().Contains( row ) || !row.Current() ||
+			row.Source != Batch.Source ) return false;
+		var to = row.Target;
+		var input = to.Ports.FindInput( id );
+		if ( input is null || !row.Source.Ports.Outputs.Any( output => CircuitPort.Compatible( output, input ) ) ) return false;
+		CancelWire();
+		Matching = false;
+		PressPort( to, input );
+		return true;
+	}
+
+	public void ApplyBatch()
+	{
+		if ( Batch.Target is null ) return;
+		if ( !Batch.AllCurrent() )
+		{
+			Batch.Clear();
+			Batch.Notice = "#circuit.refuse.stale_preview";
+			return;
+		}
+		var total = Batch.TotalSelected();
+		if ( total < 1 || total > 64 ) return;
+		var targets = new List<CircuitComponent>();
+		var inputs = new List<string>();
+		var counts = new List<int>();
+		var previews = new List<string>();
+		foreach ( var row in Batch.Rows() )
+		{
+			if ( row.Selected.Count == 0 ) continue;
+			targets.Add( row.Target );
+			inputs.AddRange( row.Selected );
+			counts.Add( row.Selected.Count );
+			previews.Add( row.Ends );
+		}
+		if ( targets.Count < 1 || targets.Count > 4 || inputs.Count != total ) return;
+		if ( targets.Count == 1 )
+			LinkBatch( Batch.Source, targets[0], inputs.ToArray(), previews[0], ++undoGroup, WirePaint );
+		else
+		{
+			Component third = targets.Count > 2 ? targets[2] : null;
+			Component fourth = targets.Count > 3 ? targets[3] : null;
+			LinkBatches( Batch.Source, targets[0], targets[1], third, fourth, inputs.ToArray(),
+				counts.ToArray(), previews.ToArray(), ++undoGroup, WirePaint );
+		}
+		Batch.Clear();
+	}
+
+	[Rpc.Host( NetFlags.OwnerOnly )]
+	public void LinkBatch( Component from, Component to, string[] inputs, string ends, int group, int paint )
+	{
+		if ( Rpc.Caller is null || !FireToolAction( ToolInput.Primary ) ) return;
+		if ( !BoundedBatch( inputs, paint ) || string.IsNullOrEmpty( ends ) || ends.Length > 32768 ||
+			from is not CircuitComponent source || to is not CircuitComponent target || source == target ||
+			!source.IsValid() || !target.IsValid() )
+		{
+			CircuitFixedNotice.Send( Rpc.Caller, "circuit.refuse.stale_preview" );
+			return;
+		}
+		if ( !BatchAccess( source ) || !BatchAccess( target ) )
+		{
+			CircuitRefuse.Send( Rpc.Caller, "circuit.refuse.not_yours" );
+			return;
+		}
+		SubmitBatch( new CircuitLinkRequest { Source = source, Target = target,
+			Caller = Rpc.Caller, Group = group, WirePaint = paint, Preview = ends, Inputs = inputs } );
+	}
+
+	// Keep component references in RPC slots. Only primitive arrays cross the script boundary.
+	[Rpc.Host( NetFlags.OwnerOnly )]
+	public void LinkBatches( Component from, Component first, Component second, Component third, Component fourth,
+		string[] inputs, int[] counts, string[] previews, int group, int paint )
+	{
+		if ( Rpc.Caller is null || !FireToolAction( ToolInput.Primary ) ) return;
+		var stale = "circuit.refuse.stale_preview";
+		if ( !BoundedBatch( inputs, paint ) || counts is null || counts.Length < 1 || counts.Length > 4 ||
+			previews is null || previews.Length != counts.Length || from is not CircuitComponent source || !source.IsValid() )
+		{
+			CircuitFixedNotice.Send( Rpc.Caller, stale );
+			return;
+		}
+		var slots = new[] { first, second, third, fourth };
+		int total = 0;
+		for ( int i = 0; i < counts.Length; i++ )
+		{
+			if ( counts[i] < 1 || counts[i] > inputs.Length - total ||
+				string.IsNullOrEmpty( previews[i] ) || previews[i].Length > 32768 ||
+				slots[i] is not CircuitComponent target || !target.IsValid() || target == source )
+			{
+				CircuitFixedNotice.Send( Rpc.Caller, stale );
+				return;
+			}
+			for ( int j = 0; j < i; j++ )
+				if ( slots[j] == target ) { CircuitFixedNotice.Send( Rpc.Caller, stale ); return; }
+			total += counts[i];
+		}
+		for ( int i = counts.Length; i < slots.Length; i++ )
+			if ( slots[i] is not null ) { CircuitFixedNotice.Send( Rpc.Caller, stale ); return; }
+		if ( total != inputs.Length ) { CircuitFixedNotice.Send( Rpc.Caller, stale ); return; }
+		if ( !BatchAccess( source ) ) { CircuitRefuse.Send( Rpc.Caller, "circuit.refuse.not_yours" ); return; }
+		var rows = new List<CircuitLinkRequest>();
+		int cursor = 0;
+		for ( int i = 0; i < counts.Length; i++ )
+		{
+			var part = (CircuitComponent)slots[i];
+			if ( !BatchAccess( part ) ) { CircuitRefuse.Send( Rpc.Caller, "circuit.refuse.not_yours" ); return; }
+			var selected = new List<string>();
+			for ( int j = 0; j < counts[i]; j++ ) selected.Add( inputs[cursor + j] );
+			cursor += counts[i];
+			rows.Add( new CircuitLinkRequest { Target = part, Inputs = selected.ToArray(), Preview = previews[i] } );
+		}
+		SubmitBatch( new CircuitLinkRequest { Caller = Rpc.Caller, Source = source, Group = group,
+			WirePaint = paint, Batches = rows.ToArray() } );
+	}
+
+	static bool BoundedBatch( string[] inputs, int paint )
+	{
+		if ( inputs is null || inputs.Length < 1 || inputs.Length > 64 || paint < 0 || paint > 9 ) return false;
+		foreach ( var id in inputs )
+			if ( string.IsNullOrEmpty( id ) || id.Length > 64 ) return false;
+		return true;
+	}
+
+	bool BatchAccess( CircuitComponent part ) => part.Active && part.Scene == Scene &&
+		!part.GameObject.IsDestroyed && CanTarget( part.GameObject ) && OwnableExtensions.HasAccess( part.GameObject, Rpc.Caller );
+
+	void SubmitBatch( CircuitLinkRequest request )
+	{
+		var result = CircuitHost.Hooks().Batch?.Invoke( request );
+		if ( result is null || !result.Ok )
+		{
+			CircuitFixedNotice.Send( Rpc.Caller, result?.Reason ?? "circuit.refuse.unavailable" );
+			return;
+		}
+		if ( result.New && result.Object.IsValid() ) AddUndoObject( result.Object, "#circuit.undo.wire", request.Group );
+		FirePostToolAction( ToolInput.Primary );
+	}
+	public bool VisibleCable { get; set; }
+	public bool SnapRoute { get; set; }
+	public float CableWidth { get; set; } = 0.2f;
+	readonly List<GameObject> anchors = new();
+	readonly List<Vector3> bends = new();
+	public int Bends => bends.Count;
+	public int MovingBend { get; private set; } = -1;
+	bool lostMoveDuringDispatch;
+	string editEnds;
+	string editShape;
+	CircuitComponent editSource;
+	string targetSnapshot;
+	int originalPaint;
+	public CircuitComponent EditFrom { get; private set; }
+	public CircuitComponent EditTo { get; private set; }
+	public string EditOutput { get; private set; }
+	public string EditInput { get; private set; }
+	public bool PickingEndpoint { get; private set; }
+	public bool PickingSource { get; private set; }
+	public int DraftPaint
+	{
+		get => PreviewPaint;
+		set
+		{
+			if ( Editing ) editPaint = Math.Clamp( value, 0, 9 );
+			else WirePaint = value;
+		}
+	}
+	int editPaint;
+	bool priorVisible;
+	float priorWidth;
+	public int PreviewPaint => Editing ? editPaint : WirePaint;
+	public bool Editing => editShape is not null;
+
+	// Only custom paths are replicated by CableView. A plain painted wire has
+	// no geometry. Capture its original paint separately for stale checks.
+	public static string Shape( CircuitRoute route )
+	{
+		if ( route?.Custom != true ) return "";
+		var culture = System.Globalization.CultureInfo.InvariantCulture;
+		var key = route.Paint + ":" + route.Visible + ":" + route.Width.ToString( "R", culture );
+		foreach ( var point in route.Points )
+		{
+			var p = point.Offset;
+			var anchor = point.Fixed ? "world" : point.Anchor.IsValid() ? point.Anchor.Id.ToString() : "lost";
+			key += "|" + anchor + ":" + p.x.ToString( "R", culture ) + "," + p.y.ToString( "R", culture ) + "," + p.z.ToString( "R", culture );
+		}
+		return key;
+	}
+
+	// The host emits one paint row per incoming wire in the same order as WireEnds.
+	// Validate the entire alignment before using an index, even for repeated sources.
+	int IncomingPaint( string paints, CircuitWireEnd selected )
+	{
+		if ( string.IsNullOrEmpty( paints ) ) return 0;
+		if ( listingScratch.Count > CircuitWireEnds.Max || paints.Length != listingScratch.Count * 35 - 1 ) return -1;
+		var ink = new CircuitWireInk();
+		ink.Read( paints, true );
+		if ( ink.Sources.Count != listingScratch.Count ) return -1;
+		int result = -1;
+		for ( int i = 0; i < listingScratch.Count; i++ )
+		{
+			var end = listingScratch[i];
+			if ( !Guid.TryParse( end.OtherId, out var source ) || source != ink.Sources[i].Source ) return -1;
+			if ( end == selected ) result = ink.Sources[i].Paint;
+		}
+		return result;
+	}
+
+	public bool EditRoute( CircuitComponent target, string input, string snapshot )
+	{
+		if ( Matching || Connecting || !target.IsValid() || CircuitCableView.Snapshot( target ) != snapshot || !target.IsWired( input ) ) return false;
+		var port = target.Ports.FindInput( input );
+		CircuitWireEnds.Parse( target.WireEnds, true, listingScratch );
+		var end = listingScratch.FirstOrDefault( x => x.Port == input );
+		if ( port is null || end is null || !Guid.TryParse( end.OtherId, out var id ) ) return false;
+		if ( !CircuitWireRegistry.State().Single.TryGetValue( id, out var origin ) || !Available( origin ) ||
+			!Available( target ) || origin.Ports.FindOutput( end.OtherPort ) is null ) return false;
+		var view = target.GameObject.GetComponent<CircuitCableView>();
+		var path = view.IsValid() ? view.Paths?.FirstOrDefault( x => x?.Input == input ) : null;
+		if ( path is not null && (path.Route is null || !path.Source.IsValid() || path.Source != origin || path.Output != end.OtherPort) ) return false;
+		var route = path?.Route;
+		if ( route is not null && (route.Points is null || route.Points.Count > 16 || route.Points.Any( x => x is null )) ) return false;
+		var original = IncomingPaint( target.WirePaints, end );
+		if ( original < 0 || (route is not null && route.Paint != original) ) return false;
+		PressPort( target, port );
+		editEnds = snapshot;
+		editShape = Shape( route );
+		editSource = origin;
+		originalPaint = original;
+		editPaint = original;
+		EditFrom = origin;
+		EditOutput = end.OtherPort;
+		EditTo = target;
+		EditInput = input;
+		targetSnapshot = snapshot;
+		priorVisible = VisibleCable;
+		priorWidth = CableWidth;
+		VisibleCable = route?.Visible ?? false;
+		CableWidth = route?.Width ?? 0.2f;
+		if ( route is not null )
+		{
+			for ( int i = route.Points.Count - 1; i >= 0; i-- )
+			{
+				var point = route.Points[i];
+				if ( !point.Fixed && (!point.Anchor.IsValid() || point.Anchor.IsDestroyed) ) continue;
+				anchors.Add( point.Fixed ? null : point.Anchor );
+				bends.Add( point.Offset );
+			}
+		}
+		return true;
+	}
+
+	bool Available( CircuitComponent part ) => part.IsValid() && part.Active && part.Scene == Scene && !part.GameObject.IsDestroyed;
+
+	bool DraftLive() => Available( pendingPart ) && Available( editSource ) && Available( EditFrom ) && Available( EditTo );
+
+	public bool PickEndpoint( bool source )
+	{
+		if ( !Editing || !DraftLive() ) return false;
+		PickingEndpoint = true;
+		PickingSource = source;
+		return true;
+	}
+
+	public bool AcceptsEndpoint( CircuitComponent part, CircuitPort port )
+	{
+		if ( !PickingEndpoint || port is null || port.IsInput == PickingSource || !Available( part ) || !DraftLive() ) return false;
+		if ( PickingSource )
+			return part != EditTo && part.Ports.FindOutput( port.Id ) == port &&
+				CircuitPort.Compatible( port, EditTo.Ports.FindInput( EditInput ) );
+		return part != EditFrom && part.Ports.FindInput( port.Id ) == port &&
+			((part == pendingPart && port.Id == pendingPort.Id) || !part.IsWired( port.Id )) &&
+			CircuitPort.Compatible( EditFrom.Ports.FindOutput( EditOutput ), port );
+	}
+
+	public bool SetEndpoint( CircuitComponent part, CircuitPort port )
+	{
+		if ( !AcceptsEndpoint( part, port ) ) return false;
+		if ( PickingSource )
+		{
+			EditFrom = part;
+			EditOutput = port.Id;
+		}
+		else
+		{
+			EditTo = part;
+			EditInput = port.Id;
+			targetSnapshot = part == pendingPart ? editEnds : CircuitCableView.Snapshot( part );
+		}
+		PickingEndpoint = false;
+		PickingSource = false;
+		return true;
+	}
+
+	public void SaveRoute()
+	{
+		if ( !Editing ) return;
+		try
+		{
+			if ( !DraftLive() || !PendingLive() ) return;
+			DropLost();
+			bends.Reverse();
+			anchors.Reverse();
+			Rewire( pendingPart, EditFrom, EditTo,
+				new string[] { pendingPort.Id, editEnds, editShape, EditOutput, EditInput, targetSnapshot },
+				++undoGroup, originalPaint, editPaint, VisibleCable, CableWidth, anchors.ToArray(), bends.ToArray() );
+		}
+		finally
+		{
+			ClearPending();
+		}
+	}
+
+	bool Editable( GameObject go ) => go.IsValid() && !go.IsDestroyed && go.Scene == Scene && go.Active &&
+		!go.GetComponentInParent<Player>().IsValid() && !go.Root.Tags.Has( "player" ) &&
+		CanTarget( go ) && OwnableExtensions.HasAccess( go, Rpc.Caller );
+
+	[Rpc.Host( NetFlags.OwnerOnly )]
+	public void Rewire( Component original, Component from, Component to, string[] receipt,
+		int group, int oldPaint, int newPaint, bool visible, float width, GameObject[] objects, Vector3[] offsets )
+	{
+		if ( Rpc.Caller is null || !FireToolAction( ToolInput.Primary ) ) return;
+		if ( original is not CircuitComponent old || from is not CircuitComponent source || to is not CircuitComponent target ||
+			!Available( old ) || !Available( source ) || !Available( target ) || receipt is null || receipt.Length != 6 ||
+			string.IsNullOrEmpty( receipt[0] ) || string.IsNullOrEmpty( receipt[3] ) || string.IsNullOrEmpty( receipt[4] ) ||
+			oldPaint < 0 || oldPaint > 9 )
+		{
+			CircuitFixedNotice.Send( Rpc.Caller, "circuit.refuse.stale_preview" );
+			return;
+		}
+		var wire = old.WireInto( receipt[0] );
+		if ( wire is null || !wire.IsLive || !Available( wire.Source as CircuitComponent ) )
+		{
+			CircuitFixedNotice.Send( Rpc.Caller, "circuit.refuse.stale_preview" );
+			return;
+		}
+		if ( !Editable( old.GameObject ) || !Editable( wire.Source.GameObject ) ||
+			!Editable( source.GameObject ) || !Editable( target.GameObject ) )
+		{
+			CircuitRefuse.Send( Rpc.Caller, "circuit.refuse.not_yours" );
+			return;
+		}
+		var route = CheckedRoute( objects, offsets, visible, width, newPaint );
+		if ( route is null )
+		{
+			CircuitFixedNotice.Send( Rpc.Caller, "circuit.refuse.stale_preview" );
+			return;
+		}
+		var result = CircuitHost.Hooks().Rewire?.Invoke( new CircuitRewireRequest
+		{
+			Caller = Rpc.Caller, OriginalTarget = old, OriginalInput = receipt[0],
+			Snapshot = receipt[1], Shape = receipt[2], OriginalPaint = oldPaint,
+			Source = source, Output = receipt[3], Target = target, Input = receipt[4],
+			TargetSnapshot = receipt[5], Path = route, Group = group
+		} );
+		if ( result is null || !result.Ok )
+		{
+			CircuitFixedNotice.Send( Rpc.Caller, result?.Reason ?? "circuit.refuse.unavailable" );
+			return;
+		}
+		if ( result.New && result.Object.IsValid() ) AddUndoObject( result.Object, "#circuit.undo.wire", group );
+		FirePostToolAction( ToolInput.Primary );
+	}
+
+	public void UndoBend() => RemoveBend( bends.Count - 1 );
+
+	public void MoveBend( int index ) => MovingBend = index >= 0 && index < bends.Count && MovingBend != index ? index : -1;
+
+	public void RemoveBend( int index )
+	{
+		if ( index < 0 || index >= bends.Count ) return;
+		bends.RemoveAt( index );
+		anchors.RemoveAt( index );
+		MovingBend = -1;
+	}
+
+	void DropLost()
+	{
+		var moving = MovingBend;
+		for ( int i = anchors.Count - 1; i >= 0; i-- )
+		{
+			if ( anchors[i] is null || (anchors[i].IsValid() && !anchors[i].IsDestroyed) ) continue;
+			RemoveBend( i );
+			if ( i == moving ) moving = -1;
+			else if ( i < moving ) moving--;
+		}
+		MovingBend = moving;
+	}
+
+	public Vector3 RoutePoint( int index ) => anchors[index].IsValid()
+		? anchors[index].WorldTransform.PointToWorld( bends[index] ) : bends[index];
+
+	void AddBend()
+	{
+		var point = TraceSelect();
+		if ( !Connecting || !point.IsValid() || point.IsPlayer ) return;
+		PlaceBend( ToolMode.IsWorldObject( point.GameObject ) ? null : point.GameObject, point.WorldPosition() );
+	}
+
+	public bool PlaceBend( GameObject go, Vector3 at )
+	{
+		if ( !Connecting || !pendingPart.IsValid() || (Editing && !DraftLive()) || !CircuitPlacement.IsFinite( at ) ) return false;
+		var replacing = MovingBend >= 0;
+		DropLost();
+		if ( replacing && MovingBend < 0 ) return false;
+		var index = MovingBend < 0 ? bends.Count : MovingBend;
+		if ( index >= 16 ) return false;
+		if ( SnapRoute )
+		{
+			var origin = index == 0 ? CircuitWireDrawer.Center( Editing ? EditTo.GameObject : pendingPart.GameObject ) : RoutePoint( index - 1 );
+			var delta = at - origin;
+			var x = Math.Abs( delta.x );
+			var y = Math.Abs( delta.y );
+			var z = Math.Abs( delta.z );
+			at = origin + (x >= y && x >= z ? new Vector3( delta.x, 0, 0 ) : y >= z ? new Vector3( 0, delta.y, 0 ) : new Vector3( 0, 0, delta.z ));
+		}
+		var offset = go.IsValid() ? go.WorldTransform.PointToLocal( at ) : at;
+		if ( !CircuitPlacement.IsFinite( offset ) || offset.Length > 65536 ) return false;
+		if ( MovingBend >= 0 ) { anchors[index] = go; bends[index] = offset; MovingBend = -1; }
+		else { anchors.Add( go ); bends.Add( offset ); }
+		return true;
+	}
+	int paint;
+
+	[Property, Hide, Title( "#circuit.setting.wire_paint" ), Range( 0, 9 ), Step( 1 )]
+	public int WirePaint { get => paint; set => paint = Math.Clamp( value, 0, 9 ); }
+
+	/// <summary>Show port names alongside the signal colours.</summary>
+	[Property, Hide, Title( "#circuit.setting.port_names" )]
 	public bool PortNames { get; set; } = true;
 
 	/// <summary>
-	/// The description shown in the tool picker.
+	/// The description of the equipped tool.
 	/// </summary>
-	public override string Description => "#circuit.tool.wire.description";
+	public override string Description =>
+		actionCaptions?.For( this, "#circuit.tool.wire.description" ) ?? "#circuit.tool.wire.description";
 
 	/// <summary>
 	/// The part under the crosshair, or null.
 	/// </summary>
 	public CircuitComponent Aimed => markerPart.IsValid() ? markerPart : null;
+
+	[Property, Hide, Title( "#circuit.setting.follow" )]
+	public bool FollowAim { get; set; } = true;
+	CircuitComponent pinned;
+	public CircuitComponent Pinned => Available( pinned ) ? pinned : null;
+	public CircuitComponent Shown => Aimed ?? Pinned;
+	public CircuitComponent SheetPart => FollowAim ? Shown : Pinned;
+
+	public static string PinHint( CircuitComponent hovered, CircuitComponent pinned )
+	{
+		if ( !hovered.IsValid() ) return null;
+		return hovered == pinned ? "#circuit.hint.unpin" : "#circuit.hint.pin";
+	}
+
+	public void TogglePin() => pinned = Aimed == Pinned ? null : Aimed;
+	public void Unpin() => pinned = null;
 
 	/// <summary>
 	/// The port under the crosshair, or null.
@@ -68,7 +564,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 	/// <summary>
 	/// Whether right-click would unwire the port under the crosshair now (it has wires).
 	/// </summary>
-	public bool UnwireReady => pickedMarker is not null && markerPart.IsValid() && CircuitWireEnds.Wired( markerPart.WireEnds, pickedMarker.Port.Id );
+	public bool UnwireReady => !Connecting && directPort && pickedMarker is not null && markerPart.IsValid() && CircuitWireEnds.Wired( markerPart.WireEnds, pickedMarker.Port.Id );
 
 	/// <summary>
 	/// The pane: the three steps of wiring with the current one marked, and the aimed part's
@@ -83,9 +579,9 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 	{
 		base.OnStart();
 
-		RegisterAction( ToolInput.Primary, () => PickHint( pendingPort is not null ), OnPrimary );
-		RegisterAction( ToolInput.Secondary, () => UnwireHint( UnwireReady ), OnUnwire );
-		RegisterAction( ToolInput.Reload, () => CancelHint( pendingPort is not null ), CancelWire );
+		RegisterAction( ToolInput.Primary, () => Editing ? (PickingEndpoint ? actionCaptions.For( this, PickHint( true ) ) : null) : Matching ? (!Batch.Source.IsValid() ? actionCaptions.For( this, "#circuit.batch.source" ) : Batch.Target.IsValid() ? actionCaptions.For( this, "#circuit.batch.review" ) : actionCaptions.For( this, "#circuit.batch.target" )) : actionCaptions.For( this, PickHint( Connecting ) ), OnPrimary );
+		RegisterAction( ToolInput.Secondary, () => Matching ? null : MovingBend >= 0 ? actionCaptions.For( this, "#circuit.route.move" ) : Connecting ? actionCaptions.For( this, "#circuit.hint.bend" ) : CanForget() ? actionCaptions.For( this, "#circuit.hint.forget_input" ) : UnwireHint( UnwireReady ), OnUnwire );
+		RegisterAction( ToolInput.Reload, () => CancelHint( pendingPort is not null || Batch.Source.IsValid() ), CancelWire );
 	}
 
 	/// <summary>
@@ -117,12 +613,13 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		for ( var i = 0; i < scratch.Count; i++ )
 		{
 			var end = scratch[i];
+			if ( !string.Equals( end.Port, portId, StringComparison.OrdinalIgnoreCase ) ) continue;
 			var name = PartName( end.OtherId );
 			var piece = input ? $"{end.Port} ← {name}/{end.OtherPort}" : $"{end.Port} → {name}/{end.OtherPort}";
-			text = i == 0 ? piece : text + ", " + piece;
+			text = text.Length == 0 ? piece : text + ", " + piece;
 		}
 
-		return text;
+		return text.Length == 0 ? null : text;
 	}
 
 	/// <summary>
@@ -151,7 +648,9 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		var player = Player;
 		if ( !player.IsValid() )
 		{
+			if ( watcher.Watching is not null ) ReleaseWatch();
 			Aim( default );
+			readout.Hide();
 			IsValidState = false;
 			return;
 		}
@@ -160,43 +659,170 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		// handles the toolgun's surface selection, including snapped points.
 		var ray = !IsProxy && InspectCursor.IsOpen ? InspectCursor.Ray : player.EyeTransform.ForwardRay;
 		var select = TraceSelect();
-		AimAtPorts( select.IsValid() ? select.GameObject.GetComponentInParent<CircuitComponent>() : null, ray );
+		if ( Connecting && !PendingLive() ) ClearPending();
+		if ( Editing && !DraftLive() ) ClearPending();
+		if ( pinned is not null && !Available( pinned ) ) Unpin();
+		var moving = Connecting && MovingBend >= 0;
+		if ( Connecting ) DropLost();
+		var lostMove = moving && MovingBend < 0;
+		var cycle = Active && !IsProxy && player.IsLocalPlayer && Input.Pressed( "ToolMenu" );
+		if ( cycle ) AimStack( player, ray, true );
+		else if ( select.IsValid() )
+		{
+			if ( select.IsPlayer ) Aim( default );
+			else
+			{
+				var part = select.GameObject.GetComponentInParent<CircuitComponent>();
+				// A selectable prop can be either the backing surface or a nearer blocker.
+				if ( !IsProxy && !part.IsValid() && markerPart.IsValid() ) AimVisibleBody( player, ray );
+				else if ( overlapFront.IsValid() && part == overlapFront ) AimStack( player, ray, false );
+				else if ( !KeepCards( part, ray, select.WorldPosition().Distance( ray.Position ) ) ) AimAtPorts( part, ray );
+			}
+		}
+		else if ( !IsProxy ) AimVisibleBody( player, ray );
+		else Aim( default );
 
-		if ( pendingPort is not null && !pendingPart.IsValid() ) ClearPending();
-
-		PaintMarkers();
-
-		var aim = pickedMarker?.Position ?? (select.IsValid() ? select.WorldPosition() : ray.Project( 128 ));
-		if ( pendingPort is not null ) DebugOverlay.Line( PendingPosition(), aim, CircuitLook.Accent );
+		var held = Active && !IsProxy && player.IsLocalPlayer && Connection.Local is not null;
+		if ( held )
+		{
+			CircuitWireRegistry.State().ToolUntil = Time.NowDouble + 0.08;
+			CircuitWireDrawer.DrawHeld( Scene );
+			if ( Pinned.IsValid() ) DebugOverlay.Sphere( new Sphere( Pinned.WorldPosition, 6 ), CircuitLook.Accent );
+			if ( Connecting )
+			{
+				var start = CircuitWireDrawer.Center( Editing ? EditTo.GameObject : pendingPart.GameObject );
+				var end = Editing ? CircuitWireDrawer.Center( EditFrom.GameObject ) : pickedMarker is not null && markerPart.IsValid()
+					? CircuitWireDrawer.Center( markerPart.GameObject )
+					: select.IsValid() ? select.WorldPosition() : ray.Project( 128 );
+				for ( int i = 0; i < bends.Count; i++ )
+				{
+					var next = RoutePoint( i );
+					CircuitWireLine.Draw( Scene, start, next, PreviewPaint );
+					start = next;
+				}
+				CircuitWireLine.Draw( Scene, start, end, PreviewPaint );
+			}
+		}
 
 		var cancel = markerPart == pendingPart && pickedMarker is not null && pickedMarker.Port == pendingPort;
-		IsValidState = pickedMarker is not null && (pendingPort is null || cancel || WouldConnect( pickedMarker.Port ));
+		IsValidState = Editing ? PickingEndpoint && WouldConnect( AimedPort ) : (Matching ? markerPart.IsValid() : pickedMarker is not null && (pendingPort is null || cancel || WouldConnect( pickedMarker.Port )));
 
-		if ( watcher.Due( markerPart, Time.NowDouble ) ) Watch( watcher.Watching );
+		if ( held && watcher.Due( SheetPart ?? Shown, Time.NowDouble ) ) Watch( watcher.Watching );
 
-		base.OnControl();
+		// Prune before drawing, but don't interpret this move click as a new bend.
+		if ( lostMove && !cycle )
+		{
+			lostMoveDuringDispatch = true;
+			try { base.OnControl(); }
+			finally { lostMoveDuringDispatch = false; }
+		}
+		else if ( !cycle ) base.OnControl();
+		// A disabled tool may be queried by a preview or test. Only an active tool owns cards.
+		if ( held && markerPart.IsValid() )
+		{
+			PaintMarkers();
+			readout.Draw( markers, PortNames, pickedMarker?.Port, layout );
+		}
+		else readout.Hide();
+	}
+
+	// Some spawned bodies have a collider but no native selection point. Only the
+	// first physical hit counts. Never filter for Circuit objects through blockers.
+	public void AimVisibleBody( Player player, Ray ray )
+	{
+		var eye = player.EyeTransform.Position;
+		var trace = Scene.Trace.Ray( ray.Position, ray.Project( 1024f ) )
+			.IgnoreGameObjectHierarchy( player.GameObject ).Run();
+		var body = trace.Hit ? trace.GameObject : null;
+		if ( body.IsValid() && (body.Root.Tags.Has( "player" ) || body.GetComponentInParent<Player>().IsValid()) )
+		{
+			Aim( default );
+			return;
+		}
+
+		var hit = body.IsValid() ? body.GetComponentInParent<CircuitComponent>() : null;
+		if ( overlapFront.IsValid() && hit == overlapFront ) AimStack( player, ray, false );
+		else if ( !KeepCards( hit, ray, trace.Distance ) ) AimAtPorts( hit, ray );
+		if ( !markerPart.IsValid() ) return;
+
+		// A floating port may be in front of a wall. Drop a remembered part if
+		// a nearer surface now covers the port or if the player moved out of range.
+		var depth = hit.IsValid() ? 0f : layout.Reach( ray );
+		var point = hit.IsValid() ? trace.EndPosition : depth > 0f ? ray.Project( depth ) : markerPart.WorldPosition;
+		if ( eye.Distance( point ) > 1024f || (!hit.IsValid() && eye.Distance( markerPart.WorldPosition ) > 1024f) ||
+			(!hit.IsValid() && trace.Hit && trace.Distance < Vector3.Dot( point - ray.Position, ray.Forward )) )
+		{
+			Aim( default );
+			return;
+		}
+
+		// An inspect cursor can originate away from the eyes. Require a clear
+		// sight line from the player, including when retaining floating markers.
+		if ( hit.IsValid() && ray.Position == eye ) return;
+		var sight = Scene.Trace.Ray( eye, point ).IgnoreGameObjectHierarchy( player.GameObject ).Run();
+		if ( sight.Hit && (!sight.GameObject.IsValid() || sight.GameObject.GetComponentInParent<CircuitComponent>() != markerPart) )
+			Aim( default );
 	}
 
 	/// <summary>
 	/// Keep the part while the crosshair moves off its body to a floating port.
-	/// A direct hit on another part always switches the selection.
+	/// The caller resolves foreground cards before passing a direct hit.
 	/// </summary>
 	public void AimAtPorts( CircuitComponent hit, Ray ray )
 	{
+		overCards = false;
 		if ( hit.IsValid() || !markerPart.IsValid() ) SetAimed( hit );
-		else
+		if ( !markerPart.IsValid() )
 		{
-			SetAimed( markerPart );
-			var offset = markerPart.WorldPosition - ray.Position;
+			pickedMarker = null;
+			directPort = false;
+			return;
+		}
+		var view = Game.ActiveScene?.Camera;
+		var up = view.IsValid() ? view.WorldRotation.Up : Vector3.Up;
+		var centre = CircuitWireDrawer.Center( markerPart.GameObject );
+		var height = HalfExtent( markerPart );
+		layout.Place( markers, centre, height, ray.Position, up );
+		if ( !hit.IsValid() && layout.Reach( ray ) <= 0f )
+		{
+			var offset = centre - ray.Position;
 			var along = Vector3.Dot( offset, ray.Forward );
 			var gap = offset - ray.Forward * along;
-			var radius = HalfExtent( markerPart ) + CircuitPortPick.RowLift + CircuitPortPick.RowHeight;
-			foreach ( var marker in markers ) radius = Math.Max( radius, marker.Position.Distance( markerPart.WorldPosition ) );
+			var radius = height + CircuitPortPick.RowLift + CircuitPortPick.RowHeight;
+			foreach ( var marker in markers ) radius = Math.Max( radius, marker.Position.Distance( centre ) );
 			if ( along <= 0 || gap.Length > radius + CircuitPortPick.MinTolerance + along * CircuitPortPick.ToleranceSlope )
 				SetAimed( null );
 		}
 
-		pickedMarker = CircuitPortPick.Pick( markers, ray );
+		pickedMarker = layout.Pick( markers, ray );
+		overCards = markerPart.IsValid() && layout.CardDepth( ray ) > 0f;
+		directPort = pickedMarker is not null;
+		if ( !directPort && !overCards && hit.IsValid() ) pickedMarker = BodyPort();
+	}
+
+	// A deliberate marker hit always wins. A body click starts at a single output
+	// (or a lone input on an input-only device). Never guess between destinations.
+	CircuitPortMarker BodyPort()
+	{
+		if ( !Editing && pendingPort is not null && markerPart == pendingPart )
+		{
+			for ( var i = 0; i < markers.Count; i++ )
+				if ( markers[i].Port == pendingPort ) return markers[i];
+			return null;
+		}
+		CircuitPortMarker choice = null;
+		for ( var i = 0; i < markers.Count; i++ )
+		{
+			var marker = markers[i];
+			if ( pendingPort is not null )
+			{
+				if ( !WouldConnect( marker.Port ) ) continue;
+			}
+			else if ( marker.Port.IsInput && markers.Count > 1 ) continue;
+			if ( choice is not null ) return null;
+			choice = marker;
+		}
+		return choice;
 	}
 
 	/// <summary>
@@ -205,9 +831,28 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 	/// </summary>
 	public void Aim( SelectionPoint point )
 	{
+		overCards = false;
+		overlapFront = null;
+		directPort = false;
 		SetAimed( point.IsValid() ? point.GameObject.GetComponentInParent<CircuitComponent>() : null );
 		pickedMarker = null;
 	}
+
+	// A sheet click and a world click share the same draft and the same commit RPC.
+	// PressPort retains its narrower return value (true only for a completed wire).
+	public bool SelectPort( CircuitComponent part, CircuitPort port )
+	{
+		if ( Matching || port is null || !Available( part ) ) return false;
+		if ( Editing ) return SetEndpoint( part, port );
+		if ( (port.IsInput ? part.Ports.FindInput( port.Id ) : part.Ports.FindOutput( port.Id )) != port ) return false;
+		if ( Connecting && !PendingLive() ) { ClearPending(); return false; }
+		var first = !Connecting;
+		var cancel = part == pendingPart && port == pendingPort;
+		return PressPort( part, port ) || first || cancel;
+	}
+
+	bool PendingLive() => Available( pendingPart ) && pendingPort is not null &&
+		(pendingPort.IsInput ? pendingPart.Ports.FindInput( pendingPort.Id ) : pendingPart.Ports.FindOutput( pendingPort.Id )) == pendingPort;
 
 	/// <summary>
 	/// A primary click on a port: starts a wire from it, completes the wire into it (output first
@@ -217,13 +862,13 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 	/// </summary>
 	public bool PressPort( CircuitComponent part, CircuitPort port )
 	{
+		if ( Editing ) { SetEndpoint( part, port ); return false; }
 		if ( !part.IsValid() || port is null ) return false;
 
 		if ( pendingPort is null )
 		{
 			pendingPart = part;
 			pendingPort = port;
-			CircuitPortPick.Build( pendingPart.Ports, pendingMarkers );
 			return false;
 		}
 
@@ -259,14 +904,21 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		var input = target.Ports.FindInput( inputId );
 		if ( output is null || input is null ) return false;
 
-		if ( !CircuitTypes.Compatible( output.Type, input.Type ) )
+		if ( !CircuitPort.Compatible( output, input ) )
 		{
 			CircuitNotice.Show( "circuit.refuse.type_mismatch" );
 			return false;
 		}
 
 		undoGroup++;
-		Link( source, outputId, target, inputId, undoGroup );
+		DropLost();
+		if ( VisibleCable || bends.Count != 0 )
+		{
+			if ( pendingPort.IsInput ) { anchors.Reverse(); bends.Reverse(); }
+			LinkPath( source, outputId, target, inputId, undoGroup, WirePaint, VisibleCable, CableWidth, anchors.ToArray(), bends.ToArray() );
+		}
+		else if ( WirePaint == 0 ) Link( source, outputId, target, inputId, undoGroup );
+		else LinkPainted( source, outputId, target, inputId, undoGroup, WirePaint );
 		ClearPending();
 		return true;
 	}
@@ -274,14 +926,33 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 	/// <summary>
 	/// Drops a wire being made. Nothing was sent, so nothing needs undoing.
 	/// </summary>
-	public void CancelWire() => ClearPending();
+	public void CancelWire() { Batch.Clear(); ClearPending(); }
 
 	// The pending wire and its markers go together.
 	void ClearPending()
 	{
+		if ( Editing )
+		{
+			VisibleCable = priorVisible;
+			CableWidth = priorWidth;
+		}
 		pendingPart = null;
 		pendingPort = null;
-		pendingMarkers.Clear();
+		editShape = null;
+		editEnds = null;
+		editSource = null;
+		targetSnapshot = null;
+		EditFrom = null;
+		EditTo = null;
+		EditOutput = null;
+		EditInput = null;
+		PickingEndpoint = false;
+		PickingSource = false;
+		originalPaint = 0;
+		editPaint = 0;
+		MovingBend = -1;
+		anchors.Clear();
+		bends.Clear();
 	}
 
 	/// <summary>
@@ -291,25 +962,24 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 	public bool WouldConnect( CircuitPort port )
 	{
 		if ( pendingPort is null || port is null ) return false;
+		if ( Editing ) return AcceptsEndpoint( markerPart, port );
 		if ( port.IsInput == pendingPort.IsInput ) return false;
 
 		var output = pendingPort.IsInput ? port : pendingPort;
 		var input = pendingPort.IsInput ? pendingPort : port;
-		return CircuitTypes.Compatible( output.Type, input.Type );
+		return CircuitPort.Compatible( output, input );
 	}
 
 	void SetAimed( CircuitComponent component )
 	{
 		var part = component.IsValid() ? component : null;
-		if ( part == markerPart )
-		{
-			if ( part is not null ) CircuitPortPick.Place( markers, part.WorldPosition, part.WorldRotation, HalfExtent( part ) );
-			return;
-		}
-
+		var slots = part is CircuitMultiGate gate ? gate.Slots : 0;
+		if ( part == markerPart && lastSlots == slots ) return;
+		lastSlots = slots;
+		if ( part != markerPart ) overlapFront = null;
 		markerPart = part;
-		CircuitPortPick.Build( part?.Ports, markers );
-		if ( part is not null ) CircuitPortPick.Place( markers, part.WorldPosition, part.WorldRotation, HalfExtent( part ) );
+		lastEnds = null;
+		CircuitPortPick.BuildCards( part, markers );
 	}
 
 	void PaintMarkers()
@@ -320,13 +990,13 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		for ( var i = 0; i < markers.Count; i++ )
 		{
 			var marker = markers[i];
-			marker.Wired = CircuitWireEnds.Wired( ends, marker.Port.Id );
+			if ( ends != lastEnds ) marker.Wired = CircuitWireEnds.Wired( ends, marker.Port.Id );
 
 			if ( pendingPort is null )
 			{
 				marker.Colour = CircuitPortPick.SignalColour( marker.Port.Type );
 			}
-			else if ( markerPart == pendingPart && marker.Port == pendingPort )
+			else if ( !Editing && markerPart == pendingPart && marker.Port == pendingPort )
 			{
 				marker.Colour = CircuitLook.Accent;
 			}
@@ -335,22 +1005,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 				marker.Colour = WouldConnect( marker.Port ) ? CircuitPortMarkers.Glow : CircuitPortMarkers.Dimmed;
 			}
 		}
-	}
-
-	// Where the wire being made starts: the port's marker position right now (its part may be
-	// anywhere — the player looks at the other end while the wire follows both). The pending
-	// markers were laid out when the wire started; Place only refreshes their positions.
-	Vector3 PendingPosition()
-	{
-		if ( !pendingPart.IsValid() || pendingPort is null ) return Vector3.Zero;
-
-		CircuitPortPick.Place( pendingMarkers, pendingPart.WorldPosition, pendingPart.WorldRotation, HalfExtent( pendingPart ) );
-		for ( var i = 0; i < pendingMarkers.Count; i++ )
-		{
-			if ( pendingMarkers[i].Port == pendingPort ) return pendingMarkers[i].Position;
-		}
-
-		return pendingPart.WorldPosition;
+		lastEnds = ends;
 	}
 
 	// Marker rows sit above the rendered part, including non-box models.
@@ -364,15 +1019,41 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 
 	void OnPrimary()
 	{
+		if ( Editing ) { SelectPort( Aimed, AimedPort ); return; }
+		if ( Matching )
+		{
+			if ( !markerPart.IsValid() ) return;
+			if ( !Batch.Source.IsValid() ) { Batch.Clear(); Batch.Source = markerPart; }
+			else Batch.AddTarget( markerPart );
+			return;
+		}
 		if ( pickedMarker is null || !markerPart.IsValid() ) return;
-		if ( PressPort( markerPart, pickedMarker.Port ) ) ShootEffects( TraceSelect() );
+		var finishing = Connecting && pendingPort.IsInput != pickedMarker.Port.IsInput;
+		if ( !SelectPort( markerPart, pickedMarker.Port ) || !finishing || Connecting ) return;
+		var point = TraceSelect();
+		if ( point.IsValid() && !point.IsPlayer && point.GameObject.GetComponentInParent<CircuitComponent>() == markerPart )
+			ShootEffects( point );
+	}
+
+	bool CanForget() => !Connecting && directPort && pickedMarker is not null && markerPart.IsValid()
+		&& markerPart is CircuitMultiGate gate && gate.CanForget( pickedMarker.Port.Id );
+
+	[Rpc.Host( NetFlags.OwnerOnly )]
+	public void ForgetInput( Component target, string input )
+	{
+		if ( target is not CircuitMultiGate gate || !gate.IsValid() || !CanTarget( gate.GameObject ) ||
+			!FireToolAction( ToolInput.Secondary ) ) return;
+		if ( gate.Forget( input ) ) FirePostToolAction( ToolInput.Secondary );
 	}
 
 	void OnUnwire()
 	{
-		if ( pickedMarker is null || !markerPart.IsValid() ) return;
+		if ( Matching || lostMoveDuringDispatch ) return;
+		if ( Connecting ) { if ( !overCards ) AddBend(); return; }
+		if ( !directPort || pickedMarker is null || !markerPart.IsValid() ) return;
 
-		if ( pickedMarker.Port.IsInput ) Unlink( markerPart, pickedMarker.Port.Id );
+		if ( CanForget() ) ForgetInput( markerPart, pickedMarker.Port.Id );
+		else if ( pickedMarker.Port.IsInput ) Unlink( markerPart, pickedMarker.Port.Id );
 		else Unwire( markerPart, pickedMarker.Port.Id );
 	}
 
@@ -383,12 +1064,13 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 	{
 		get
 		{
-			if ( !markerPart.IsValid() && pendingPort is null ) return null;
+			var shown = SheetPart ?? Shown;
+			if ( !shown.IsValid() && pendingPort is null ) return null;
 
-			var listing = markerPart.IsValid() && pickedMarker is not null
+			var listing = shown.IsValid() && shown == markerPart && pickedMarker is not null
 				? Listing( markerPart.WireEnds ?? "", pickedMarker.Port.Id, pickedMarker.Port.IsInput, listingScratch )
 				: null;
-			return new ToolStatus( listing, null, markerPart.IsValid() ? markerPart.Readout : null );
+			return new ToolStatus( listing, null, shown.IsValid() ? shown.Readout : null );
 		}
 	}
 
@@ -399,6 +1081,40 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 	/// </summary>
 	[Rpc.Host( NetFlags.OwnerOnly )]
 	public void Link( Component source, string output, Component target, string input, int group )
+	{
+		CommitLink( source, output, target, input, group, 0 );
+	}
+
+	[Rpc.Host( NetFlags.OwnerOnly )]
+	public void LinkPainted( Component source, string output, Component target, string input, int group, int paint )
+	{
+		CommitLink( source, output, target, input, group, paint );
+	}
+
+	[Rpc.Host( NetFlags.OwnerOnly )]
+	public void LinkPath( Component source, string output, Component target, string input, int group, int paint, bool visible, float width, GameObject[] objects, Vector3[] offsets )
+	{
+		var route = CheckedRoute( objects, offsets, visible, width, paint );
+		if ( route is null ) return;
+		CommitLink( source, output, target, input, group, paint, route );
+	}
+
+	CircuitRoute CheckedRoute( GameObject[] objects, Vector3[] offsets, bool visible, float width, int paint )
+	{
+		if ( Rpc.Caller is null || objects is null || offsets is null || offsets.Length != objects.Length || offsets.Length > 16 ||
+			!float.IsFinite( width ) || width < 0.05f || width > 0.8f || paint < 0 || paint > 9 ) return null;
+		var route = new CircuitRoute { Paint = paint, Visible = visible, Width = width };
+		for ( int i = 0; i < offsets.Length; i++ )
+		{
+			var anchor = objects[i];
+			if ( !CircuitPlacement.IsFinite( offsets[i] ) || offsets[i].Length > 65536 ) return null;
+			if ( anchor is not null && (!Editable( anchor ) || !CircuitPlacement.IsFinite( anchor.WorldTransform.PointToWorld( offsets[i] ) )) ) return null;
+			route.Points.Add( new CircuitBend { Anchor = anchor, Fixed = anchor is null, Offset = offsets[i] } );
+		}
+		return route;
+	}
+
+	void CommitLink( Component source, string output, Component target, string input, int group, int paint, CircuitRoute route = null )
 	{
 		if ( !FireToolAction( ToolInput.Primary ) ) return;
 
@@ -416,10 +1132,10 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		}
 
 		var link = CircuitHost.Hooks().Link;
-		var result = link is null ? CircuitHostResult.Refuse( "circuit.refuse.unavailable" ) : link( new CircuitLinkRequest { Caller = caller, Source = from, Output = output, Target = to, Input = input, Group = group } );
+		var result = link is null ? CircuitHostResult.Refuse( "circuit.refuse.unavailable" ) : link( new CircuitLinkRequest { Caller = caller, Source = from, Output = output, Target = to, Input = input, Group = group, WirePaint = paint, Path = route } );
 		if ( !result.Ok )
 		{
-			CircuitRefuse.Send( caller, result.Reason );
+			CircuitFixedNotice.Send( caller, result.Reason );
 			return;
 		}
 
@@ -455,7 +1171,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		var reason = unlink is null ? "circuit.refuse.unavailable" : unlink( caller, to, input );
 		if ( reason is not null )
 		{
-			CircuitRefuse.Send( caller, reason );
+			CircuitFixedNotice.Send( caller, reason );
 			return;
 		}
 
@@ -488,7 +1204,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		var reason = unwire is null ? "circuit.refuse.unavailable" : unwire( caller, from, output );
 		if ( reason is not null )
 		{
-			CircuitRefuse.Send( caller, reason );
+			CircuitFixedNotice.Send( caller, reason );
 			return;
 		}
 
@@ -505,20 +1221,21 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		CircuitHost.Hooks().Watch?.Invoke( Rpc.Caller, target as CircuitComponent );
 	}
 
-	protected override void OnEnabled()
+	void ReleaseWatch()
 	{
-		base.OnEnabled();
-
-		if ( !IsProxy ) CircuitWirePrefs.State().ToolsOut++;
+		if ( watcher.Watching is not null && !IsProxy ) Watch( null );
+		watcher.Forget();
 	}
 
 	protected override void OnDisabled()
 	{
-		if ( !IsProxy && CircuitWirePrefs.State().ToolsOut > 0 ) CircuitWirePrefs.State().ToolsOut--;
-		if ( watcher.Watching is not null && !IsProxy ) Watch( null );
-		watcher.Forget();
+		actionCaptions.Release();
+		ReleaseWatch();
+		Unpin();
+		Batch.Clear();
+		readout.Close();
 		ClearPending();
-		SetAimed( null );
+		Aim( default );
 
 		base.OnDisabled();
 	}

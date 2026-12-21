@@ -59,6 +59,8 @@ public sealed class CircuitComponentLimits
 	/// sphere, so a big sphere on a busy map is costly). 0 or less: MaxRange.
 	/// </summary>
 	public float FinderMaxRange { get; set; } = 2048;
+	public bool AllowHiddenPlayers { get; set; }
+	public bool AllowHiddenProps { get; set; }
 
 	/// <summary>
 	/// How many times per second a ranger traces its beam; its outputs keep the last trace in
@@ -137,6 +139,8 @@ public sealed class CircuitComponentLimits
 		SoundsPerPlayerPerSecond = fresh.SoundsPerPlayerPerSecond;
 		FinderScansPerSecond = fresh.FinderScansPerSecond;
 		FinderMaxRange = fresh.FinderMaxRange;
+		AllowHiddenPlayers = false;
+		AllowHiddenProps = false;
 		RangerTracesPerSecond = fresh.RangerTracesPerSecond;
 		SocketScansPerSecond = fresh.SocketScansPerSecond;
 		PhysicsQueriesPerTick = fresh.PhysicsQueriesPerTick;

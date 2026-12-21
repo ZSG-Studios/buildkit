@@ -3,13 +3,17 @@
 // Startup code below plugs the host side of Circuit into CircuitHost's hooks.
 //
 
-var adapter = new CircuitServerAdapter();
+var adapter = CircuitServerAdapter.Instance;
+CircuitHost.Hooks().CanBuild = adapter.CheckBuild;
 CircuitHost.Hooks().Attach = adapter.Attach;
 CircuitHost.Hooks().Detach = adapter.Detach;
 CircuitHost.Hooks().OutputChanged = adapter.OutputChanged;
 CircuitHost.Hooks().InputChanged = adapter.InputChanged;
 CircuitHost.Hooks().Tick = adapter.Tick;
+CircuitHost.Hooks().Edit = adapter.Edit;
+CircuitHost.Hooks().Batch = adapter.Batch;
 CircuitHost.Hooks().Link = adapter.Link;
+CircuitHost.Hooks().Rewire = adapter.Rewire;
 CircuitHost.Hooks().Unlink = adapter.Unlink;
 CircuitHost.Hooks().Unwire = adapter.Unwire;
 CircuitHost.Hooks().Sound = adapter.Sound;
@@ -27,12 +31,35 @@ CircuitHost.Hooks().Thinking = adapter.Thinking;
 /// <summary>Keep host callbacks bound to named instance methods across script reloads.</summary>
 public sealed class CircuitServerAdapter
 {
+	public static readonly CircuitServerAdapter Instance = new();
+	System.Func<Component, bool> passive;
+
+	/// <summary>Optional consumer proof for a known non-signal component on a build.</summary>
+	public static void InstallPassive( System.Func<Component, bool> check ) => Instance.passive = check;
+
+	public static bool Passive( Component item )
+	{
+		var check = Instance.passive;
+		if ( check is null ) return false;
+		try { return check( item ); }
+		catch ( Exception ) { return false; }
+	}
+
+	public bool CheckBuild( Connection caller, GameObject target ) => CanBuild( caller, target );
+
+	public static bool CanBuild( Connection caller, GameObject target )
+		=> caller is not null && target.IsValid() && !target.IsDestroyed &&
+			OwnableExtensions.HasAccess( target, caller ) && CircuitBuildGuard.Allows( caller, target, false );
+
 	public void Attach( CircuitComponent component ) => CircuitSystem.Attach( component );
 	public void Detach( CircuitComponent component ) => CircuitSystem.Detach( component );
 	public void OutputChanged( CircuitComponent source, CircuitPort port ) => CircuitSystem.OutputChanged( source, port );
 	public void InputChanged( CircuitComponent component ) => CircuitSystem.InputChanged( component );
 	public void Tick() => CircuitSystem.TickIfDue();
+	public string Edit( CircuitEditRequest request ) => CircuitEdit.Apply( request );
+	public CircuitHostResult Batch( CircuitLinkRequest request ) => CircuitWiring.Batch( request );
 	public CircuitHostResult Link( CircuitLinkRequest request ) => CircuitLimits.Link( request );
+	public CircuitHostResult Rewire( CircuitRewireRequest request ) => CircuitWiring.Rewire( request );
 	public string Unlink( Connection caller, CircuitComponent target, string input ) => CircuitLimits.Unlink( caller, target, input );
 	public string Unwire( Connection caller, CircuitComponent source, string output ) => CircuitLimits.Unwire( caller, source, output );
 	public bool Sound( CircuitComponent component, double now ) => CircuitLimits.CheckSound( component, now );

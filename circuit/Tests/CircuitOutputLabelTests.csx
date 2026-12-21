@@ -1,4 +1,4 @@
-/// <summary>Checks the positions of pooled name labels on placed Circuit outputs.</summary>
+/// <summary>Check real on-body instrument readouts and retirement of pooled text.</summary>
 public static class CircuitOutputLabelTests
 {
 	public static string Run()
@@ -6,22 +6,65 @@ public static class CircuitOutputLabelTests
 		var check = new CircuitCheck();
 		var scene = Game.ActiveScene;
 		var camera = scene?.Camera;
-		if ( !camera.IsValid() ) return "A playing harness camera is required";
+		if ( !camera.IsValid() ) return "A playing camera is required";
 
 		var rig = new CircuitTestRig();
 		var pool = CircuitLookPanels.Ensure( scene );
 		var view = camera.WorldRotation;
 		var centre = camera.WorldPosition + view.Forward * 120f + view.Up * 20f;
-		var face = Rotation.LookAt( -view.Forward, view.Up );
+		var face = Rotation.LookAt( -view.Forward, view.Up ) * new Angles( 0, 0, 24 ).ToRotation();
 		try
 		{
-			var lamp = Place( check, rig, "display.lamp", centre - view.Right * 40f, face );
-			var indicator = Place( check, rig, "display.indicator", centre + view.Right * 40f, face );
-			var gate = Place( check, rig, "gate.add", centre, face );
+			var hydraulic = Place( check, rig, "physics.hydraulic", centre, face );
+			if ( !hydraulic.IsValid() ) return check.Result();
+			hydraulic.GetComponent<CircuitComponent>().RunEvaluate();
 			Refresh( pool );
-			CheckAbove( check, pool, lamp, "display.lamp" );
-			CheckAbove( check, pool, indicator, "display.indicator" );
-			CheckGateTurnover( check, pool, gate, view.Forward );
+			var idle = CheckReadout( check, pool, hydraulic, "IDLE", 1.52f, 1.04f );
+			if ( !idle.IsValid() ) return check.Result();
+			check.True( idle.TextScope.Outline.Enabled && idle.TextScope.Outline.Color == Color.Black, "hydraulic ink has a dark outline" );
+			check.Near( 1f, idle.TextScope.Outline.Size, 0.01f, "hydraulic outline width" );
+			var idleHolder = idle.GameObject;
+			var away = view.Forward * (CircuitLookPanels.Distance + 100f);
+			hydraulic.WorldPosition += away;
+			pool.Refresh();
+			check.True( pool.TextFor( hydraulic ) is null && !idleHolder.Active, "out-of-range hydraulic immediately retires its readout" );
+
+			var root = Place( check, rig, "input.constant", centre - view.Right * 25f, face );
+			if ( !root.IsValid() ) return check.Result();
+			var constant = root.GetComponent<CircuitConstant>();
+			constant.Value = 42;
+			constant.RunEvaluate();
+			Refresh( pool );
+			var model = root.GetComponent<ModelRenderer>()?.Model;
+			if ( model is null || model.IsError ) return check.Result();
+			var bounds = model.Bounds;
+			var width = bounds.Size.y - 2.48f;
+			var height = bounds.Size.z * 0.34f;
+			var reading = CheckReadout( check, pool, root, "42", width, height );
+			check.True( reading.IsValid() && reading == idle && !reading.TextScope.Outline.Enabled,
+				"the reused renderer clears the previous outline" );
+			if ( reading.IsValid() )
+				check.Equal( new Color( 0.52f, 1f, 0.71f ), reading.TextScope.TextColor, "constant uses the instrument ink" );
+			constant.Value = -56;
+			constant.RunEvaluate();
+			Refresh( pool );
+			check.True( CheckReadout( check, pool, root, "-56", width, height ) == reading, "live value updates the same fitted slot" );
+			var count = pool.GameObject.Children.Count();
+
+			var near = root.WorldPosition;
+			root.WorldPosition += away;
+			pool.Refresh();
+			check.True( pool.TextFor( root ) is null && (!reading.IsValid() || !reading.GameObject.Active), "leaving range immediately removes the old ink" );
+			root.WorldPosition = near;
+			Refresh( pool );
+			check.True( CheckReadout( check, pool, root, "-56", width, height ).IsValid(), "returning restores ink at the original face" );
+			check.Equal( count, pool.GameObject.Children.Count(), "returning readouts reuse the fixed pool" );
+
+			var lamp = Place( check, rig, "display.lamp", centre + view.Right * 25f, face );
+			var indicator = Place( check, rig, "display.indicator", centre + view.Right * 45f, face );
+			Refresh( pool );
+			check.True( lamp.IsValid() && indicator.IsValid() && pool.TextFor( lamp ) is null && pool.TextFor( indicator ) is null,
+				"authored lamp and indicator emit no floating name overlays" );
 		}
 		finally
 		{
@@ -31,74 +74,44 @@ public static class CircuitOutputLabelTests
 		return check.Result();
 	}
 
-	static GameObject Place( CircuitCheck check, CircuitTestRig rig, string id, Vector3 point, Rotation face )
+	static GameObject Place( CircuitCheck check, CircuitTestRig rig, string id, Vector3 point, Rotation rotation )
 	{
 		var result = CircuitSpawner.Spawn( new CircuitSpawnRequest
 		{
-			Caller = Connection.Local, Entry = id, Surface = new Transform( point, face )
+			Caller = Connection.Local, Entry = id, Surface = new Transform( point, rotation )
 		} );
-		check.True( result.Ok && result.Object.IsValid(), $"{id} was placed through the spawner" );
+		check.True( result.Ok && result.Object.IsValid(), id + " placed: " + result.Reason );
 		var root = rig.Keep( result.Object );
-		if ( root.IsValid() ) root.Enabled = true;
+		if ( !root.IsValid() ) return root;
+		root.Enabled = true;
+		var renderer = root.GetComponent<ModelRenderer>();
+		check.True( renderer.IsValid() && renderer.Model is not null && !renderer.Model.IsError &&
+			renderer.Model.Name == CircuitField.PathFor( id ), id + " uses its exact mounted field body" );
 		return root;
 	}
 
-	static void CheckAbove( CircuitCheck check, CircuitLookPanels pool, GameObject root, string id )
+	static TextRenderer CheckReadout( CircuitCheck check, CircuitLookPanels pool, GameObject root, string text, float width, float height )
 	{
-		if ( !root.IsValid() ) return;
-		var look = CircuitLooks.Find( id );
-		var holder = FindHolder( check, pool, root, look );
-		if ( !holder.IsValid() ) return;
-		var height = Vector3.Dot( holder.WorldPosition - root.WorldPosition, root.WorldRotation.Up );
-		check.True( height > look.Size.z * 0.5f,
-			$"{look.Name} label is above its silhouette (height {height:0.00}, top {look.Size.z * 0.5f:0.00})" );
-	}
-
-	static GameObject FindHolder( CircuitCheck check, CircuitLookPanels pool, GameObject root, CircuitLookEntry look )
-	{
-		check.Equal( look.Name, pool.TextFor( root ), $"{look.Name} has its pooled name" );
-		var rotation = root.WorldRotation;
+		var model = root.GetComponent<ModelRenderer>()?.Model;
+		if ( model is null || model.IsError ) return null;
+		var front = model.Bounds.Center.x + model.Bounds.Size.x * 0.5f;
+		var position = root.WorldTransform.PointToWorld( Vector3.Forward * front ) + root.WorldRotation.Forward * 0.035f;
+		check.Equal( text, pool.TextFor( root ), "readout shows the live contents" );
 		foreach ( var holder in pool.GameObject.Children )
 		{
-			if ( !holder.Enabled ) continue;
-			var offset = holder.WorldPosition - root.WorldPosition;
-			if ( Math.Abs( Vector3.Dot( offset, rotation.Right ) ) > 0.01f ) continue;
-			var depth = Vector3.Dot( offset, rotation.Forward );
-			if ( depth < -0.01f || depth > look.Size.y + 2f ) continue;
-			if ( Math.Abs( Vector3.Dot( offset, rotation.Up ) ) > look.Size.z + look.NameSize ) continue;
-			var renderer = holder.Components.Get<TextRenderer>( FindMode.EverythingInSelf );
-			if ( !renderer.IsValid() ) continue;
-			check.True( renderer.Billboard == TextRenderer.BillboardMode.Always, $"{look.Name} still billboards" );
-			return holder;
+			if ( !holder.Active || holder.WorldPosition.Distance( position ) > 0.01f ) continue;
+			var renderer = holder.GetComponent<TextRenderer>();
+			if ( !renderer.IsValid() || renderer.TextScope.Text != text ) continue;
+			check.True( renderer.Billboard == TextRenderer.BillboardMode.None, "instrument ink stays on its face" );
+			check.Near( -root.WorldRotation.Forward, holder.WorldRotation.Forward, 0.001f, "instrument ink faces outward" );
+			check.Near( root.WorldRotation.Up, holder.WorldRotation.Up, 0.001f, "instrument ink retains housing roll" );
+			var extent = renderer.TextScope.Measure();
+			check.True( extent.x * holder.WorldScale.y <= width * root.WorldScale.y + 0.01f &&
+				extent.y * holder.WorldScale.z <= height * root.WorldScale.z + 0.01f, "readout fits its glass" );
+			return renderer;
 		}
-
-		check.True( false, $"no active holder on the {look.Name} centreline" );
+		check.True( false, "no active readout at the authored instrument face" );
 		return null;
-	}
-
-	static void CheckGateTurnover( CircuitCheck check, CircuitLookPanels pool, GameObject gate, Vector3 forward )
-	{
-		if ( !gate.IsValid() ) return;
-		var look = CircuitLooks.Find( "gate.add" );
-		var holder = FindHolder( check, pool, gate, look );
-		if ( !holder.IsValid() ) return;
-		var rotation = gate.WorldRotation;
-		var near = gate.WorldPosition;
-		var expected = near + rotation.Forward * (look.Size.y * 0.5f + 0.5f);
-		check.Near( expected, holder.WorldPosition, 0.01f, "the unrelated gate name keeps its front-centre placement" );
-		var count = pool.GameObject.Children.Count();
-
-		gate.WorldPosition = near + forward * (CircuitLookPanels.Distance + 100f);
-		pool.Refresh();
-		check.True( pool.TextFor( gate ) is null, "the gate's label is released on the first refresh out of range" );
-		check.True( !holder.IsValid() || !holder.Enabled || holder.WorldPosition.Distance( expected ) > 0.01f,
-			"no stale enabled gate holder remains at its old position" );
-
-		gate.WorldPosition = near;
-		Refresh( pool );
-		var returned = FindHolder( check, pool, gate, look );
-		if ( returned.IsValid() ) check.Near( expected, returned.WorldPosition, 0.01f, "the gate name returns to the same position" );
-		check.Equal( count, pool.GameObject.Children.Count(), "returning the gate uses the existing pool" );
 	}
 
 	static void Refresh( CircuitLookPanels pool )

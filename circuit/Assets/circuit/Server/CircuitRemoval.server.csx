@@ -4,10 +4,9 @@
 //
 
 /// <summary>
-/// Circuit's one host removal queue (see <see cref="CircuitRemovalQueue"/>). A bundle of more
-/// than the Policy's ImmediateRoots roots is handed over with <see cref="Take"/> instead of being
-/// destroyed in one call; the addon's fixed update runs <see cref="Step"/> in its Removal lane,
-/// skipped on catch-up steps.
+/// Circuit's one host removal queue (see <see cref="CircuitRemovalQueue"/>). Hand roots to
+/// <see cref="Take"/> for immediate deactivation. The fixed update drains the queue through
+/// <see cref="Step"/> when the removal lane has headroom. Catch-up steps skip destruction.
 /// <example><code>
 /// var taken = CircuitRemoval.Take( members, ownerId, state.RemovalBudget, policy.RemoveObjectsPerTick );
 /// if ( taken &gt;= 32 ) // send the 'circuit.notice.removing' notice with the count

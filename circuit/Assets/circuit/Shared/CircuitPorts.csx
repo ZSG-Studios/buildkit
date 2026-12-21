@@ -42,6 +42,12 @@ public sealed class CircuitPorts
 	/// <summary>
 	/// The input with this id (ignoring case), or null.
 	/// </summary>
+	public void RemoveInput( string id )
+	{
+		var port = FindInput( id );
+		if ( port is not null ) inputs.Remove( port );
+	}
+
 	public CircuitPort FindInput( string id ) => Find( inputs, id );
 
 	/// <summary>

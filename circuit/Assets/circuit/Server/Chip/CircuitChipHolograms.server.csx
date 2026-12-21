@@ -275,19 +275,12 @@ public sealed class CircuitChipHolograms
 
 		holograms.Remove( key.Value );
 		Changed( -1 );
-		if ( !go.IsValid() ) return;
+		if ( !go.IsValid() || go.IsDestroyed ) return;
 
 		deletedThisTick++;
-		var immediate = CircuitPolicy.Current().ImmediateRoots;
-		if ( immediate <= 0 || deletedThisTick <= immediate )
-		{
-			go.Destroy();
-			return;
-		}
-
 		single.Clear();
 		single.Add( go );
-		HandOver( single );
+		Remove( single, deletedThisTick );
 		single.Clear();
 	}
 
@@ -309,24 +302,47 @@ public sealed class CircuitChipHolograms
 
 		Changed( -holograms.Count );
 		holograms.Clear();
+		Remove( batch, batch.Count );
+	}
 
-		var immediate = CircuitPolicy.Current().ImmediateRoots;
-		if ( immediate > 0 && batch.Count > immediate )
+	// Only bare holograms cost exactly one object each. Leave subtree counting to the
+	// queue, which also handles oversized, nested, skipped and exhausted windows.
+	void Remove( List<GameObject> batch, int requested )
+	{
+		if ( batch.Count == 0 ) return;
+		var policy = CircuitPolicy.Current();
+		if ( policy.ImmediateRoots > 0 && requested > policy.ImmediateRoots )
 		{
 			HandOver( batch );
 			return;
 		}
 
-		foreach ( var go in batch ) go.Destroy();
+		foreach ( var go in batch )
+		{
+			if ( go.Children.Count == 0 ) continue;
+			HandOver( batch );
+			return;
+		}
+
+		var queue = CircuitRemoval.Queue();
+		var budget = CircuitSystem.State().Removal;
+		if ( !queue.TryBeginImmediate( budget, policy.RemoveObjectsPerTick, batch.Count ) )
+		{
+			HandOver( batch );
+			return;
+		}
+
+		var mark = CircuitClock.Now();
+		try
+		{
+			foreach ( var go in batch ) go.Destroy();
+		}
+		finally { queue.EndImmediate( budget, CircuitClock.Now() - mark ); }
 	}
 
 	readonly List<GameObject> single = new();
 
-	// Hands holograms to Circuit's removal queue under the chip's owner. Queue only (no budget, so
-	// no burst between steps): destroying happens in CircuitSystem.Step's one removal-lane drain per
-	// step, within the removal lane and RemoveObjectsPerTick, however many chips cleared in the same
-	// frame (a burst here would give every call its own object cap, and the destroys would land
-	// outside the lane).
+	// No extra burst. CircuitSystem.Step drains the remaining shared allowance.
 	void HandOver( List<GameObject> batch )
 	{
 		CircuitRemoval.Take( batch, OwnerId, null, 0 );

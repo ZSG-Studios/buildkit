@@ -1,0 +1,22 @@
+{
+  "Title": "Buildkit | Safeguard",
+  "Type": "addon",
+  "Org": "local",
+  "OrgTitle": null,
+  "Ident": "safeguard",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": "safeguard/*\nsafeguard/*/*\n*.csx\n*.lang",
+  "PublishUsedAssetsOnly": false,
+  "PackageReferences": [],
+  "EditorReferences": null,
+  "Mounts": null,
+  "IsStandaloneOnly": false,
+  "AI": {
+    "EnableMcpCommunication": true
+  },
+  "Metadata": {
+    "ParentPackage": "facepunch.sandbox",
+    "WorkshopId": 3860503892
+  }
+}

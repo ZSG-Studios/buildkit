@@ -2,16 +2,17 @@ using Sandbox.UI;
 
 /// <summary>
 /// Places Circuit gates from a separate list, searchable by name or
-/// category (arithmetic, logic, memory, time…). A thin shell over <see cref="CircuitPlacer"/>, the
-/// placing behaviour it shares with the component tool; it derives from ToolMode directly so
-/// Sandbox's tool menu lists it (a shared hidden base class used to hide both tools).
+/// category (arithmetic, logic, memory, time…). The Circuit tab equips this mode by class name.
+/// It shares <see cref="CircuitPlacer"/> with Components.
 /// </summary>
 [Title( "#circuit.tool.gate.name" )]
 [Icon( "developer_board" )]
 [ClassName( "circuit_gate" )]
-[Group( "#circuit.group" )]
+[HiddenToolMode]
 public sealed class CircuitGateTool : ToolMode, ICustomSettingsSheet
 {
+	readonly CircuitActionCaptions actionCaptions = new();
+
 	readonly CircuitPlacer place = new CircuitPlacer( true );
 	CircuitPlaceHooks hooks;
 
@@ -23,7 +24,7 @@ public sealed class CircuitGateTool : ToolMode, ICustomSettingsSheet
 	/// <summary>
 	/// The catalogue id of what primary fire places.
 	/// </summary>
-	[Property, Title( "#circuit.setting.component" )]
+	[Property, Hide, Title( "#circuit.setting.component" )]
 	public string Entry { get => place.Entry; set => place.Entry = value; }
 
 	/// <summary>
@@ -34,7 +35,7 @@ public sealed class CircuitGateTool : ToolMode, ICustomSettingsSheet
 	public string Settings { get => place.Settings; set => place.Settings = value; }
 
 	/// <summary>
-	/// The description shown in the tool picker.
+	/// The description of the equipped tool.
 	/// </summary>
 	public override string Description => "#circuit.tool.gate.description";
 
@@ -78,9 +79,38 @@ public sealed class CircuitGateTool : ToolMode, ICustomSettingsSheet
 	/// </summary>
 	public void BuildSettingsSheet( Panel body ) => place.BuildSettingsSheet( body );
 
-	string ReadPrimaryHint() => "#circuit.hint.place";
+	string ReadPrimaryHint() => place.Editing ? (place.Preview.Waiting ? actionCaptions.For( this, "#circuit.edit.confirm" ) : actionCaptions.For( this, "#circuit.hint.edit" )) : "#circuit.hint.place";
 	string ReadSecondaryHint() => "#circuit.hint.copy";
-	string ReadReloadHint() => ResetHint;
+	string ReadReloadHint() => place.Editing ? actionCaptions.For( this, "#circuit.edit.cancel" ) : ResetHint;
+
+	public override ToolStatus? Status
+	{
+		get
+		{
+			if ( place.ModelMissing && !place.Linking && !IsProxy && Connection.Local is not null )
+				return new ToolStatus( place.MissingCaption );
+			return place.Editing && place.Preview.HasTarget
+				? new ToolStatus( place.Preview.Summary, place.Preview.Ports ) : null;
+		}
+	}
+
+	void ReloadAction()
+	{
+		if ( !place.Editing ) { ResetSettings(); return; }
+		place.Editing = false;
+		CancelEdit();
+	}
+
+	[Rpc.Host( NetFlags.OwnerOnly )]
+	public void CancelEdit() => place.CancelConfirmation();
+
+	protected override void OnDisabled()
+	{
+		actionCaptions.Release();
+		place.Preview.Clear();
+		place.CancelConfirmation();
+		base.OnDisabled();
+	}
 	bool ForwardFireToolAction( ToolInput input ) => FireToolAction( input );
 	bool ForwardCanTarget( ToolMode.SelectionPoint point ) => CanTarget( point );
 	void ForwardApply( Component component, string settings ) => ApplyConfiguration( component, settings );
@@ -95,7 +125,7 @@ public sealed class CircuitGateTool : ToolMode, ICustomSettingsSheet
 
 		RegisterAction( ToolInput.Primary, ReadPrimaryHint, OnPlace );
 		RegisterAction( ToolInput.Secondary, ReadSecondaryHint, OnCopy );
-		RegisterAction( ToolInput.Reload, ReadReloadHint, ResetSettings );
+		RegisterAction( ToolInput.Reload, ReadReloadHint, ReloadAction );
 	}
 
 	/// <summary>
@@ -106,21 +136,57 @@ public sealed class CircuitGateTool : ToolMode, ICustomSettingsSheet
 	{
 		var select = TraceSelect();
 		IsValidState = place.Validity( select );
+		if ( place.Editing && !IsProxy ) IsValidState = place.DrawEdit( this, select, IsValidState );
+		else place.Preview.Clear();
 
 		base.OnControl();
 
-		place.Ghost( this, select, IsValidState );
+		if ( !place.Editing ) place.Ghost( this, select, IsValidState );
 	}
 
 	/// <summary>
 	/// Places this tool's chosen entry at the surface under the crosshair.
 	/// </summary>
+	[Rpc.Host( NetFlags.OwnerOnly )]
+	public void EditPlaced( SelectionPoint point, string id, string settings, float scale, Guid target, Guid nonce, bool second )
+	{
+		if ( !Active ) { place.CancelConfirmation(); return; }
+		var rows = place.Edit( point, id, settings, scale, Wiring(), target, nonce, second );
+		if ( rows is not null ) ReceiveLoss( nonce, rows, CircuitEditWarning.Template( rows ) );
+	}
+
+	[Rpc.Owner( NetFlags.HostOnly )]
+	public void ReceiveLoss( Guid nonce, string rows, string fallback )
+	{
+		if ( Active && !IsProxy && place.Editing && !place.Linking ) place.Preview.ReceiveWarned( nonce, rows, fallback );
+	}
+
+	[Rpc.Host( NetFlags.OwnerOnly )]
+	public void RemoveDisconnected( Component target, string input )
+	{
+		if ( target is not CircuitMultiGate gate || !gate.IsValid() || !gate.Active || gate.Scene != Scene ||
+			Rpc.Caller is null || !CanTarget( gate.GameObject ) || !OwnableExtensions.HasAccess( gate.GameObject, Rpc.Caller ) ||
+			!gate.CanForget( input ) || !FireToolAction( ToolInput.Secondary ) ) return;
+		if ( CircuitHost.Hooks().CanBuild?.Invoke( Rpc.Caller, gate.GameObject ) != true ) return;
+		if ( gate.Forget( input ) ) FirePostToolAction( ToolInput.Secondary );
+	}
+
 	void OnPlace()
 	{
 		var select = place.Placement( this );
+		if ( place.Editing )
+		{
+			if ( !IsValidState || !select.IsValid() || select.IsPlayer ) return;
+			var part = select.GameObject.GetComponentInParent<CircuitComponent>();
+			if ( !place.Preview.Matches( part, Entry, Settings, place.TvScale ) ) { place.Preview.Clear(); return; }
+			var second = place.Preview.Waiting;
+			var nonce = place.Preview.Press();
+			EditPlaced( select, Entry, Settings, place.TvScale, part.Id, nonce, second );
+			return;
+		}
 		if ( !select.IsValid() ) return;
 
-		Spawn( select, Entry, Settings );
+		Spawn( select, Entry, Settings, place.District );
 		ShootEffects( select );
 	}
 
@@ -134,9 +200,9 @@ public sealed class CircuitGateTool : ToolMode, ICustomSettingsSheet
 	/// <paramref name="settings"/> (only the component's player-editable ones are applied).
 	/// </summary>
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	public void Spawn( ToolMode.SelectionPoint point, string entryId, string settings )
+	public void Spawn( ToolMode.SelectionPoint point, string entryId, string settings, int district = 0 )
 	{
-		place.Spawn( point, entryId, settings, Wiring() );
+		place.Spawn( point, entryId, settings, Wiring(), 1f, district );
 	}
 
 	/// <summary>

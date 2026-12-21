@@ -15,13 +15,16 @@ public sealed class CircuitPortMarker
 	/// </summary>
 	public CircuitPort Port { get; set; }
 
+	/// <summary>Localized caption above the first card of a Motion Sensor group.</summary>
+	public string Heading { get; set; }
+
 	/// <summary>
 	/// 0 for the outputs row (lower), 1 for the inputs row (upper).
 	/// </summary>
 	public int Row { get; set; }
 
 	/// <summary>
-	/// The port's place in its row (0 = the part's left, in declaration order).
+	/// The port's place in its row in display order.
 	/// </summary>
 	public int Column { get; set; }
 
@@ -128,6 +131,21 @@ public static class CircuitPortPick
 		AddRow( into, 1, ports.Inputs );
 	}
 
+	/// <summary>Only the Motion Sensor presents its cards in groups. Keep the original port objects for picking.</summary>
+	public static void BuildCards( CircuitComponent part, List<CircuitPortMarker> into )
+	{
+		if ( part is not CircuitGps )
+		{
+			Build( part?.Ports, into );
+			return;
+		}
+
+		into.Clear();
+		AddRow( into, 0, CircuitMotionGroups.Ordered( part.Ports.Outputs ) );
+		foreach ( var marker in into ) marker.Heading = CircuitMotionGroups.Heading( marker.Port.Id );
+		AddRow( into, 1, part.Ports.Inputs );
+	}
+
 	static void AddRow( List<CircuitPortMarker> into, int row, IReadOnlyList<CircuitPort> ports )
 	{
 		for ( var i = 0; i < ports.Count; i++ )
@@ -185,5 +203,101 @@ public static class CircuitPortPick
 		}
 
 		return best;
+	}
+}
+
+/// <summary>World geometry shared by the visible cards and the ray test.</summary>
+public sealed class CircuitPortCardLayout
+{
+	public const int RowsPerColumn = 8;
+	public const float CellWidth = 176f;
+	public const float CellHeight = 40f;
+	public Vector3 Centre;
+	public Rotation View;
+	public float Unit;
+	public int Rows;
+	public int Columns;
+	public int InputColumns;
+	public bool Motion;
+
+	public int ColumnOf( CircuitPortMarker card ) =>
+		(card.Port.IsInput ? 0 : InputColumns) + card.Column / (Motion ? 4 : RowsPerColumn);
+
+	public void Place( IReadOnlyList<CircuitPortMarker> markers, Vector3 centre, float height, Vector3 eye, Vector3 up )
+	{
+		var inputs = 0;
+		for ( var i = 0; i < markers.Count; i++ )
+			if ( markers[i].Port.IsInput ) inputs++;
+		var outputs = markers.Count - inputs;
+		// One non-selectable title row over three columns of 4, 4 and 2 real outputs.
+		Motion = inputs == 0 && outputs == 10 && markers[0].Heading is not null &&
+			markers[4].Heading is not null && markers[8].Heading is not null;
+		Rows = Motion ? 5 : Math.Min( RowsPerColumn, Math.Max( inputs, outputs ) );
+		InputColumns = (inputs + RowsPerColumn - 1) / RowsPerColumn;
+		Columns = Motion ? 3 : InputColumns + (outputs + RowsPerColumn - 1) / RowsPerColumn;
+		var delta = centre - eye;
+		var distance = delta.Length;
+		if ( distance < 0.1f || Rows == 0 ) { Rows = 0; return; }
+		var forward = delta.Normal;
+		if ( MathF.Abs( Vector3.Dot( forward, up ) ) > 0.99f ) up = Vector3.Forward;
+		View = Rotation.LookAt( forward, up );
+		// Bring the readout just in front of the component and keep it clear
+		// of the face. Bound its angular span on very large programmable chips.
+		var inset = Math.Min( distance * 0.2f, height + 4f );
+		var depth = distance - inset;
+		Unit = depth * Math.Min( Motion ? 0.00116f : 0.00145f, 0.95f / (Columns * CellWidth) );
+		var baseLift = Math.Min( height + 2f, distance * 0.22f ) * depth / distance;
+		Centre = centre - forward * inset + View.Up * (baseLift + (Rows * 0.5f + 0.3f) * CellHeight * Unit);
+		// Centre the first column over the sensor, clear of the upper-left Wire HUD.
+		if ( Motion ) Centre += View.Right * (CellWidth * Unit);
+		for ( var i = 0; i < markers.Count; i++ )
+		{
+			var card = markers[i];
+			var column = ColumnOf( card );
+			var row = Motion ? 1 + card.Column % 4 : card.Column % RowsPerColumn;
+			card.Position = Centre + View.Right * ((column + 0.5f - Columns * 0.5f) * CellWidth * Unit)
+				+ View.Up * ((Rows * 0.5f - row - 0.5f) * CellHeight * Unit);
+		}
+	}
+
+	float PlaneDistance( Ray ray )
+	{
+		if ( Rows == 0 ) return 0f;
+		var dot = Vector3.Dot( ray.Forward, View.Forward );
+		return dot > 0.001f ? Vector3.Dot( Centre - ray.Position, View.Forward ) / dot : 0f;
+	}
+
+	// Keep the whole card rectangle and the approach from the body centre.
+	// Empty cells and the gap keep the UI visible but never select a port.
+	public float Reach( Ray ray )
+	{
+		var distance = PlaneDistance( ray );
+		if ( distance <= 0f ) return 0f;
+		var offset = ray.Project( distance ) - Centre;
+		if ( MathF.Abs( Vector3.Dot( offset, View.Right ) ) > Columns * CellWidth * Unit * 0.5f ) return 0f;
+		if ( Vector3.Dot( offset, View.Up ) > Rows * CellHeight * Unit * 0.5f ) return 0f;
+		return Vector3.Dot( ray.Forward, View.Up ) >= 0f ? distance : 0f;
+	}
+
+	public float CardDepth( Ray ray )
+	{
+		var distance = Reach( ray );
+		if ( distance <= 0f ) return 0f;
+		var offset = Vector3.Dot( ray.Project( distance ) - Centre, View.Up );
+		return offset >= -Rows * CellHeight * Unit * 0.5f ? distance : 0f;
+	}
+
+	public CircuitPortMarker Pick( IReadOnlyList<CircuitPortMarker> markers, Ray ray )
+	{
+		var distance = PlaneDistance( ray );
+		if ( distance <= 0f ) return null;
+		var point = ray.Project( distance );
+		for ( var i = 0; i < markers.Count; i++ )
+		{
+			var diff = point - markers[i].Position;
+			if ( MathF.Abs( Vector3.Dot( diff, View.Right ) ) <= CellWidth * Unit * 0.5f &&
+				MathF.Abs( Vector3.Dot( diff, View.Up ) ) <= CellHeight * Unit * 0.5f ) return markers[i];
+		}
+		return null;
 	}
 }

@@ -1,10 +1,12 @@
 # Buildkit scale benchmarks
 
-The `integration/Tests/BuildkitScale*Tests.csx` tests build large scenes on the host with all four addons
-loaded and time the host's work with `Stopwatch`. They aim at servers with many players (64 and more),
+The `integration/Tests/BuildkitScale*Tests.csx` tests exercise Circuit, Blueprint, Stack and Align
+in the shared Play project. They time host work with `Stopwatch`. They aim at servers with many players (64 and more),
 each building wired contraptions, chips, big pastes and stacks at once. Each test asserts budgets about
 5 to 10 times the measured numbers, so a busy machine doesn't make them flaky, while a change that makes
 something several times slower still fails.
+
+Play also mounts Access and Safeguard. The scale workloads do not establish permission correctness or measure concurrent player sessions. Use `tools/Test.ps1 -Only safeguard` and `tools/Test.ps1 -Only integration -Filter Safeguard` for focused checks. Report any separate measurements of permission checks with the number of targets and whether the host adapter was enabled.
 
 ## Reading the numbers
 A passing test returns nothing, so each benchmark also writes its numbers to the editor console as one
@@ -22,10 +24,8 @@ number moved between three runs, the range is shown.
 
 ### Simulated 64-owner crowd (`BuildkitScaleCrowdTests`)
 
-The default crowd size is 16. For the acceptance run, temporarily set
-`BuildkitScale.Crowd64 = true` and run
-`tools/Test.ps1 -Only integration -Scale -Filter BuildkitScaleCrowd`.
-Restore the default after the run. The 64-owner fairness fixture runs in the ordinary integration suite.
+The default crowd size is 16. For a single acceptance attempt run `tools/Test.ps1 -Crowd64`.
+The 64-owner fairness fixture runs in the ordinary integration suite.
 The 64-owner crowd now runs once per invocation. Earlier results below include retries.
 Only the default 16-owner crowd can still select the better of two attempts. A fresh script load
 creates new chips in the running editor. It does not measure a fresh process or a live connection.

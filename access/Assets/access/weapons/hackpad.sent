@@ -1,0 +1,9 @@
+{
+  "Prefab": "access/weapons/hackpad.prefab",
+  "Title": "#access.weapon.hackpad.name",
+  "Description": "#access.weapon.hackpad.description",
+  "Category": "Weapon/Utility",
+  "Developer": false,
+  "__references": [],
+  "__version": 0
+}

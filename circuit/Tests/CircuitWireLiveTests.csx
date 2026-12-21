@@ -1,7 +1,6 @@
 /// <summary>
 /// Wire liveness by format: a data wire (format 1) is live on its source alone — no link involved;
-/// a legacy wire (format 0) needs its pair, and stops counting as live as soon as that pair is
-/// destroyed, not only once the frame ends (undo destroys it that way).
+/// a format-0 wire is never live even when its original pair still exists.
 /// </summary>
 public static class CircuitWireLiveTests
 {
@@ -20,17 +19,13 @@ public static class CircuitWireLiveTests
 			check.Equal( 1, wire.Format, "and it is data: no link to lose" );
 			check.True( wire.Link is null && wire.IsLive, "a data wire is live with a null link" );
 
-			// A legacy wire rides its pair: gone pair, dead wire, the same frame.
+			// A linked wire is never a valid format-1 data wire.
 			var standIn = rig.Object( "circuit_test_legacy_pair" );
 			wire.Format = 0;
 			wire.Link = standIn;
-			check.True( wire.IsLive, "a legacy wire with its pair is live" );
+			check.True( !wire.IsLive, "legacy pair does not make an unsupported wire live" );
 
-			standIn.Destroy();
-			check.True( wire.Link.IsValid(), "a destroyed link still reads as valid this frame" );
-			check.True( !wire.IsLive, "but the legacy wire is no longer live" );
-
-			// So is one whose source was destroyed this frame (a data wire too).
+			// A data wire stops as soon as its source is destroyed.
 			wire.Format = 1;
 			wire.Link = null;
 			check.True( wire.IsLive, "data again" );

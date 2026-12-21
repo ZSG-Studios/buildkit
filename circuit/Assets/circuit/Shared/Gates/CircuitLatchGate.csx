@@ -6,6 +6,39 @@
 public sealed class CircuitLatchGate : CircuitComponent
 {
 	bool wasStoring;
+	int initialInputs;
+
+	/// <summary>
+	/// Record only which sources were active when copied. A deliberately disabled
+	/// root and a root still waiting to spawn otherwise look identical on load.
+	/// </summary>
+	[Property, Hide]
+	public int ActiveInputs
+	{
+		get => ActiveInput( "Store", 1 ) | ActiveInput( "Data", 2 ) | ActiveInput( "Reset", 4 );
+		set => initialInputs = value >= 0 && value <= 7 ? value : 0;
+	}
+
+	int ActiveInput( string input, int bit )
+	{
+		var wire = WireInto( input );
+		return wire is not null && wire.IsLive && wire.Source.Active ? bit : 0;
+	}
+
+	/// <summary>
+	/// A restored edge is eligible once, never on subsequent re-enables.
+	/// </summary>
+	public int TakeInitialInputs()
+	{
+		var inputs = initialInputs;
+		initialInputs = 0;
+		return inputs;
+	}
+
+	/// <summary>
+	/// Consume a cancelled initial edge without sampling a replacement wire.
+	/// </summary>
+	public void DiscardInitialEdge() => wasStoring = Store;
 
 	/// <summary>
 	/// The value to remember, as a stock Sandbox signal input.

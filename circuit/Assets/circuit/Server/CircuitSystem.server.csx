@@ -58,6 +58,12 @@ public static class CircuitSystem
 	public static void Attach( CircuitComponent component )
 	{
 		if ( !component.IsValid() ) return;
+		if ( !CircuitWireFormat.Accepts( component ) )
+		{
+			Log.Warning( "Circuit: unsupported wire format. This device was disabled without converting or pruning its wires." );
+			component.Enabled = false;
+			return;
+		}
 
 		EnsureRunner( component );
 		if ( !state.Entries.ContainsKey( component ) )
@@ -70,7 +76,7 @@ public static class CircuitSystem
 			}
 
 			state.Inert.Remove( component );
-			var entry = new CircuitComponentEntry { Owner = owner, AttachedAt = state.Tick, Chip = component is CircuitChipComponent, AttachedAge = 0 };
+			var entry = new CircuitComponentEntry { Owner = owner, AttachedAt = state.Tick, Chip = component is CircuitChipComponent };
 			state.Entries[component] = entry;
 			state.Live.Add( component );
 			state.Order.Add( component );
@@ -81,16 +87,26 @@ public static class CircuitSystem
 			if ( entry.Owner == Guid.Empty ) state.Recent.Add( component );
 		}
 
+		if ( component is CircuitSelector selector && selector.Binding != 0 ) selector.CheckSavedBinding = true;
 		foreach ( var wire in component.Wires )
 		{
 			if ( wire is null || !wire.IsLive || wire.Source is not CircuitComponent source ) continue;
 
 			Listen( source, component );
+			if ( source is CircuitSelector gate && gate.Binding == 0 &&
+				string.Equals( wire.Output, "Out", StringComparison.OrdinalIgnoreCase ) )
+			{
+				gate.RestoreConsumer( component.Ports.FindInput( wire.Input ) );
+				if ( gate.Binding != 0 ) MarkDirty( gate );
+			}
 			var value = source.Output( wire.Output );
 			if ( value is not null ) component.Accept( wire.Input, value );
 		}
 
 		Recount( component );
+		if ( component is CircuitLatchGate latch ) BeginSample( latch, latch.TakeInitialInputs(), "Store", "Data" );
+		else if ( component is CircuitToggleGate toggle ) BeginSample( toggle, toggle.TakeInitialInputs(), "In", null );
+		else if ( component is CircuitCounterGate counter ) BeginSample( counter, counter.TakeInitialInputs(), "Increment", "Decrement" );
 		MarkDirty( component );
 		Flush();
 	}
@@ -105,6 +121,7 @@ public static class CircuitSystem
 
 		if ( state.Entries.TryGetValue( component, out var entry ) )
 		{
+			if ( entry.Sample is not null ) CancelSample( component, entry );
 			state.Entries.Remove( component );
 			Count( state.OwnedCount, entry.Owner, -1 );
 			Count( state.WiresByOwner, entry.Owner, -entry.Wires );
@@ -118,20 +135,29 @@ public static class CircuitSystem
 		state.Thinkers.Remove( component );
 		state.Emitters.Remove( component );
 		state.Readouts.Remove( component );
-		CircuitGrouping.Forget( component );
 
 		if ( state.Sources.TryGetValue( component, out var sources ) )
 		{
 			foreach ( var source in sources )
 			{
-				if ( state.Listeners.TryGetValue( source, out var listeners ) ) listeners.Remove( component );
+				if ( state.Listeners.TryGetValue( source, out var listeners ) && listeners.Remove( component ) && !Gone( source ) )
+					CircuitWiring.ResetSelection( source );
 			}
 
 			state.Sources.Remove( component );
 		}
 
-		if ( state.Listeners.ContainsKey( component ) )
+		if ( state.Listeners.TryGetValue( component, out var targets ) )
 		{
+			// A returning source must not complete an interrupted initial edge.
+			foreach ( var target in targets )
+			{
+				if ( !state.Entries.TryGetValue( target, out var other ) || other.Sample is null || !target.IsValid() ) continue;
+				var sample = other.Sample;
+				if ( sample.First?.Source == component || sample.Second?.Source == component || sample.Reset?.Source == component )
+					CancelSample( target, other );
+			}
+
 			if ( Gone( component ) ) DropListeners( component );
 			else state.Departed.Enqueue( component );
 		}
@@ -271,7 +297,7 @@ public static class CircuitSystem
 				}
 
 				state.Queued.Remove( component );
-				if ( !component.IsValid() || !state.Entries.ContainsKey( component ) ) continue;
+				if ( !component.IsValid() || !state.Entries.TryGetValue( component, out var liveEntry ) ) continue;
 
 				state.Evaluations.TryGetValue( component, out var count );
 				state.WorkByOwner.TryGetValue( owner, out var spent );
@@ -288,7 +314,7 @@ public static class CircuitSystem
 				// Chips are timed by their own budgets (CircuitChipPolicy); this is the gates' time.
 				var chip = component is CircuitChipComponent;
 				var mark = chip ? 0 : CircuitClock.Now();
-				Evaluate( component );
+				Evaluate( component, liveEntry );
 				if ( chip ) continue;
 
 				double took;
@@ -359,7 +385,10 @@ public static class CircuitSystem
 	/// opens every step, catch-up or not, since timers depend on the simulation going on; the sweeps
 	/// and evaluations share it, so a step spends at most that plus one item on them.
 	/// </summary>
-	public static void Step( float delta, bool catchUp )
+	public static void Step( float delta, bool catchUp ) => StepMeasured( delta, catchUp, null );
+
+	// Only a real fixed update owns a live pressure sample. Direct steps still honor catch-up.
+	static void StepMeasured( float delta, bool catchUp, CircuitFixedPressure pressure )
 	{
 		var policy = CircuitPolicy.Current();
 		state.Tick++;
@@ -385,7 +414,6 @@ public static class CircuitSystem
 			CheckDeparted();
 			RetryInert();
 			CircuitBus.Step();
-			CircuitWireMigration.Step( catchUp );
 			Requeue();
 			Flush();
 
@@ -398,16 +426,21 @@ public static class CircuitSystem
 			var every = Math.Max( 1, policy.ReadoutEveryTicks );
 			if ( state.Tick % every == 0 ) SendReadouts();
 
-			// Dead undo tokens and departed players' tokens go a few a step, in the gate lane.
-			if ( state.Tick % 32 == 0 ) CircuitOwners.AddConnectedIds( state.ConnectedScratch );
-			state.UndoTokens.Sweep( Math.Max( 4, policy.MaxWireUndosPerPlayer / 8 ) );
-			if ( state.Tick % 32 == 0 )
-			{
-				state.UndoTokens.PruneDeparted( state.Runner?.Scene, state.ConnectedScratch );
-				state.ConnectedScratch.Clear();
-			}
+			// Signals and controls above remain live even when they spent the available headroom.
+			if ( pressure?.Busy() == true )
+				catchUp = true;
+			if ( !catchUp ) CircuitRemoval.Step( state.Removal, policy.RemoveObjectsPerTick );
 
-			CircuitRemoval.Step( state.Removal, policy.RemoveObjectsPerTick );
+			// Use the remaining removal window. Refresh membership on every continuation
+			// so a returning player keeps their remaining undo history.
+			if ( state.Tick % 32 == 0 ) state.UndoTokens.SchedulePrune();
+			if ( !catchUp && state.UndoTokens.PrunePending && pressure?.Busy() != true )
+			{
+				CircuitOwners.AddConnectedIds( state.ConnectedScratch );
+				try { state.UndoTokens.PruneDeparted( state.Runner?.Scene, state.ConnectedScratch ); }
+				finally { state.ConnectedScratch.Clear(); }
+			}
+			if ( !catchUp && pressure?.Busy() != true ) state.UndoTokens.Sweep( Math.Max( 4, policy.MaxWireUndosPerPlayer / 8 ), true );
 		}
 		finally
 		{
@@ -424,13 +457,13 @@ public static class CircuitSystem
 	/// Runs <see cref="Step(float, bool)"/> once per fixed update, however many callers ask;
 	/// <paramref name="catchUp"/> comes from CircuitTickMeter.BeginTick in the runner.
 	/// </summary>
-	public static void TickIfDue( bool catchUp )
+	public static void TickIfDue( bool catchUp, CircuitFixedPressure pressure = null )
 	{
 		var now = Time.NowDouble;
 		if ( now == state.LastTickTime ) return;
 
 		state.LastTickTime = now;
-		Step( Time.Delta, catchUp );
+		StepMeasured( Time.Delta, catchUp, pressure );
 	}
 
 	/// <summary>
@@ -481,7 +514,9 @@ public static class CircuitSystem
 				continue;
 			}
 
-			if ( watch.Last is not null && !state.Readouts.Contains( target ) ) continue;
+			// A running Pulse can change frequency without changing either port.
+			// Recheck watched Pulses at the normal readout cadence, then deduplicate below.
+			if ( watch.Last is not null && target is not CircuitPulseGate && !state.Readouts.Contains( target ) ) continue;
 
 			var text = state.Inert.Contains( target ) ? InertText : target.Describe();
 			if ( max > 0 && text.Length > max ) text = text.Substring( 0, Math.Max( 0, max - 1 ) ) + "…";
@@ -531,7 +566,9 @@ public static class CircuitSystem
 	/// </summary>
 	public static bool ResetInput( CircuitComponent component, string inputId )
 	{
+		if ( component is CircuitWirelessRadio radio ) CircuitBus.ReleaseRadio( radio, inputId );
 		var port = component.Ports.FindInput( inputId );
+		if ( component is CircuitLamp lamp && port?.Id == "Level" ) return lamp.ResetLevel();
 		return port is not null && component.Accept( port.Id, CircuitValue.Default( port.Type ) );
 	}
 
@@ -560,6 +597,7 @@ public static class CircuitSystem
 		var wires = component.Wires.Count;
 		Count( state.WiresByOwner, entry.Owner, wires - entry.Wires );
 		entry.Wires = wires;
+		if ( entry.Sample is not null && !SameSample( component, entry.Sample ) ) CancelSample( component, entry );
 	}
 
 	// The synced ends list of one component: its incoming wires plus the wires leaving its
@@ -571,18 +609,40 @@ public static class CircuitSystem
 		if ( component.WireEnds != ends ) component.WireEnds = ends;
 	}
 
+	// A mixed target needs a row per wire, even for repeated sources and plain siblings.
+	static string ListWirePaints( CircuitComponent component )
+	{
+		var rows = new List<string>();
+		foreach ( var wire in component.Wires )
+		{
+			if ( wire is null || !wire.IsLive ) continue;
+			var paint = wire.Route?.Paint ?? 0;
+			if ( paint < 0 || paint > 9 ) paint = 0;
+			rows.Add( wire.Source.GameObject.Id.ToString( "N" ) + ":" + paint );
+		}
+		return string.Join( " ", rows );
+	}
+
 	// The parts feeding this component list their outgoing ends on themselves — both the sources
 	// of its remaining wires and every source in the reverse map (a listener lingers after its
 	// last wire to this component is removed, so a removed wire's source still gets refreshed).
 	// Refreshes them directly (never through Recount), so a change can't cascade along a chain.
 	static void RefreshSourceEnds( CircuitComponent component )
 	{
+		var painted = false;
 		foreach ( var wire in component.Wires )
 		{
 			if ( wire is null || !wire.IsLive || wire.Source is not CircuitComponent source || !source.IsValid() ) continue;
+			if ( wire.Route is not null && wire.Route.Paint > 0 && wire.Route.Paint <= 9 ) painted = true;
 			if ( source == component ) continue;
 
 			SetWireEnds( source );
+		}
+
+		if ( painted || !string.IsNullOrEmpty( component.WirePaints ) )
+		{
+			var paints = painted ? ListWirePaints( component ) : "";
+			if ( component.WirePaints != paints ) component.WirePaints = paints;
 		}
 
 		if ( !state.Sources.TryGetValue( component, out var sources ) ) return;
@@ -787,14 +847,26 @@ public static class CircuitSystem
 			return;
 		}
 
+		// A partial paste can omit the only output consumer without leaving any
+		// dead input wire. Reconcile once in the bounded sweep after attachment,
+		// when other roots enabled in the same slice have registered listeners.
+		if ( component is CircuitSelector selector && selector.CheckSavedBinding )
+		{
+			selector.CheckSavedBinding = false;
+			var saved = selector.Binding;
+			CircuitWiring.ResetSelection( selector );
+			if ( saved != 0 && selector.Binding == 0 ) selector.SavedOutputBinding = saved;
+		}
+		// A stock disconnect can retire the last data link without changing Circuit wires.
+		else if ( component is CircuitSelector native && native.CheckNativeBinding() )
+			CircuitWiring.ResetSelection( native );
 		PruneWires( component );
 		Rekey( component );
 		if ( !state.Entries.ContainsKey( component ) ) return;
+		if ( component is CircuitLamp lamp && lamp.CheckLevelLink() ) MarkDirty( lamp );
 		if ( component.EmitsNative && !state.Emitters.Contains( component ) && component.NativeLinked() ) state.Emitters.Add( component );
 
-		// The grouping lane rides the sweep: re-verify this component's source roots when its root
-		// changed since the last visit (a few checks a step, the rest carries over), and keep the
-		// settled stamp the migration lane reads.
+		// Recheck source roots within the grouping budget on each sweep.
 		if ( component.Wires.Count > 0 ) CircuitGrouping.Verify( component );
 	}
 
@@ -837,6 +909,7 @@ public static class CircuitSystem
 			component.Wires.RemoveAt( i );
 			removed = true;
 			if ( wire is null ) continue;
+			wire.Route = null;
 
 			// The roots' group pair may now be redundant; the release queue checks and destroys it
 			// a few a step (it never touches a pair that still carries a live wire).
@@ -847,7 +920,12 @@ public static class CircuitSystem
 				MarkDirty( component );
 		}
 
-		if ( removed ) Recount( component );
+		if ( removed )
+		{
+			Recount( component );
+			CircuitWiring.ResetSelection( component );
+			if ( component.GameObject.GetComponent<CircuitCableView>().IsValid() ) CircuitWiring.SyncPaths( component );
+		}
 	}
 
 	static void Rekey( CircuitComponent component )
@@ -1163,11 +1241,102 @@ public static class CircuitSystem
 		state.Runner = CircuitTickRunner.Ensure( component.Scene );
 	}
 
-	static void Evaluate( CircuitComponent component )
+	// A fresh root can already resolve a sibling whose GameObject is still disabled.
+	// Only wait for direct input devices. Never introduce a dependency through a gate loop.
+	static bool PendingSource( CircuitWire wire, int bit )
+	{
+		if ( bit == 0 || wire is null || !wire.IsLive || wire.Source is not CircuitComponent source ||
+			!source.Enabled || source.Ports.Inputs.Count != 0 || state.Inert.Contains( source ) ) return false;
+		if ( state.Entries.TryGetValue( source, out var entry ) ) return !entry.Evaluated;
+		return !source.GameObject.Enabled && !source.GameObject.Network.Active;
+	}
+
+	static void BeginSample( CircuitComponent gate, int inputs, string first, string second )
+	{
+		if ( (inputs & 3) == 0 ) return;
+		var firstWire = gate.WireInto( first );
+		var secondWire = second is null ? null : gate.WireInto( second );
+		var reset = gate.WireInto( "Reset" );
+		var waitFirst = PendingSource( firstWire, inputs & 1 );
+		var waitSecond = PendingSource( secondWire, inputs & 2 );
+		if ( firstWire is null || !firstWire.IsLive || (!waitFirst && !gate.Input( first ).IsOn) ) inputs &= ~1;
+		if ( gate is CircuitCounterGate )
+		{
+			if ( secondWire is null || !secondWire.IsLive || (!waitSecond && !gate.Input( second ).IsOn) ) inputs &= ~2;
+			if ( (inputs & 3) == 0 ) return;
+		}
+		else if ( (inputs & 1) == 0 ) return;
+
+		// A single clock needs no barrier of its own. Two copied counter directions
+		// must settle together so equal opposing edges cannot pulse a listener.
+		var pair = gate is CircuitCounterGate && (inputs & 3) == 3 && (waitFirst || waitSecond);
+		if ( !pair && !(gate is CircuitLatchGate && waitSecond) && !PendingSource( reset, inputs & 4 ) ) return;
+		state.Entries[gate].Sample = new CircuitMemorySample { Inputs = inputs, First = firstWire, Second = secondWire, Reset = reset };
+	}
+
+	static bool SameSample( CircuitComponent gate, CircuitMemorySample sample )
+	{
+		if ( (sample.First is not null && !sample.First.IsLive) || (sample.Second is not null && !sample.Second.IsLive) ||
+			(sample.Reset is not null && !sample.Reset.IsLive) || gate.WireInto( "Reset" ) != sample.Reset ) return false;
+		if ( gate is CircuitLatchGate ) return gate.WireInto( "Store" ) == sample.First && gate.WireInto( "Data" ) == sample.Second;
+		if ( gate is CircuitToggleGate ) return gate.WireInto( "In" ) == sample.First;
+		return gate.WireInto( "Increment" ) == sample.First && gate.WireInto( "Decrement" ) == sample.Second;
+	}
+
+	static void CancelSample( CircuitComponent gate, CircuitComponentEntry entry )
+	{
+		if ( gate is CircuitLatchGate latch ) latch.DiscardInitialEdge();
+		else if ( gate is CircuitToggleGate toggle ) toggle.DiscardInitialEdge();
+		else if ( gate is CircuitCounterGate counter ) counter.DiscardInitialEdge( entry.Sample.Inputs );
+		entry.Sample = null;
+	}
+
+	static bool Waiting( CircuitComponent gate, CircuitComponentEntry entry )
+	{
+		var sample = entry.Sample;
+		if ( !SameSample( gate, sample ) )
+		{
+			CancelSample( gate, entry );
+			return false;
+		}
+		if ( !gate.Input( "Reset" ).IsOn )
+		{
+			var reset = PendingSource( sample.Reset, sample.Inputs & 4 );
+			var first = PendingSource( sample.First, sample.Inputs & 1 );
+			var second = PendingSource( sample.Second, sample.Inputs & 2 );
+			if ( gate is CircuitLatchGate latch && (latch.Store || first) && (second || reset) ) return true;
+			if ( gate is CircuitToggleGate toggle && (toggle.In || first) && reset ) return true;
+			if ( gate is CircuitCounterGate counter )
+			{
+				// A delivered low retires only that direction. A later press is live.
+				if ( !first && !counter.Increment ) sample.Inputs &= ~1;
+				if ( !second && !counter.Decrement ) sample.Inputs &= ~2;
+				var pending = sample.Inputs & 3;
+				if ( pending != 0 && (first || second || reset) )
+				{
+					if ( pending != 3 ) counter.EvaluateLiveInputs( pending );
+					return true;
+				}
+			}
+		}
+		entry.Sample = null;
+		return false;
+	}
+
+	static void Evaluate( CircuitComponent component, CircuitComponentEntry entry )
 	{
 		try
 		{
+			if ( entry.Sample is not null && Waiting( component, entry ) ) return;
 			component.RunEvaluate();
+			if ( entry.Evaluated ) return;
+			entry.Evaluated = true;
+			// OutputChanged skips zero-to-zero. Wake only existing first-sample listeners.
+			if ( !state.Listeners.TryGetValue( component, out var targets ) || component.Ports.Inputs.Count != 0 ) return;
+			foreach ( var target in targets )
+			{
+				if ( state.Entries.TryGetValue( target, out var other ) && other.Sample is not null ) MarkDirty( target );
+			}
 		}
 		catch ( Exception exception )
 		{

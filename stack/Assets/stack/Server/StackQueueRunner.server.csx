@@ -9,15 +9,59 @@ public sealed class StackQueueRunner : Component
 	/// </summary>
 	public const string ObjectName = "stack_queue";
 
+	public readonly StackFixedPressure Pressure = new();
+	public StackJobProfile Profile { get; set; }
+
+	protected override void OnEnabled()
+	{
+		base.OnEnabled();
+		Pressure.Attach( Scene );
+	}
+
+	protected override void OnDisabled()
+	{
+		Profile = null;
+		Pressure.Detach();
+		base.OnDisabled();
+	}
+
 	protected override void OnFixedUpdate()
 	{
 		if ( !Networking.IsHost ) return;
 
 		// Catch-up steps (a second step in one frame) skip the copy and removal lanes.
 		var catchUp = StackTickMeter.BeginTick( Time.Delta * 1000 );
+		var busy = Pressure.Busy();
 		try
 		{
-			StackServerHost.Tick( Time.Now, catchUp );
+			StackRunnerSlice sample = null;
+			var profile = Profile;
+			if ( profile is not null )
+			{
+				var afterPressure = StackClock.Now();
+				var meter = StackTickMeter.State();
+				if ( profile.Recorded >= 0 && profile.Recorded < profile.RunnerTicks.Count &&
+					profile.Recorded < meter.Ring.Length && StackClock.State().Override is null &&
+					Connection.Local != null && Connection.Local.IsHost && Connection.All.Count() == 1 )
+					sample = profile.RunnerTicks[profile.Recorded];
+
+				if ( sample is null || sample.Tick != 0 )
+				{
+					Profile = null;
+					sample = null;
+				}
+				else
+				{
+					profile.Recorded++;
+					sample.Tick = meter.Ticks + 1;
+					sample.Start = meter.TickStart;
+					sample.AfterPressure = afterPressure;
+					sample.CatchUp = catchUp;
+					sample.EntryBusy = busy;
+					sample.BeforeHost = StackClock.Now();
+				}
+			}
+			StackServerHost.Tick( Time.Now, busy || catchUp, Pressure, sample );
 		}
 		finally
 		{

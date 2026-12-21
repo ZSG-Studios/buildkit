@@ -10,6 +10,8 @@ public sealed class CircuitTargetFinder : CircuitComponent
 {
 	float range = 512;
 	bool players = true;
+	[Property, ClientEditable, Title( "#circuit.setting.through_walls" )]
+	public bool ThroughWalls { get; set; }
 	bool props = true;
 	double scannedAt = double.NegativeInfinity;
 	readonly HashSet<GameObject> seen = new();
@@ -109,18 +111,21 @@ public sealed class CircuitTargetFinder : CircuitComponent
 	/// Whether <paramref name="root"/> counts as a target with the current settings. The cheap
 	/// checks on the root itself come before any walk of its descendants.
 	/// </summary>
-	public bool Wants( GameObject root )
+	public bool Wants( GameObject root ) => Category( root ) != 0;
+
+	// 0 excluded, 1 player, 2 physics prop. Classify each candidate only once.
+	int Category( GameObject root )
 	{
-		if ( !root.IsValid() || root == GameObject.Root || ToolMode.IsWorldObject( root ) ) return false;
-		if ( root == CircuitPhysics.Welded( this )?.Root ) return false;
+		if ( !root.IsValid() || root == GameObject.Root || ToolMode.IsWorldObject( root ) ) return 0;
+		if ( root == CircuitPhysics.Welded( this )?.Root ) return 0;
 
 		var isPlayer = root.Tags.Has( "player" ) || root.Components.Get<Player>( FindMode.EverythingInSelf ) is not null
 			|| root.Components.Get<Player>( FindMode.EverythingInDescendants ) is not null;
-		if ( isPlayer ) return Players;
-		if ( !Props ) return false;
+		if ( isPlayer ) return Players ? 1 : 0;
+		if ( !Props ) return 0;
 
 		return root.Components.Get<Rigidbody>( FindMode.EverythingInSelf ) is not null
-			|| root.Components.Get<Rigidbody>( FindMode.EverythingInDescendants ) is not null;
+			|| root.Components.Get<Rigidbody>( FindMode.EverythingInDescendants ) is not null ? 2 : 0;
 	}
 
 	/// <summary>
@@ -146,14 +151,31 @@ public sealed class CircuitTargetFinder : CircuitComponent
 		var best = float.MaxValue;
 		var count = 0;
 		seen.Clear();
+		var limits = CircuitHost.Limits();
+		bool exhausted = false;
 
 		foreach ( var found in Scene.FindInPhysics( new Sphere( origin, reach ) ) )
 		{
 			var root = found?.Root;
-			if ( root is null || !seen.Add( root ) || !Wants( root ) ) continue;
+			if ( root is null || !seen.Add( root ) ) continue;
+			var category = Category( root );
+			if ( category == 0 ) continue;
 
 			var distance = root.WorldPosition.Distance( origin );
 			if ( distance > reach ) continue;
+			if ( !ThroughWalls || !(category == 1 ? limits.AllowHiddenPlayers : limits.AllowHiddenProps) )
+			{
+				// Never infer visibility from an unchecked ray. Another class may need no ray.
+				if ( exhausted ) continue;
+				if ( !MayQuery() )
+				{
+					if ( !ThroughWalls || !(limits.AllowHiddenPlayers || limits.AllowHiddenProps) ) break;
+					exhausted = true;
+					continue;
+				}
+				var trace = Scene.Trace.Ray( origin, root.WorldPosition ).IgnoreGameObjectHierarchy( GameObject ).Run();
+				if ( trace.StartedSolid || trace.Hit && trace.GameObject?.Root != root ) continue;
+			}
 
 			count++;
 			if ( distance >= best ) continue;

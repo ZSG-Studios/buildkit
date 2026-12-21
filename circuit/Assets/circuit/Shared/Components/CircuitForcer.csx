@@ -60,16 +60,8 @@ public sealed class CircuitForcer : CircuitComponent
 
 	protected override void Think( float delta )
 	{
-		// No force, no push: skip the trace (Hit reads off while Force is 0).
-		if ( Number( "Force" ) == 0 )
-		{
-			Set( "Hit", false );
-			LastTarget = null;
-			LastForce = Vector3.Zero;
-			return;
-		}
-
-		if ( MayQuery() ) Push();
+		// Clear stale contact without spending a trace when switched off.
+		if ( Force == 0 || !float.IsFinite( Force ) || Reach <= 0 || MayQuery() ) Push();
 	}
 
 	/// <summary>
@@ -77,9 +69,17 @@ public sealed class CircuitForcer : CircuitComponent
 	/// </summary>
 	public void Push()
 	{
+		if ( !Networking.IsHost ) return;
+		if ( Force == 0 || !float.IsFinite( Force ) || Reach <= 0 )
+		{
+			Set( "Hit", false );
+			LastTarget = null;
+			LastForce = Vector3.Zero;
+			return;
+		}
 		var trace = CircuitPhysics.Beam( this, Reach );
 		var body = trace.Hit && trace.GameObject.IsValid() ? trace.GameObject.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndAncestors ) : null;
-		if ( body is not null && !CircuitPhysics.MayTouch( this, body.GameObject ) ) body = null;
+		if ( body is not null && !CircuitMechanism.Allowed( this, body.GameObject ) ) body = null;
 
 		Set( "Hit", body is not null );
 		LastTarget = body?.GameObject;

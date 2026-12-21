@@ -2,6 +2,28 @@
 
 Public names other code may use. Keep this current when adding or changing one. Side is where it runs.
 
+## Host permission hook
+
+Picks read references. Moving a prop checks the movable root and any distinct clicked child with `duplicate = false`. Denying either returns `align.refuse.not_yours` before the move or undo marker. A changed root invalidates the action.
+
+| Host API | Purpose |
+|---|---|
+| `AlignBuildGuard.Install( System.Func<Connection, GameObject, bool, bool> check )` | Replace the optional callback. Passing `null` clears it. |
+| `AlignBuildGuard.Current()` | Return the installed delegate or `null`. |
+| `AlignBuildGuard.Allows( Connection caller, GameObject target, bool duplicate )` | Check the additional policy only. Returns true with no callback. Stock checks still apply. |
+
+Install once from a server adapter in a game that loads both Align and Safeguard. Skip this example if the game already installs the [Buildkit bridge](../../play/Assets/Server/BuildkitSafeguardBridge.server.csx).
+
+```csharp
+var guard = SafeguardHost.For( Game.ActiveScene );
+AlignBuildGuard.Install( ( caller, target, duplicate ) =>
+    guard.IsValid() && guard.Active && guard.Scene == Game.ActiveScene &&
+    guard.AllowsExisting( caller, target,
+        duplicate ? SafeguardAction.Duplicate : SafeguardAction.Edit ) );
+```
+
+Refresh the binding for each scene. Keep the callback read-only. An exception, a nested call to this guard or replacing the callback during a check denies that check. To compose policies, capture the previous delegate with `Current()` before installation and require both policies to pass.
+
 ## How it fits together
 - **Tool** (`Shared/AlignTool.csx`): secondary fire sends a pick to the host, primary fire sends an action, reload clears. Every request goes `[Rpc.Host( NetFlags.OwnerOnly )]` → `FireToolAction()` → (actions only) `CanTarget()` → an `AlignHost.Hooks()` hook → `AddUndoObject` → `FirePostToolAction()`. Picks and averages fire as secondary, actions as primary, and removing or clearing constructs as reload, so a host game can cancel any of them. Picks don't check ownership: picking only reads the clicked object, so anyone's prop or the map can be a reference. The crosshair is red over the map, over players (the host refuses to move them) and over objects the local player has no access to. Reload only offers "Clear", and only sends a request, while there is a construct or a pending click.
 - **Constructs** live in the tool's `AlignConstructSet` on the host. After every change the host sends the owner a copy as one string (`AlignConstructCodec`). The owner draws them (`Client/AlignConstructDraw.csx`) and lists them in the settings sheet (`Client/AlignConstructSheet.csx`). `ReceiveConstructs` is `[Rpc.Owner( NetFlags.HostOnly )]`, so another client can't send the owner a made-up list, and `Decode` reads at most `MaxItems` constructs from at most `MaxLength` characters.

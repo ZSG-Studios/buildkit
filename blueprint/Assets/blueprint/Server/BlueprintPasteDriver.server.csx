@@ -3,7 +3,7 @@
 // or saved. Every fixed step it:
 // - drops the state of players who left (once a second),
 // - sends queued copy downloads, round-robin, within each player's and the server's transfer rate,
-// - removes queued roots of big undone or cancelled pastes (BlueprintRemoval) in the Removal lane, then
+// - removes queued roots of undone or cancelled pastes (BlueprintRemoval) in the Removal lane, then
 //   sweeps undo bundles in what is left of that lane,
 // - makes copies in the Copy lane (BlueprintCopyJob): a slice of each player's copy per step, within
 //   CopyMsPerTick,
@@ -67,6 +67,27 @@ public sealed class BlueprintPasteDriver : Component
 	double lastPrune = -1e9;
 	int prepared;
 	int budgetStamp;
+	System.IDisposable startHook;
+	System.IDisposable finishHook;
+	double fixedStart = double.NaN;
+	double completedMs = double.NaN;
+	bool fixedOpen;
+	bool sampled;
+	public double FixedGapMs { get; private set; } = double.NaN;
+	public double PreviousFixedMs { get; private set; } = double.NaN;
+	public double BeforeDriverMs { get; private set; } = double.NaN;
+	public double PredictedSliceMs { get; private set; }
+	double interval;
+	double stepStart;
+
+	// Share real costs by stage across owners. Keep only this window and its immediate predecessor.
+	const int ReadStage = 0;
+	const int WarmStage = 1;
+	const int SpawnStage = 2;
+	const int EnableStage = 3;
+	const int ReleaseStage = 4;
+	readonly double[] sliceCost = new double[5];
+	readonly int[] measuredAt = new int[5];
 	BlueprintSceneIds sceneIds;
 	Dictionary<GameObject, List<GameObject>> jointLinks;
 	double jointLinksAt = -1e9;
@@ -168,37 +189,14 @@ public sealed class BlueprintPasteDriver : Component
 	}
 
 	/// <summary>
-	/// Removes <paramref name="roots"/> of <paramref name="owner"/> in <paramref name="scene"/>: at once
-	/// when <see cref="BlueprintPolicy.ImmediateRoots"/> or fewer are left (DestroyImmediate when
-	/// <paramref name="neverNetworked"/>, for roots read but never brought in), otherwise handed to
-	/// <see cref="BlueprintRemoval"/>, which hides them at once and removes them in the runner's Removal
-	/// lane, with one step of it at once. At <see cref="RemovingNotice"/> roots or more the owner is told.
-	/// Returns how many roots were handed over (0 when removed at once).
+	/// Every batch shares the removal clock and object window, including a single root.
+	/// Take makes pending roots inert immediately and drains only what fits.
 	/// </summary>
 	public static int RemoveRoots( Scene scene, IReadOnlyList<GameObject> roots, Guid owner, bool neverNetworked )
 	{
 		if ( roots is null || roots.Count == 0 ) return 0;
 
 		var policy = BlueprintPolicy.Current();
-		var left = 0;
-		foreach ( var go in roots )
-		{
-			if ( go.IsValid() && !go.IsDestroyed && !BlueprintRemoval.IsPending( go ) ) left++;
-		}
-
-		if ( left == 0 ) return 0;
-		if ( left <= policy.ImmediateRoots )
-		{
-			foreach ( var go in roots )
-			{
-				if ( !go.IsValid() || go.IsDestroyed || BlueprintRemoval.IsPending( go ) ) continue;
-				if ( neverNetworked ) go.DestroyImmediate();
-				else go.Destroy();
-			}
-
-			return 0;
-		}
-
 		var driver = For( scene );
 		var taken = BlueprintRemoval.Take( roots, owner, driver?.removal, policy.RemoveObjectsPerTick );
 		if ( taken >= RemovingNotice && Connection.Find( owner ) is { } player )
@@ -294,10 +292,11 @@ public sealed class BlueprintPasteDriver : Component
 	/// </summary>
 	public Dictionary<GameObject, List<GameObject>> JointLinks()
 	{
-		var count = Scene.GetAllComponents<Joint>().Count();
-		if ( jointLinks is null || count != jointCount || RealTime.Now - jointLinksAt >= JointLinksMaxAge )
+		// Only a fresh cache needs a separate count. A rebuild counts as it indexes.
+		if ( jointLinks is null || RealTime.Now - jointLinksAt >= JointLinksMaxAge ||
+			Scene.GetAllComponents<Joint>().Count() != jointCount )
 		{
-			jointLinks = BlueprintSelector.JointLinks( Scene );
+			jointLinks = BlueprintSelector.BuildJointLinks( Scene, out var count );
 			jointLinksAt = RealTime.Now;
 			jointCount = count;
 			JointLinkBuilds++;
@@ -430,8 +429,63 @@ public sealed class BlueprintPasteDriver : Component
 		waiting.Add( job );
 	}
 
+	protected override void OnEnabled()
+	{
+		base.OnEnabled();
+		if ( !Networking.IsHost || startHook is not null ) return;
+		startHook = Scene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, -10000, StartFixed,
+			"BlueprintPasteDriver", "Start fixed sample" );
+		finishHook = Scene.AddHook( GameObjectSystem.Stage.FinishFixedUpdate, 10000, FinishFixed,
+			"BlueprintPasteDriver", "Finish fixed sample" );
+	}
+
+	void StartFixed()
+	{
+		var now = BlueprintClock.Now();
+		// Consume a completed pair once. A missed finish or driver callback invalidates history.
+		var fresh = !fixedOpen && double.IsFinite( completedMs ) && now >= fixedStart + completedMs;
+		FixedGapMs = fresh ? now - fixedStart : double.NaN;
+		PreviousFixedMs = fresh ? completedMs : double.NaN;
+		completedMs = double.NaN;
+		BeforeDriverMs = double.NaN;
+		fixedStart = now;
+		fixedOpen = true;
+		sampled = false;
+	}
+
+	void FinishFixed()
+	{
+		var now = BlueprintClock.Now();
+		completedMs = fixedOpen && sampled && now >= fixedStart ? now - fixedStart : double.NaN;
+		fixedOpen = false;
+	}
+
+	void StopSampling()
+	{
+		startHook?.Dispose();
+		startHook = null;
+		finishHook?.Dispose();
+		finishHook = null;
+		fixedOpen = false;
+		sampled = false;
+		fixedStart = double.NaN;
+		completedMs = double.NaN;
+		FixedGapMs = double.NaN;
+		PreviousFixedMs = double.NaN;
+		BeforeDriverMs = double.NaN;
+		PredictedSliceMs = 0;
+		for ( var i = 0; i < sliceCost.Length; i++ ) sliceCost[i] = 0;
+	}
+
+	protected override void OnDisabled()
+	{
+		StopSampling();
+		base.OnDisabled();
+	}
+
 	protected override void OnDestroy()
 	{
+		StopSampling();
 		// Stop releases only a matching session.CopyJob. Avoid Cancel here because
 		// removing a large paste can create another runner during teardown.
 		foreach ( var job in copying ) job.Stop();
@@ -441,10 +495,14 @@ public sealed class BlueprintPasteDriver : Component
 
 	protected override void OnFixedUpdate()
 	{
+		var meter = BlueprintTickMeter.State();
 		var catchUp = BlueprintTickMeter.BeginTick( Time.Delta * 1000.0 );
+		var fresh = fixedOpen && !sampled && meter.TickStart >= fixedStart;
+		BeforeDriverMs = fresh ? meter.TickStart - fixedStart : double.NaN;
+		sampled = true;
 		try
 		{
-			Tick( catchUp );
+			Tick( catchUp || !fresh, meter.IntervalMs, FixedGapMs, PreviousFixedMs, fixedStart );
 		}
 		finally
 		{
@@ -462,10 +520,22 @@ public sealed class BlueprintPasteDriver : Component
 	/// undo bundles in the Removal lane, makes copies in the Copy lane, then runs pastes in the Paste
 	/// lane. On a <paramref name="catchUp"/> step the three lanes do nothing.
 	/// </summary>
-	public void Tick( bool catchUp )
+	public void Tick( bool catchUp ) => Tick( catchUp, 0, 0, 0, 0 );
+
+	// Unknown item costs still need headroom. Bound the reservation by the dynamic
+	// interval so a short, healthy step can always admit work.
+	static double Reserve( double intervalMs, double laneMs ) =>
+		Math.Max( 0.0, Math.Min( laneMs, intervalMs * 0.1 ) );
+
+	public void Tick( bool catchUp, double intervalMs, double gapMs, double priorWorkMs, double startMs )
 	{
 		var now = RealTime.Now;
 		NewTick();
+		// Pruning can cancel a paste and hand its roots to Take immediately.
+		// Share this step's skip flag, clock and object cap with the later drain.
+		var skip = BlueprintPasteBudget.Pressured( catchUp, intervalMs, gapMs, priorWorkMs, BlueprintClock.Now() - startMs );
+		var reserve = Reserve( intervalMs, BlueprintPolicy.Current().RemovalMsPerTick );
+		BeginRemoval( skip || BlueprintPasteBudget.Pressured( false, intervalMs, 0, 0, BlueprintClock.Now() - startMs, reserve ) );
 
 		if ( now - lastPrune >= 1.0 )
 		{
@@ -474,9 +544,11 @@ public sealed class BlueprintPasteDriver : Component
 		}
 
 		SendDownloads( now );
-		StepRemoval( catchUp );
-		StepCopies( catchUp );
-		StepPastes( catchUp );
+		if ( !removal.Skipped && BlueprintPasteBudget.Pressured( false, intervalMs, 0, 0, BlueprintClock.Now() - startMs, reserve ) )
+			removal.Skipped = true;
+		DrainRemoval();
+		StepCopies( skip, intervalMs, startMs );
+		StepPastes( catchUp, intervalMs, gapMs, priorWorkMs, startMs );
 	}
 
 	/// <summary>
@@ -493,34 +565,32 @@ public sealed class BlueprintPasteDriver : Component
 	/// turns. Copies whose player left are dropped without a refusal. A catch-up step serializes
 	/// nothing. Returns how many roots were serialized.
 	/// </summary>
-	public int StepCopies( bool catchUp )
+	public int StepCopies( bool catchUp ) => StepCopies( catchUp, 0, 0 );
+
+	int StepCopies( bool skip, double intervalMs, double startMs )
 	{
 		DropCopies();
 
 		var policy = BlueprintPolicy.Current();
-		copy.Begin( policy.CopyMsPerTick, catchUp );
+		var reserve = Reserve( intervalMs, policy.CopyMsPerTick );
+		copy.Begin( policy.CopyMsPerTick, BlueprintPasteBudget.Pressured( skip, intervalMs, 0, 0, BlueprintClock.Now() - startMs, reserve ) );
 		if ( copying.Count == 0 || copy.Skipped ) return 0;
 
 		var slice = Math.Max( 1, policy.CopySliceRoots );
 		var serialized = 0;
-		for ( var i = copying.Count - 1; i >= 0; i-- )
+		// Each caller can have one active copy. Put a served job behind all
+		// waiting jobs, even if the lane closes after just one slice.
+		for ( var turns = copying.Count; turns > 0 && copying.Count > 0 && copy.Has(); turns-- )
 		{
-			var job = copying[i];
-			if ( job.IsDone )
-			{
-				copying.RemoveAt( i );
-				continue;
-			}
-
-			if ( !copy.Has() ) break;
-
-			var before = job.Done;
 			var mark = copy.Mark();
+			if ( BlueprintPasteBudget.Pressured( false, intervalMs, 0, 0, mark - startMs, reserve ) ) break;
+			var job = copying[0];
+			var before = job.Done;
 			job.Step( slice );
+			copying.RemoveAt( 0 );
+			if ( !job.IsDone ) copying.Add( job );
 			copy.Charge( mark );
 			serialized += job.Done - before;
-
-			if ( job.IsDone ) copying.RemoveAt( i );
 		}
 
 		return serialized;
@@ -554,9 +624,15 @@ public sealed class BlueprintPasteDriver : Component
 	/// </summary>
 	public int StepRemoval( bool catchUp )
 	{
-		var policy = BlueprintPolicy.Current();
-		removal.Begin( policy.RemovalMsPerTick, catchUp );
-		var removed = BlueprintRemoval.Step( removal, policy.RemoveObjectsPerTick );
+		BeginRemoval( catchUp );
+		return DrainRemoval();
+	}
+
+	void BeginRemoval( bool catchUp ) => removal.Begin( BlueprintPolicy.Current().RemovalMsPerTick, catchUp );
+
+	int DrainRemoval()
+	{
+		var removed = BlueprintRemoval.Step( removal, BlueprintPolicy.Current().RemoveObjectsPerTick );
 
 		var swept = 0;
 		while ( swept < SweepPerTick && BlueprintUndoBundle.Watched() > 0 && removal.Has() )
@@ -584,22 +660,25 @@ public sealed class BlueprintPasteDriver : Component
 	/// starts reading this step, so a big group isn't overtaken by small ones forever. Nothing runs on a
 	/// <paramref name="catchUp"/> step. Returns how many objects came onto the network.
 	/// </summary>
-	public int StepPastes( bool catchUp )
+	public int StepPastes( bool catchUp ) => StepPastes( catchUp, 0, 0, 0, 0 );
+
+	/// <summary>Use the same measured admission path for fixed updates and deterministic checks.</summary>
+	public int StepPastes( bool catchUp, double intervalMs, double gapMs, double priorWorkMs, double startMs )
 	{
 		var policy = BlueprintPolicy.Current();
-		paste.Begin( policy.PasteMsPerTick, catchUp );
+		interval = intervalMs > 0 && double.IsFinite( intervalMs ) ? intervalMs : 0;
+		stepStart = startMs;
+		var now = BlueprintClock.Now();
+		var skipWork = BlueprintPasteBudget.Pressured( catchUp, interval, gapMs, priorWorkMs, now - startMs );
+		paste.Begin( policy.PasteMsPerTick, skipWork );
+		PredictedSliceMs = 0;
 		SpawnedThisStep = 0;
 		TurnsThisStep = 0;
 		budgetStamp++;
 
-		Drop( waiting );
-		Drop( running );
-		for ( var i = running.Count - 1; i >= 0; i-- )
-		{
-			var job = running[i];
-			if ( job.IsDone && job.IsCancelled ) running.RemoveAt( i );
-		}
-
+		// A busy step still retires timed-out jobs. Expire only enqueues their cleanup.
+		Drop( running, now );
+		Drop( waiting, now );
 		GroupByOwner();
 		if ( ring.Count == 0 || paste.Skipped ) return 0;
 
@@ -689,12 +768,37 @@ public sealed class BlueprintPasteDriver : Component
 		foreach ( var job in gone ) stepBudgets.Remove( job );
 	}
 
+	double Estimate( int stage )
+	{
+		var age = budgetStamp - measuredAt[stage];
+		if ( (age == 0 || age == 1) && sliceCost[stage] > 0 ) return sliceCost[stage];
+		return Reserve( interval, paste.LimitMs );
+	}
+
+	void Measure( int stage, double ms )
+	{
+		if ( !(ms > 0) || !double.IsFinite( ms ) ) return;
+		// Predict the whole next turn, even when the last turn brought in several roots.
+		sliceCost[stage] = measuredAt[stage] == budgetStamp ? Math.Max( sliceCost[stage], ms ) : ms;
+		measuredAt[stage] = budgetStamp;
+	}
+
 	// One owner's turn: the first of its pastes that can do an item does one. True when one did.
 	bool Turn( Guid owner, List<BlueprintPasteJob> jobs, int server, ref bool readBlocked, ref bool finished )
 	{
 		foreach ( var job in jobs )
 		{
 			if ( job.IsDone ) continue;
+
+			var now = BlueprintClock.Now();
+			if ( job.Expired( now ) )
+			{
+				job.Expire();
+				finished = true;
+				continue;
+			}
+
+			if ( interval > 0 && now - stepStart >= BlueprintPasteBudget.WorkWindow( interval ) ) return false;
 
 			if ( !job.IsPrepared )
 			{
@@ -705,13 +809,18 @@ public sealed class BlueprintPasteDriver : Component
 
 				var before = job.ReadProgress;
 				var mark = paste.Mark();
+				PredictedSliceMs = Estimate( ReadStage );
+				if ( BlueprintPasteBudget.Pressured( false, interval, 0, 0, mark - stepStart, PredictedSliceMs ) ) continue;
 				if ( queued ) Run( job );
 				var refused = job.PrepareStep( this );
-				paste.Charge( mark );
+				var ms = BlueprintClock.Now() - mark;
+				paste.ChargeMs( ms );
+				if ( job.IsPrepared || job.ReadProgress > before ) Measure( ReadStage, ms );
 
 				if ( refused is not null )
 				{
-					BlueprintRefuse.Send( job.Owner, refused );
+					// Expire sends its own notice even when a job never reached the running list.
+					if ( refused != BlueprintPasteJob.TimeoutReason ) BlueprintRefuse.Send( job.Owner, refused );
 					finished = true;
 					return true;
 				}
@@ -726,21 +835,28 @@ public sealed class BlueprintPasteDriver : Component
 
 			if ( SpawnedThisStep >= server && !job.AllIn ) continue;
 
-			// A paste read by hand while in line (tests) runs like any other.
-			if ( !running.Contains( job ) ) Run( job );
-
+			var stage = job.Warmup is not null ? WarmStage : !job.AllIn ? SpawnStage :
+				job.IsReleasing ? ReleaseStage : EnableStage;
+			PredictedSliceMs = Estimate( stage );
 			var budget = BudgetOf( job );
 			var own = budget.Objects;
+			var stepMark = paste.Mark();
+			if ( BlueprintPasteBudget.Pressured( false, interval, 0, 0, stepMark - stepStart, PredictedSliceMs ) ) continue;
+
+			// A paste read by hand while in line (tests) runs like any other.
+			if ( !running.Contains( job ) ) Run( job );
 			budget.Objects = Math.Min( own, server - SpawnedThisStep );
 			budget.AtLeastOne = SpawnedThisStep == 0;
 			budget.OneItem = true;
 			budget.Items = 0;
-			budget.DeadlineMs = paste.LimitMs > 0 ? BlueprintClock.Now() + Math.Max( 0.0, paste.LimitMs - paste.Spent ) : double.PositiveInfinity;
+			budget.DeadlineMs = paste.LimitMs > 0 ? stepMark + Math.Max( 0.0, paste.LimitMs - paste.Spent ) : double.PositiveInfinity;
+			if ( interval > 0 ) budget.DeadlineMs = Math.Min( budget.DeadlineMs, stepStart + BlueprintPasteBudget.WorkWindow( interval ) );
 
 			var spentBefore = budget.Spent;
-			var stepMark = paste.Mark();
 			var done = job.Step( budget );
-			paste.Charge( stepMark );
+			var cost = BlueprintClock.Now() - stepMark;
+			paste.ChargeMs( cost );
+			if ( budget.Items > 0 && !job.IsCancelled ) Measure( stage, cost );
 
 			var spent = budget.Spent - spentBefore;
 			budget.Objects = own == int.MaxValue ? int.MaxValue : own - spent;
@@ -828,14 +944,16 @@ public sealed class BlueprintPasteDriver : Component
 	}
 
 	// Removes finished pastes and cancels those whose player left.
-	static void Drop( List<BlueprintPasteJob> jobs )
+	void Drop( List<BlueprintPasteJob> jobs, double now )
 	{
 		for ( var i = jobs.Count - 1; i >= 0; i-- )
 		{
 			var job = jobs[i];
+			if ( !job.IsDone && job.Expired( now ) ) job.Expire();
 			if ( !job.IsDone && BlueprintOwners.Connected( job.OwnerId ) ) continue;
 
 			if ( !job.IsDone ) job.Cancel();
+			stepBudgets.Remove( job );
 			jobs.RemoveAt( i );
 		}
 	}

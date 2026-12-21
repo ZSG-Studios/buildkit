@@ -1,0 +1,373 @@
+{
+  "RootObject": {
+    "__guid": "ce572750-272e-47af-9f7b-5c097d8655ec",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "hackpad_vm",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "1,1,1",
+    "Tags": "",
+    "Enabled": true,
+    "NetworkMode": 0,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 1,
+    "Components": [
+      {
+        "__type": "ViewModel",
+        "__guid": "214e0357-2543-4ae4-be1d-3b1e8110e8f0",
+        "__enabled": true,
+        "Renderer": {
+          "_type": "component",
+          "component_id": "b83f05c0-8f0b-40d3-83f3-269ace57dac0",
+          "go": "af676af6-8b36-4f63-8852-6676feee2129",
+          "component_type": "SkinnedModelRenderer"
+        },
+        "LookInertia": true,
+        "LookInertiaAmount": 1,
+        "MovementBob": true
+      }
+    ],
+    "Children": [
+      {
+        "__guid": "af676af6-8b36-4f63-8852-6676feee2129",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "access_grip_driver",
+        "Position": "0,0,8",
+        "Rotation": "0,0,0,1",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [
+          {
+            "__type": "Sandbox.SkinnedModelRenderer",
+            "__guid": "b83f05c0-8f0b-40d3-83f3-269ace57dac0",
+            "__enabled": true,
+            "Model": "weapons/crowbar/v_crowbar.vmdl",
+            "CreateBoneObjects": true,
+            "CreateAttachments": false,
+            "UseAnimGraph": true,
+            "Animation": {
+              "Graph": "weapons/crowbar/animations/crowbar.ag"
+            },
+            "PlaybackRate": 1,
+            "RenderOptions": {
+              "GameLayer": false,
+              "OverlayLayer": false,
+              "BloomLayer": false,
+              "AfterUILayer": false
+            },
+            "RenderType": "Off",
+            "Tint": "1,1,1,0"
+          }
+        ],
+        "Children": [
+          {
+            "__guid": "e46230e3-d7a4-441e-8b49-6620c58d33dd",
+            "__version": 2,
+            "Flags": 4,
+            "Name": "root",
+            "Position": "0,0,0",
+            "Rotation": "0,0,0,1",
+            "Scale": "1,1,1",
+            "Tags": "",
+            "Enabled": true,
+            "NetworkMode": 2,
+            "NetworkFlags": 0,
+            "NetworkOrphaned": 0,
+            "NetworkTransmit": true,
+            "OwnerTransfer": 1,
+            "Components": [],
+            "Children": [
+              {
+                "__guid": "1ef72565-17d3-445e-b469-51ad1997b1c4",
+                "__version": 2,
+                "Flags": 4,
+                "Name": "clavicle_R",
+                "Position": "0,0,0",
+                "Rotation": "0,0,0,1",
+                "Scale": "1,1,1",
+                "Tags": "",
+                "Enabled": true,
+                "NetworkMode": 2,
+                "NetworkFlags": 0,
+                "NetworkOrphaned": 0,
+                "NetworkTransmit": true,
+                "OwnerTransfer": 1,
+                "Components": [],
+                "Children": [
+                  {
+                    "__guid": "b80385a8-91d2-488a-bc1f-8914e1a9bd42",
+                    "__version": 2,
+                    "Flags": 4,
+                    "Name": "arm_upper_R",
+                    "Position": "0,0,0",
+                    "Rotation": "0,0,0,1",
+                    "Scale": "1,1,1",
+                    "Tags": "",
+                    "Enabled": true,
+                    "NetworkMode": 2,
+                    "NetworkFlags": 0,
+                    "NetworkOrphaned": 0,
+                    "NetworkTransmit": true,
+                    "OwnerTransfer": 1,
+                    "Components": [],
+                    "Children": [
+                      {
+                        "__guid": "549376fe-bfe3-4595-b87d-93fb5fc066de",
+                        "__version": 2,
+                        "Flags": 4,
+                        "Name": "arm_lower_R",
+                        "Position": "0,0,0",
+                        "Rotation": "0,0,0,1",
+                        "Scale": "1,1,1",
+                        "Tags": "",
+                        "Enabled": true,
+                        "NetworkMode": 2,
+                        "NetworkFlags": 0,
+                        "NetworkOrphaned": 0,
+                        "NetworkTransmit": true,
+                        "OwnerTransfer": 1,
+                        "Components": [],
+                        "Children": [
+                          {
+                            "__guid": "c4271050-c632-4fad-9846-6d0599d83d31",
+                            "__version": 2,
+                            "Flags": 4,
+                            "Name": "hand_R",
+                            "Position": "0,0,0",
+                            "Rotation": "0,0,0,1",
+                            "Scale": "1,1,1",
+                            "Tags": "",
+                            "Enabled": true,
+                            "NetworkMode": 2,
+                            "NetworkFlags": 0,
+                            "NetworkOrphaned": 0,
+                            "NetworkTransmit": true,
+                            "OwnerTransfer": 1,
+                            "Components": [],
+                            "Children": [
+                              {
+                                "__guid": "47cb89c8-3161-41ac-9b96-43cdaee79780",
+                                "__version": 2,
+                                "Flags": 4,
+                                "Name": "hold_R",
+                                "Position": "0,0,0",
+                                "Rotation": "0,0,0,1",
+                                "Scale": "1,1,1",
+                                "Tags": "",
+                                "Enabled": true,
+                                "NetworkMode": 2,
+                                "NetworkFlags": 0,
+                                "NetworkOrphaned": 0,
+                                "NetworkTransmit": true,
+                                "OwnerTransfer": 1,
+                                "Components": [],
+                                "Children": [
+                                  {
+                                    "__guid": "1e199ee6-2e90-473c-9c4a-1db0213c656e",
+                                    "__version": 2,
+                                    "Flags": 0,
+                                    "Name": "access_grip_item",
+                                    "Position": "-0.18,-1.66,2.55",
+                                    "Rotation": "-0.14780941,0,0.98901586,0",
+                                    "Scale": "1,1,1",
+                                    "Tags": "",
+                                    "Enabled": true,
+                                    "NetworkMode": 2,
+                                    "NetworkFlags": 0,
+                                    "NetworkOrphaned": 0,
+                                    "NetworkTransmit": true,
+                                    "OwnerTransfer": 1,
+                                    "Components": [
+                                      {
+                                        "__type": "Sandbox.ModelRenderer",
+                                        "__guid": "ff1987c3-b324-4977-afa3-21947d23cfc9",
+                                        "__enabled": true,
+                                        "Model": "access/field/hackpad.vmdl",
+                                        "RenderType": "Off",
+                                        "RenderOptions": {
+                                          "GameLayer": false,
+                                          "OverlayLayer": true,
+                                          "BloomLayer": false,
+                                          "AfterUILayer": false
+                                        },
+                                        "Tint": "1,1,1,1"
+                                      }
+                                    ],
+                                    "Children": [
+                                      {
+                                        "__guid": "4c8bfad0-87e1-4a08-8336-4b2c6d9b0b05",
+                                        "__version": 2,
+                                        "Flags": 0,
+                                        "Name": "access_track",
+                                        "Position": "-0.6,0,-0.15",
+                                        "Rotation": "0,0,0,1",
+                                        "Scale": "0.00024,0.0654,0.0064",
+                                        "Tags": "",
+                                        "Enabled": false,
+                                        "NetworkMode": 2,
+                                        "NetworkFlags": 0,
+                                        "NetworkOrphaned": 0,
+                                        "NetworkTransmit": false,
+                                        "OwnerTransfer": 1,
+                                        "Components": [
+                                          {
+                                            "__type": "Sandbox.ModelRenderer",
+                                            "__guid": "1999b722-f901-4c89-b07e-7645ab3aeb6f",
+                                            "__enabled": true,
+                                            "Model": "models/dev/box.vmdl",
+                                            "RenderType": "Off",
+                                            "RenderOptions": {
+                                              "GameLayer": false,
+                                              "OverlayLayer": true,
+                                              "BloomLayer": false,
+                                              "AfterUILayer": false
+                                            },
+                                            "Tint": "0.01,0.035,0.055,1"
+                                          }
+                                        ],
+                                        "Children": []
+                                      },
+                                      {
+                                        "__guid": "a52633c8-3422-426a-81c5-4cf1d90104fe",
+                                        "__version": 2,
+                                        "Flags": 0,
+                                        "Name": "access_charge",
+                                        "Position": "-0.6,0,-0.15",
+                                        "Rotation": "0,0,0,1",
+                                        "Scale": "0.00024,0.0654,0.0064",
+                                        "Tags": "",
+                                        "Enabled": false,
+                                        "NetworkMode": 2,
+                                        "NetworkFlags": 0,
+                                        "NetworkOrphaned": 0,
+                                        "NetworkTransmit": false,
+                                        "OwnerTransfer": 1,
+                                        "Components": [
+                                          {
+                                            "__type": "Sandbox.ModelRenderer",
+                                            "__guid": "11fbe6ce-bda7-4d3a-9ed9-4c9c5c7dd38f",
+                                            "__enabled": true,
+                                            "Model": "models/dev/box.vmdl",
+                                            "RenderType": "Off",
+                                            "RenderOptions": {
+                                              "GameLayer": false,
+                                              "OverlayLayer": true,
+                                              "BloomLayer": false,
+                                              "AfterUILayer": false
+                                            },
+                                            "Tint": "0.04,1.6,1.4,1"
+                                          }
+                                        ],
+                                        "Children": []
+                                      },
+                                      {
+                                        "__guid": "5c3c531f-ea5b-4d4c-a873-5215a486767b",
+                                        "__version": 2,
+                                        "Flags": 0,
+                                        "Name": "access_scan",
+                                        "Position": "-0.6,0,-0.15",
+                                        "Rotation": "0,0,0,1",
+                                        "Scale": "0.00024,0.0654,0.0064",
+                                        "Tags": "",
+                                        "Enabled": false,
+                                        "NetworkMode": 2,
+                                        "NetworkFlags": 0,
+                                        "NetworkOrphaned": 0,
+                                        "NetworkTransmit": false,
+                                        "OwnerTransfer": 1,
+                                        "Components": [
+                                          {
+                                            "__type": "Sandbox.ModelRenderer",
+                                            "__guid": "ca5ee187-2521-4b06-b525-61a102f4d71d",
+                                            "__enabled": true,
+                                            "Model": "models/dev/box.vmdl",
+                                            "RenderType": "Off",
+                                            "RenderOptions": {
+                                              "GameLayer": false,
+                                              "OverlayLayer": true,
+                                              "BloomLayer": false,
+                                              "AfterUILayer": false
+                                            },
+                                            "Tint": "0.18,1.4,1.7,1"
+                                          }
+                                        ],
+                                        "Children": []
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "__guid": "00602854-884b-4f21-a7e6-1c154783baf6",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "access_grip_arms",
+        "Position": "0,0,8",
+        "Rotation": "0,0,0,1",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [
+          {
+            "__type": "Sandbox.SkinnedModelRenderer",
+            "__guid": "01481824-422f-45f8-9771-3792e5671baf",
+            "__enabled": true,
+            "Model": "weapons/shared/first_person/v_first_person_arms_human.vmdl",
+            "BodyGroups": 21,
+            "BoneMergeTarget": {
+              "_type": "component",
+              "component_id": "b83f05c0-8f0b-40d3-83f3-269ace57dac0",
+              "go": "af676af6-8b36-4f63-8852-6676feee2129",
+              "component_type": "SkinnedModelRenderer"
+            },
+            "CreateBoneObjects": false,
+            "UseAnimGraph": false,
+            "RenderOptions": {
+              "GameLayer": false,
+              "OverlayLayer": true,
+              "BloomLayer": false,
+              "AfterUILayer": false
+            },
+            "RenderType": "Off",
+            "Tint": "1,1,1,1"
+          }
+        ],
+        "Children": []
+      }
+    ]
+  },
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "ResourceVersion": 2,
+  "__references": [],
+  "__version": 2
+}

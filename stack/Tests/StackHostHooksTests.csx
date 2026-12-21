@@ -14,7 +14,9 @@ public static class StackHostHooksTests
 		var policy = StackServerHost.Policy();
 		try
 		{
-			check.Equal( 50, hooks.MaxPerStack(), "default limit is 50" );
+			check.Equal( 10, hooks.MaxPerStack(), "default tool ceiling" );
+			policy.MaxPerStack = 0;
+			check.Equal( 10, hooks.MaxPerStack(), "lifting the server quota retains the tool ceiling" );
 			policy.MaxPerStack = 7;
 			check.Equal( 7, hooks.MaxPerStack(), "limit follows the policy" );
 		}
