@@ -1,19 +1,20 @@
 # Buildkit scale benchmarks
 
-The `integration/Tests/BuildkitScale*Tests.csx` tests exercise Circuit, Blueprint, Stack and Align
-in the shared Play project. They time host work with `Stopwatch`. They aim at servers with many players (64 and more),
-each building wired contraptions, chips, big pastes and stacks at once. Each test asserts budgets about
-5 to 10 times the measured numbers, so a busy machine doesn't make them flaky, while a change that makes
-something several times slower still fails.
+The scale tests measure host work in the shared Buildkit Play project with Circuit, Blueprint, Stack, Align, Access and Safeguard mounted. They use simulated owners. Timing depends on first use and machine load. Record the attempt, active adapters and whether the runner was warm.
 
-Play also mounts Access and Safeguard. The scale workloads do not establish permission correctness or measure concurrent player sessions. Use `tools/Test.ps1 -Only safeguard` and `tools/Test.ps1 -Only integration -Filter Safeguard` for focused checks. Report any separate measurements of permission checks with the number of targets and whether the host adapter was enabled.
+Run each command separately from the repository root in the saved, stopped Play editor.
+
+```powershell
+pwsh -NoProfile -File tools/Test.ps1 -Only integration -Scale -Filter Scale
+pwsh -NoProfile -File tools/Test.ps1 -Crowd64
+```
+
+The first command runs the benchmark set with the default 16-owner crowd. The strict 64-owner command runs only that scenario, once. It rejects `-Only`, `-Scale` and `-Filter`. For a cold measurement, run it before other scenarios and record the editor state.
+
+For permission checks use `tools/Test.ps1 -Only access,safeguard`, then `tools/Test.ps1 -Only integration -Filter Access` and `tools/Test.ps1 -Only integration -Filter Safeguard`. The [eleven edge scenarios](../../tools/Test-Edges.ps1) run separately. Live multiplayer needs a separate check.
 
 ## Reading the numbers
-A passing test returns nothing, so each benchmark also writes its numbers to the editor console as one
-Info line starting with `[buildkit scale]`. To see them in the `Test.ps1` output instead, set
-`BuildkitScale.Show` to `true` in `integration/Tests/BuildkitScale.csx` and run
-`tools/Test.ps1 -Only integration -Scale -Filter Scale` (the benchmarks only run with `-Scale`): every benchmark then reports its numbers as a failure.
-Set it back to `false` before committing.
+Read the editor console lines beginning with `[buildkit scale]`. Keep `BuildkitScale.Show` false for acceptance. Enabling it turns the metrics into failure text.
 
 The numbers below come from the harness editor in play mode on the development PC (scripts interpreted,
 editor at below-normal priority), measured on 2026-12-19 after that day's Circuit hardening (fair chip
@@ -55,7 +56,7 @@ The first attempt exceeded the fixture's 0.5% threshold for sampled fixed steps 
 The retry passed the fixture's timing thresholds. Both attempts exceeded the plan's 8 ms
 fixed-step target, and the same-step undo hand-over remains a stall. The measured hand-over
 includes submitting all owners' removals synchronously. Scene counting overhead is tracked separately.
-The 64-player performance gate and the manual local join check remain open.
+The historical run below did not establish a live 64-player session.
 
 The follow-up run required progress on all 64 busy chips and all 512 holograms. One attempt
 counted only 504 holograms. The passing retry completed in 424 ticks with cleanup verified.

@@ -62,7 +62,7 @@ pwsh -NoProfile -File tools/Test.ps1 -Only integration -Filter Safeguard
 pwsh -NoProfile -File tools/Test.ps1
 ```
 
-- `Check.ps1`: layout, prefix and phrase rules. With `-Compile`, checks mounted script diagnostics and the Safeguard listener when selected. `-Only stack,align` limits the compile.
+- `Check.ps1` checks layout, prefixes and phrases. `-Only stack,align` filters addon-specific static checks and report rows. With `-Compile`, diagnostics cover every script mounted in Play. Selecting Safeguard also checks for exactly one active host listener.
 - `Test.ps1`: play-mode tests from `<addon>/Tests/<Prefix>*Tests.csx`. `-Only` and `-Filter` narrow the run.
 
 If you edited `shared/`, run `tools/Sync-Shared.ps1` first and commit the template and the copies together.

@@ -43,11 +43,11 @@ if ( !ledger.Can( caller, target, SafeguardAction.Collisions ) ) return;
 | `Owner(target)` | Look up the live owner of a registered member. Missing or stale membership returns no owner. |
 | `Can(caller, target, action)` | Require positive authority over a tracked target. Unknown targets fail. |
 | `AllowsExisting(caller, target, action)` | Add a veto to a tool that already checks stock permissions. Valid untracked targets remain subject to the original tool rules. A new parent cannot hide tracked descendants. |
-| `SetGrant(owner, target, recipient, action, allow)` | Grant or revoke one action on a tracked build. |
-| `Trust(owner, recipient, action, allow)` | Grant or revoke one action across eligible builds for the session. |
-| `RevokeAll(owner)` | Clear the owner's build grants and trusted builders. |
+| `SetGrant(caller, target, recipient, action, allow)` | Grant or revoke one action on a tracked build. |
+| `Trust(caller, recipient, action, allow)` | Grant or revoke one action across eligible builds for the session. |
+| `RevokeAll(caller)` | Clear the owner's build grants and trusted builders. |
 | `MarkPaid(target)` | Clear the build's direct grants and prevent delegation, deletion and duplication through the ledger. |
-| `Install(deny, allow, admit)` | Replace the host callbacks together. True from deny vetoes the action. Allow can grant only the two delegable actions. Admit checks the tool and caller. Pass null for an unused callback. |
+| `Install(deny, allow, tool)` | Replace the host callbacks together. True from deny vetoes the action. Allow can grant only the two delegable actions. The tool callback checks the tool and caller. Pass null for an unused callback. |
 
 The Sandbox defaults are 300 seconds and eight recipients per grant table. One recipient occupies one slot even with both actions. Renewal starts a new duration. Revoking a direct grant does not cancel a separate trust grant. Use `RevokeAll` when both must end.
 

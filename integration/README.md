@@ -1,37 +1,40 @@
 # Buildkit integration tests
 
-Cross-addon play-mode tests. They load Circuit (with Chip), Blueprint, Stack and Align together with
-`integration/Tests/*.csx` and check that the four addons work together. Nothing in this folder ships.
+Buildkit Play loads Circuit (including Chip), Blueprint, Stack, Align, Access and Safeguard together. The cross-addon fixtures in `integration/Tests/` stay out of the Workshop packages.
 
 ## Running
+Run from the repository root with the saved, stopped `testing_scene` in the shared Buildkit Play editor. Run each command separately and wait for cleanup before the next.
+
+```powershell
+pwsh -NoProfile -File tools/Check.ps1 -Compile
+pwsh -NoProfile -File tools/Test.ps1 -Only integration
+pwsh -NoProfile -File tools/Test-Edges.ps1
 ```
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/Check.ps1 -Compile -Only integration
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/Test.ps1 -Only integration
-```
-Add `-Filter <substring>` to `Test.ps1` to run only some test classes.
-The real-session gate (`tools/LiveCheck.ps1`) runs a scripted scenario in a real game session and fails on any unexpected console line — see [Docs/LiveCheck.md](../Docs/LiveCheck.md).
+
+Use `-Filter <substring>` with `Test.ps1` to select classes. The separate [edge runner](../tools/Test-Edges.ps1) requires eleven successful scenario results, checks for unexpected console problems and verifies Play stopped cleanly.
 
 ## What is covered
 | Test | Scenario |
 |---|---|
-| `BuildkitSmokeTests` | All four addons' host hooks are set when they're loaded together. |
+| `BuildkitSmokeTests` | Host hooks are installed for Circuit, Blueprint, Stack and Align. |
+| `BuildkitAccessTests` | Checks fitted-door ownership and hardware categories through the optional Circuit provider. |
+| `BuildkitSafeguardBridgeTests`, `BuildkitSafeguardTests` | Check the optional host permission bridge and the effects of Safeguard on building actions. |
 | `BuildkitBlueprintCircuitTests` | Blueprint copies and pastes a contraption that mixes Circuit and stock Sandbox wires: a stock `ButtonEntity` feeds a Circuit AND gate (a stamped `ManualLink` pair and a `SignalConnection`), a Circuit constant feeds the other input, and AND drives a Circuit lamp and a stock `PointLightEntity`. The pasted wires (Circuit wires, their link pairs, stock connections and stamped pairs) point at the pasted objects, and every pasted root carries its own `Ownable` naming the paster (the pasted Circuit components report the same owner). Signals flow through the copy on its own, and the originals keep working. |
 | `BuildkitBlueprintChipTests` | A wired chip goes through Blueprint: copy, chunked upload, paste. Its source and includes survive, it recompiles, re-declares its ports, keeps its wire, runs with `duped()` true and works independently of the original. A chip pasted while its owner is at `MaxChipsPerPlayer` keeps its program but doesn't start. |
 | `BuildkitBlueprintLibraryTests` | A wired contraption (Circuit and stock wires) is copied, saved to the file library, dropped on the host, loaded from the file, uploaded and pasted. The copy's wires are remapped and it lights up by itself. |
 | `BuildkitAlignCircuitTests` | Align moves and rotates props of a wired contraption through `AlignTool.RunAction`. The Circuit wire, its link pair and a stock wire stay attached and keep carrying values. Each player undo takes back one move, newest first. |
 | `BuildkitStackBlueprintTests` | Stack makes chain-welded, no-collided copies, and Blueprint copies and pastes the stack. Every weld and no-collide comes back between the pasted props, turned on and owned by the paster, with the layout kept. A stack held together only by no-collides is still copied whole. |
 | `BuildkitToolsTests` | The toolgun holds each of the eight tools once (`circuit_wire`, `circuit_door`, `circuit_spawn`, `circuit_gate`, `circuit_chip`, `blueprint`, `stack`, `align`). Component and Gate remain independent tool types. The former hidden `circuit_place` base must not resolve. Check actual menu visibility in a game session because scripts cannot read the hidden-tool attribute. Phrases and refusals use each addon's own prefix. |
-| `BuildkitPolicyTests` | With all four addons loaded, each one's limits still apply: Stack's per-stack limit, Blueprint's object limit, Circuit's wire limit and Align's move distance. Each refuses with its own code, and tightening one addon leaves the others unaffected. Circuit components pasted by Blueprint count toward the owner's Circuit cap. |
-| `BuildkitUndoTests` | One player places a gate, wires two gates, stacks a prop, pastes a blueprint and moves a prop with Align, using each tool's host half. Each `Player.RunUndo` reverses exactly one of those actions, newest first, under that addon's undo name, and leaves every other action's objects alone. For the wire, the entry holds the target end of the link pair, and the test checks that the source end is tied to it both ways (see Known limits). |
+| `BuildkitPolicyTests` | Each tested tool keeps its own limits: Stack's per-stack limit, Blueprint's object limit, Circuit's wire limit and Align's move distance. Each refuses with its own code, and tightening one addon leaves the others unaffected. Circuit components pasted by Blueprint count toward the owner's Circuit cap. |
+| `BuildkitUndoTests` | One player places a gate, wires two gates, stacks a prop, pastes a blueprint and moves a prop with Align, using each tool's host half. Each `Player.RunUndo` reverses exactly one of those actions, newest first, under that addon's undo name, and leaves every other action's objects alone. Wire undo removes the hidden token and connection while keeping both gates. |
 | `BuildkitRigTests` | The rig's own cleanup: after an Align move lists an undo marker, `BuildkitRig.Clean` leaves no marker listed, no player in the index and no hidden `align undo` root in the scene, so later tests start from a clean Align state. |
 
 ### Scale benchmarks
-The `BuildkitScale*Tests` build large scenes on the host, time the host's work and assert budgets several
-times the measured numbers. They run only with `tools/Test.ps1 -Scale`. [Docs/Scale.md](Docs/Scale.md) has the scenarios, the measured numbers, the
-budgets, how to print the numbers and what can't be measured here.
+Run `tools/Test.ps1 -Only integration -Scale -Filter Scale` for the benchmarks with the default 16-owner crowd. Run `tools/Test.ps1 -Crowd64` separately for one strict 64-owner attempt. Do not combine that switch with `-Scale`, `-Only` or `-Filter`. See [Scale](Docs/Scale.md) for metrics and interpretation.
 
 | Test | Scenario |
 |---|---|
+| `BuildkitScaleCrowdTests` | Measures mixed work across simulated owners. Only the default 16-owner case permits one retry. |
 | `BuildkitScaleCircuitTests` | 2000 wired gates in 100 chains: building and wiring them, an idle `CircuitSystem` tick, busy ticks where every gate's free input changes under Circuit's work and time budgets, the held-back work settling to the full sums, and removing them. |
 | `BuildkitScaleChipTests` | 200 chips of one owner, each spending just under the soft ops quota per run, then just under the hard quota. Ticks stay within the owner's and the server's chip time, no chip halts, every chip gets a turn, and until each has run the runs per chip differ by at most one. |
 | `BuildkitScaleBlueprintTests` | A 500-prop area copy and paste: the copy, the paste request and every tick of the paste drivers, reading no more than `PrepareObjectsPerTick` objects and bringing in no more than `PastePerTick` roots per tick. |
@@ -81,12 +84,7 @@ reloads in the harness editor leave roots the index no longer knows). `BuildkitR
 - Pasted ownership is checked against the one connection the harness has. The originals and the copy
   both belong to the host, so the tests show that each pasted root gets an `Ownable` naming the paster,
   not that ownership changes hands between two players (that needs a second client).
-- A Circuit wire's undo entry holds one end of its link pair. Sandbox's `ManualLink.OnDestroy` removes the
-  other end when the frame ends, so for that frame the source end is still there, and the wire still
-  reads as live (`GameObject.IsValid` stays true on an object `Destroy` has marked). The single-frame
-  test checks the two-way tie before the undo, and after it that only the target end was in the entry and
-  is marked destroyed, not the removal of the other end.
-- The scale benchmarks run as one connection inside one frame, with no network session. They measure the
+- The benchmarks simulate work on a single host connection. The runner can yield between fixtures. They measure the
   host's CPU per tick, not bandwidth, snapshot sizes, physics, rendering or the managed heap (`GC` is
   unavailable to scripts, and nothing is collected within a frame), and they can't split per-owner
   budgets across real players. The memory benchmark checks the addons' host collections and the scene

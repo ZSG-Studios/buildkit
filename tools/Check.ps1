@@ -17,7 +17,7 @@ param(
 	# Also compile the scripts in Buildkit Play.
 	[switch] $Compile,
 
-	# Limit -Compile to these addon folders, comma separated (circuit,blueprint,stack,align,access,safeguard). Default: all.
+	# -Only filters addon-specific static checks and report rows (e.g. stack,align). -Compile reads diagnostics for all mounted scripts.
 	[string] $Only
 )
 
@@ -41,7 +41,7 @@ $addons = @(
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Sync-Shared.ps1') -Check
 if ( $LASTEXITCODE -ne 0 ) { Fail 'shared/ copies are out of date: run tools/Sync-Shared.ps1' }
 
-# With -Only, check just those addons, so one agent never sees another's work in progress.
+# Shared checks still run when -Only filters the addon-specific checks below.
 foreach ( $addon in $addons | Where-Object { -not $Only -or ( $Only -split ',' ) -contains $_.Folder } ) {
 	$folder = Join-Path $root $addon.Folder
 	$name = $addon.Folder
