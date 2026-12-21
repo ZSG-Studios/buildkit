@@ -6,6 +6,8 @@ Find the **Lockpick**, **Hackpad** and **Camera Tablet** under **Weapon → Util
 
 ## Lockpick and Hackpad
 
+![Lockpick and Hackpad](Art/handhelds.png)
+
 Equip a door tool from your inventory, aim directly at a locked door and hold primary fire. Stay within 96 units and keep the same target in sight.
 
 | Weapon | Compatible lock | Hold time |
