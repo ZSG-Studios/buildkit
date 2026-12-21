@@ -13,6 +13,8 @@ public sealed class AlignConstructSheet : Panel
 	readonly List<UIButton> sourceButtons = new();
 	readonly List<UIButton> targetButtons = new();
 	readonly List<int> liveAnchors = new();
+	readonly List<UIButton> choices = new();
+	readonly List<AlignActionMode> modes = new();
 	int shownVersion;
 	int sourceSlot;
 	int targetSlot;
@@ -63,14 +65,44 @@ public sealed class AlignConstructSheet : Panel
 
 		list = AddChild<Panel>( "align-list" );
 
+		// The native enum editor always lists every value. Only replace it for restricted games.
+		var filtered = false;
+		for ( int i = 0; i <= (int)AlignActionMode.NudgeRotate; i++ )
+			if ( !AlignActionRequest.Permitted( (AlignActionMode)i ) ) filtered = true;
+		if ( filtered )
+		{
+			var options = AddChild<Panel>( "align-header" );
+			options.AddChild<Label>( "align-title" ).Text = "#align.setting.action";
+			for ( int i = 0; i <= (int)AlignActionMode.NudgeRotate; i++ )
+				AddChoice( options, (AlignActionMode)i );
+			if ( choices.Count == 0 ) options.AddChild<Label>().Text = "#align.refuse.unavailable";
+		}
+
 		// Sandbox draws only the custom sheet for a tool that has one, so the [Property] rows go here.
 		AddChild<AlignOffsetPanel>().Bind( tool );
 		var settings = AddChild<UISheet>( "align-settings" );
 		var standard = new AlignStandardSettings( tool );
-		settings.Target = Game.TypeLibrary.GetSerializedObject( standard )
+		var fields = Game.TypeLibrary.GetSerializedObject( standard )
 			.Where( p => UISheet.PropertiesAndButtons( p ) ).ToList();
+		// Scripts cannot read property names. Action is the second field in
+		// AlignStandardSettings, after PickMode. Only replace that native dropdown.
+		if ( filtered && fields.Count == 13 ) fields.RemoveAt( 1 );
+		settings.Target = fields;
 
 		Refresh();
+	}
+
+	void AddChoice( Panel options, AlignActionMode mode )
+	{
+		if ( !AlignActionRequest.Permitted( mode ) ) return;
+		var key = mode == AlignActionMode.AlignLines ? "align" : AlignActionRequest.Item( mode );
+		modes.Add( mode );
+		var button = AddButton( options, "#align.action." + key, "", () =>
+		{
+			if ( AlignActionRequest.Permitted( mode ) ) tool.Action = mode;
+		} );
+		button.AddClass( "align-choice" );
+		choices.Add( button );
 	}
 
 	public override void Tick()
@@ -101,6 +133,7 @@ public sealed class AlignConstructSheet : Panel
 		sourceSlot = tool.SourceSlot;
 		targetSlot = tool.TargetSlot;
 		action = tool.Action;
+		for ( int i = 0; i < choices.Count; i++ ) choices[i].SetClass( "active", modes[i] == action );
 		var source = tool.SourceIndex();
 		var target = tool.TargetIndex( source );
 		if ( selectedSource != source )

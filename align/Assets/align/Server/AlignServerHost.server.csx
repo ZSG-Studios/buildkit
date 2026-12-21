@@ -203,7 +203,7 @@ public static class AlignServerHost
 	/// </summary>
 	static string Admit( Connection caller )
 	{
-		if ( caller is null ) return "align.refuse.unavailable";
+		if ( caller is null || !AlignGameItems.Allows( "align" ) ) return "align.refuse.unavailable";
 
 		// PruneDue advances the timer. Leave cleanup due until the request lane has time.
 		if ( meter.HasTime( Time.NowDouble, policy.RequestsMsPerTick ) &&

@@ -275,13 +275,14 @@ public sealed class StackJob
 		var joinsPrevious = request.Weld == StackWeld.Chain || request.NoCollide;
 		if ( joinsPrevious && previous != source && (!Usable( previous ) ||
 			(caller is not null && !OwnableExtensions.HasAccess( previous, caller ))) ) return false;
-		if ( StackBuildGuard.Current() is null ) return true;
+		if ( StackBuildGuard.Current() is null ) return StackRequest.Permitted( request.Weld, request.NoCollide );
 		if ( !StackBuildGuard.Allows( caller, source, true ) ||
 			(hit != source && !StackBuildGuard.Allows( caller, hit, true )) ) return false;
 		if ( request.Weld == StackWeld.Original && !StackBuildGuard.Allows( caller, source, false ) ) return false;
 		if ( joinsPrevious && (previous != source || request.Weld != StackWeld.Original) &&
 			!StackBuildGuard.Allows( caller, previous, false ) ) return false;
-		return Usable( source ) && Usable( hit ) && StackSource.Find( hit ) == source &&
+		return StackRequest.Permitted( request.Weld, request.NoCollide ) &&
+			Usable( source ) && Usable( hit ) && StackSource.Find( hit ) == source &&
 			(!joinsPrevious || Usable( previous ));
 	}
 

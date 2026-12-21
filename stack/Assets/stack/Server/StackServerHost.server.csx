@@ -108,6 +108,7 @@ public static class StackServerHost
 		source = null;
 		placements = null;
 		if ( caller is null || request is null ) return StackRefusal.Of( "stack.refuse.unavailable" );
+		if ( !StackRequest.Permitted( request.Weld, request.NoCollide ) ) return StackRefusal.Of( "stack.refuse.unavailable" );
 		if ( !target.IsValid() ) return StackRefusal.Of( "stack.refuse.no_target" );
 
 		source = StackSource.Find( target );

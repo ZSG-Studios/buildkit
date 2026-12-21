@@ -148,6 +148,11 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 	/// </summary>
 	public void BuildSettingsSheet( Panel body )
 	{
+		if ( !AlignGameItems.Allows( "align" ) )
+		{
+			body.AddChild<Label>().Text = "#align.refuse.unavailable";
+			return;
+		}
 		body.AddChild<AlignConstructSheet>().Bind( this );
 	}
 
@@ -155,8 +160,8 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 	{
 		base.OnStart();
 
-		RegisterAction( ToolInput.Primary, () => AlignPickRules.ActionHint( Action ), OnApply );
-		RegisterAction( ToolInput.Secondary, () => AlignPickRules.PickHint( PickMode, constructs.PendingMode == PickMode ? constructs.Pending.Count : 0 ), OnPick );
+		RegisterAction( ToolInput.Primary, () => AlignActionRequest.Permitted( Action ) ? AlignPickRules.ActionHint( Action ) : null, OnApply );
+		RegisterAction( ToolInput.Secondary, () => AlignGameItems.Allows( "align" ) ? AlignPickRules.PickHint( PickMode, constructs.PendingMode == PickMode ? constructs.Pending.Count : 0 ) : null, OnPick );
 		RegisterAction( ToolInput.Reload, () => ClearHint(), OnClear );
 	}
 
@@ -168,7 +173,7 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 	/// <summary>
 	/// The reload hint: "Clear" while there is something to clear, otherwise none.
 	/// </summary>
-	public string ClearHint() => HasConstructs ? "#align.hint.clear" : null;
+	public string ClearHint() => HasConstructs && AlignGameItems.Allows( "align" ) ? "#align.hint.clear" : null;
 
 	/// <summary>
 	/// Whether primary fire could move what <paramref name="select"/> points at, for
@@ -186,8 +191,13 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 	/// </summary>
 	public override void OnControl()
 	{
+		if ( !AlignGameItems.Allows( "align" ) )
+		{
+			IsValidState = false;
+			return;
+		}
 		var select = TraceSelect();
-		IsValidState = CanAim( select, Connection.Local );
+		IsValidState = AlignActionRequest.Permitted( Action ) && CanAim( select, Connection.Local );
 
 		var source = SourceIndex();
 		AlignConstructDraw.Draw( Scene, constructs, source, TargetIndex( source ) );
@@ -215,6 +225,7 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 
 	void OnApply()
 	{
+		if ( !AlignActionRequest.Permitted( Action ) ) return;
 		var select = TraceSelect();
 		if ( !select.IsValid() || select.IsWorld ) return;
 

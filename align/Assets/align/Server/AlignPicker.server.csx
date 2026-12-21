@@ -14,7 +14,7 @@ public static class AlignPicker
 		var policy = AlignServerHost.Policy();
 		var set = request?.Constructs;
 		var target = request?.Target;
-		if ( set is null ) return "align.refuse.unavailable";
+		if ( set is null || !AlignGameItems.Allows( "align" ) ) return "align.refuse.unavailable";
 		if ( !AlignRequestCheck.Known( request.Mode ) ) return "align.refuse.bad_setting";
 		if ( !target.IsValid() ) return "align.refuse.no_target";
 		if ( target.Tags.Has( "player" ) ) return "align.refuse.player";

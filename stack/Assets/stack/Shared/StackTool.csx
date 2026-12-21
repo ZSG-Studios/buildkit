@@ -160,9 +160,9 @@ public sealed class StackTool : ToolMode, ICustomSettingsSheet
 	{
 		base.OnStart();
 
-		RegisterAction( ToolInput.Primary, () => StackToolText.StackHint( Pending ), OnStack );
-		RegisterAction( ToolInput.Secondary, () => StackToolText.DirectionHint( Direction ), OnNextDirection );
-		RegisterAction( ToolInput.Reload, () => "#stack.hint.reset", OnReset );
+		RegisterAction( ToolInput.Primary, () => StackRequest.Permitted( Weld, NoCollide ) ? StackToolText.StackHint( Pending ) : null, OnStack );
+		RegisterAction( ToolInput.Secondary, () => StackGameItems.Allows( "stack" ) ? StackToolText.DirectionHint( Direction ) : null, OnNextDirection );
+		RegisterAction( ToolInput.Reload, () => StackGameItems.Allows( "stack" ) ? "#stack.hint.reset" : null, OnReset );
 	}
 
 	protected override void OnUpdate()
@@ -200,6 +200,11 @@ public sealed class StackTool : ToolMode, ICustomSettingsSheet
 	/// <summary>Build the custom offset controls and the remaining tool settings.</summary>
 	public void BuildSettingsSheet( Panel body )
 	{
+		if ( !StackGameItems.Allows( "stack" ) )
+		{
+			body.AddChild<Label>().Text = "#stack.refuse.unavailable";
+			return;
+		}
 		body.AddChild<StackSettingsSheet>().Bind( this );
 	}
 
@@ -210,9 +215,14 @@ public sealed class StackTool : ToolMode, ICustomSettingsSheet
 	/// </summary>
 	public override void OnControl()
 	{
+		if ( !StackGameItems.Allows( "stack" ) )
+		{
+			IsValidState = false;
+			return;
+		}
 		var select = TraceSelect();
 		var source = select.IsValid() ? StackSource.Find( select.GameObject ) : null;
-		IsValidState = CanStack( source is not null, Count, HostMaxPerStack, Pending ) && !Leaving( source )
+		IsValidState = StackRequest.Permitted( Weld, NoCollide ) && CanStack( source is not null, Count, HostMaxPerStack, Pending ) && !Leaving( source )
 			&& OwnableExtensions.HasAccess( source, Connection.Local );
 
 		var placements = GhostPlacements( source );
@@ -237,7 +247,7 @@ public sealed class StackTool : ToolMode, ICustomSettingsSheet
 	/// <summary>Cache geometry only. A lost aim ends the preview without retaining the prop.</summary>
 	public IReadOnlyList<Transform> GhostPlacements( GameObject source )
 	{
-		if ( !source.IsValid() )
+		if ( !source.IsValid() || !StackRequest.Permitted( Weld, NoCollide ) )
 		{
 			ghosts = null;
 			ghostLayout = null;
@@ -275,7 +285,7 @@ public sealed class StackTool : ToolMode, ICustomSettingsSheet
 	void OnStack()
 	{
 		// The host refuses a second stack while one runs; don't send the click.
-		if ( Pending > 0 ) return;
+		if ( Pending > 0 || !StackRequest.Permitted( Weld, NoCollide ) ) return;
 
 		var select = TraceSelect();
 		if ( !select.IsValid() || StackSource.Find( select.GameObject ) is null ) return;

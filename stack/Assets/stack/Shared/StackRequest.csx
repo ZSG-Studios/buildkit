@@ -4,6 +4,12 @@
 /// </summary>
 public sealed class StackRequest
 {
+	/// <summary>Game vetoes also apply to presets and jobs already in the queue.</summary>
+	public static bool Permitted( StackWeld weld, bool noCollide ) =>
+		StackGameItems.Allows( "stack" ) &&
+		(weld == StackWeld.None || StackGameItems.Allows( "weld" )) &&
+		(!noCollide || StackGameItems.Allows( "nocollide" ));
+
 	/// <summary>
 	/// Player tool ceiling. Trusted host jobs retain their independent policy limit.
 	/// </summary>

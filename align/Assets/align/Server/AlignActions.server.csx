@@ -12,6 +12,8 @@ public static class AlignActions
 	{
 		if ( request?.Constructs is null ) return AlignActionResult.Refuse( "align.refuse.unavailable" );
 		if ( !AlignRequestCheck.Known( request ) ) return AlignActionResult.Refuse( "align.refuse.bad_setting" );
+		var mode = request.Mode;
+		if ( !AlignActionRequest.Permitted( mode ) ) return AlignActionResult.Refuse( "align.refuse.unavailable" );
 
 		var clicked = request.Target;
 		var target = AlignMover.MovableRoot( clicked );
@@ -43,6 +45,9 @@ public static class AlignActions
 		if ( !clicked.IsValid() || clicked.IsDestroyed || !target.IsValid() || target.IsDestroyed ||
 			request.Target != clicked || AlignMover.MovableRoot( clicked ) != target || AlignRequestCheck.Pending( target ) )
 			return AlignActionResult.Refuse( "align.refuse.no_target" );
+		// A game callback can change its restrictions during authorization.
+		if ( request.Mode != mode || !AlignActionRequest.Permitted( mode ) )
+			return AlignActionResult.Refuse( "align.refuse.unavailable" );
 		var marker = AlignMover.Move( caller, target, result );
 		return new AlignActionResult { UndoMarker = marker.GameObject, UndoName = UndoName( request.Mode ), Moved = target };
 	}

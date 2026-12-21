@@ -4,6 +4,22 @@
 /// </summary>
 public sealed class AlignActionRequest
 {
+	public static string Item( AlignActionMode mode ) => mode switch
+	{
+		AlignActionMode.MoveToPoint => "move",
+		AlignActionMode.AlignLines => "lines",
+		AlignActionMode.RotateAroundLine => "rotate",
+		AlignActionMode.Mirror => "mirror",
+		AlignActionMode.SnapToGrid => "snap",
+		AlignActionMode.Offset => "offset",
+		AlignActionMode.NudgeMove => "nudge_move",
+		AlignActionMode.NudgeRotate => "nudge_rotate",
+		_ => null
+	};
+
+	public static bool Permitted( AlignActionMode mode ) =>
+		AlignGameItems.Allows( "align" ) && AlignGameItems.Allows( Item( mode ) );
+
 	/// <summary>
 	/// Which action to perform.
 	/// </summary>

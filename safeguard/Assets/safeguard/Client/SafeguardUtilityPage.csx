@@ -8,6 +8,7 @@ public sealed class SafeguardUtilityPage : UtilityPage
 	Guid player;
 	int section = -1;
 	int revision;
+	int gameRevision;
 	bool started;
 	bool pending;
 	bool confirm;
@@ -25,14 +26,37 @@ public sealed class SafeguardUtilityPage : UtilityPage
 		AddClass( "sg-page" );
 	}
 
+	public override bool IsPageVisible() => SafeguardGameItems.Allows( "sharing" ) ||
+		(SafeguardGameItems.Allows( "server" ) && Connection.Local != null && Permissions.Has( Connection.Local, Permissions.Admin ));
+
 	// UtilityTab creates and deletes discovery instances. Only a mounted page may request state.
 	public override void Tick()
 	{
 		base.Tick();
 		if ( !IsVisible || Parent == null ) return;
-		if ( !started )
+		if ( !IsPageVisible() )
+		{
+			if ( started )
+			{
+				body.DeleteChildren( true );
+				data.Clear();
+				started = false;
+				pending = false;
+				player = Guid.Empty;
+				target = Guid.Empty;
+			}
+			return;
+		}
+		if ( !started || gameRevision != SafeguardGameItems.Revision() )
 		{
 			started = true;
+			gameRevision = SafeguardGameItems.Revision();
+			pending = false;
+			confirm = false;
+			removal = false;
+			data.Clear();
+			player = Guid.Empty;
+			target = Guid.Empty;
 			Setup();
 			Render();
 			Send( "read", "", 0 );
@@ -50,7 +74,7 @@ public sealed class SafeguardUtilityPage : UtilityPage
 		if ( now < next ) return;
 		next = now + 1;
 		if ( !pending && grantEnd > 0 && now >= grantEnd ) Render();
-		if ( section == -1 && (peers != Connection.All.Count() || (player != Guid.Empty && Connection.Find( player ) == null)) )
+		if ( SafeguardGameItems.Allows( "sharing" ) && section == -1 && (peers != Connection.All.Count() || (player != Guid.Empty && Connection.Find( player ) == null)) )
 		{
 			player = Guid.Empty;
 			confirm = false;
@@ -102,7 +126,8 @@ public sealed class SafeguardUtilityPage : UtilityPage
 
 	void Send( string op, string key, int value )
 	{
-		if ( pending ) return;
+		if ( pending || !IsPageVisible() ) return;
+		if ( op != "read" && !SafeguardGameItems.Allows( op == "rule" ? "server" : "sharing" ) ) return;
 		pending = true;
 		until = RealTime.Now + 5;
 		status.Text = SafeguardPhrase.Resolve( "#safeguard.page.wait" );
@@ -131,7 +156,7 @@ public sealed class SafeguardUtilityPage : UtilityPage
 		Render();
 	}
 
-	bool Admin() => data.TryGetValue( "admin", out var flag ) && flag == "1";
+	bool Admin() => SafeguardGameItems.Allows( "server" ) && data.TryGetValue( "admin", out var flag ) && flag == "1";
 
 	public void AdminSection( int index )
 	{
@@ -145,16 +170,19 @@ public sealed class SafeguardUtilityPage : UtilityPage
 	{
 		grantEnd = 0;
 		body.DeleteChildren( true );
+		var sharing = SafeguardGameItems.Allows( "sharing" );
 		if ( !Admin() ) section = -1;
+		else if ( !sharing && section < 0 ) section = 0;
+		if ( !IsPageVisible() ) return;
 		var nav = body.AddChild<Panel>( "sg-line" );
-		Button( nav, "#safeguard.page.sharing", () => AdminSection( -1 ), section < 0 ).AddClass( "sg-player" );
+		if ( sharing ) Button( nav, "#safeguard.page.sharing", () => AdminSection( -1 ), section < 0 ).AddClass( "sg-player" );
 		if ( Admin() ) Button( nav, "#safeguard.page.server", () => AdminSection( 0 ), section >= 0 ).AddClass( "sg-admin" );
 		Button( nav, "#safeguard.page.refresh", () => Send( "read", "", 0 ), false );
 		status = body.AddChild<Label>( "sg-copy" );
 		data.TryGetValue( "result", out var result );
 		status.Text = SafeguardPhrase.Resolve( result == "ok" ? "#safeguard.page.ready" : result == "busy" ? "#safeguard.page.busy" :
 			result == "missing" ? "#safeguard.page.missing" : pending ? "#safeguard.page.wait" : "#safeguard.page.denied" );
-		if ( section < 0 ) { Sharing(); return; }
+		if ( section < 0 ) { if ( sharing ) Sharing(); return; }
 		var tabs = body.AddChild<Panel>( "sg-line" );
 		Button( tabs, "#safeguard.page.grants", () => AdminSection( 0 ), section == 0 );
 		Button( tabs, "#safeguard.page.motion", () => AdminSection( 1 ), section == 1 );

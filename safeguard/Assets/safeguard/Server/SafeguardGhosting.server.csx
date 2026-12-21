@@ -6,12 +6,11 @@ public sealed class SafeguardGhosting
 	private readonly List<Player> players = new();
 	private readonly HashSet<GameObject> fixtureContacts = new();
 	private readonly HashSet<GameObject> heldRoots = new();
-	private readonly List<Physgun> physguns = new();
 
 	public void Collect( Scene scene, List<SafeguardPropSafety> tracked, SafeguardFixtures fixtures, SafeguardPhysicsRules current )
 	{
 		CollectPlayers( scene );
-		CollectHeld( scene, tracked );
+		CollectHeld( scene );
 		if ( current.FixturesOn && current.AntiPush ) fixtures.CollectFixtureContacts( scene, fixtureContacts );
 		else fixtureContacts.Clear();
 	}
@@ -45,29 +44,22 @@ public sealed class SafeguardGhosting
 	/// Roots a player holds right now, from Sandbox's synced grab state. The physgun and carry events reach only the
 	/// machine that simulates the prop, so the host also asks every physgun and carry directly.
 	/// </summary>
-	private void CollectHeld( Scene scene, List<SafeguardPropSafety> tracked )
+	private void CollectHeld( Scene scene )
 	{
 		heldRoots.Clear();
-		physguns.Clear();
+		if ( !Networking.IsHost || scene != Game.ActiveScene ) return;
 		foreach ( var carry in scene.GetAllComponents<PlayerCarry>() )
 		{
 			if ( carry.IsValid() && carry.Held.IsValid() ) heldRoots.Add( carry.Held.Root );
 		}
 		foreach ( var physgun in scene.GetAllComponents<Physgun>() )
 		{
-			if ( physgun.IsValid() && physgun.Active ) physguns.Add( physgun );
-		}
-		if ( physguns.Count == 0 ) return;
-		foreach ( var safety in tracked )
-		{
-			if ( !safety.IsValid() ) continue;
-			var root = safety.GameObject;
-			foreach ( var physgun in physguns )
-			{
-				if ( !physgun.IsGrabbing( root ) ) continue;
-				heldRoots.Add( root );
-				break;
-			}
+			if ( !physgun.IsValid() || !physgun.Active ) continue;
+			// Mirror Physgun.IsGrabbing. A valid hover only counts during a pull.
+			var grab = physgun._state;
+			if ( (grab.Active || grab.Pulling) && grab.IsValid() ) heldRoots.Add( grab.GameObject.Root );
+			var hover = physgun._stateHovered;
+			if ( hover.Pulling && hover.IsValid() ) heldRoots.Add( hover.GameObject.Root );
 		}
 	}
 

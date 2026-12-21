@@ -7,16 +7,20 @@ public static class SafeguardUtilities
 			!SafeguardMenu.Valid( op, target, recipient, key, value ) ) return SafeguardMenu.Denied;
 		try
 		{
+			var sharing = SafeguardGameItems.Allows( "sharing" );
+			var admin = SafeguardGameItems.Allows( "server" ) && Permissions.Has( caller, Permissions.Admin );
+			if ( !sharing && !admin ) return SafeguardMenu.Denied;
+			if ( op == "rule" && !admin ) return SafeguardMenu.Denied;
+			if ( op != "read" && op != "rule" && !sharing ) return SafeguardMenu.Denied;
 			var host = SafeguardHost.For( Game.ActiveScene );
 			if ( !host.IsValid() || !host.Active ) return SafeguardMenu.Denied;
-			var admin = Permissions.Has( caller, Permissions.Admin );
-			var root = Resolve( host, caller );
+			GameObject root = sharing ? Resolve( host, caller ) : null;
 			var result = Apply( host, caller, root, op, target, recipient, key, value );
 			var lines = new List<string>();
 			lines.Add( admin ? "admin=1" : "admin=0" );
 			lines.Add( root.IsValid() ? $"target={root.Id:D}" : "target=" );
 			lines.Add( "result=" + result );
-			host.AppendGrants( caller, root, lines );
+			if ( sharing ) host.AppendGrants( caller, root, lines );
 			if ( admin ) SafeguardAdminRules.AppendRules( host, lines );
 			var reply = string.Join( "\n", lines );
 			return reply.Length <= SafeguardMenu.MaxReply ? reply : SafeguardMenu.Busy;

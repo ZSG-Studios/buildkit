@@ -13,7 +13,16 @@ public sealed class StackSettingsSheet : Panel
 		AddChild<StackOffsetPanel>().Bind( tool );
 		var settings = AddChild<UISheet>( "stack-settings" );
 		var standard = new StackStandardSettings( tool );
-		settings.Target = Game.TypeLibrary.GetSerializedObject( standard )
+		var fields = Game.TypeLibrary.GetSerializedObject( standard )
 			.Where( p => UISheet.PropertiesAndButtons( p ) ).ToList();
+		// Scripts cannot read property names. StackStandardSettings declares Weld and
+		// NoCollide at indices 5 and 6. Remove from the end, retaining saved values
+		// that the player needs to turn off. Never guess if the field list changes.
+		if ( fields.Count == 10 )
+		{
+			if ( !tool.NoCollide && !StackGameItems.Allows( "nocollide" ) ) fields.RemoveAt( 6 );
+			if ( tool.Weld == StackWeld.None && !StackGameItems.Allows( "weld" ) ) fields.RemoveAt( 5 );
+		}
+		settings.Target = fields;
 	}
 }
