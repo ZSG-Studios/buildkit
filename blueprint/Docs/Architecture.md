@@ -13,6 +13,36 @@ Selection uses `LinkedGameObjectBuilder`, copying uses
 `DuplicationData.CreateFromObjects`, previews and package installs use `DuplicatorSpawner`, and pastes raise
 Sandbox's `ISpawnEvents` with a `DuplicatorSpawner`, so Sandbox's limits treat a paste exactly like a dupe.
 
+## Game item exclusions
+
+At startup call `BlueprintGameItems.Exclude(new[] { "display.graph" })` on the host and every client.
+Use exact Circuit catalog IDs or `blueprint` for the whole tool. With no exclusions the usual permissions apply.
+The host alias `BlueprintCircuitFormat.ExcludeParts(ids)` uses the same keys. Exclusions last for the script lifetime.
+For temporary rules keep the action returned by `BlueprintGameItems.Restrict(ids)` and invoke it in `finally`.
+It releases only that scope. Use `Allows(id)` for game menus and `Revision()` to detect changes.
+
+The host checks nested parts before publishing copies, accepting uploaded saves or placing a held clip.
+A rule change can also stop queued work. Saved files remain intact. Sandbox lists tools using static metadata,
+so excluding Blueprint suppresses its sheet and controls but the native tool row may remain visible.
+
+### Saved Circuit wires
+
+`BlueprintCircuitFormat.Check` validates the serialized `Wires` and cable-view `Paths` during the host's
+cluster walk, including child objects. Each list accepts at most 64 rows. A row needs format 1, a null
+or omitted `Link`, nonblank input and output IDs and a component reference with nonempty object and
+component GUIDs. The host refuses malformed rows with `blueprint.refuse.circuit_format` before scene reads.
+
+| Saved `Combine` | Input mode |
+|---|---|
+| Omitted or 0 | Single |
+| 1, 2 | Any, All |
+| 3, 4, 5 | Sum, Min, Max |
+
+Rows for one input must agree on a nonzero mode when more than one source feeds it. Each source
+component and output pair may appear once per input. Port names compare without regard to case.
+The same output can feed several inputs. A cable view may contain only the styled subset.
+Circuit owns live port typing. Blueprint remaps object references and preserves `WireLabel` as text.
+
 ## Host permission hook
 
 Copying checks the selected target and collected objects with `duplicate = true`. A queued copy rechecks each batch before serialization and the full set before publication. Revoking access to one object during the copy returns `blueprint.refuse.not_yours`. Keep separate spawn checks for a paste.
@@ -118,6 +148,18 @@ roots. The bundle is then `IsRemoved`; its paste, if still coming in, skips pend
 and ends cancelled. The bundle keeps its paste's `OwnerId`, so its roots are removed in that owner's turns. The
 runner checks up to `BlueprintUndoBundle.SweepPerTick` bundle roots a step, 16 at a time in what is left of the
 Removal lane, and removes a bundle whose members are all gone, so Sandbox drops the empty entry.
+
+### Bulk cleanup
+
+On the host, `BlueprintRemoval.EnqueueBulk(IReadOnlyList<GameObject> roots, Guid owner)` snapshots
+an already authorized list of independent roots. Use it only with the scene's fixed removal driver
+running and when the roots can safely remain active until their turn. The queue reserves each root
+once, ignoring nulls, duplicates and already pending roots. `BlueprintRemoval.IsPending(root)`
+can therefore be true while a bulk root is still enabled.
+
+The Removal lane marks each bulk root `NotSaved`, disables it and destroys it within the normal
+step budget. Use `BlueprintRemoval.Take` for player undo and rollback. If a bulk request already
+reserved a root, `Take` still disables it immediately without adding a second queue entry.
 
 ### Runner
 `BlueprintPasteDriver` is one host-only component per scene ("blueprint runner", never networked or saved).

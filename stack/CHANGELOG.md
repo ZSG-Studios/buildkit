@@ -2,6 +2,10 @@
 
 ## Current Workshop build
 
+- Games can [exclude Stack, welding or adjacent collision filters](Docs/Architecture.md#game-exclusions). The host checks each copy. Completed copies remain undoable if a restriction stops placement.
+- The sheet avoids unsupported property-name lookups and keeps saved options accessible so players can turn them off.
+- Hosts can [queue bulk cleanup](Docs/Architecture.md#bulk-cleanup) for independent objects that may remain active until their turn. Player undo still disables queued copies immediately.
+
 - Use **Add rotation per copy** to build curves. Copying and attaching a weld can require different permissions. The host checks access again while a job runs.
 - [Host permission API](Docs/Architecture.md#host-permission-hook) documents the optional Safeguard integration.
 

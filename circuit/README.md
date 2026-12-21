@@ -14,7 +14,9 @@ Open **Q → Circuit** and select a device or gate directly. Its settings appear
 Use **Wire** to connect ports, edit wires and watch live values. Use **Door** to fit hardware or turn an owned barrier into a **Fading Door**. Use **Expression Chip** for programmable logic.
 
 ## Tools
-Search **component** to list the 22 device families or **gate** to list all 65 gates. You can also search by name, such as **Delay** or **XOR**. Search **inspect** or **pin** to find **Wire**.
+In the default catalog, search **component** to list the 22 device families or **gate** to list all 65 gates. You can also search by name, such as **Delay** or **XOR**. Search **inspect** or **pin** to find **Wire**.
+
+Games can [limit available parts](Docs/Architecture.md#game-specific-catalog-restrictions). When loading a build, the host disables excluded Circuit devices and keeps their saved settings.
 
 ### Door
 
@@ -39,19 +41,42 @@ When devices overlap, press **middle mouse** to cycle through them without start
 
 Aim at a part to see its live values in Wire settings. Choose **Pin** and turn off **Follow aim** to keep that part on screen while you aim elsewhere. Turn **Follow aim** back on to track the current target. **Unpin** clears the saved part. Only one part is watched at a time. Putting Wire away clears the pin, watch and unfinished edits.
 
+Give each part a name in Wire settings. Aim at the part, enter up to 48 characters in **Device label** and choose **Save label**. For example, name two cameras **North gate** and **Loading dock** so you can tell them apart in the connection list. Labels also work on gates and Expression chips.
+
+Every Circuit object has a **UUID**, even without a label. Renaming a device keeps its UUID and connections. A Blueprint copy gets its own UUID, so two copies can share a label and still be identified separately.
+
+In an Expression chip, use `Device:wireName()` for the label and `Device:wireUUID()` for the unique ID of an entity input named `Device`. Use `entity():wireUUID()` for the chip itself. The program’s `@name` stays separate.
+
 Choose **Edit** beside a connected input. For an output with several connections, choose the exact destination and input. Check the displayed source and destination before editing. Choose **Change source** or **Change destination**, then left-click a compatible port. A new destination must be free. You can also change the path, colour, thickness and visibility. The original connection carries its signal until **Save wire** succeeds. **Cancel edit** or Reload discards the draft.
 
 | Control | While connecting | With no pending wire |
 |---|---|---|
 | Left click | Finish on a compatible port | Select the first port |
-| Right click | Add a bend on a surface | Aim directly at a wired port to disconnect it |
+| Right click | Add a bend on a surface | Disconnect a port with exactly one connection. For several, use **Disconnect** in Wire settings. |
 | Reload | Cancel the pending wire | Leave existing wires alone |
 
 By default, wires appear while you hold Wire. Right-click a surface during a connection to add a bend. Bends follow their supports. Enable **Snap bends to 90°** for square corners. Turn on **Show cable during play** and choose **Cable thickness** for a visible cable. Use the eye beside a wired input to change visibility without disconnecting it. Click the starting port again to cancel a draft. Undo removes the last connection.
 
 Choose **Match ports**, click one source, then click up to four destination devices. In Wire settings, review the matches under each device. Pick individual occupied inputs to replace or use **Replace all matches** across the preview. Select up to 64 inputs, then choose **Connect selected**. The whole selection must fit the remaining server allowance (30 connections per second by default). If it exceeds that allowance, select fewer inputs. If another player edits a destination, refresh and review the selection again. One undo restores replaced connections and preserves later edits.
 
-A dot marks a connected port. Aim at it to see what it connects to. Right-click a connected input to remove its Circuit wire, or an output to remove all its outgoing Circuit wires. Use the Sandbox link tool to remove individual native links. An input accepts one wire, so making a new connection replaces the old one. Moving an existing wire to an occupied input is refused. Port types must match, except that numbers and on/off convert automatically. Turn off **Show port names** for compact markers.
+A dot marks a connected port. Aim at it to see what it connects to. Moving an existing wire to an occupied input is refused. Port types must match, except that numbers and on/off convert automatically. Turn off **Show port names** for compact markers.
+
+#### Connect more than one wire
+
+**One output, several destinations.** Connect a Button’s **Out** to a Light’s **On** with **Cast Light** enabled. Start again from the same **Out** and connect a second Light. Both lights now follow the button. Right-clicking the output removes all its outgoing Circuit wires.
+
+**Several outputs, one input.** For a light you can operate from either side of a room, enable **Cast Light** and open **Wire → Advanced → Combine inputs** and choose **Any**. Connect the first Button’s **Out** to the Light’s **On**, then connect the second Button to that same input. The light stays on while either button is held.
+
+| Mode | Input | Result |
+| --- | --- | --- |
+| Single | Any compatible type | Default. Connecting a new source replaces the previous single wire. |
+| Any | On/off | On when at least one source is on. |
+| All | On/off | On only when every connected source is on. |
+| Sum | Number | Adds the connected values. |
+| Min | Number | Uses the lowest value. |
+| Max | Number | Uses the highest value. |
+
+Choose the combining mode before adding a second source. Keep the same mode for later connections to that input. To remove just one connection, choose **Disconnect** beside its source in Wire settings. The remaining sources continue to drive the input. Remove native links with the Sandbox link tool.
 
 ### Place a gate
 | Input | Does |
@@ -102,7 +127,7 @@ Motion Sensor reports position, rotation and velocity simultaneously. Numpad has
 
 For **Speaker**, choose one of ten sounds under **Sound**, such as **Vehicle horn** or **Engine stop**. Use the speaker icon to audition the selection locally for up to three seconds. Click again to stop. Wire **Play** to start the sound when the signal turns on and stop it when the signal turns off. Enable **Loop** to repeat while powered. Wired **Volume** and **Pitch** override the settings. A wired volume of zero is silent.
 
-On **Light**, a Circuit wire connected to **Level** takes priority over a Sandbox signal on the same input. Disconnect the Circuit wire to use the Sandbox signal. A connected zero shows the low end of the gradient. **Color** overrides the gradient, including black. **On** controls room lighting when **Cast Light** is enabled.
+On **Light**, a Circuit wire connected to **Level** takes priority over a Sandbox signal on the same input. Disconnect all Circuit wires from **Level** to use the Sandbox signal. A connected zero shows the low end of the gradient. **Color** overrides the gradient, including black. **On** controls room lighting when **Cast Light** is enabled.
 
 The face of a component is the side facing away from the surface it was placed on: beams, screens and thrust use it.
 
@@ -113,15 +138,23 @@ The face of a component is the side facing away from the surface it was placed o
 3. Timed activation opens the passage for the configured delay. Hold keeps the passage open while powered, including when power returns before an obstruction clears. Toggle changes state on each rising edge. Close takes priority in every mode. After Close, release Open and activate it again to reopen. The prop waits for the opening to clear before becoming solid again.
 4. Undo the Fading Door action to remove the behaviour and keep the original prop. Undo any later wiring actions first.
 
+### Aim a new Camera
+
+Place a **Camera** from the Circuit tab. Once placement succeeds, you see through the lens. Move the mouse to frame the shot. Left-click to **Set camera** and return to your player view. Right-click or press Reload to **Leave view** without changing the original direction. The rotating lens shows which way the camera points.
+
+This setup opens only on initial placement. Editing a camera or pasting a copy leaves your view alone. To steer an installed camera, wire its **Angle** input. Disconnect it to return to the direction you set.
+
+If you also have [Access](../access/README.md#camera-tablet), equip the **Camera Tablet** from **Weapon → Utility**. Hold left-click to watch your own cameras without a Screen. Once raised, right-click to change pages. Give each camera a **Device label** in Wire to identify its picture.
+
 ### Set up a Screen
 
 Choose Text, Console, Pixels, Video, Gauge, Progress Bar or Graph. **Screen size** adjusts the housing from half to double size. For a meter, wire **Value** and choose the minimum, maximum and units.
 
-For a live picture, place a **Camera**, set **Screen** to **Video**, then connect the Camera’s **Camera** output to the Screen’s **Camera** input. Wire **Position** to move the viewpoint or **Angle** to steer it. Each unwired input follows the physical lens. **Relative to itself** uses the camera’s local coordinates. Turn it off for world coordinates.
+For a live picture, set **Screen** to **Video**, then connect the Camera’s **Camera** output to the Screen’s **Camera** input. Wire **Position** to move the viewpoint or **Angle** to steer it. Each unwired input follows the physical lens. **Relative to itself** uses the camera’s local coordinates. Turn it off for world coordinates.
 
-Only the player who owns both devices can view the feed. The picture appears on the Screen while you keep control of your own view. **Off** on the Screen blanks that Screen. **Off** on the Camera cuts the feed to all its Screens.
+To watch a feed on a Video Screen, you must own both devices. The picture appears on the Screen while you keep control of your own view. **Off** on the Screen blanks that Screen. **Off** on the Camera cuts the feed to all its Screens.
 
-The viewer renders up to two feeds locally, with at most one capture per update. One nearby screen can use 768 × 432 at up to 24 frames per second. Distant and secondary screens use 320 × 180 at up to 10 frames per second. Actual rates depend on your frame rate. The host sends the feed identity and camera pose. The video stays on your machine.
+Wall-mounted Video Screens render up to two feeds locally, with at most one capture per update. One nearby screen can use 768 × 432 at up to 24 frames per second. Distant and secondary screens use 320 × 180 at up to 10 frames per second. Actual rates depend on your frame rate. The host sends the feed identity and camera pose. The video stays on your machine.
 
 ## What parts look like
 The 65 gates share a housing with an operation symbol. Screen modes share one housing, as do both Numpad modes. A Fading Door keeps the selected prop. Use the placement preview to check the face and orientation before installing a part.
@@ -219,7 +252,7 @@ With the lanes (same machine): 2000 gates all changing at once settle over 27–
 
 ## Known limits
 Accepted trade-offs, with the reason:
-- **One wire per input.** Wiring an input again replaces its wire, as in Wiremod; to combine several sources, put a gate in between.
+- **Combined inputs.** Only fixed on/off and number inputs support combining Circuit wires. Use Single for automatic types. Use individual connections for these inputs. Match ports cannot replace a combined input.
 - **The Circuit wire tool wires Circuit to Circuit only.** Scripts can't find stock components' signal ports (attribute reflection is blocked), so use Sandbox's own link tool between Circuit and stock entities; it works because Circuit's number and on/off ports are real signal ports.
 - **Port values aren't saved.** After a duplicate, a save or a Blueprint paste, unwired inputs start at their defaults and wired inputs are pulled fresh from their sources.
 - **Catalogue search matches English names.** Scripts can't translate text, so the search compares against English search words kept with each entry (its shown name and common synonyms, such as "join" or "concat" for Join text) and the last part of its phrase key, not the translated titles. A player searching in another language finds entries only by those English words.
@@ -272,7 +305,7 @@ These need a person with mouse and keyboard in a real game:
 - Copying or uploading to someone else's chip (`not_yours`): the host has access to everything in a single-player test.
 - Owner RPCs refusing other clients: the chip tool's `Answer` and `Receive` are `[Rpc.Owner( NetFlags.HostOnly )]`, so another player can't swap your program or fake results; a single-player test has no second client to try.
 - Chip editor confirmations: New, opening a file or sample, copying a chip over unsaved changes, and Delete need a second click within 3 seconds (the guard's logic is tested; the notice and clicks aren't).
-- Unwiring from a client: right-click reads the host's synced list of wired inputs (`WiredInputs`, tested on the host) instead of the unsynced wire list.
+- Unwiring from a client: right-click reads the host’s synced `WireEnds` for the aimed input or output. If several wires share that port, choose the exact connection in Wire settings.
 - A second player's chat reaching another player's chip (and not being hidden by it): a single-player test has one connection, so this is tested with a chip owned by nobody.
 - Save a wired Chip, a typed Select gate and a bend on a supporting prop with Blueprint. Restart the map, load the build, paste it and change the copied input. Check the output, move the copied support and undo the paste. Try a mixed unsupported build separately and confirm nothing appears.
 - With a guest watching a part in Wire, change an input on the host. Verify the guest sees the new value and that switching away ends the watch.

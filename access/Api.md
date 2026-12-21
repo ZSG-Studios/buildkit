@@ -1,6 +1,33 @@
-# Access door API
+# Access API
 
 Use the host to decide whether a held weapon can unlock a door. Access owns the timed attempt. A game provides the door policy and, for fitted hardware, a component adapter. Both live outside the client weapon code.
+
+## Game item exclusions
+
+All three items are available by default. At game startup run the same shared code on the host and every client. This example excludes the Hackpad and leaves the Lockpick and Camera Tablet available under the default policy.
+
+```csharp
+AccessGameItems.Exclude( new[] { "hackpad" } );
+```
+
+The case-sensitive IDs are `lockpick`, `hackpad` and `tablet`. Both methods reject a null array or any blank or untrimmed entry before applying changes. `Exclude` returns false for invalid input and `Restrict` returns null. Unknown IDs do not match any weapon. Exclusions last for the script lifetime. For a temporary restriction, call `AccessGameItems.Restrict( ids )` and invoke the returned action in `finally`. This releases only that scope. Adding a new exclusion, entering a scope or releasing it changes `AccessGameItems.Revision()`. Any revision interrupts outstanding holds, even if a temporary restriction starts and ends between heartbeats. Releasing the same scope twice has no further effect.
+
+Filter game-owned loadouts, shops and item lists with `AccessGameItems.Allows( id )` before offering or giving a weapon. Sandbox checks pickup and switching through the weapon. Its selector retains the active weapon and some inventory views list everything already owned. Access does not remove those entries or delete held items. The host rejects excluded use even when the weapon is already equipped. Door permissions still apply.
+
+## Camera feeds
+
+Circuit publishes the optional camera provider on the viewing client. A custom provider must register all four delegates in `Game.Scripting.Globals` before the tablet is raised. [AccessTabletHooks.State()](Assets/access/Client/AccessTabletHooks.csx) reads a snapshot of these bindings. Assigning fields on the returned object does not register a provider. The tablet reads the bindings again after returning to standby.
+
+| Global key | Delegate type | Contract |
+|---|---|---|
+| `buildkit.feeds.v1.count` | `System.Func<int>` | Count cameras the local player can list. A missing delegate or zero count leaves the display empty. |
+| `buildkit.feeds.v1.picture` | `System.Func<Component, int, int, Texture>` | Receive the viewer component, page and slot. Return a local texture or null. Retire the previous capture when the requested slot is empty. |
+| `buildkit.feeds.v1.caption` | `System.Func<int, int, string>` | Return plain text for the page and slot. A leading `#` marks a generated camera ID. |
+| `buildkit.feeds.v1.close` | `System.Action<Component>` | Release the viewer's captures when the tablet is lowered, hidden or loses its last feed. |
+
+Pages start at zero. The tablet requests slots 0 and 1 even on a final page with only one camera. Keep the same ordering for pictures and captions. Check current ownership on each lookup and broadcast state before returning a texture. Clear the previous image on a page change or loss of access.
+
+Circuit identifies cameras by object UUID and displays the Wire label or a short ID. Two cameras can share a label. An owned camera with broadcasting turned off can still appear in the list as offline. The client feed provider works independently of the server-side door adapter.
 
 ## Native map doors
 
@@ -37,3 +64,5 @@ The fitted root is the resolved component's game object. Changing the actor, wea
 3. Replace fitted hardware mid-hold, then release and press again. The replacement requires a full new hold.
 4. Switch weapons, break line of sight or release primary. Check that no delayed unlock occurs.
 5. Return success from a test map handler without changing the lock. Confirm that Access reports failure.
+6. Start and release a temporary item restriction during a hold. Verify that the old attempt cannot complete and a fresh press works when allowed.
+7. Give three cameras the same label. Cycle to the second page and confirm the spare slot clears. Disable the remaining feed, then lower the tablet and verify the viewer releases its captures.

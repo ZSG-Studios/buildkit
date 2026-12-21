@@ -6,11 +6,11 @@ Independent addons for s&box's Sandbox mode.
 
 | Addon | What it does | Folder |
 |---|---|---|
-| **Circuit** | Wire components together: gates, sensors, screens and controls, plus **Chip**, a scripting chip | [circuit/](circuit) |
+| **Circuit** | Connect sensors, controls, gates and displays. Combine signals or program an Expression chip. | [circuit/](circuit) |
 | **Blueprint** | Copy, save, share and paste whole contraptions | [blueprint/](blueprint) |
 | **Stack** | Place copies of a prop in a row, in any direction | [stack/](stack) |
 | **Align** | Move, rotate and mirror props precisely using points, lines and planes | [align/](align) |
-| **Access** | Use a Lockpick or Hackpad on supported doors | [access/](access) |
+| **Access** | Use a Lockpick or Hackpad on supported doors and view your cameras on a handheld tablet. | [access/](access) |
 | **Safeguard** | Manage prop physics, ownership and limited sharing through a host API | [safeguard/](safeguard) |
 
 ## API guides and Workshop listings
@@ -29,6 +29,13 @@ Enable one channel per addon. [Kestrel](https://github.com/ZSG-Studios/kestrel-t
 
 Each of the six addons runs independently on `facepunch.sandbox`. Circuit has its own tab. Blueprint, Stack and Align use Sandbox Tools. Access adds handheld items. Safeguard manages props on the host. Open **Utilities → Safeguard → Sharing** to manage grants. Server controls require admin permission.
 
+Games can [restrict individual items and actions](Docs/GameItems.md) without changing the defaults for other hosts.
+
+## Try the latest features
+
+- **Control one light from two buttons.** In [Circuit](circuit/README.md), open **Wire → Advanced → Combine inputs** and select **Any**. Connect both buttons to the same **On** input. Either button can now switch the light on.
+- **Check your cameras.** Enable matching editions of Circuit and [Access](access/README.md). Aim a camera when you place it and name it in Wire settings. Hold left-click on the Camera Tablet to view your feeds and right-click to turn the page. Release left-click to return to standby.
+
 ## Using Safeguard
 
 Mount [Buildkit | Safeguard](safeguard/README.md) on the host. Sandbox runs the server scripts under `Assets/safeguard/Server`. A compiled game can instead link the C# sources under `safeguard/Assets/Code/Core` and import `Buildkit.Safeguard`. Keep those sources outside the addon resources.
@@ -41,7 +48,7 @@ Use the [permission API](safeguard/Api.md) from a host adapter for tools that ne
 
 ## Layout
 
-- `shared/` contains templates for the four building tools and their tests. Safeguard uses the shared test check helper.
+- `shared/` contains templates for the four building tools and their tests. All six addons use the game item policy template. Safeguard also uses the shared test check helper.
 - `tools/` contains the template generator, static checks and Play test runner.
 - `play/` mounts the addon scripts and tests from main. Optional adapters live in the consuming host.
 - `integration/Tests/` checks interactions between addons.
@@ -76,6 +83,7 @@ Run the offline checks before opening a test scene. The Access checks cover repe
 ```powershell
 pwsh -NoProfile -File tools/Test-AccessEdges.ps1
 pwsh -NoProfile -File tools/Test-BlueprintEdges.ps1
+pwsh -NoProfile -File tools/Test-GameItems.ps1
 pwsh -NoProfile -File safeguard/Tests/Test-Core.ps1
 ```
 

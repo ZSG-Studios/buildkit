@@ -24,6 +24,23 @@ AlignBuildGuard.Install( ( caller, target, duplicate ) =>
 
 Refresh the binding for each scene. Keep the callback read-only. An exception, a nested call to this guard or replacing the callback during a check denies that check. To compose policies, capture the previous delegate with `Current()` before installation and require both policies to pass.
 
+## Game exclusions
+
+Install the same rules on the host and each client. The settings sheet builds its choices when opened. With no exclusions it uses the standard action dropdown. A restricted sheet preserves the saved action and offers buttons for the allowed choices. A rule can only deny an action. Ownership and host permission checks still apply.
+
+| Shared API | Behaviour |
+|---|---|
+| `AlignGameItems.Exclude( string[] ids )` | Adds exclusions for the script lifetime. Returns false for invalid input without applying any IDs. |
+| `AlignGameItems.Restrict( string[] ids )` | Returns a `System.Action` that releases just this temporary scope, or null for invalid input. Repeated release is harmless. |
+| `AlignGameItems.Allows( string id )` | Checks one exact, case-sensitive ID against all exclusions. An action ID alone does not check the whole tool. |
+| `AlignGameItems.Revision()` | Advances when a new permanent ID is added or a temporary scope is added or released. |
+| `AlignActionRequest.Item( AlignActionMode mode )` | Maps MoveToPoint, AlignLines, RotateAroundLine, Mirror, SnapToGrid, Offset, NudgeMove and NudgeRotate to `move`, `lines`, `rotate`, `mirror`, `snap`, `offset`, `nudge_move` and `nudge_rotate`, respectively. Unknown modes return null. |
+| `AlignActionRequest.Permitted( AlignActionMode mode )` | Checks both `align` and the action ID. Use a known mode. The host validates the enum separately. |
+
+Both registration methods reject a null array, blank IDs and IDs with leading or trailing whitespace. They accept unknown IDs, so check spelling. Use `lines` to block line alignment alone. Excluding `align` blocks picks, averages, construct edits and actions through `AlignServerHost`.
+
+`AlignActions.Act` checks the mode before solving and again immediately before moving the prop. A changed mode or a new exclusion during authorization returns `align.refuse.unavailable` without creating an undo marker. Existing undo entries remain usable.
+
 ## How it fits together
 - **Tool** (`Shared/AlignTool.csx`): secondary fire sends a pick to the host, primary fire sends an action, reload clears. Every request goes `[Rpc.Host( NetFlags.OwnerOnly )]` → `FireToolAction()` → (actions only) `CanTarget()` → an `AlignHost.Hooks()` hook → `AddUndoObject` → `FirePostToolAction()`. Picks and averages fire as secondary, actions as primary, and removing or clearing constructs as reload, so a host game can cancel any of them. Picks don't check ownership: picking only reads the clicked object, so anyone's prop or the map can be a reference. The crosshair is red over the map, over players (the host refuses to move them) and over objects the local player has no access to. Reload only offers "Clear", and only sends a request, while there is a construct or a pending click.
 - **Constructs** live in the tool's `AlignConstructSet` on the host. After every change the host sends the owner a copy as one string (`AlignConstructCodec`). The owner draws them (`Client/AlignConstructDraw.csx`) and lists them in the settings sheet (`Client/AlignConstructSheet.csx`). `ReceiveConstructs` is `[Rpc.Owner( NetFlags.HostOnly )]`, so another client can't send the owner a made-up list, and `Decode` reads at most `MaxItems` constructs from at most `MaxLength` characters.

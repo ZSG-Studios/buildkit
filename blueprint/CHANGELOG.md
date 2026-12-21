@@ -2,6 +2,11 @@
 
 ## Current Workshop build
 
+- Games can [exclude Blueprint or individual Circuit parts](Docs/Architecture.md#game-item-exclusions). The host checks nested parts and rechecks queued work when rules change. Existing files stay intact.
+- Combined Circuit inputs keep their sources and modes through a paste. Blueprint rejects duplicate connections, conflicting modes and malformed wire endpoints before reading objects into the scene.
+- Circuit wire labels stay exactly as entered, even when a label looks like an object ID.
+- Hosts can [queue bulk cleanup](Docs/Architecture.md#bulk-cleanup) across fixed steps. Player undo still disables the whole paste immediately.
+
 - Queued pastes share time across builders. The host can defer work on busy steps. A paste has 120 seconds from the initial request, including queue time. Cleanup can continue afterward.
 - [Host permission API](Docs/Architecture.md#host-permission-hook) documents the optional Safeguard integration.
 

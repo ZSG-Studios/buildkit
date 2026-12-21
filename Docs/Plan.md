@@ -1,7 +1,7 @@
 # Buildkit for s&box
 
 ## Context
-Six independent addons extend Facepunch Sandbox. Circuit, Blueprint, Stack and Align share building conventions. [Access](../access/README.md) provides the Lockpick and Hackpad. [Safeguard](../safeguard/README.md) provides host permissions. The table records references for the four building addons.
+Six independent addons extend Facepunch Sandbox. Circuit, Blueprint, Stack and Align share building conventions. [Access](../access/README.md) provides the Lockpick, Hackpad and Camera Tablet. [Safeguard](../safeguard/README.md) provides host permissions and prop protection. Games can [exclude individual items and actions](GameItems.md). The table records references for the four building addons.
 
 | Addon | Replaces (GMod) | Reference license | How we use it |
 |---|---|---|---|
@@ -93,7 +93,7 @@ Each addon uses `ParentPackage: facepunch.sandbox`. Keep references between addo
 The dedicated Circuit tab has 90 searchable rows. Wire, Expression chip and Door are the three top actions. Selecting one of 22 device families or 65 gates equips its placement tool and opens its settings directly. Align, Stack and Blueprint remain in Tools.
 - **Types:** Number, Bool, String, Vector, Angle, Entity, Array, Table (`CircuitValue`). Ports are declared in each component's `DefinePorts` (scripts can't declare or read custom attributes).
 - **Native bridge:** every Number and Bool port is *also* a real Sandbox signal port. Circuit gates can then drive stock thrusters, lights, wheels and motors, and stock buttons and seats can feed Circuit.
-- **`CircuitSystem` (host):** delivers on change, has a per-tick loop guard, and stores wires as `[Property]` refs plus a `ManualLink` pair, so saves and dupes keep them.
+- **CircuitSystem** delivers changes with a per-tick loop guard. The target stores each wire as data. A shared `ManualLink` pair can group the two roots. Single is the default input mode. Verify Any and All on fixed boolean inputs, Sum, Min and Max on fixed number inputs, and independent removal of each source.
 - **Tools:**
   - `CircuitWireTool` shows live values and lets players select ports in the settings panel or in the world. Players can pin a device and edit either end, route or appearance of an existing connection. The original stays live until the host accepts the save. Verify cancellation, stale edits, undo, tool reentry and Blueprint remapping.
   - `CircuitGateTool` places the selected gate.
@@ -106,7 +106,7 @@ Reuse `DuplicationData` and `LinkedGameObjectBuilder`, then add:
 - **File library.** Named files and folders in `FileSystem.Data/blueprint/`, with import, export, rename and delete, in a browser sheet.
 - **Transfer.** Chunked client → host upload and host → client download, with size and count limits from `BlueprintPolicy`.
 - **Paste.** Queued (N per tick, with a progress chip), frozen, at the original position, keep or strip constraints, with a ghost preview. Each paste is one undo group. The host re-checks every component against the Duplicator's blocklist and the policy.
-- **Round-trip check.** Explicit tests that Circuit wires and Chip source survive.
+- **Round-trip check.** Preserve Circuit wire modes, labels and Chip source. Verify that a pasted device gets a new UUID and that its wires reference the new copies.
 
 ## Phase 4: Chip (Circuit's E2-style scripting chip)
 
@@ -157,7 +157,7 @@ Phase 0 → (Phase 1 Align and Stack ∥ Phase 2 Circuit core) → (Phase 3 Blue
 - **Circuit:** stock button → AND gate → Lamp, and Number → stock thruster. After duplicate and paste, the wires still work.
 - **Blueprint:** save a 200-prop contraption with wires and a Chip, restart the map, run a queued paste, and test the upload limit as a client.
 - **Chip:** counter, hologram spinner and chat command samples. An infinite loop hits the quota without stalling the server.
-- **Access** Check both handheld items against compatible locks. Verify release, tool changes and target changes cancel an attempt.
+- **Access** Check Lockpick and Hackpad against compatible locks. Verify release, tool changes and target changes cancel an attempt. With Circuit installed, check camera placement, tablet paging, ownership changes and release to standby.
 - **Safeguard** Verify ownership, grant expiry, revocation and paid-object restrictions. Check denied or stale targets before each mutation, including a later target in a batch and a target changed while work was queued. Verify that unrelated untracked objects retain normal Sandbox rules. Record solo host checks separately from two-player tests.
 - **UI** Verify Circuit in its own tab, Blueprint, Stack and Align in Tools, and Access in inventory at 16:9, 4:3 and 21:9. Verify Safeguard in Utilities, with no duplicate toolgun entry. Check that the host enforces permissions independently of which controls the client shows.
 - Run the `sbox-publishing` skill before any Workshop upload, and only publish when the user says so.
@@ -167,15 +167,16 @@ Goal: no single frame stalls from Buildkit on a 64-player server, a bounded tota
 
 - **P1:** the shared host helpers (`shared/server`: clock, tick budget, tick meter, owner seam, owner ring, removal queue) and their stamped tests; budgets, the owner ring and sliced removal in Stack and Blueprint; the owner seam and meters everywhere.
 - **P2:** Circuit wires as data (one grouping link pair per root pair, one undo token per click, drawing only while Wire is held), bus and teardown fixes; Blueprint sliced copy and strongly-connected-group reads, or their documented fallbacks.
-- **P3, after data from a real server:** the hologram network set, adaptive or shared budgets, frame-driven tests and real `-joinlocal` runs. Not automated until then.
+- **P3, after data from a real server.** Evaluate replication costs, frame pacing and whether the hologram network set or shared budgets need adjustment. Keep local two-player checks separate from live-server load measurements.
 
 Migration order:
 1. Shared foundation first: `Sync-Shared.ps1` (`shared/server`, `shared/addon-tests`, `{{Folder}}`, the Skip list), the helper templates and Rules.md. Stamping only adds new files to the addons.
 2. Then in parallel, each in its own folder: Stack (budgets, ring by owner, one undo listener, sliced removal, chain no-collide); Blueprint B1 (budgets, ring, the paste RPC always enqueues, sliced removal, selector skips, then the split-read and copy-merge verification tests); Align (a server-wide per-step request cap, owner seam, meter); Circuit C1 (gate and chip budgets and defaults, chip owner ring, removed-event budget, hologram removal, bus teardown, owner seam).
 3. Integration alongside step 2: crowd fairness tests as each addon's owner seam lands.
 4. After C1 and B1: Circuit C2 (wires as data, grouping, token undo, drawer, incompatible wire rejection) with its integration test changes in the same series; Blueprint B2 (split reads, sliced copy) rebased on C2's wire format.
-5. Last: the scale crowd benchmark and `Scale.md` numbers with `-Scale`, then the manual `-joinlocal` run.
+5. Run the default 16-owner benchmark with `-Scale` and the strict 64-owner test separately with `-Crowd64`. Verify client behavior in a private local session.
 
-The [64-owner harness run](../integration/Docs/Scale.md#simulated-64-owner-crowd-buildkitscalecrowdtests)
-verified job completion and cleanup. The measured fixed-step cost and synchronous undo hand-over
-keep the performance gate open. The manual join remains pending.
+The [64-owner simulation](../integration/Docs/Scale.md#simulated-64-owner-crowd-buildkitscalecrowdtests)
+verified scheduled cleanup of 4,960 roots. A separate local guest check covered the guest-owned
+wire limit, denied edits and a 200-root Blueprint Undo. See the benchmark notes for timing
+variation and the limits of each check.

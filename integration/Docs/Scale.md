@@ -11,7 +11,7 @@ pwsh -NoProfile -File tools/Test.ps1 -Crowd64
 
 The first command runs the benchmark set with the default 16-owner crowd. The strict 64-owner command runs only that scenario, once. It rejects `-Only`, `-Scale` and `-Filter`. For a cold measurement, run it before other scenarios and record the editor state.
 
-For permission checks use `tools/Test.ps1 -Only access,safeguard`, then `tools/Test.ps1 -Only integration -Filter Access` and `tools/Test.ps1 -Only integration -Filter Safeguard`. The [eleven edge scenarios](../../tools/Test-Edges.ps1) run separately. Live multiplayer needs a separate check.
+For permission checks use `tools/Test.ps1 -Only access,safeguard`, then `tools/Test.ps1 -Only integration -Filter Access` and `tools/Test.ps1 -Only integration -Filter Safeguard`. The [edge scenarios](../../tools/Test-Edges.ps1) run separately. Live multiplayer needs a separate check.
 
 ## Reading the numbers
 Read the editor console lines beginning with `[buildkit scale]`. Keep `BuildkitScale.Show` false for acceptance. Enabling it turns the metrics into failure text.
@@ -37,6 +37,38 @@ requests finish. The harness measures timed fixed steps after each phase's warm-
 logs burst submission and undo hand-over. Object counts are taken before undo using network
 flags. Bandwidth, real connections, physics steps and frame pacing require a separate run.
 
+The current 64-owner test submits all 4,960 roots on one tick through the three bulk queues.
+It checks pending counts immediately and samples enabled roots before any queue step.
+The host spreads deactivation and destruction over fixed steps. The separate local
+player undo still uses Sandbox history. `synthetic_teardown_ms` times bulk submission,
+and `undo_handover_ms` includes the player undo. `teardown_tick_ms` includes submission
+and every step through the last removal, including the first 20 steps. Its maximum
+excludes the benchmark's scene census. `teardown_with_census_ms` includes that work.
+The existing sampled timing limits and 600-step completion deadline still apply.
+
+### Scheduled cleanup results, December 21, 2026
+
+These measurements used the Steam editor before the switch to local engine builds.
+The strict run after competing build work finished created all 512 holograms and
+queued all 4,960 roots. The player Undo and bulk submission together took 3.388 ms.
+Cleanup took 225 steps, averaging 5.694 ms per step. The slowest cleanup step took
+10.226 ms excluding the benchmark census and 59.898 ms including it. Across all
+470 sampled steps, p99 was 10.296 ms, the maximum was 11.176 ms and none exceeded 20 ms.
+
+Earlier attempts under load produced 200 of 512 holograms or reached the 600-step
+deadline before completion. The separate full-suite runs after the build passed
+473 of 474 and 472 of 474 checks. Chip wait reached 40 and 42 ticks against limits
+of 37 and 39, matching the reference FIFO in both runs. The second run also measured
+3.192 ms against the 3 ms idle gate limit. The timing limits remain unchanged.
+
+### Earlier synchronous handover measurements
+
+Before this change, a single 64-owner run on December 21 recorded 110.073 ms for
+handover and a 116.187 ms worst timeline step. The player undo accounted for 0.269 ms.
+In a separate two-player check a 200-root Blueprint undo took 2.153 ms on the host.
+The guest reported all 200 inactive before their IDs disappeared. A separate reference
+object survived. This measured replicated state on a local connection.
+
 The 2026-12-19 local run finished the build burst in 261 ticks, drained the undo queues in
 100 ticks and completed the timeline in 424 ticks. All jobs finished, the queued roots were
 removed, and the cleanup assertions passed. The passing attempt counted 11,463 network-eligible
@@ -54,7 +86,7 @@ network-eligible grouping link objects.
 
 The first attempt exceeded the fixture's 0.5% threshold for sampled fixed steps above 20 ms.
 The retry passed the fixture's timing thresholds. Both attempts exceeded the plan's 8 ms
-fixed-step target, and the same-step undo hand-over remains a stall. The measured hand-over
+fixed-step target, and the same-step undo hand-over caused a stall. The measured hand-over
 includes submitting all owners' removals synchronously. Scene counting overhead is tracked separately.
 The historical run below did not establish a live 64-player session.
 

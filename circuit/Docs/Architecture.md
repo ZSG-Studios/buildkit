@@ -43,7 +43,7 @@ Objects another addon is removing (a root flagged `NotSaved` that isn't a `Circu
 Sandbox interoperability depends on the `[SignalInput]` and `[SignalOutput]` members each component declares. A native setter feeds `Receive` → `InputChanged` → evaluation. Native links use Sandbox carriers. `IsWired` describes Circuit data wires, so check native setters separately, including false and zero.
 
 ## Wires
-The receiving component saves one [CircuitWire](../Assets/circuit/Shared/CircuitWire.csx) per connected input in `[Property] Wires`. It names the input, source component and output. The host delivers values directly. Losing the source prunes the wire and resets the input. Copying a supported assembly remaps the references to the copied parts.
+The receiving component saves one [CircuitWire](../Assets/circuit/Shared/CircuitWire.csx) per connection in `[Property] Wires`. The source component and output together with the receiving component and input identify a connection. The saved `Combine` value defaults to 0 (Single). `CircuitCombine.Valid` limits automatic inputs to Single. A shared input uses the same mode on every wire, either 1 (Any) or 2 (All) for booleans, or 3 (Sum), 4 (Min) or 5 (Max) for numbers. Removing a source recomputes the input from surviving wires. Losing the last source resets the input. Copying a supported assembly remaps the references to the copied parts.
 
 `Route.Paint` selects one of ten colours (0–9). A cable can have up to 16 surface-relative bends, optional right-angle snapping during construction and width 0.05–0.8 (default 0.2). [CircuitWireDrawer](../Assets/circuit/Shared/CircuitWireDrawer.csx) draws temporary connections while Wire is held. [CircuitCableView](../Assets/circuit/Shared/CircuitCableView.csx) resolves the receiver's `Paths` as the anchors move and draws cables marked visible even after switching tools. A missing anchor hides the affected path. The drawer visits up to 4,096 targets and budgets 2,000 beam entries per pass. Held paths and persistent cables have separate 512-segment limits. Bends add no networked physics objects.
 
@@ -51,7 +51,7 @@ What used to be per wire is now per contraption: at most one `ManualLink` pair (
 
 Undo is per click, not per wire: the host records a click's wires on one hidden, unsaved, unnetworked `CircuitWireUndoToken` under the scene's `circuit undo` root; the tool puts that token in the player's undo once per click group (`MaxWireUndosPerPlayer` trims the oldest, wires staying). The undo runs through the one `Global.IUndoEvents` listener on the `CircuitTickRunner` — never in `OnDestroy` — and takes off exactly the wires the token still names; the budgeted sweeps clear tokens whose wires are all dead and departed players' tokens.
 
-[Batch wiring](../Assets/circuit/Shared/CircuitBatch.csx) matches unique compatible names and types from one source to one through four distinct destinations. Each row captures its port layout and wire revision. Occupied inputs require explicit replacement. The host validates every selected destination and the combined limit of 64 inputs before writing any connection. A stale row rejects the entire request. One undo restores previous connections unless a later edit superseded them.
+[Batch wiring](../Assets/circuit/Shared/CircuitBatch.csx) matches unique compatible names and types from one source to one through four distinct destinations. Each row captures its port layout and wire revision. Occupied single inputs require explicit replacement. Batch matching cannot replace combined inputs. The host validates every selected destination and the combined limit of 64 inputs before writing any connection. A stale row rejects the entire request. One undo restores previous connections unless a later edit superseded them.
 
 ## Loading and changing devices
 
@@ -135,7 +135,7 @@ Undo is per click, not per wire: the host records a click's wires on one hidden,
 | `CircuitLooks` | Shared | `Metadata( id )`, `Find( id, district )`, `Model( path )`, `Place( surface, look )`, `GhostTint( look, valid )` | Metadata supplies labels without loading a model. `Find` resolves the requested district, defaulting to Industrial. Placement needs a valid mounted body. Fading Door uses its target’s existing renderer. |
 | `CircuitLookPanels` | Client | `Ensure( Scene )`, `Refresh()`, `TextFor( go )`, `ShownCount`, `MaxPanels` (48), `Distance` (500), `RefreshPerFrame` (128) | A local pool fits instrument readings and screen text to the mounted model. Initial activation waits one refresh for the housing. Gates and chips carry their markings on the model. Pixels and Video have separate renderers. No panel is networked or saved. |
 | `CircuitPhysics` | Shared (used on host) | `Welded( component )`, `Body( component )`, `Beam( component, length )`, `Cap( accel )`, `Range( length )`, `Push( body, accel )`, `Join( anchor, target, weld )`, `Drop( join )`, `MayTouch( component, target )`, `MayJoin( component, target )` | Shared by physics and sensor components: the prop a component is welded to, its beam out of its face, pushes capped by `MaxAcceleration` × mass, welds/no-collides held by a not-saved child. `MayTouch`: the target belongs to nobody and isn't a player, or the component's owner has access to it (latches, forcers and sockets use it). |
-| `CircuitWiring.Check` / `Link` / `Unlink` | Host | `string Check( source, outputId, target, inputId )`, `CircuitHostResult Link( CircuitLinkRequest )`, `string Unlink( Connection, CircuitComponent, string )` | Link replaces any wire into the same input and delivers the current value at once. |
+| `CircuitWiring.Check` / `Link` / `Unlink` | Host | `string Check( source, outputId, target, inputId )`, `CircuitHostResult Link( CircuitLinkRequest )`, `string Unlink( Connection, CircuitComponent, string )` | Single replaces an ordinary single wire. An explicit combine mode can add a source. Reject duplicate endpoints, conflicting modes and ambiguous removals. |
 | `CircuitSpawner.Spawn` | Host | `CircuitHostResult Spawn( CircuitSpawnRequest )` | For ordinary spawns the host returns a disabled part welded to `WeldTo` or frozen. For `control.fading_door`, `WeldTo` identifies the target prop and the result contains only a detach token. |
 | `CircuitLook` | Shared | `Valid`, `Invalid`, `Accent`, `GhostValid`, `GhostInvalid`, `Ghost( bool )` | Shared look (generated from `shared/Kit.csx.tmpl`). |
 | `CircuitRefuse.Send` | Host | `Send( Connection player, string reason, Dictionary<string,string> tokens = null )` | One-line refusal to a player. |
@@ -210,8 +210,30 @@ The [host bootstrap](../Assets/circuit/Server/CircuitServerHost.server.csx) demo
 - Use a Material icon identifier of 1–64 lowercase ASCII letters, digits or underscores.
 - Supply a relative model path of at most 240 characters including `.vmdl`. Include at least one directory and separate segments with `/`. Each directory name and the filename without its extension must contain 1–64 lowercase ASCII letters, digits, underscores or hyphens.
 - The optional arguments, in order, are `System.Func<object> settings`, `string keywords` and `System.Func<CircuitComponent, bool> matchesRestored`. Each settings call should return a fresh client draft. The sheet binds its `Values` to the current placement. The host applies its own editable-property checks.
-- `CircuitCatalog.Find(id)` resolves a built-in or extension. `CircuitCatalog.All()` returns a read-only snapshot in built-in then registration order. Refresh cached menus when `CircuitExtensions.Revision()` changes. `CircuitCatalog.Builtins()` and `CircuitCatalog.Gates()` retain the original records.
+- `CircuitCatalog.Find(id)` resolves a built-in or extension. `CircuitCatalog.All()` returns a read-only snapshot in built-in then registration order. Refresh cached menus when `CircuitExtensions.Revision()` changes. `CircuitCatalog.Builtins()` preserves all definitions. `CircuitCatalog.Gates()` lists allowed gates only.
 - On successful registration keep the exact entry returned by `CircuitExtensions.Find(id)`. Pass it to `CircuitExtensions.Unregister(entry)` on unload. Stale handles cannot remove newer entries. Unregistering affects future lookups and leaves existing objects alone. Keep the addon installed when loading builds that use it.
+
+### Bulk cleanup
+
+Use `CircuitRemoval.EnqueueBulk(roots, owner)` only for authorized, independent roots that can stay active until their turn. The queue reserves them as pending. The fixed removal driver processes them under the existing removal budget. Keep the driver running and check `CircuitRemoval.IsPending(root)` before allowing another operation on a reserved root.
+
+Use `CircuitRemoval.Take` for player undo and rollback. Those roots must become inert immediately, even when destruction spans several steps.
+
+### Game-specific catalog restrictions
+
+Install the same exact, case-sensitive IDs at shared script startup on the host and every client, before restoring a scene. The default catalog has no exclusions. For example, a game can keep the Forcer and Weld Latch while removing six other physics parts and the Chip.
+
+```csharp
+CircuitCatalog.ExcludePhysicsParts( new[] {
+    "physics.vector_thruster", "physics.hoverball", "physics.hydraulic",
+    "physics.servo", "physics.magnet", "physics.weight"
+} );
+CircuitGameItems.Exclude( new[] { "chip" } );
+```
+
+`CircuitCatalog.ExcludePhysicsParts` validates the entire array against the built-in Physics category before adding anything. `CircuitCatalog.Exclude` forwards to `CircuitGameItems.Exclude` for any catalog ID, including gates, individual display modes, `control.fading_door` and extensions. Exclusions accumulate for the script lifetime. Use `CircuitGameItems.Restrict(ids)` for a temporary scope and call the returned action in `finally`. It releases only that scope.
+
+The menu rebuilds on revision changes. Allowed modes remain selectable when their default row is hidden. Host placement, cached factories and edits reject excluded choices. The host disables excluded components on activation, including pasted parts and older physics devices missing a catalog ID. It retains the root and saved settings. Installing restrictions after startup does not sweep already running devices. Removing a temporary restriction does not automatically re-enable disabled components.
 
 ### Editing restored extension components
 
@@ -239,9 +261,11 @@ Numpad groups Listen and Send. Data Connector groups Plug and Socket. Motion Sen
 
 ### Camera and Video
 
-`display.camera` emits a Camera Entity for a Video Screen, directly or via an Entity selector. An unwired Position or Angle follows the corresponding part of the physical lens pose. The host bounds the position by `MaxCameraDistance` and sends changed poses to the camera owner. Camera Off stops broadcasting and clears the output. Screen Off clears only that screen’s binding. `CircuitMonitor` rechecks ownership and source activity even when the input reference stays unchanged. The owner sees the picture on the screen and retains the player camera.
+`display.camera` emits a Camera Entity for a Video Screen, directly or via an Entity selector. An unwired Position or Angle follows the corresponding part of the physical lens pose. The host bounds the position by `MaxCameraDistance` and sends changed poses to the camera owner. Camera Off stops broadcasting and clears the output. Screen Off clears only that screen’s binding. `CircuitMonitor` rechecks ownership and source activity even when the input reference stays unchanged. Watching a Video Screen leaves the player camera alone. Initial Camera placement opens a separate aiming view for the placer.
 
 [CircuitMonitorView](../Assets/circuit/Client/CircuitMonitorView.csx) renders locally. It excludes first-person models and monitor surfaces from the feed. At most two feeds share one capture per update. One nearby primary can use 768 × 432 at up to 24 Hz. Secondary or distant feeds use 320 × 180 at up to 10 Hz. These are scheduling limits, independent of physical screen size.
+
+[CircuitFeedViewer](../Assets/circuit/Client/CircuitFeedViewer.csx) publishes four optional client delegates in `Game.Scripting.Globals` under `buildkit.feeds.v1.`. Call `count()` to refresh the local list, then `caption(page, slot)` and `picture(viewer, page, slot)` with zero-based pages and slots. Each page holds two cameras. Both lookups recheck local ownership. A missing picture returns null. Call `close(viewer)` when the viewer closes to release its capture slots.
 
 ### Speaker
 

@@ -16,6 +16,24 @@ For a new prop, register ownership from the authenticated spawn result. For an e
 
 Map actions explicitly in game adapters. Never turn an unknown operation into an edit or accept an owner ID from a client. A change to collisions gives no permission to duplicate or delete. A paid build refuses both of those actions even for its owner.
 
+## Game-specific Utilities
+
+Safeguard shows **Sharing** to players and **Server** to admins by default. At game startup, use the same exact lowercase IDs on the host and every client. For example, a game that manages its own sharing controls can keep the admin page available.
+
+```cs
+SafeguardGameItems.Exclude( new[] { "sharing" } );
+```
+
+- `sharing` hides player permissions and blocks Utilities requests to grant, revoke or clear access. Replies omit the selected prop and grant details.
+- `server` hides the admin controls, omits server settings from replies and denies Utilities rule changes even for admins.
+- Exclude both to hide the entire page. The host rejects requests even from an outdated client.
+
+Exclusions accumulate for the script lifetime. They leave existing grants, ownership enforcement, physics protections and trusted host APIs intact. For temporary restrictions, call `SafeguardGameItems.Restrict( ids )` and invoke the returned action in `finally` to release that scope only.
+
+Use [`SafeguardGameItems.Allows( id )`](Assets/safeguard/Shared/SafeguardGameItems.csx) to check a section before showing a custom control. The result describes section availability only. The host still checks admin permission for server rules. A temporary restriction cannot override an earlier exclusion or another active restriction. Releasing it twice is harmless.
+
+`Exclude` returns false and `Restrict` returns null for a null array or a blank or untrimmed entry. Both validate the whole array before applying it. IDs are case-sensitive, so `"Sharing"` will not hide `"sharing"`.
+
 ## Sandbox Utilities
 
 Open **Utilities → Safeguard → Sharing**. Choose a connected player. Aim at an owned, unpaid prop and select **Refresh** for that prop. The server traces up to 512 units and checks the same root again on every change. A trusted builder grant instead covers eligible props across the owner’s session. Revoke the two scopes independently or confirm **Revoke all** to clear both. New grants expire after five minutes by default. A disconnect ends the recipient’s grants.

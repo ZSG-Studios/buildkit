@@ -1,6 +1,12 @@
 # Buildkit Access
 
-Access adds two handheld weapons to Sandbox. Equip one from your inventory, aim directly at a locked door and hold primary fire. Stay within 96 units and keep the same target in sight.
+Find the **Lockpick**, **Hackpad** and **Camera Tablet** under **Weapon → Utility** in Sandbox. Equip them from your inventory. The server can restrict which items you can pick up, equip or use.
+
+[Recent changes](CHANGELOG.md) · [Access API](Api.md)
+
+## Lockpick and Hackpad
+
+Equip a door tool from your inventory, aim directly at a locked door and hold primary fire. Stay within 96 units and keep the same target in sight.
 
 | Weapon | Compatible lock | Hold time |
 | --- | --- | --- |
@@ -11,19 +17,25 @@ Both devices display a progress bar and percentage from host updates. The Hackpa
 
 Release primary fire, press Reload or switch weapons to cancel. Start again with a fresh press. The host checks the equipped weapon, target, permissions and elapsed time. A successful attempt unlocks the door. Use the door normally to open it.
 
+## Camera Tablet
+
+The **Camera Tablet** stays on standby in your hand. Hold left-click to raise it and view your own cameras without wiring a Screen. Each page shows up to two cameras. Once the tablet is fully raised, press right-click to advance one page. The last page wraps to the first. Release left-click to stop viewing immediately and lower the tablet.
+
+With Circuit connected, give cameras labels like **North gate** and **Loading dock** in Wire settings so you can tell the views apart. An unnamed camera shows the first eight characters of its UUID. If a camera shows **Offline**, check whether its **Off** input is active. If the list is empty, check that Circuit or another camera provider is running and that you own an available camera. The Lockpick and Hackpad work independently of the viewer.
+
 ## Installation
 
 Enable either Release or DEV per session. Use the same edition on the host and clients. For a source install, mount `access.sbproj` under `facepunch.sandbox`. Keep the scripts, language file, models and weapon prefabs together. Access does not require Circuit, Blueprint, Stack or Align.
 
-The two inventory prefabs are `access/weapons/lockpick.prefab` and `access/weapons/hackpad.prefab`. Use the game's normal weapon pickup or distribution rules. Neither weapon requires the toolgun.
+The inventory prefabs are `access/weapons/lockpick.prefab`, `access/weapons/hackpad.prefab` and `access/weapons/tablet.prefab`. Use the game's normal weapon pickup or distribution rules. None requires the toolgun.
 
-See the [door API](Api.md) for guest authorization, fitted lock callbacks and interruption checks. Unclaimed native map doors accept only the local host.
+See the [Access API](Api.md) for guest authorization, fitted lock callbacks and interruption checks. Unclaimed native map doors accept only the local host.
 
 ## Door support
 
 Access handles compatible mechanical map doors directly. A map door alone provides no electronic target for the Hackpad. Fitted locks require a compatible provider, such as Circuit with its optional door integration. Installing Access alone does not install door hardware or change a game's access policy.
 
-If an attempt stops, check the lock type, distance and line of sight. A changed target, interrupted hold, missing provider or denied permission prevents completion.
+If an attempt stops, check the lock type, distance and line of sight. A changed target, interrupted hold, missing provider or denied permission prevents completion. If the game changes its Access item restrictions during a hold, release primary fire and press again to start a new attempt.
 
 ### Access alone
 

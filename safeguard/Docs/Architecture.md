@@ -25,7 +25,13 @@ if ( !ledger.IsValid() || !ledger.Can( caller, target, SafeguardAction.Collision
 
 Recheck the entire affected set after any wait or callback. The [integration API](../Api.md) documents direct checks, action scopes and the optional Buildkit adapter. The adapter lets tools preserve stock behavior for untracked objects while refusing stale registrations. Keep adapter installation in the consuming project.
 
+## Held props on the Sandbox host
+
+On each fixed step, [SafeguardGhosting](../Assets/safeguard/Server/SafeguardGhosting.server.csx) rebuilds a set of held roots from player carries and active physguns. A valid grab counts while active or pulling. A valid hover counts only while pulling. Both states can contribute different roots in the same step. A child body contributes its root, and repeated references count once. Each tracked prop then checks membership in the set when it evaluates ghosting.
+
 ## Utilities contract
+
+The [game policy](../Api.md#game-specific-utilities) controls the `sharing` and `server` sections independently. When the policy revision changes, the visible panel clears its selection and pending confirmations before requesting fresh data. The host checks section availability before resolving a target or applying a change. With Sharing hidden, an authorized admin receives an empty target and no grant rows. With Server hidden, replies omit rule values. A caller with neither section receives a denial even for a read.
 
 The local panel calls `SafeguardMenu.Request( string op, Guid target, Guid recipient, string key, int value )`. To refresh the current selection, send an empty target and let the host trace the caller’s aim.
 

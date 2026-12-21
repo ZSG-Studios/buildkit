@@ -2,6 +2,9 @@
 
 ## Current Workshop build
 
+- Games can disable Align or individual actions. The settings sheet offers the remaining actions and keeps the saved selection. If that selection is blocked, choose another action under **Primary does**.
+- The host rechecks the selected action after permission callbacks. If the action changes or becomes unavailable, the prop stays put and no undo entry is added.
+
 - Select **Secondary picks** to mark reference geometry, then choose **Primary does** to move a prop. The host checks the clicked part and the movable root before applying a change.
 - [Host permission API](Docs/Architecture.md#host-permission-hook) documents the optional Safeguard integration.
 

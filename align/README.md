@@ -57,6 +57,14 @@ Every action is one undo entry: undo puts the prop back exactly where it was.
 - **Move step**: units per *Nudge move*.
 - **Turn step**: degrees per *Nudge rotate*.
 
+## Game exclusions
+
+At game startup, call `AlignGameItems.Exclude( new[] { "mirror", "rotate" } )` on the host and all clients to remove those actions. Other action IDs are `move`, `lines`, `snap`, `offset`, `nudge_move` and `nudge_rotate`. Use `align` to disable the whole tool, including construct picks and edits. IDs are exact and additive for the script lifetime. Without exclusions nothing changes.
+
+Sandbox still lists registered tools. A disabled Align shows an unavailable message. With individual exclusions the sheet offers only allowed actions. Choose an allowed action if a saved preset used a blocked one. The host checks again before moving the prop. Existing undo entries remain usable.
+
+For a temporary rule, use `AlignGameItems.Restrict( new[] { "mirror" } )` and keep the returned action. Call it when the rule ends. Other restrictions stay in effect. Reopen the settings sheet after a rule change to refresh the choices. See the [game exclusions API](Docs/Architecture.md#game-exclusions).
+
 ## Limits
 The server decides. `AlignPolicy` sets the most constructs per player (32), how far a pick may be (4608 units), the largest move per action, offset and grid sizes, how many picks, actions and list changes a player may send per second (10; more shows "Slow down a little"), and how many the whole server takes in one step (8) and how much host time all of a step's requests together may spend (2 ms; past either, "The server is busy: try again"). Ownership comes from the host game: you can only move props you're allowed to.
 

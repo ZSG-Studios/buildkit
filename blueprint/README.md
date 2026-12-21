@@ -26,6 +26,17 @@ reads *Copying* and the status line *12/500* until it is), then comes back from 
 line showing its progress (*50%*). The whole paste is one undo entry: one undo removes all of it, even
 mid-paste.
 
+### Pasting Circuit builds
+
+A combined input keeps its mode and the wires from each copied source. For example, a **Sum** input
+fed by two constants adds the two pasted values. Changing either pasted constant leaves the original
+build alone. Wire labels keep their text, even when the text matches an object ID.
+
+If a game [excludes a part](Docs/Architecture.md#game-item-exclusions), the host can refuse the entire
+build, including a part nested inside another object. Your saved file stays intact. If Blueprint reports
+an incompatible wire format, check the original connections for duplicate endpoints or conflicting
+input modes and make a fresh copy.
+
 ## Settings
 Under the browser in the tool's settings sheet, in this order:
 - **Copy an area**: copy the box around the aim point instead of the aimed object. **Area size**: the box edge. **Area takes connected**.
@@ -271,8 +282,8 @@ Accepted trade-offs, with why:
   also keeps costs several times more, so the real memory is a multiple of the cap.
 - **Re-sending after a paste only matters online.** The constraint release re-sends each networked root
   once, spread over ticks; in a single-player game nothing is sent.
-- **Circuit and Chip round trips are tested with a stand-in.** Addons must not depend on each other, so the
-  automated test uses a component shaped like a wired Chip; the real contraption is checked by hand (below).
+- **Circuit is optional.** Blueprint's standalone tests use a wired stand-in. The [combined wire integration test](../integration/Tests/BuildkitCombinedWireTests.csx)
+  uses real Circuit parts to check saved connections and independent signal changes after paste.
 
 ## Not automated
 These need real mouse and keyboard in a running game; check them by hand after changes:
@@ -285,7 +296,7 @@ These need real mouse and keyboard in a running game; check them by hand after c
 - Check the browser sheet at 16:9, 4:3 and 21:9. Verify localized labels and notices, folder navigation, Move and Cancel, selection, the name field, Copy text and Import .dup. With more than ten entries, drag the scrollbar and select the last file.
 - Undo from the undo menu or key removes a whole paste in one step, also mid-paste (automated through `Player.RunUndo`, by hand through the real input). A big paste disappears over a few ticks with the "Removing n objects" notice, and on a second client the roots vanish too (the removal queue uses `Destroy()`; whether `DestroyImmediate` would network the same way needs a real `-joinlocal` client).
 - A second client: copy and paste as a non-host (download and upload over the network), the upload limit refusal as a client, refusing someone else's prop with prop protection on.
-- A 200-prop contraption with Circuit wires and a Chip: save, restart the map, load and paste queued. (The automated round trip uses a stand-in component with a wire list and long source, since addons must not depend on each other.)
+- A 200-prop contraption with Circuit wires and a Chip: save, restart the map, load and paste queued.
 - A client who disconnects mid-paste: the rest of the paste stops and what came in is removed.
 - Several players pasting and copying big contraptions at once on a real server: pastes queue with the notice and start on their own, downloads arrive at a steady pace (*n%*), and nobody's frame rate stalls beyond the one-tick read of a paste. The automated budget tests drive the runner's steps directly; frame-driven runs and a real 64-player `-joinlocal` measurement aren't automated.
 - Loading a file as a client when the server refuses it (for example over the object limit): no ghost or Paste hint appears.

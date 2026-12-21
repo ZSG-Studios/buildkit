@@ -11,13 +11,17 @@ pwsh -NoProfile -File tools/Test.ps1 -Only integration
 pwsh -NoProfile -File tools/Test-Edges.ps1
 ```
 
-Use `-Filter <substring>` with `Test.ps1` to select classes. The separate [edge runner](../tools/Test-Edges.ps1) requires eleven successful scenario results, checks for unexpected console problems and verifies Play stopped cleanly.
+Use `-Filter <substring>` with `Test.ps1` to select classes. The separate [edge runner](../tools/Test-Edges.ps1) requires 22 successful scenarios. It covers grouping, permissions, chip limits, partial pastes, Stack and Align, combined signals, editing, camera standby, camera lenses, held props, bulk removal and game restrictions. It also checks for unexpected console messages and verifies that Play stopped cleanly.
 
 ## What is covered
 | Test | Scenario |
 |---|---|
 | `BuildkitSmokeTests` | Host hooks are installed for Circuit, Blueprint, Stack and Align. |
 | `BuildkitAccessTests` | Checks fitted-door ownership and hardware categories through the optional Circuit provider. |
+| `BuildkitTabletViewerTests` | Verifies owner-only camera discovery, labels, page boundaries and loss of a live feed. |
+| `BuildkitGameItemsTests` | Checks that Circuit catalog exclusions also block saved and nested Blueprint components and that the test restores the original catalog. |
+| `BuildkitCombinedWireTests` | Pastes two sources feeding one input and a separate branch. Checks independent signals and refusal of malformed wire data before spawning. |
+| `BuildkitUndoSliceTests` | Reverses three grouped wires, a 50-copy stack and a 200-root paste in one player history. Checks immediate deactivation and bounded cleanup. |
 | `BuildkitSafeguardBridgeTests`, `BuildkitSafeguardTests` | Check the optional host permission bridge and the effects of Safeguard on building actions. |
 | `BuildkitBlueprintCircuitTests` | Blueprint copies and pastes a contraption that mixes Circuit and stock Sandbox wires: a stock `ButtonEntity` feeds a Circuit AND gate (a stamped `ManualLink` pair and a `SignalConnection`), a Circuit constant feeds the other input, and AND drives a Circuit lamp and a stock `PointLightEntity`. The pasted wires (Circuit wires, their link pairs, stock connections and stamped pairs) point at the pasted objects, and every pasted root carries its own `Ownable` naming the paster (the pasted Circuit components report the same owner). Signals flow through the copy on its own, and the originals keep working. |
 | `BuildkitBlueprintChipTests` | A wired chip goes through Blueprint: copy, chunked upload, paste. Its source and includes survive, it recompiles, re-declares its ports, keeps its wire, runs with `duped()` true and works independently of the original. A chip pasted while its owner is at `MaxChipsPerPlayer` keeps its program but doesn't start. |

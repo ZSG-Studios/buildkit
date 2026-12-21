@@ -533,6 +533,8 @@ world only affect things the chip's owner may change.
 | `vector entity:angVel()` | Angular velocity |
 | `number entity:mass()` | Mass in kg |
 | `string entity:name()` | Object name |
+| `string entity:wireName()` | Wire label on this entity’s Circuit device, or `""` if unset or missing. Independent of the object name and Chip `@name`. |
+| `string entity:wireUUID()` | UUID of this Circuit device’s game object, or `""` for a missing entity or ordinary prop. Renaming a device keeps its UUID. |
 | `number entity:isPlayer()` | 1 for players |
 | `entity entity:owner()` | The owner's player |
 | `vector entity:toWorld(vector)` | Local position to world |

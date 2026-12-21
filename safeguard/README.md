@@ -6,6 +6,8 @@ Enable one edition per session. Install the same edition on all peers.
 
 Open **Utilities → Safeguard → Sharing** to choose another player. Aim at an owned, unpaid prop and refresh the selection. Grant axis locks or collision changes for that prop, or trust the player across eligible builds. Revoke each permission separately or clear both scopes with **Revoke all**. Admins can edit grant limits, ghosting, damage, movement and pickup rules in **Utilities → Safeguard → Server**. Review the slow-frame action before selecting Remove, which can destroy builds.
 
+Your game may provide its own controls and hide either section. If neither section is available to you, Safeguard disappears from Utilities. Existing grants still expire normally, and physics protections continue to run. Game authors can [configure the available sections](Api.md#game-specific-utilities).
+
 See the [Safeguard API](Api.md) and [architecture guide](Docs/Architecture.md) for integration.
 
 ## Ghosted props

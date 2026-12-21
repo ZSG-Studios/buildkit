@@ -1,5 +1,8 @@
 # Buildkit development
 
+## s&box testing on GitHub master
+Use the local Facepunch/sbox-public master build selected by the user-level `FACEPUNCH_ENGINE` for the client, dedicated server, editor, CLI and managed references. Refresh the shell variable from the user setting before tests and check that it points to the master checkout. Follow the local Codex engine path if an existing shell or Steam launch changed that setting. Do not fall back to Steam. Run the selected build’s `bin/managed/sbox-cli.exe --list`, match the exact worktree and project, and verify the process path and `editor_status` field `Paths.Engine` using `--connect <pid>`. Preserve existing sessions, coordinate any needed handover with the owner and avoid duplicate editors. Record the checkout commit with results.
+
 ## Main only
 
 Work in the canonical Buildkit checkout on the local main branch. Use play/play.sbproj for all testing and play. One editor is shared by Circuit, Blueprint, Stack, Align, Access and Safeguard. Use tools/Open-Play.ps1 to verify every link and reuse the existing editor. Never start a second instance, launch a separate test project, test a snapshot, or run from another worktree. Preserve unsaved work and user sessions. Serialize engine checks.

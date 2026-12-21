@@ -2,6 +2,11 @@
 
 ## Current Workshop build
 
+- **Wire → Advanced** lets several sources share one input. Choose Any or All for switches, or Sum, Min or Max for numbers. Disconnect one source without disturbing the others.
+- **Camera** opens a lens view after placement. Aim with the mouse and left-click to save. Name cameras in Wire to identify them on the optional Access Camera Tablet.
+- Games can [restrict Circuit parts](Docs/Architecture.md#game-specific-catalog-restrictions) at startup. The host checks placement, edits and restored devices. The full catalog remains available by default.
+- Host scripts can [queue bulk cleanup](Docs/Architecture.md#bulk-cleanup) across fixed updates. Player undo and rollback still make targets inert immediately.
+
 - Choose parts in **Q → Circuit**. Wire combines live values and connection editing. Middle mouse cycles overlapping devices. Open fading doors retain 55% of their original opacity.
 - [Host permission API](Docs/Architecture.md#host-permission-hook) documents the optional Safeguard integration.
 
