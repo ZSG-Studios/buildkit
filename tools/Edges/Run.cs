@@ -27,7 +27,7 @@ void CheckCleanup()
 {
 	var remaining = scene.GetAllObjects( false ).Where( x => x.Name != null &&
 		(x.Name.StartsWith( "sg_probe_group_" ) || x.Name.StartsWith( "bk_sg_owner_identity_" ) ||
-		x.Name == "bk_sg_chip_edges") ).Select( x => x.Name ).ToArray();
+		x.Name.StartsWith( "bk_lens_edge_" ) || x.Name.StartsWith( "bk_ghost_" ) || x.Name.StartsWith( "bk_gs_bulk_edge_" ) || x.Name == "bk_sg_chip_edges") ).Select( x => x.Name ).ToArray();
 	if ( remaining.Length != 0 ) throw new Exception( "Remaining fixtures: " + string.Join( ", ", remaining ) );
 	if ( !Game.Scripting.Run<bool>( "var s = CircuitSystem.State(); return s.GroupQueue.Count == 0 && s.GroupQueued.Count == 0;" ) )
 		throw new Exception( "Circuit grouping lane still has pending work." );
@@ -35,7 +35,13 @@ void CheckCleanup()
 
 Confirm();
 CheckCleanup();
-foreach ( var name in new[] { "GroupEdge", "SafeguardOwnerIdentity", "ChipEdges", "BlueprintPartialStop", "StackAlignEdge" } )
+// No parts exist on the empty test map. Start the normal fixed-update runner before
+// asking for a fresh grouping window, including after another suite spent the last one.
+if ( !Game.Scripting.Run<bool>( "return CircuitTickRunner.Ensure( Game.ActiveScene ).IsValid();" ) )
+	throw new Exception( "Missing Circuit fixed-update runner." );
+await Settle();
+foreach ( var name in new[] { "GroupEdge", "SafeguardOwnerIdentity", "ChipEdges", "BlueprintPartialStop", "StackAlignEdge",
+	"CombineMatrix", "WireUndoEdge", "WireDeliveryEdge", "WireIdentityEdge", "WireDisplayEdge", "BlueprintCombineEdge", "TabletEdge", "GameGrantEdge", "BulkRemovalEdge", "LensEdge", "GhostHeldEdge" } )
 {
 	var body = System.IO.File.ReadAllText( System.IO.Path.Combine( @"__FOLDER__", name + ".cs" ) );
 	if ( string.IsNullOrWhiteSpace( body ) ) throw new Exception( name + " is empty" );
@@ -51,14 +57,16 @@ foreach ( var name in new[] { "GroupEdge", "SafeguardOwnerIdentity", "ChipEdges"
 				await Settle();
 			}
 		}
-		var result = Game.Scripting.Run<string>( body.Replace( "__MODE__", i.ToString() ) );
+		string result;
+		try { result = Game.Scripting.Run<string>( body.Replace( "__MODE__", i.ToString() ) ); }
+		catch ( Exception ex ) { result = "FAIL " + ex.Message; }
 		await Settle();
 		CheckCleanup();
 		var expected = name == "GroupEdge" ? $"PASS mode={i} drained=1 stock=intact " : "PASS ";
 		if ( string.IsNullOrWhiteSpace( result ) || !result.StartsWith( expected, StringComparison.Ordinal ) ||
 			(name == "StackAlignEdge" && !result.EndsWith( " CLEAN" )) ||
 			(name == "BlueprintPartialStop" && !result.EndsWith( " clean=True" )) )
-			throw new Exception( $"{name}[{i}] failed or skipped: {result ?? "(null)"}" );
+			result = $"FAIL case {i} failed or skipped: {result ?? "(null)"}";
 		rows.Add( name + " " + result );
 	}
 }

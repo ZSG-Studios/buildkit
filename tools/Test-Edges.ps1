@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Run the eleven edge cases on the saved, stopped Buildkit Play editor.
+Run the edge scenarios on the saved, stopped Buildkit Play editor.
 .EXAMPLE
 pwsh -NoProfile -File tools/Test-Edges.ps1
 #>
@@ -8,6 +8,7 @@ $ErrorActionPreference = 'Stop'
 . ( Join-Path $PSScriptRoot 'Harness.ps1' )
 $folder = Join-Path $PSScriptRoot 'Edges'
 $started = $false
+$issues = [System.Collections.Generic.List[string]]::new()
 Enter-Harness 'edge tests'
 try {
 	Confirm-HarnessEditor
@@ -27,12 +28,13 @@ try {
 	$result = Invoke-HarnessScript ( Join-Path $folder 'Run.cs' ) @{ PID = $script:HarnessEditorId; FOLDER = $folder }
 	if ( $result.error ) { throw $result.error }
 	$rows = @( $result.rows )
-	if ( $rows.Count -ne 11 ) { throw "Expected 11 results, received $( $rows.Count )." }
+	if ( $rows.Count -ne 22 ) { throw "Expected 22 results, received $( $rows.Count )." }
 	foreach ( $row in $rows ) {
-		if ( $row -notmatch '^\w+ PASS .+' ) { throw "Missing or unsuccessful result: $row" }
+		if ( $row -notmatch '^\w+ PASS .+' ) { $issues.Add( "Missing or unsuccessful result: $row" ) }
 		Write-Host $row
 	}
 }
+catch { $issues.Add( $_.Exception.Message ) }
 finally {
 	try {
 		if ( $started ) {
@@ -40,9 +42,10 @@ finally {
 			$after = Invoke-HarnessTool 'editor_status' | ConvertFrom-Json
 			if ( $after.IsPlaying -or $after.SceneHasUnsavedChanges ) { throw 'Play cleanup incomplete.' }
 			$problems = @( Get-HarnessConsoleProblems $cursor )
-			if ( $problems.Count ) { throw ( $problems -join [Environment]::NewLine ) }
+			if ( $problems.Count ) { $issues.Add( $problems -join [Environment]::NewLine ) }
 		}
 	}
 	finally { Exit-Harness }
 }
-Write-Host '11 passed, 0 failed. Play stopped.'
+if ( $issues.Count ) { throw ( $issues -join [Environment]::NewLine ) }
+Write-Host '22 passed, 0 failed. Play stopped.'
