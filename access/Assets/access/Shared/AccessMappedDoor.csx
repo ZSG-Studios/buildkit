@@ -60,7 +60,8 @@ public static class AccessMappedDoor
 
 	static bool Check( GameObject root, GameObject actor, bool commit )
 	{
-		if ( !Networking.IsHost || !actor.IsValid() ) return false;
+		if ( !Networking.IsHost || !actor.IsValid() || !AccessGameItems.Allows( "lockpick" ) ) return false;
+		var itemsRevision = AccessGameItems.Revision();
 		var caller = actor.Network.Owner;
 		if ( !Eligible( root, actor, caller ) ) return false;
 		var door = root.GetComponent<Sandbox.Mapping.Door>();
@@ -82,6 +83,7 @@ public static class AccessMappedDoor
 		// A one-way pair may only name this leaf from the other side.
 		foreach ( var other in root.Scene.GetAllComponents<Sandbox.Mapping.Door>() )
 			if ( other.IsValid() && other.LinkedDoor == door ) return false;
+		if ( itemsRevision != AccessGameItems.Revision() || !AccessGameItems.Allows( "lockpick" ) ) return false;
 		if ( !commit ) return true;
 		if ( claimed )
 		{

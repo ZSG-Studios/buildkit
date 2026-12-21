@@ -105,6 +105,22 @@ public sealed class AccessMappedDoorTests
 			hooks.Act = game.Act;
 			check.True( AccessMappedDoor.Allowed( leaf, actor ) && game.Calls == 0 && door.IsLocked,
 				"admission only asks permission" );
+			var restore = AccessGameItems.Restrict( new[] { "lockpick" } );
+			try
+			{
+				check.True( !AccessMappedDoor.Allowed( leaf, actor ) && !AccessMappedDoor.Unlock( leaf, actor ) &&
+					game.Calls == 0 && door.IsLocked, "disabled lockpick cannot use the direct map adapter" );
+			}
+			finally { restore(); }
+			hooks.Allowed = ( root, who, action ) =>
+			{
+				var release = AccessGameItems.Restrict( new[] { "lockpick" } );
+				try { return game.Allowed( root, who, action ); }
+				finally { release(); }
+			};
+			check.True( !AccessMappedDoor.Unlock( leaf, actor ) && game.Calls == 0 && door.IsLocked,
+				"permission callback cannot carry approval across a restriction change" );
+			hooks.Allowed = game.Allowed;
 			game.Grant = false;
 			check.True( !AccessMappedDoor.Unlock( leaf, actor ) && game.Calls == 0 && door.IsLocked,
 				"revocation before completion prevents dispatch" );

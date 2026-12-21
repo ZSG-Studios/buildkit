@@ -23,19 +23,23 @@ function Get-ContractBlock($source,$signature) {
 }
 $rules = @(
     'using System; using System.Collections.Generic;'
+    (Get-Content "$Assets/Shared/AccessGameItems.csx" -Raw)
     (Get-ContractBlock $server 'public sealed class AccessRate')
     (Get-ContractBlock $server 'public sealed class AccessHold')
     (Get-ContractBlock $client 'public sealed class AccessPressLatch')
     (Get-ContractBlock $client 'public sealed class AccessHackFeedback').Replace((Get-ContractBlock $client 'public void Play( float value )'),'')
     'public sealed class SoundHandle { public void Stop() {} }'
     'public sealed class Probe {'
+    ([regex]::Match($client, 'static bool Available\( BaseSandboxWeapon weapon \)\s*=>[^;]+;').Value)
     ($client -split '\r?\n' | Where-Object { $_.Contains('public static float Fraction(') })
     (Get-ContractBlock $client 'public void ShowProgress(')
     (Get-ContractBlock $client 'public void Receive(')
 ) -join [Environment]::NewLine
 # Keep production input, receipt and display logic. Stand-ins only record UI and clock effects.
 $rules += @"
-    public sealed class BaseSandboxWeapon { public bool Active=true, IsProxy=false; }
+    public class BaseSandboxWeapon { public bool Active=true, IsProxy=false; }
+    public sealed class AccessLockpickWeapon : BaseSandboxWeapon {}
+    public sealed class AccessHackpadWeapon : BaseSandboxWeapon {}
     class Feedback { public void Play(float value){} }
     class Node { public Node Style => this; public int Display; public float Width; public string Text; }
     static class DisplayMode { public const int Flex=1,None=0; }
@@ -70,12 +74,15 @@ $rules += @"
         for(int i=0;i<1024;i++) Check(!l.Start(true)&&l.Current==old,"repeat press");
         Check(l.End(false)==old&&!l.Start(true)&&!l.Accepts(old),"cancel while down");
         l.End(true); Check(l.Start(true)&&old!=l.Current,"new press identity");
-        var w=new BaseSandboxWeapon();
+        var w=new AccessHackpadWeapon();
         p.Receive(w,Guid.Empty,1); p.Receive(w,old,1);
         w.Active=false; p.Receive(w,l.Current,1); w.Active=true;
         w.IsProxy=true; p.Receive(w,l.Current,1); w.IsProxy=false;
         Check(Notices.count==0&&l.Current!=Guid.Empty,"invalid receipts");
         var id=l.Current;
+        var release=AccessGameItems.Restrict(new[]{"hackpad"});
+        try { p.Receive(w,id,1); Check(Notices.count==0&&l.Accepts(id),"revoked receipt"); }
+        finally { release(); }
         p.Receive(w,id,.759f); Check(p.percent==75,"receipt percent truncation");
         p.Receive(w,id,1); p.Receive(w,id,-1); p.Receive(w,id,1);
         Check(Notices.count==1&&l.Current==Guid.Empty&&p.showCompleteUntil==40.45,"terminal replay");
@@ -128,10 +135,10 @@ function Get-UniqueChild($node,$name) {
 function Read-Asset($name) {
     Get-Content -LiteralPath "$Assets/weapons/$name" -Raw | ConvertFrom-Json -Depth 100
 }
-foreach($name in 'lockpick','hackpad') {
+foreach($name in 'lockpick','hackpad','tablet') {
     $sent = Read-Asset "$name.sent"
     $weapon = (Read-Asset "$name.prefab").RootObject
-    $type = if ($name -eq 'hackpad') {'AccessHackpadWeapon'} else {'AccessLockpickWeapon'}
+    $type = if ($name -eq 'hackpad') {'AccessHackpadWeapon'} elseif ($name -eq 'tablet') {'AccessTabletWeapon'} else {'AccessLockpickWeapon'}
     $entry = @($weapon.Components | Where-Object __type -CEQ $type)
     if ($entry.Count -ne 1 -or !$entry[0].__enabled -or $sent.Prefab -cne "access/weapons/$name.prefab" -or
         $entry[0].ViewModelPrefab.prefab -cne "access/weapons/${name}_vm.prefab" -or

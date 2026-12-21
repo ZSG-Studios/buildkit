@@ -73,16 +73,17 @@ public sealed class AccessHold
 	public const double HackSeconds = 5.0;
 
 	bool started, electronic, ended;
+	int itemsRevision;
 	double first, last;
 
 	public void Cancel() => ended = true;
 
 	public bool Expired( double now ) => ended || !double.IsFinite( now ) ||
-		(started && (now < last || now > last + MaxGap));
+		(started && (now < last || now > last + MaxGap || itemsRevision != AccessGameItems.Revision()));
 
 	public float Advance( double now, bool hack )
 	{
-		if ( Expired( now ) || (started && electronic != hack) )
+		if ( Expired( now ) || (started && electronic != hack) || !AccessGameItems.Allows( hack ? "hackpad" : "lockpick" ) )
 		{
 			Cancel();
 			return -1f;
@@ -90,6 +91,7 @@ public sealed class AccessHold
 		if ( !started )
 		{
 			started = true;
+			itemsRevision = AccessGameItems.Revision();
 			first = now;
 			electronic = hack;
 		}
@@ -195,6 +197,9 @@ public sealed class AccessServer
 	{
 		var electronic = weapon is AccessHackpadWeapon;
 		if ( !weapon.IsValid() || (!electronic && weapon is not AccessLockpickWeapon) ) return -1f;
+		var item = electronic ? "hackpad" : "lockpick";
+		var itemsRevision = AccessGameItems.Revision();
+		if ( !AccessGameItems.Allows( item ) || (prior is not null && prior.Hold.Expired( now )) ) return -1f;
 		var player = weapon.GetComponentInParent<Player>( true );
 		if ( !player.IsValid() ) return -1f;
 		var inventory = player.GetComponent<PlayerInventory>();
@@ -240,7 +245,7 @@ public sealed class AccessServer
 			kind = bridge.Stamp?.Invoke( root );
 			if ( string.IsNullOrEmpty( kind ) || bridge.Unlock is null ) return -1f;
 		}
-		if ( bridge.Revision != revision || !device.IsValid() || !device.Active || device.GameObject != root ||
+		if ( AccessGameItems.Revision() != itemsRevision || bridge.Revision != revision || !device.IsValid() || !device.Active || device.GameObject != root ||
 			root.IsDestroyed ) return -1f;
 		var attempt = prior ?? new AccessAttempt
 		{
@@ -276,7 +281,7 @@ public sealed class AccessServer
 			bridge.Stamp?.Invoke( root ) != attempt.Stamp ||
 			AccessMappedDoor.Resolve( hit.GameObject ).IsValid() ) return -1f;
 
-		if ( bridge.Revision != revision ) return -1f;
+		if ( bridge.Revision != revision || AccessGameItems.Revision() != itemsRevision || !AccessGameItems.Allows( item ) ) return -1f;
 		var unlocked = mapped ? AccessMappedDoor.Unlock( root, actor ) : bridge.Unlock?.Invoke( root, actor, electronic ) == true;
 		return unlocked ? 1f : -1f;
 	}

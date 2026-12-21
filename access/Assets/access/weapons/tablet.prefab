@@ -1,0 +1,101 @@
+{
+  "RootObject": {
+    "__guid": "d77fc037-e5f0-4f9f-ae73-b315fe428561",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "tablet",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "1,1,1",
+    "Tags": "",
+    "Enabled": true,
+    "NetworkMode": 2,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 1,
+    "Components": [
+      {
+        "__type": "AccessTabletWeapon",
+        "__guid": "d90662d3-836a-4e02-9ca8-b1a9c948b16f",
+        "__enabled": true,
+        "DisplayName": "#access.weapon.tablet.name",
+        "PreferredSlot": 5,
+        "SlotOrder": 4,
+        "HoldBone": "hold_r",
+        "HoldType": "pistol",
+        "Handedness": "Right",
+        "UsesAmmo": false,
+        "UsesClips": false,
+        "AutoReload": false,
+        "UsableByNpcs": false,
+        "PrimaryAutomatic": true,
+        "SecondaryAutomatic": false,
+        "StartingAmmo": 0,
+        "DroppedGameObject": {
+          "_type": "gameobject",
+          "go": "c4b8ab66-6ccb-4cf8-9c46-046648e0a94c"
+        },
+        "WorldModelPrefab": {
+          "_type": "gameobject",
+          "prefab": "access/weapons/tablet_wm.prefab"
+        },
+        "ViewModelPrefab": {
+          "_type": "gameobject",
+          "prefab": "access/weapons/tablet_vm.prefab"
+        }
+      },
+      {
+        "__type": "Sandbox.BoxCollider",
+        "__guid": "e92be5f0-1d13-40b7-8413-9d96faddbd08",
+        "__enabled": true,
+        "Center": "0,0,0",
+        "Scale": "0.98,12.2,7",
+        "Static": false
+      },
+      {
+        "__type": "Sandbox.Rigidbody",
+        "__guid": "db1fbc3c-0ca9-4823-956a-bc630ff22477",
+        "__enabled": true,
+        "Gravity": true,
+        "MotionEnabled": true
+      }
+    ],
+    "Children": [
+      {
+        "__guid": "c4b8ab66-6ccb-4cf8-9c46-046648e0a94c",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "tablet_dropped",
+        "Position": "0,0,0",
+        "Rotation": "0,0,0,1",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [
+          {
+            "__type": "Sandbox.ModelRenderer",
+            "__guid": "e6d9a15b-3979-44fa-a23b-3a456edfcef8",
+            "__enabled": true,
+            "Model": "access/field/tablet.vmdl",
+            "RenderType": "On",
+            "Tint": "1,1,1,1"
+          }
+        ],
+        "Children": []
+      }
+    ]
+  },
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "ResourceVersion": 2,
+  "__references": [],
+  "__version": 2
+}

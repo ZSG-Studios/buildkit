@@ -1,0 +1,273 @@
+{
+  "RootObject": {
+    "__guid": "ac2381ac-1aad-495b-8e5c-1d4b4dc89128",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "tablet_vm",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "1,1,1",
+    "Tags": "",
+    "Enabled": true,
+    "NetworkMode": 0,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 1,
+    "Components": [
+      {
+        "__type": "ViewModel",
+        "__guid": "c796b18c-8f2e-4e1f-bb8a-e54d18357d29",
+        "__enabled": true,
+        "Renderer": {
+          "_type": "component",
+          "component_id": "4d83e048-0bf5-4b85-b2e5-03fa1688a384",
+          "go": "84aa23f5-fe19-440e-a84f-9d80d092b970",
+          "component_type": "SkinnedModelRenderer"
+        },
+        "LookInertia": true,
+        "LookInertiaAmount": 1,
+        "MovementBob": true
+      }
+    ],
+    "Children": [
+      {
+        "__guid": "84aa23f5-fe19-440e-a84f-9d80d092b970",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "access_grip_driver",
+        "Position": "0,0,8",
+        "Rotation": "0,0,0,1",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [
+          {
+            "__type": "Sandbox.SkinnedModelRenderer",
+            "__guid": "4d83e048-0bf5-4b85-b2e5-03fa1688a384",
+            "__enabled": true,
+            "Model": "weapons/crowbar/v_crowbar.vmdl",
+            "CreateBoneObjects": true,
+            "CreateAttachments": false,
+            "UseAnimGraph": true,
+            "Animation": {
+              "Graph": "weapons/crowbar/animations/crowbar.ag"
+            },
+            "PlaybackRate": 1,
+            "RenderOptions": {
+              "GameLayer": false,
+              "OverlayLayer": false,
+              "BloomLayer": false,
+              "AfterUILayer": false
+            },
+            "RenderType": "Off",
+            "Tint": "1,1,1,0"
+          }
+        ],
+        "Children": [
+          {
+            "__guid": "2a73872f-844d-4719-9f1e-847bdc9d2345",
+            "__version": 2,
+            "Flags": 4,
+            "Name": "root",
+            "Position": "0,0,0",
+            "Rotation": "0,0,0,1",
+            "Scale": "1,1,1",
+            "Tags": "",
+            "Enabled": true,
+            "NetworkMode": 2,
+            "NetworkFlags": 0,
+            "NetworkOrphaned": 0,
+            "NetworkTransmit": true,
+            "OwnerTransfer": 1,
+            "Components": [],
+            "Children": [
+              {
+                "__guid": "753a93ce-a864-4be2-a06d-e765373e323f",
+                "__version": 2,
+                "Flags": 4,
+                "Name": "clavicle_R",
+                "Position": "0,0,0",
+                "Rotation": "0,0,0,1",
+                "Scale": "1,1,1",
+                "Tags": "",
+                "Enabled": true,
+                "NetworkMode": 2,
+                "NetworkFlags": 0,
+                "NetworkOrphaned": 0,
+                "NetworkTransmit": true,
+                "OwnerTransfer": 1,
+                "Components": [],
+                "Children": [
+                  {
+                    "__guid": "89287ee6-85e3-4f8b-8444-4302ae406340",
+                    "__version": 2,
+                    "Flags": 4,
+                    "Name": "arm_upper_R",
+                    "Position": "0,0,0",
+                    "Rotation": "0,0,0,1",
+                    "Scale": "1,1,1",
+                    "Tags": "",
+                    "Enabled": true,
+                    "NetworkMode": 2,
+                    "NetworkFlags": 0,
+                    "NetworkOrphaned": 0,
+                    "NetworkTransmit": true,
+                    "OwnerTransfer": 1,
+                    "Components": [],
+                    "Children": [
+                      {
+                        "__guid": "4140447d-f84b-4389-a508-80562ee3e921",
+                        "__version": 2,
+                        "Flags": 4,
+                        "Name": "arm_lower_R",
+                        "Position": "0,0,0",
+                        "Rotation": "0,0,0,1",
+                        "Scale": "1,1,1",
+                        "Tags": "",
+                        "Enabled": true,
+                        "NetworkMode": 2,
+                        "NetworkFlags": 0,
+                        "NetworkOrphaned": 0,
+                        "NetworkTransmit": true,
+                        "OwnerTransfer": 1,
+                        "Components": [],
+                        "Children": [
+                          {
+                            "__guid": "ce3233ef-61e0-41eb-8db3-e74503dbe8a1",
+                            "__version": 2,
+                            "Flags": 4,
+                            "Name": "hand_R",
+                            "Position": "0,0,0",
+                            "Rotation": "0,0,0,1",
+                            "Scale": "1,1,1",
+                            "Tags": "",
+                            "Enabled": true,
+                            "NetworkMode": 2,
+                            "NetworkFlags": 0,
+                            "NetworkOrphaned": 0,
+                            "NetworkTransmit": true,
+                            "OwnerTransfer": 1,
+                            "Components": [],
+                            "Children": [
+                              {
+                                "__guid": "67b1874a-35ad-42e7-ba33-f2e1a29c82dc",
+                                "__version": 2,
+                                "Flags": 4,
+                                "Name": "hold_R",
+                                "Position": "0,0,0",
+                                "Rotation": "0,0,0,1",
+                                "Scale": "1,1,1",
+                                "Tags": "",
+                                "Enabled": true,
+                                "NetworkMode": 2,
+                                "NetworkFlags": 0,
+                                "NetworkOrphaned": 0,
+                                "NetworkTransmit": true,
+                                "OwnerTransfer": 1,
+                                "Components": [],
+                                "Children": [
+                                  {
+                                    "__guid": "db2365d4-69ae-42b3-a914-5df581bc0fca",
+                                    "__version": 2,
+                                    "Flags": 0,
+                                    "Name": "access_grip_item",
+                                    "Position": "-0.18,-5.71,1.15",
+                                    "Rotation": "-0.14780941,0,0.98901586,0",
+                                    "Scale": "1,1,1",
+                                    "Tags": "",
+                                    "Enabled": true,
+                                    "NetworkMode": 2,
+                                    "NetworkFlags": 0,
+                                    "NetworkOrphaned": 0,
+                                    "NetworkTransmit": true,
+                                    "OwnerTransfer": 1,
+                                    "Components": [
+                                      {
+                                        "__type": "Sandbox.ModelRenderer",
+                                        "__guid": "e6c3f525-ddb9-46cd-8ac0-8dd7835761a0",
+                                        "__enabled": true,
+                                        "Model": "access/field/tablet.vmdl",
+                                        "RenderType": "Off",
+                                        "RenderOptions": {
+                                          "GameLayer": false,
+                                          "OverlayLayer": true,
+                                          "BloomLayer": false,
+                                          "AfterUILayer": false
+                                        },
+                                        "Tint": "1,1,1,1"
+                                      }
+                                    ],
+                                    "Children": []
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "__guid": "490d00ff-ad1c-45f1-b784-9cb2892496e9",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "access_grip_arms",
+        "Position": "0,0,8",
+        "Rotation": "0,0,0,1",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [
+          {
+            "__type": "Sandbox.SkinnedModelRenderer",
+            "__guid": "fe944324-7d15-4def-be38-f5aebae678bd",
+            "__enabled": true,
+            "Model": "weapons/shared/first_person/v_first_person_arms_human.vmdl",
+            "BodyGroups": 21,
+            "BoneMergeTarget": {
+              "_type": "component",
+              "component_id": "4d83e048-0bf5-4b85-b2e5-03fa1688a384",
+              "go": "84aa23f5-fe19-440e-a84f-9d80d092b970",
+              "component_type": "SkinnedModelRenderer"
+            },
+            "CreateBoneObjects": false,
+            "UseAnimGraph": false,
+            "RenderOptions": {
+              "GameLayer": false,
+              "OverlayLayer": true,
+              "BloomLayer": false,
+              "AfterUILayer": false
+            },
+            "RenderType": "Off",
+            "Tint": "1,1,1,1"
+          }
+        ],
+        "Children": []
+      }
+    ]
+  },
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "ResourceVersion": 2,
+  "__references": [],
+  "__version": 2
+}

@@ -96,6 +96,10 @@ public sealed class AccessPressLatch
 /// <summary>One local input gesture and one independent host admission per weapon instance.</summary>
 public sealed class AccessGesture
 {
+	static bool Available( BaseSandboxWeapon weapon ) =>
+		weapon is AccessLockpickWeapon ? AccessGameItems.Allows( "lockpick" ) :
+		weapon is AccessHackpadWeapon && AccessGameItems.Allows( "hackpad" );
+
 	static readonly Color Denied = "#e53";
 	readonly AccessGrip grip = new();
 	readonly AccessPadScreen screen = new();
@@ -133,7 +137,7 @@ public sealed class AccessGesture
 		if ( !LocalPlayer( weapon ).IsValid() ) return;
 		lastInput = Time.NowDouble;
 		var down = Input.Down( "attack1" );
-		var blocked = Input.Down( "reload" ) || Game.IsMainMenuVisible || InspectCursor.IsOpen;
+		var blocked = !Available( weapon ) || Input.Down( "reload" ) || Game.IsMainMenuVisible || InspectCursor.IsOpen;
 		if ( !down || Input.Released( "attack1" ) || blocked )
 		{
 			var id = press.End( !down && !blocked );
@@ -188,7 +192,7 @@ public sealed class AccessGesture
 			return 0f;
 		}
 		var step = AccessHooks.State().Step;
-		if ( !weapon.Active || weapon.Network.Owner != caller || step is null )
+		if ( !Available( weapon ) || !weapon.Active || weapon.Network.Owner != caller || step is null )
 		{
 			ClearHost( weapon );
 			return -1f;
@@ -207,7 +211,7 @@ public sealed class AccessGesture
 
 	public void Receive( BaseSandboxWeapon weapon, Guid id, float value )
 	{
-		if ( !press.Accepts( id ) || !weapon.Active || weapon.IsProxy ) return;
+		if ( !press.Accepts( id ) || !weapon.Active || weapon.IsProxy || !Available( weapon ) ) return;
 		if ( feedback is not null && LocalPlayer( weapon ).IsValid() ) feedback.Play( value );
 		if ( value >= 0f && value < 1f )
 		{
@@ -286,7 +290,7 @@ public sealed class AccessGesture
 	public void Draw( BaseSandboxWeapon weapon, GameObject model, bool electronic, System.Action<Guid, bool> send )
 	{
 		var player = LocalPlayer( weapon );
-		if ( !player.IsValid() )
+		if ( !player.IsValid() || !Available( weapon ) )
 		{
 			if ( gesture != Guid.Empty ) Cancel( send );
 			else press.End( false );
@@ -448,6 +452,12 @@ public sealed class AccessLockpickWeapon : BaseSandboxWeapon
 {
 	readonly AccessGesture hold = new();
 	public AccessLockpickWeapon() { UsesAmmo = false; }
+	protected override bool OnAdding( Sandbox.BaseInventoryComponent inventory ) =>
+		AccessGameItems.Allows( "lockpick" ) && base.OnAdding( inventory );
+	protected override bool OnCanPickup( Sandbox.BaseInventoryComponent inventory ) =>
+		AccessGameItems.Allows( "lockpick" ) && base.OnCanPickup( inventory );
+	protected override bool OnCanSwitchTo() => AccessGameItems.Allows( "lockpick" ) && base.OnCanSwitchTo();
+	public override bool CanControl( Player player ) => AccessGameItems.Allows( "lockpick" ) && base.CanControl( player );
 
 	void Send( Guid id, bool held ) => Pulse( id, held );
 	protected override void OnControl() => hold.Control( this, Send );
@@ -483,6 +493,12 @@ public sealed class AccessHackpadWeapon : BaseSandboxWeapon
 {
 	readonly AccessGesture hold = new();
 	public AccessHackpadWeapon() { UsesAmmo = false; }
+	protected override bool OnAdding( Sandbox.BaseInventoryComponent inventory ) =>
+		AccessGameItems.Allows( "hackpad" ) && base.OnAdding( inventory );
+	protected override bool OnCanPickup( Sandbox.BaseInventoryComponent inventory ) =>
+		AccessGameItems.Allows( "hackpad" ) && base.OnCanPickup( inventory );
+	protected override bool OnCanSwitchTo() => AccessGameItems.Allows( "hackpad" ) && base.OnCanSwitchTo();
+	public override bool CanControl( Player player ) => AccessGameItems.Allows( "hackpad" ) && base.CanControl( player );
 
 	void Send( Guid id, bool held ) => Pulse( id, held );
 	protected override void OnControl() => hold.Control( this, Send );

@@ -1,0 +1,9 @@
+{
+  "Prefab": "access/weapons/tablet.prefab",
+  "Title": "#access.weapon.tablet.name",
+  "Description": "#access.weapon.tablet.description",
+  "Category": "Weapon/Utility",
+  "Developer": false,
+  "__references": [],
+  "__version": 0
+}

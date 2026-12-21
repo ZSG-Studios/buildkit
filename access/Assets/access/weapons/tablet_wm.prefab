@@ -1,0 +1,55 @@
+{
+  "RootObject": {
+    "__guid": "cbd7a7e5-e297-48b9-abce-bcb3943a7bd4",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "tablet_wm",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "1,1,1",
+    "Tags": "",
+    "Enabled": true,
+    "NetworkMode": 0,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 1,
+    "Components": [],
+    "Children": [
+      {
+        "__guid": "b559842a-3b09-42cb-8005-eacc2513dd2a",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "access_world_item",
+        "Position": "-0.18,-5.71,1.15",
+        "Rotation": "-0.14780941,0,0.98901586,0",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [
+          {
+            "__type": "Sandbox.ModelRenderer",
+            "__guid": "4ae73913-a8ff-41a0-a903-65f588bbe2ed",
+            "__enabled": true,
+            "Model": "access/field/tablet.vmdl",
+            "RenderType": "On",
+            "Tint": "1,1,1,1"
+          }
+        ],
+        "Children": []
+      }
+    ]
+  },
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "ResourceVersion": 2,
+  "__references": [],
+  "__version": 2
+}

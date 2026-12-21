@@ -36,7 +36,7 @@ public static class AccessTests
 		var original = inv.IsValid() ? inv.ActiveWeapon : null;
 		if ( !inv.IsValid() || !original.IsValid() || Connection.All.Count() != 1 ||
 			player.Network.Owner != caller || caller.Down( "attack1" ) || caller.Down( "reload" ) ||
-			inv.GetWeapon<AccessLockpickWeapon>().IsValid() || inv.GetWeapon<AccessHackpadWeapon>().IsValid() )
+			inv.GetWeapon<AccessLockpickWeapon>().IsValid() || inv.GetWeapon<AccessHackpadWeapon>().IsValid() || inv.GetWeapon<AccessTabletWeapon>().IsValid() )
 		{
 			check.True( false, "inventory check requires disposable solo host with idle input and no fixture weapons" );
 			return;
@@ -44,8 +44,23 @@ public static class AccessTests
 
 		AccessLockpickWeapon pick = null;
 		AccessHackpadWeapon hack = null;
+		AccessTabletWeapon tablet = null;
 		try
 		{
+			var release = AccessGameItems.Restrict( new[] { "lockpick", "hackpad", "tablet" } );
+			try
+			{
+				foreach ( var name in new[] { "lockpick", "hackpad", "tablet" } )
+					check.True( !inv.Pickup( "access/weapons/" + name + ".prefab", false ), "excluded direct grant " + name );
+				pick = inv.GetWeapon<AccessLockpickWeapon>();
+				hack = inv.GetWeapon<AccessHackpadWeapon>();
+				tablet = inv.GetWeapon<AccessTabletWeapon>();
+				check.True( !pick.IsValid() && !hack.IsValid() && !tablet.IsValid(), "no excluded inventory entries" );
+			}
+			finally { release(); }
+			check.True( inv.Pickup( "access/weapons/tablet.prefab", false ), "tablet available after release" );
+			tablet = inv.GetWeapon<AccessTabletWeapon>();
+			check.True( tablet.IsValid() && tablet.CanSwitchTo(), "tablet is selectable" );
 			check.True( inv.Pickup( "access/weapons/lockpick.prefab", false ), "native pickup accepts the authored lockpick" );
 			pick = inv.GetWeapon<AccessLockpickWeapon>();
 			check.True( inv.Pickup( "access/weapons/hackpad.prefab", false ), "native pickup accepts the authored hackpad" );
@@ -53,10 +68,28 @@ public static class AccessTests
 			check.True( pick.IsValid() && hack.IsValid() && pick.Id != hack.Id, "both standalone weapons are in the inventory" );
 			if ( !pick.IsValid() || !hack.IsValid() ) return;
 
+			var restorePick = AccessGameItems.Restrict( new[] { "lockpick" } );
+			try
+			{
+				check.True( !pick.CanSwitchTo() && !pick.CanPickup( inv ) && !pick.CanControl( player ),
+					"excluded lockpick refuses native switch, pickup and remote control" );
+				check.True( hack.CanSwitchTo(), "hackpad stays selectable" );
+			}
+			finally { restorePick(); }
+
 			inv.SwitchWeapon( pick );
 			check.True( inv.ActiveWeapon == pick && pick.Active, "native inventory equips lockpick" );
 			inv.SwitchWeapon( hack );
 			check.True( inv.ActiveWeapon == hack && hack.Active && !pick.Active, "native switch holsters lockpick and equips hackpad" );
+			var restoreHack = AccessGameItems.Restrict( new[] { "hackpad" } );
+			try
+			{
+				check.True( !hack.CanSwitchTo() && !hack.CanPickup( inv ) && pick.CanSwitchTo(),
+					"active hackpad exclusion leaves lockpick selectable" );
+				check.Equal( -1f, step( hack, caller, true ), "host rejects an already equipped excluded item" );
+				check.Equal( 0f, step( hack, caller, false ), "exclusion still permits release" );
+			}
+			finally { restoreHack(); }
 			check.Equal( -1f, step( pick, caller, true ), "a holstered lockpick cannot submit a held action" );
 			check.Equal( 0f, step( pick, caller, false ), "lockpick host release remains accepted after holster" );
 
@@ -68,10 +101,11 @@ public static class AccessTests
 		finally
 		{
 			if ( inv.IsValid() && original.IsValid() && inv.ActiveWeapon != original ) inv.SwitchWeapon( original );
+			if ( tablet.IsValid() && !tablet.GameObject.IsDestroyed ) tablet.GameObject.DestroyImmediate();
 			if ( pick.IsValid() && !pick.GameObject.IsDestroyed ) pick.GameObject.DestroyImmediate();
 			if ( hack.IsValid() && !hack.GameObject.IsDestroyed ) hack.GameObject.DestroyImmediate();
 			check.True( inv.IsValid() && inv.ActiveWeapon == original &&
-				!inv.GetWeapon<AccessLockpickWeapon>().IsValid() && !inv.GetWeapon<AccessHackpadWeapon>().IsValid(),
+				!inv.GetWeapon<AccessLockpickWeapon>().IsValid() && !inv.GetWeapon<AccessHackpadWeapon>().IsValid() && !inv.GetWeapon<AccessTabletWeapon>().IsValid(),
 				"fixture removes its own weapons and restores the previous active item" );
 		}
 	}
@@ -80,6 +114,23 @@ public static class AccessTests
 	{
 		Complete( check, false, 12 );
 		Complete( check, true, 20 );
+
+		foreach ( var hack in new[] { false, true } )
+		{
+			var held = new AccessHold();
+			var between = new AccessHold();
+			check.True( Progress( held.Advance( 1, hack ) ) && Progress( between.Advance( 1, hack ) ), "start allowed holds" );
+			var restore = AccessGameItems.Restrict( new[] { hack ? "hackpad" : "lockpick" } );
+			try
+			{
+				check.Equal( -1f, held.Advance( 1.1, hack ), "exclusion interrupts ongoing hold" );
+				check.Equal( -1f, new AccessHold().Advance( 1.1, hack ), "excluded hold cannot start" );
+				check.True( Progress( new AccessHold().Advance( 1.1, !hack ) ), "other device remains available" );
+			}
+			finally { restore(); }
+			check.Equal( -1f, between.Advance( 1.2, hack ), "a scope between heartbeats invalidates stale progress" );
+			check.True( Progress( new AccessHold().Advance( 1.2, hack ) ), "fresh hold after release" );
+		}
 
 		var cancelled = new AccessHold();
 		check.True( Progress( cancelled.Advance( 10, false ) ), "release case starts" );
