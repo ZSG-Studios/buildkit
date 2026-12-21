@@ -89,6 +89,29 @@ public sealed class CircuitRemovalQueue
 	public int OwnerCount => ring.Count;
 
 	/// <summary>
+	/// Snapshot mass cleanup membership using native collections. Reserve each root once,
+	/// without running component callbacks on the submitting frame. Step budgets both
+	/// deactivation and destruction. Invalidated entries retire on their owner's turn.
+	/// </summary>
+	public void EnqueueBulk( IReadOnlyList<GameObject> roots, Guid owner )
+	{
+		if ( roots is null || roots.Count == 0 ) return;
+		var fresh = new HashSet<GameObject>( roots );
+		fresh.Remove( null );
+		if ( pending.Count > 0 ) fresh.ExceptWith( pending );
+		if ( fresh.Count == 0 ) return;
+		if ( !byOwner.TryGetValue( owner, out var list ) )
+		{
+			list = new List<GameObject>();
+			byOwner[owner] = list;
+			ring.Add( owner );
+		}
+		list.AddRange( fresh );
+		pending.UnionWith( fresh );
+		Taken += fresh.Count;
+	}
+
+	/// <summary>
 	/// Hands <paramref name="roots"/> (in creation order) to the queue for <paramref name="owner"/>:
 	/// each valid root not already pending is marked NotSaved and disabled, so its whole subtree is
 	/// inert from this frame (nothing under it renders, updates, simulates or collides), and it is
@@ -105,7 +128,13 @@ public sealed class CircuitRemovalQueue
 			foreach ( var root in roots )
 			{
 				if ( !root.IsValid() || root.IsDestroyed ) continue;
-				if ( !pending.Add( root ) ) continue;
+				if ( !pending.Add( root ) )
+				{
+					// Direct undo takes precedence even when a bulk request arrived first.
+					root.Flags |= GameObjectFlags.NotSaved;
+					if ( root.Enabled ) root.Enabled = false;
+					continue;
+				}
 				root.Flags |= GameObjectFlags.NotSaved;
 				// One call inert for the whole subtree: the engine applies Enabled to every
 				// descendant, so nothing under it is drawn, ticks, simulates or collides, and a
@@ -223,7 +252,12 @@ public sealed class CircuitRemovalQueue
 						// Retain the entry on failure and reserve this window's capacity
 						// before Destroy can run callbacks or partially retire the root.
 						windowObjects += n;
-						root.Destroy();
+						if ( root.Enabled || (root.Flags & GameObjectFlags.NotSaved) == 0 )
+						{
+							root.Flags |= GameObjectFlags.NotSaved;
+							root.Enabled = false;
+						}
+						if ( root.IsValid() && !root.IsDestroyed ) root.Destroy();
 						objects += n;
 						Destroyed++;
 						ObjectsDestroyed += n;

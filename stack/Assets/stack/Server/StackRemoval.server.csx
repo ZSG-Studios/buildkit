@@ -22,6 +22,13 @@ public static class StackRemoval
 	public static StackRemovalQueue Queue() => queue;
 
 	/// <summary>
+	/// Reserve an authorized bulk cleanup. Use only for stable, independent roots that can
+	/// remain active until their turn. Player undo and rollback must use Take instead.
+	/// The scene's fixed removal driver must be running.
+	/// </summary>
+	public static void EnqueueBulk( IReadOnlyList<GameObject> roots, Guid owner ) => queue.EnqueueBulk( roots, owner );
+
+	/// <summary>
 	/// <see cref="StackRemovalQueue.Take"/> on the addon's queue.
 	/// </summary>
 	public static int Take( IEnumerable<GameObject> roots, Guid owner, StackTickBudget budget, int maxObjects ) => queue.Take( roots, owner, budget, maxObjects );

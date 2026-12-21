@@ -181,6 +181,8 @@ public static class BuildkitScaleCrowdTests
 			var stackTicks = new List<double>();
 			var blueprintTicks = new List<double>();
 			var undoTicks = new List<double>();
+			var teardown = new List<double>();
+			var inclusive = new List<double>();
 			var allTicks = new List<double>();
 			var fails = new List<string>();
 			var driver = BlueprintPasteDriver.For( scene );
@@ -302,24 +304,39 @@ public static class BuildkitScaleCrowdTests
 						var undoWatch = BuildkitScale.Start();
 						Player.RunUndo( rig.Caller );
 						var localMs = BuildkitScale.Ms( undoWatch );
+						var beforeGates = CircuitRemoval.Queue().PendingCount;
+						var beforeCopies = StackRemoval.Queue().PendingCount;
+						var beforePastes = BlueprintRemoval.Queue().PendingCount;
 						var syntheticWatch = BuildkitScale.Start();
 						var circuitWatch = BuildkitScale.Start();
 						for ( var o = 0; o < owners; o++ )
 						{
-							CircuitRemoval.Take( ownerGates[o], ids[o], null, 0 );
+							CircuitRemoval.EnqueueBulk( ownerGates[o], ids[o] );
 						}
 
 						scale.Add( "circuit_handover_ms", BuildkitScale.Ms( circuitWatch ) );
 						var stackWatch = BuildkitScale.Start();
-						foreach ( var job in stackJobs ) StackRemoval.Take( job.Copies(), job.OwnerId, null, 0 );
+						foreach ( var job in stackJobs ) StackRemoval.EnqueueBulk( job.Copies(), job.OwnerId );
 						scale.Add( "stack_handover_ms", BuildkitScale.Ms( stackWatch ) );
 						var blueprintWatch = BuildkitScale.Start();
-						foreach ( var job in pasteJobs ) BlueprintRemoval.Take( job.Roots, job.OwnerId, null, 0 );
+						foreach ( var job in pasteJobs ) BlueprintRemoval.EnqueueBulk( job.Roots, job.OwnerId );
 						scale.Add( "blueprint_handover_ms", BuildkitScale.Ms( blueprintWatch ) );
 						var syntheticMs = BuildkitScale.Ms( syntheticWatch );
 						scale.Add( "undo_handover_ms", BuildkitScale.Ms( undoWatch ) );
 						scale.Add( "local_gate_undo_ms", localMs );
 						scale.Add( "synthetic_teardown_ms", syntheticMs );
+						// Pending includes batches waiting for deactivation, even before the first step.
+						var gatesQueued = CircuitRemoval.Queue().PendingCount - beforeGates;
+						var copiesQueued = StackRemoval.Queue().PendingCount - beforeCopies;
+						var pastesQueued = BlueprintRemoval.Queue().PendingCount - beforePastes;
+						scale.Add( "bulk_roots_queued", gatesQueued + copiesQueued + pastesQueued );
+						check.Equal( owners * GatesPerOwner, gatesQueued, "every gate awaits removal" );
+						check.Equal( owners / 4 * StackCount, copiesQueued, "every copy awaits removal" );
+						check.Equal( owners / 4 * PasteProps, pastesQueued, "every paste root awaits removal" );
+						check.True( ownerGates.All( roots => roots[0].Enabled && roots[roots.Count - 1].Enabled ) &&
+							stackJobs.All( job => job.Copies().Count > 0 && job.Copies()[0].Enabled ) &&
+							pasteJobs.All( job => job.Roots.Count > 0 && job.Roots[0].Enabled ),
+							"bulk submission does not disable batches inline" );
 						check.Equal( previousUndos + 1, listener.Undos, "one real undo ran" );
 						check.True( listener.Undone.Count == 1 && listener.Undone[0] == placed[0] && BuildkitRig.AllGone( placed ),
 							"the real undo removed exactly the locally placed gate" );
@@ -411,7 +428,14 @@ public static class BuildkitScaleCrowdTests
 					LanesWithin( fails, state, chipState, stackState, driver, tick );
 				}
 
-				allTicks.Add( BuildkitScale.Ms( tickWatch ) - countMs );
+				var elapsed = BuildkitScale.Ms( tickWatch );
+				allTicks.Add( elapsed - countMs );
+				// Include submission, all warm-up ticks and the tick that drains the last root.
+				if ( undoStart > 0 && undoDone < 0 )
+				{
+					teardown.Add( elapsed - countMs );
+					inclusive.Add( elapsed );
+				}
 
 				// The queues start promptly. The fairness fixture checks per-owner service under
 				// the shared lane and slot limits.
@@ -439,6 +463,10 @@ public static class BuildkitScaleCrowdTests
 			scale.Series( "timeline_tick_ms", allTicks );
 			scale.Series( "steady_ms", steady );
 			scale.Series( "undo_ms", undoTicks );
+			scale.Series( "teardown_tick_ms", teardown );
+			scale.Series( "teardown_with_census_ms", inclusive );
+			scale.Over( "teardown_over_20ms", teardown, 20.0 );
+			check.True( teardown.Count == undoDone && teardown.Count > 1, "bulk teardown spans measured steps until drained" );
 			scale.Series( "circuit_ms", circuitTicks );
 			scale.Series( "stack_ms", stackTicks );
 			scale.Series( "blueprint_ms", blueprintTicks );

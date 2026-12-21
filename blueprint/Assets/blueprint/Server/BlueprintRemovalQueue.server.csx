@@ -108,6 +108,31 @@ public sealed class BlueprintRemovalQueue
 	public bool Overdue => OldestElapsedSeconds >= BlueprintPolicy.MaxRemovalSeconds;
 
 	/// <summary>
+	/// Snapshot mass cleanup membership using native collections. Reserve each root once,
+	/// without running component callbacks on the submitting frame. Step budgets both
+	/// deactivation and destruction. Invalidated entries retire on their owner's turn.
+	/// </summary>
+	public void EnqueueBulk( IReadOnlyList<GameObject> roots, Guid owner )
+	{
+		if ( roots is null || roots.Count == 0 ) return;
+		var fresh = new HashSet<GameObject>( roots );
+		fresh.Remove( null );
+		if ( pending.Count > 0 ) fresh.ExceptWith( pending );
+		if ( fresh.Count == 0 ) return;
+		if ( !byOwner.TryGetValue( owner, out var batches ) )
+		{
+			batches = new Queue<BlueprintRemovalBatch>();
+			byOwner[owner] = batches;
+			ring.Add( owner );
+		}
+		var batch = new BlueprintRemovalBatch();
+		batch.Roots.AddRange( fresh );
+		batches.Enqueue( batch );
+		pending.UnionWith( fresh );
+		Taken += fresh.Count;
+	}
+
+	/// <summary>
 	/// Hands <paramref name="roots"/> (in creation order) to the queue for <paramref name="owner"/>:
 	/// each valid root not already pending is marked NotSaved and disabled, so its whole subtree is
 	/// inert from this frame (nothing under it renders, updates, simulates or collides), and it is
@@ -130,7 +155,14 @@ public sealed class BlueprintRemovalQueue
 			{
 				foreach ( var root in roots )
 				{
-					if ( !root.IsValid() || root.IsDestroyed || !pending.Add( root ) ) continue;
+					if ( !root.IsValid() || root.IsDestroyed ) continue;
+					if ( !pending.Add( root ) )
+					{
+						// Direct undo takes precedence even when a bulk request arrived first.
+						root.Flags |= GameObjectFlags.NotSaved;
+						if ( root.Enabled ) root.Enabled = false;
+						continue;
+					}
 					if ( batch is null )
 					{
 						if ( !byOwner.TryGetValue( owner, out var batches ) )
@@ -264,7 +296,12 @@ public sealed class BlueprintRemovalQueue
 						// Keep the original batch entry until Destroy succeeds. Reserve
 						// capacity first in case a failed call partially retires the root.
 						windowObjects += n;
-						root.Destroy();
+						if ( root.Enabled || (root.Flags & GameObjectFlags.NotSaved) == 0 )
+						{
+							root.Flags |= GameObjectFlags.NotSaved;
+							root.Enabled = false;
+						}
+						if ( root.IsValid() && !root.IsDestroyed ) root.Destroy();
 						objects += n;
 						Destroyed++;
 						ObjectsDestroyed += n;
