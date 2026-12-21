@@ -11,7 +11,7 @@ pwsh -NoProfile -File tools/Test.ps1 -Only integration
 pwsh -NoProfile -File tools/Test-Edges.ps1
 ```
 
-Use `-Filter <substring>` with `Test.ps1` to select classes. The separate [edge runner](../tools/Test-Edges.ps1) requires 22 successful scenarios. It covers grouping, permissions, chip limits, partial pastes, Stack and Align, combined signals, editing, camera standby, camera lenses, held props, bulk removal and game restrictions. It also checks for unexpected console messages and verifies that Play stopped cleanly.
+Use `-Filter <substring>` with `Test.ps1` to select classes. The separate [edge runner](../tools/Test-Edges.ps1) requires 23 successful scenarios. It covers grouping, permissions, chip limits, partial pastes, Stack and Align, combined signals, multi-button doors, editing, camera standby, camera lenses, held props, bulk removal and game restrictions. It also checks for unexpected console messages and verifies that Play stopped cleanly.
 
 ## What is covered
 | Test | Scenario |

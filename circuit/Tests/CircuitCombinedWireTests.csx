@@ -178,6 +178,31 @@ public static class CircuitCombinedWireTests
 			"refusals leave revisions, exact wire identities, the vacant input and undo state unchanged" );
 
 		if ( original is null || sibling is null ) return;
+		var priorGuard = CircuitBuildGuard.Current();
+		var denied = second.GameObject;
+		var consulted = false;
+		try
+		{
+			CircuitBuildGuard.Install( ( Connection actor, GameObject part, bool duplicate ) =>
+			{
+				if ( part != denied ) return true;
+				consulted = true;
+				return false;
+			} );
+			var removal = Edit( caller, target, first, original, 41107 );
+			check.True( CircuitWiring.UnlinkExact( removal ) == "circuit.refuse.not_yours" && consulted,
+				"removing one driver rechecks its retained sibling" );
+			consulted = false;
+			var move = Edit( caller, target, first, original, 41107 );
+			move.Input = "B";
+			check.True( CircuitWiring.Rewire( move ).Reason == "circuit.refuse.not_yours" && consulted,
+				"moving one driver rechecks its former sibling" );
+			check.True( snapshot == CircuitCableView.Snapshot( target ) && Wire( target, first ) == original &&
+				Wire( target, second ) == sibling && target.WireInto( "B" ) is null &&
+				count == CircuitSystem.State().UndoTokens.TrackedObjects, "denied edits preserve both wires and undo state" );
+		}
+		finally { CircuitBuildGuard.Install( priorGuard ); }
+
 		var stale = Edit( caller, target, first, original, 41107 );
 		var style = Edit( caller, target, first, original, 41108 );
 		style.Path = new CircuitRoute { Paint = 6 };

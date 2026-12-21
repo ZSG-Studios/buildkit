@@ -5,7 +5,7 @@ public static class CircuitModernMenuTests
 		var check = new CircuitCheck();
 		var choices = CircuitCatalog.All().Where( item => !item.IsGate && CircuitMenu.Visible( item.Id ) ).ToList();
 		check.Equal( 22, choices.Count, "22 visible component families" );
-		check.Equal( 65, CircuitCatalog.Gates().Count(), "65 gates separate" );
+		check.Equal( 66, CircuitCatalog.Gates().Count(), "66 gates separate" );
 		check.Equal( 7, CircuitCatalog.All().Count( item => CircuitTvSize.Screen( item.Id ) ), "seven screens" );
 		check.True( choices.Any( item => item.Id == "sensor.gps" && item.Matches( "gps" ) && item.Matches( "speedometer" ) ), "motion aliases" );
 		check.True( !choices.Any( item => item.Id == "control.fading_door" || item.Id == "chip" ), "dedicated tools" );

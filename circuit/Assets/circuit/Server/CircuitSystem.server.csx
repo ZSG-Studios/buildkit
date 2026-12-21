@@ -71,7 +71,8 @@ public static class CircuitSystem
 		}
 
 		EnsureRunner( component );
-		if ( !state.Entries.ContainsKey( component ) )
+		var attaching = !state.Entries.ContainsKey( component );
+		if ( attaching )
 		{
 			var owner = OwnerKey( component );
 			if ( OverCap( owner ) )
@@ -118,7 +119,21 @@ public static class CircuitSystem
 		if ( combined is not null )
 			foreach ( var id in combined ) RefreshInput( component, id );
 		Recount( component );
-		if ( component is CircuitLatchGate latch ) BeginSample( latch, latch.TakeInitialInputs(), "Store", "Data" );
+		if ( attaching && component is CircuitDoorDevice door )
+		{
+			foreach ( var wire in door.Wires )
+			{
+				if ( wire?.IsLive != true ) continue;
+				var input = door.Ports.FindInput( wire.Input );
+				if ( input is null ) continue;
+				door.SampleRestoredInput( input.Id );
+				if ( !PendingSource( wire, 1 ) ) continue;
+				var entry = state.Entries[door];
+				entry.Sample ??= new CircuitMemorySample { Combined = new List<CircuitWire>() };
+				entry.Sample.Combined.Add( wire );
+			}
+		}
+		else if ( component is CircuitLatchGate latch ) BeginSample( latch, latch.TakeInitialInputs(), "Store", "Data" );
 		else if ( component is CircuitToggleGate toggle ) BeginSample( toggle, toggle.TakeInitialInputs(), "In", null );
 		else if ( component is CircuitCounterGate counter ) BeginSample( counter, counter.TakeInitialInputs(), "Increment", "Decrement" );
 		MarkDirty( component );
@@ -167,6 +182,11 @@ public static class CircuitSystem
 			foreach ( var target in targets )
 			{
 				if ( !state.Entries.TryGetValue( target, out var other ) || other.Sample is null || !target.IsValid() ) continue;
+				if ( target is CircuitDoorDevice )
+				{
+					FinishDoorSources( target, other, component );
+					continue;
+				}
 				var sample = other.Sample;
 				if ( sample.First?.Source == component || sample.Second?.Source == component || sample.Reset?.Source == component ||
 					(sample.Combined is not null && sample.Combined.Any( w => w.Source == component )) )
@@ -203,7 +223,11 @@ public static class CircuitSystem
 				var changed = wire.Combine == CircuitCombine.Single
 					? target.Accept( wire.Input, port.Value )
 					: CircuitAggregate.Apply( target, wire.Input, wire.Combine );
-				if ( changed ) MarkDirty( target );
+				if ( !changed ) continue;
+				if ( target is CircuitDoorDevice door && state.Entries.TryGetValue( door, out var entry ) &&
+					entry.Sample?.Combined?.Contains( wire ) == true )
+					door.SampleRestoredInput( door.Ports.FindInput( wire.Input ).Id );
+				MarkDirty( target );
 			}
 		}
 
@@ -584,10 +608,9 @@ public static class CircuitSystem
 	{
 		foreach ( var wire in target.Wires )
 		{
-			if ( wire is null || !string.Equals( wire.Input, input, StringComparison.OrdinalIgnoreCase ) ||
-				!wire.IsLive || wire.Source is not CircuitComponent source ) continue;
+			if ( wire is null || !string.Equals( wire.Input, input, StringComparison.OrdinalIgnoreCase ) || !wire.IsLive ) continue;
 			if ( wire.Combine != CircuitCombine.Single ) return CircuitAggregate.Apply( target, input, wire.Combine );
-			return target.Accept( input, source.Output( wire.Output ) );
+			if ( wire.Source is CircuitComponent source ) return target.Accept( input, source.Output( wire.Output ) );
 		}
 		return ResetInput( target, input );
 	}
@@ -628,7 +651,9 @@ public static class CircuitSystem
 		var wires = component.Wires.Count;
 		Count( state.WiresByOwner, entry.Owner, wires - entry.Wires );
 		entry.Wires = wires;
-		if ( entry.Sample is not null && !SameSample( component, entry.Sample ) ) CancelSample( component, entry );
+		if ( entry.Sample is null ) return;
+		if ( component is CircuitDoorDevice ) FinishDoorSources( component, entry, null );
+		else if ( !SameSample( component, entry.Sample ) ) CancelSample( component, entry );
 	}
 
 	// The synced ends list of one component: its incoming wires plus the wires leaving its
@@ -1294,18 +1319,28 @@ public static class CircuitSystem
 		return false;
 	}
 
+	// A staged restore may have unresolved rows before the first usable driver.
+	// Keep disabled but valid sources: PendingInput must still wait for their first evaluation.
+	static CircuitWire SampleWire( CircuitComponent gate, string input )
+	{
+		foreach ( var wire in gate.Wires )
+			if ( wire is not null && string.Equals( wire.Input, input, StringComparison.OrdinalIgnoreCase ) && wire.IsLive )
+				return wire;
+		return null;
+	}
+
 	static void BeginSample( CircuitComponent gate, int inputs, string first, string second )
 	{
 		if ( (inputs & 3) == 0 ) return;
-		var firstWire = gate.WireInto( first );
-		var secondWire = second is null ? null : gate.WireInto( second );
-		var reset = gate.WireInto( "Reset" );
+		var firstWire = SampleWire( gate, first );
+		var secondWire = second is null ? null : SampleWire( gate, second );
+		var reset = SampleWire( gate, "Reset" );
 		var waitFirst = PendingInput( gate, firstWire, inputs & 1 );
 		var waitSecond = PendingInput( gate, secondWire, inputs & 2 );
-		if ( firstWire is null || !firstWire.IsLive || (!waitFirst && !gate.Input( first ).IsOn) ) inputs &= ~1;
+		if ( firstWire is null || (!waitFirst && !gate.Input( first ).IsOn) ) inputs &= ~1;
 		if ( gate is CircuitCounterGate )
 		{
-			if ( secondWire is null || !secondWire.IsLive || (!waitSecond && !gate.Input( second ).IsOn) ) inputs &= ~2;
+			if ( secondWire is null || (!waitSecond && !gate.Input( second ).IsOn) ) inputs &= ~2;
 			if ( (inputs & 3) == 0 ) return;
 		}
 		else if ( (inputs & 1) == 0 ) return;
@@ -1315,7 +1350,12 @@ public static class CircuitSystem
 		var pair = gate is CircuitCounterGate && (inputs & 3) == 3 && (waitFirst || waitSecond);
 		if ( !pair && !(gate is CircuitLatchGate && waitSecond) && !PendingInput( gate, reset, inputs & 4 ) ) return;
 		var sample = new CircuitMemorySample { Inputs = inputs, First = firstWire, Second = secondWire, Reset = reset };
-		if ( !string.IsNullOrEmpty( gate.WireModes ) ) sample.Combined = new List<CircuitWire>( gate.Wires );
+		if ( !string.IsNullOrEmpty( gate.WireModes ) )
+		{
+			sample.Combined = new List<CircuitWire>( gate.Wires.Count );
+			foreach ( var wire in gate.Wires )
+				if ( wire?.IsLive == true ) sample.Combined.Add( wire );
+		}
 		state.Entries[gate].Sample = sample;
 	}
 
@@ -1323,16 +1363,18 @@ public static class CircuitSystem
 	{
 		if ( sample.Combined is not null )
 		{
-			if ( gate.Wires.Count != sample.Combined.Count ) return false;
-			for ( var i = 0; i < gate.Wires.Count; i++ )
-				if ( gate.Wires[i] != sample.Combined[i] || gate.Wires[i]?.IsLive != true ) return false;
+			var index = 0;
+			foreach ( var wire in gate.Wires )
+			{
+				if ( wire?.IsLive != true ) continue;
+				if ( index >= sample.Combined.Count || wire != sample.Combined[index++] ) return false;
+			}
+			return index == sample.Combined.Count && !string.IsNullOrEmpty( gate.WireModes );
 		}
-		else if ( !string.IsNullOrEmpty( gate.WireModes ) ) return false;
-		if ( (sample.First is not null && !sample.First.IsLive) || (sample.Second is not null && !sample.Second.IsLive) ||
-			(sample.Reset is not null && !sample.Reset.IsLive) || gate.WireInto( "Reset" ) != sample.Reset ) return false;
-		if ( gate is CircuitLatchGate ) return gate.WireInto( "Store" ) == sample.First && gate.WireInto( "Data" ) == sample.Second;
-		if ( gate is CircuitToggleGate ) return gate.WireInto( "In" ) == sample.First;
-		return gate.WireInto( "Increment" ) == sample.First && gate.WireInto( "Decrement" ) == sample.Second;
+		if ( !string.IsNullOrEmpty( gate.WireModes ) || SampleWire( gate, "Reset" ) != sample.Reset ) return false;
+		if ( gate is CircuitLatchGate ) return SampleWire( gate, "Store" ) == sample.First && SampleWire( gate, "Data" ) == sample.Second;
+		if ( gate is CircuitToggleGate ) return SampleWire( gate, "In" ) == sample.First;
+		return SampleWire( gate, "Increment" ) == sample.First && SampleWire( gate, "Decrement" ) == sample.Second;
 	}
 
 	static void CancelSample( CircuitComponent gate, CircuitComponentEntry entry )
@@ -1341,6 +1383,20 @@ public static class CircuitSystem
 		else if ( gate is CircuitToggleGate toggle ) toggle.DiscardInitialEdge();
 		else if ( gate is CircuitCounterGate counter ) counter.DiscardInitialEdge( entry.Sample.Inputs );
 		entry.Sample = null;
+	}
+
+	// A fitted door never blocks other controls. Retire just the restored
+	// wires from this source, including zero-to-zero, or prune removed rows on recount.
+	static void FinishDoorSources( CircuitComponent door, CircuitComponentEntry entry, CircuitComponent source )
+	{
+		var pending = entry.Sample.Combined;
+		for ( int i = pending.Count - 1; i >= 0; i-- )
+		{
+			var wire = pending[i];
+			if ( source is null ? !wire.IsLive || !door.Wires.Contains( wire ) : wire.Source == source )
+				pending.RemoveAt( i );
+		}
+		if ( pending.Count == 0 ) entry.Sample = null;
 	}
 
 	static bool Waiting( CircuitComponent gate, CircuitComponentEntry entry )
@@ -1379,7 +1435,7 @@ public static class CircuitSystem
 	{
 		try
 		{
-			if ( entry.Sample is not null && Waiting( component, entry ) ) return;
+			if ( entry.Sample is not null && component is not CircuitDoorDevice && Waiting( component, entry ) ) return;
 			component.RunEvaluate();
 			if ( entry.Evaluated ) return;
 			entry.Evaluated = true;
@@ -1387,7 +1443,9 @@ public static class CircuitSystem
 			if ( !state.Listeners.TryGetValue( component, out var targets ) || component.Ports.Inputs.Count != 0 ) return;
 			foreach ( var target in targets )
 			{
-				if ( state.Entries.TryGetValue( target, out var other ) && other.Sample is not null ) MarkDirty( target );
+				if ( !state.Entries.TryGetValue( target, out var other ) || other.Sample is null ) continue;
+				if ( target is CircuitDoorDevice ) FinishDoorSources( target, other, component );
+				else MarkDirty( target );
 			}
 		}
 		catch ( Exception exception )

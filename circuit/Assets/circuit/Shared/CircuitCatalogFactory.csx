@@ -27,6 +27,7 @@ public sealed class CircuitCatalogFactory
 	public CircuitComponent CreateAndGate( GameObject go ) => go.AddComponent<CircuitAndGate>();
 	public CircuitComponent CreateOrGate( GameObject go ) => go.AddComponent<CircuitOrGate>();
 	public CircuitComponent CreateXorGate( GameObject go ) => go.AddComponent<CircuitXorGate>();
+	public CircuitComponent CreatePlayerFilterGate( GameObject go ) => go.AddComponent<CircuitPlayerFilterGate>();
 	public CircuitComponent CreateNotGate( GameObject go ) => go.AddComponent<CircuitNotGate>();
 	public CircuitComponent CreateNandGate( GameObject go ) => go.AddComponent<CircuitNandGate>();
 	public CircuitComponent CreateNorGate( GameObject go ) => go.AddComponent<CircuitNorGate>();

@@ -90,7 +90,7 @@ Each addon uses `ParentPackage: facepunch.sandbox`. Keep references between addo
 
 ## Phase 2: Circuit core
 
-The dedicated Circuit tab has 90 searchable rows. Wire, Expression chip and Door are the three top actions. Selecting one of 22 device families or 65 gates equips its placement tool and opens its settings directly. Align, Stack and Blueprint remain in Tools.
+The dedicated Circuit tab has 91 searchable rows. Wire, Expression chip and Door are the three top actions. Selecting one of 22 device families or 66 gates equips its placement tool and opens its settings directly. Align, Stack and Blueprint remain in Tools.
 - **Types:** Number, Bool, String, Vector, Angle, Entity, Array, Table (`CircuitValue`). Ports are declared in each component's `DefinePorts` (scripts can't declare or read custom attributes).
 - **Native bridge:** every Number and Bool port is *also* a real Sandbox signal port. Circuit gates can then drive stock thrusters, lights, wheels and motors, and stock buttons and seats can feed Circuit.
 - **CircuitSystem** delivers changes with a per-tick loop guard. The target stores each wire as data. A shared `ManualLink` pair can group the two roots. Single is the default input mode. Verify Any and All on fixed boolean inputs, Sum, Min and Max on fixed number inputs, and independent removal of each source.
@@ -127,7 +127,7 @@ Port and extend wirebox's set, using `Code/wirebox/components/*.cs` as the refer
 - Movement/physics: Forcer, Vector thruster, Hoverball and Hydraulic controllers, Weight, Weld/No-collide latch.
 - Comms: Wireless radio, Data plug/socket.
 
-Each component is one file containing its ports and `[Property]` settings and nothing else. The catalog has 100 records, including 65 gates and 35 other records. Related modes share a device row. Chip and Fading Door use their dedicated tools. Placement goes through tool actions. Keep the 25 component prefab paths and IDs for saved builds and omit direct Entities listings. CCTV sends video to a Screen without taking over the player camera.
+Each component is one file containing its ports and `[Property]` settings and nothing else. The catalog has 101 records, including 66 gates and 35 other records. Related modes share a device row. Chip and Fading Door use their dedicated tools. Placement goes through tool actions. Keep the 25 component prefab paths and IDs for saved builds and omit direct Entities listings. CCTV sends video to a Screen without taking over the player camera.
 
 Use **Door** for hinged props, Build Tool pieces and game-authorized map doors. Verify push and pull on bare doors, installed hardware on either side, lock state, owner checks, private keypad input, Wire actions and undo. Keep existing Fading door behavior separate.
 

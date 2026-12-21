@@ -60,7 +60,7 @@ public static class CircuitLookTests
 	static void Table( CircuitCheck check )
 	{
 		var all = CircuitCatalog.All();
-		check.Equal( 100, all.Count, "catalogue includes the prop attachment" );
+		check.Equal( 101, all.Count, "catalogue includes Player Filter and the prop attachment" );
 
 		foreach ( var entry in all )
 		{

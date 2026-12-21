@@ -14,7 +14,7 @@ Open **Q → Circuit** and select a device or gate directly. Its settings appear
 Use **Wire** to connect ports, edit wires and watch live values. Use **Door** to fit hardware or turn an owned barrier into a **Fading Door**. Use **Expression Chip** for programmable logic.
 
 ## Tools
-In the default catalog, search **component** to list the 22 device families or **gate** to list all 65 gates. You can also search by name, such as **Delay** or **XOR**. Search **inspect** or **pin** to find **Wire**.
+In the default catalog, search **component** to list the 22 device families or **gate** to list all 66 gates. You can also search by name, such as **Delay** or **XOR**. Search **inspect** or **pin** to find **Wire**.
 
 Games can [limit available parts](Docs/Architecture.md#game-specific-catalog-restrictions). When loading a build, the host disables excluded Circuit devices and keeps their saved settings.
 
@@ -29,6 +29,10 @@ Freeze a prop or Build Tool blockout you own and leave room for the swing. Choos
 - **Smart lock** uses the host game's Use action and supports lock controls through Wire.
 
 Connect **Open**, **Close**, **Lock** or **Unlock** to an authorized source. Read **IsOpen**, **Locked** and **Denied** to display the result. A blocked swing leaves the door in place. Games authorize their own map doors through the [door adapter](Docs/Architecture.md#door-adapter).
+
+**Two buttons, one door.** Connect the first button’s **Out** to **Open**. Choose **Any** in **Wire → Advanced → Combine inputs** before connecting the second button to **Open**. **Single** replaces a lone single wire. **All** requires both buttons together. Use sources you own, including those currently off.
+
+On a Fading Door, choose **Hold** to keep the passage open while either button is held with **Any**. For a timed or toggle action, the combined signal must turn off before another press can trigger it. A held **Close** takes priority over **Open**.
 
 ### Choose a district
 
@@ -63,7 +67,7 @@ A dot marks a connected port. Aim at it to see what it connects to. Moving an ex
 
 #### Connect more than one wire
 
-**One output, several destinations.** Connect a Button’s **Out** to a Light’s **On** with **Cast Light** enabled. Start again from the same **Out** and connect a second Light. Both lights now follow the button. Right-clicking the output removes all its outgoing Circuit wires.
+**One output, several destinations.** Connect a Button’s **Out** to a Light’s **On** with **Cast Light** enabled. Start again from the same **Out** and connect a second Light. Both lights now follow the button. For an output with multiple connections, choose **Disconnect** beside the destination you want to remove.
 
 **Several outputs, one input.** For a light you can operate from either side of a room, enable **Cast Light** and open **Wire → Advanced → Combine inputs** and choose **Any**. Connect the first Button’s **Out** to the Light’s **On**, then connect the second Button to that same input. The light stays on while either button is held.
 
@@ -77,6 +81,12 @@ A dot marks a connected port. Aim at it to see what it connects to. Moving an ex
 | Max | Number | Uses the highest value. |
 
 Choose the combining mode before adding a second source. Keep the same mode for later connections to that input. To remove just one connection, choose **Disconnect** beside its source in Wire settings. The remaining sources continue to drive the input. Remove native links with the Sandbox link tool.
+
+### Filter a player signal
+
+Search for **Player Filter** under **Q → Circuit**. Wire a seat controller’s **Driver** or a Ranger’s **Entity** to **Player**. Enter the exact 17-digit SteamID64 values in a Constant’s **Text** setting, separated by spaces or commas. Connect **Text** to **AllowList** to let only those players through. Use another Constant on **BlockList** to exclude specific players. A block wins if a player appears on both lists.
+
+Connect **Allowed** to the device you want to trigger, or use **Blocked** for an indicator. With no player, both outputs are off. A nonempty blocklist alone allows other players. Empty lists and malformed IDs cannot grant access. Wire carries the lists as ordinary text. This gate filters a signal and grants no editing rights. It does not change normal use of doors, buttons or other controls.
 
 ### Place a gate
 | Input | Does |
@@ -157,7 +167,7 @@ To watch a feed on a Video Screen, you must own both devices. The picture appear
 Wall-mounted Video Screens render up to two feeds locally, with at most one capture per update. One nearby screen can use 768 × 432 at up to 24 frames per second. Distant and secondary screens use 320 × 180 at up to 10 frames per second. Actual rates depend on your frame rate. The host sends the feed identity and camera pose. The video stays on your machine.
 
 ## What parts look like
-The 65 gates share a housing with an operation symbol. Screen modes share one housing, as do both Numpad modes. A Fading Door keeps the selected prop. Use the placement preview to check the face and orientation before installing a part.
+The 66 gates share a housing with an operation symbol. Screen modes share one housing, as do both Numpad modes. A Fading Door keeps the selected prop. Use the placement preview to check the face and orientation before installing a part.
 
 - **Keypad** — Aim directly at each key and press **Use**. Enter four to six digits and press **SET** to configure your own pad. Enter the PIN and press **OK** to try it. Press **RESET** twice to clear your own PIN. The face masks your digits and leaves you in control of the player.
 - **Sensors and physics** — Use the placement preview to check which way a sensor or thruster will face.

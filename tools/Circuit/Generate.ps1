@@ -211,6 +211,8 @@ wire.combine2
 wire.combine3
 wire.combine4
 wire.combine5
+gate.player_filter
+wire.single_replace
 wire.disconnect
 refuse.combine
 refuse.duplicate_wire

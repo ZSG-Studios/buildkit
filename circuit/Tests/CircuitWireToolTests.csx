@@ -15,8 +15,62 @@ public static class CircuitWireToolTests
 		var check = new CircuitCheck();
 		Pick( check );
 		Flow( check );
+		DoorChoices( check );
 		Hints( check );
 		return check.Result();
+	}
+
+	static void DoorChoices( CircuitCheck check )
+	{
+		var rig = new CircuitTestRig();
+		var root = new Sandbox.UI.Panel();
+		try
+		{
+			var holder = rig.Object( "wire_door_choices" );
+			holder.Enabled = false;
+			var tool = holder.AddComponent<CircuitWireTool>( false );
+			var source = rig.Spawn( "gate.not" );
+			var other = rig.Spawn( "gate.not" );
+			var door = rig.Object( "wire_choice_door" ).AddComponent<CircuitDoorDevice>();
+			door.CatalogId = "control.door";
+			var input = door.Ports.FindInput( "Open" );
+			var output = other.Ports.FindOutput( "Out" );
+			var wire = new CircuitWire { Format = 1, Source = source, Output = "Out", Input = "Open" };
+			door.Wires.Add( wire );
+			door.WiredInputs = ",Open,";
+			door.WireEnds = "in:Open=" + source.GameObject.Id + "/Out";
+			tool.FollowAim = true;
+			tool.Aim( new ToolMode.SelectionPoint { GameObject = door.GameObject, LocalTransform = new Transform() } );
+			var sheet = new CircuitWireToolSheet( tool );
+			root.AddChild( sheet );
+			check.True( !tool.Advanced && tool.Combine == CircuitCombine.Single &&
+				sheet.Descendants.Count( p => p.HasClass( "wire-input-mode" ) ) == 2 &&
+				sheet.Descendants.Any( p => p.HasClass( "wire-replace-warning" ) ), "occupied Open offers Any and All with Single replacement warning" );
+			wire.Combine = CircuitCombine.Any;
+			door.WireModes = "Open=1";
+			sheet.Tick();
+			check.True( sheet.Descendants.Count( p => p.HasClass( "wire-input-mode" ) ) == 1 &&
+				!sheet.Descendants.Any( p => p.HasClass( "wire-replace-warning" ) ), "combined Open offers its current mode only" );
+			tool.PressPort( other, output );
+			check.True( !tool.WouldConnect( door, input ) && !tool.PressPort( door, input ) &&
+				tool.Advanced && tool.PendingPort == output, "Single cannot replace Any and retains the pending output" );
+			tool.Combine = CircuitCombine.Any;
+			check.True( tool.WouldConnect( door, input ), "matching Any accepts the second source" );
+			tool.CancelWire();
+			tool.PressPort( door, input );
+			tool.Combine = CircuitCombine.All;
+			check.True( !tool.WouldConnect( other, output ) && !tool.PressPort( other, output ) &&
+				tool.PendingPort == input && door.Wires.Count == 1 && door.Wires[0] == wire, "input-first mismatch preserves the draft and wire" );
+			tool.Combine = CircuitCombine.Any;
+			check.True( tool.WouldConnect( other, output ), "input-first retry accepts Any" );
+			tool.CancelWire();
+			door.Wires.Clear();
+		}
+		finally
+		{
+			root.Delete( true );
+			rig.Dispose();
+		}
 	}
 
 	// Exercise the actual tool trace, including hosts where TraceSelect has no selection

@@ -85,7 +85,7 @@ public static class CircuitTabTests
 		var deviceTitles = devices.Select( entry => CircuitSheetPhrase.Resolve( entry.Title ) ).ToList();
 		var gateTitles = gates.Select( entry => CircuitSheetPhrase.Resolve( entry.Title ) ).ToList();
 		check.Equal( 22, deviceTitles.Count, "22 player-facing device families" );
-		check.Equal( 65, gateTitles.Count, "all 65 gates are directly discoverable" );
+		check.Equal( 66, gateTitles.Count, "all 66 gates are directly discoverable" );
 		var actions = new List<string>
 		{
 			CircuitSheetPhrase.Resolve( "#circuit.tool.wire.name" ),
@@ -99,7 +99,7 @@ public static class CircuitTabTests
 			.FirstOrDefault( label => label.HasClass( "ct-name" ) )?.Text ).ToList();
 		check.Equal( 3, topRows.Count, "only Wire, Expression chip and Door are top-level actions" );
 		check.True( topTitles.SequenceEqual( actions ), "top-level actions keep their order" );
-		check.Equal( 87, tab.Descendants.OfType<Panel>().Count( row => row.HasClass( "ct-entry" ) ), "all device families and gate rows" );
+		check.Equal( 88, tab.Descendants.OfType<Panel>().Count( row => row.HasClass( "ct-entry" ) ), "all device families and gate rows" );
 		CheckCategories( check, tab, devices.Concat( gates ), "initial Circuit list" );
 		check.True( tab.Descendants.OfType<Label>().Any( label => label.Text == CircuitSheetPhrase.Resolve( "#circuit.tab.title" ) ),
 			"Circuit heading uses its own tab phrase" );
@@ -121,7 +121,7 @@ public static class CircuitTabTests
 		{
 			filter.Text = term;
 			tab.Tick();
-			CheckRows( check, gateTitles, RowTitles( tab ), term + " returns the 65 direct gate rows" );
+			CheckRows( check, gateTitles, RowTitles( tab ), term + " returns the 66 direct gate rows" );
 			CheckCategories( check, tab, gates, term + " headers" );
 		}
 
@@ -129,6 +129,7 @@ public static class CircuitTabTests
 		CheckSearch( check, tab, filter, "inspect", "#circuit.tool.wire.name" );
 		CheckSearch( check, tab, filter, "pin", "#circuit.tool.wire.name" );
 		CheckSearch( check, tab, filter, "XOR", CircuitCatalog.Find( "gate.xor" ).Title );
+		CheckSearch( check, tab, filter, "player filter", CircuitCatalog.Find( "gate.player_filter" )?.Title ?? "#circuit.gate.player_filter" );
 		CheckSearch( check, tab, filter, "delay", CircuitCatalog.Find( "gate.delay" ).Title );
 		CheckSearch( check, tab, filter, "arithmetic", CircuitCatalog.Find( "gate.add" ).Title );
 		CheckSearch( check, tab, filter, "E2", "#circuit.chip.tool.name" );

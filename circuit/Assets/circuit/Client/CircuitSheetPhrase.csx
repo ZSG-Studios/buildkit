@@ -107,6 +107,7 @@ public static class CircuitSheetPhrase
             case "#circuit.edit.review": label.Text = "Press primary fire to review connections before confirming the change."; return;
             case "#circuit.edit.same_extension": label.Text = "Select the same component to edit extension settings."; return;
             case "#circuit.edit.weld": label.Text = "The pairing weld will be removed."; return;
+            case "#circuit.gate.player_filter": label.Text = "Player Filter"; return;
             case "#circuit.hint.bend": label.Text = "Add routing point"; return;
             case "#circuit.hint.edit": label.Text = "Edit placed device"; return;
             case "#circuit.hint.forget_input": label.Text = "Remove unused input"; return;
@@ -226,6 +227,7 @@ public static class CircuitSheetPhrase
             case "#circuit.wire.paint8": label.Text = "White"; return;
             case "#circuit.wire.paint9": label.Text = "Black"; return;
             case "#circuit.wire.rename": label.Text = "Save label"; return;
+            case "#circuit.wire.single_replace": label.Text = "Single replaces the existing wire."; return;
             case "#circuit.wire.uuid": label.Text = "UUID"; return;
             default: label.Text = key; return;
         }

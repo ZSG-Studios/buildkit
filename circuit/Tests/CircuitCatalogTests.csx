@@ -9,7 +9,7 @@ public static class CircuitCatalogTests
 		var check = new CircuitCheck();
 		var all = CircuitCatalog.All();
 
-		check.Equal( 100, all.Count, "65 gates and 35 placement records including modes" );
+		check.Equal( 101, all.Count, "66 gates and 35 placement records including modes" );
 		check.Equal( all.Count, all.Select( x => x.Id ).Distinct().Count(), "ids are unique" );
 		check.True( CircuitCatalog.Find( "gate.add" )?.Title == "#circuit.gate.add", "find by id" );
 		check.True( CircuitCatalog.Find( "nope" ) is null && CircuitCatalog.Find( null ) is null, "unknown ids find nothing" );
@@ -24,7 +24,7 @@ public static class CircuitCatalogTests
 		foreach ( var id in new[] { "input.button", "input.constant", "input.numpad", "input.numpad_output", "input.pod", "control.fading_door", "input.keypad", "display.camera", "display.monitor", "display.lamp", "display.indicator", "display.text_screen", "display.digital_screen", "display.console_screen", "display.sound_emitter", "sensor.gps", "sensor.gyroscope", "sensor.speedometer", "sensor.ranger", "sensor.target_finder", "physics.forcer", "physics.vector_thruster", "physics.hoverball", "physics.hydraulic", "physics.weight", "physics.latch", "comms.radio", "comms.plug", "comms.socket" } )
 			check.True( CircuitCatalog.Find( id ) is not null, $"{id} is listed" );
 
-		foreach ( var id in new[] { "gate.latch", "gate.counter", "gate.timer", "gate.pulse", "gate.delay" } )
+		foreach ( var id in new[] { "gate.latch", "gate.counter", "gate.timer", "gate.pulse", "gate.delay", "gate.player_filter" } )
 			check.True( CircuitCatalog.Find( id ) is not null, $"{id} is listed" );
 
 		check.True( CircuitCatalog.Find( "gate.add" ).Matches( "ad" ), "search matches the name" );

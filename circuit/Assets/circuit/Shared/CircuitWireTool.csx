@@ -370,6 +370,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 			return part != EditTo && part.Ports.FindOutput( port.Id ) == port &&
 				CircuitPort.Compatible( port, EditTo.Ports.FindInput( EditInput ) );
 		return part != EditFrom && part.Ports.FindInput( port.Id ) == port &&
+			CircuitCombine.Valid( pendingPart.InputMode( pendingPort.Id ), port ) &&
 			((part == pendingPart && port.Id == pendingPort.Id) || !part.IsWired( port.Id )) &&
 			CircuitPort.Compatible( EditFrom.Ports.FindOutput( EditOutput ), port );
 	}
@@ -1002,10 +1003,23 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 			return false;
 		}
 
-		if ( !CircuitCombine.Valid( Combine, input ) )
+		if ( !AcceptsMode( target, input, Combine ) )
 		{
+			// Keep both the first port and any bends while the player corrects the mode.
+			Advanced = true;
 			CircuitNotice.Show( "circuit.refuse.combine" );
 			return false;
+		}
+		if ( Combine != CircuitCombine.Single )
+		{
+			CircuitWireEnds.Parse( target.WireEnds, true, listingScratch );
+			foreach ( var end in listingScratch )
+			{
+				if ( end.Port != inputId || end.OtherPort != outputId ||
+					!Guid.TryParse( end.OtherId, out var id ) || id != source.GameObject.Id ) continue;
+				CircuitNotice.Show( "circuit.refuse.duplicate_wire" );
+				return false;
+			}
 		}
 
 		undoGroup++;
@@ -1058,15 +1072,26 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 	/// Whether <paramref name="port"/> would take the other end of the wire being made: the
 	/// opposite direction and a kind the wire's output can feed.
 	/// </summary>
-	public bool WouldConnect( CircuitPort port )
+	public bool WouldConnect( CircuitPort port ) => WouldConnect( markerPart, port );
+
+	// A pinned settings row can belong to a different device than the aimed marker.
+	public bool WouldConnect( CircuitComponent part, CircuitPort port )
 	{
 		if ( pendingPort is null || port is null ) return false;
-		if ( Editing ) return AcceptsEndpoint( markerPart, port );
+		if ( Editing ) return AcceptsEndpoint( part, port );
 		if ( port.IsInput == pendingPort.IsInput ) return false;
 
 		var output = pendingPort.IsInput ? port : pendingPort;
 		var input = pendingPort.IsInput ? pendingPort : port;
-		return CircuitPort.Compatible( output, input ) && CircuitCombine.Valid( Combine, input );
+		return CircuitPort.Compatible( output, input ) && AcceptsMode( pendingPort.IsInput ? pendingPart : part, input, Combine );
+	}
+
+	public static bool AcceptsMode( CircuitComponent target, CircuitPort input, int mode )
+	{
+		if ( !CircuitCombine.Valid( mode, input ) ) return false;
+		if ( !target.IsValid() || string.IsNullOrEmpty( target.WireModes ) ) return true;
+		var current = target.InputMode( input.Id );
+		return current == CircuitCombine.Single || current == mode;
 	}
 
 	void SetAimed( CircuitComponent component )

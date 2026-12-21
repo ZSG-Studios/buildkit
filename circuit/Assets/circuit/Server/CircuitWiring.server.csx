@@ -110,8 +110,22 @@ public static class CircuitWiring
 			!EditableEnd( target, target.Scene, caller ) ) return false;
 		// Undo also checks a detached wire it intends to restore. That route must still be fully valid.
 		var attached = target.Wires.Contains( wire );
-		return EditableEnd( source, target.Scene, caller, replacing && attached ) &&
-			ValidPath( wire.Route, target.Scene, caller, attached );
+		if ( !EditableEnd( source, target.Scene, caller, replacing && attached ) ||
+			!ValidPath( wire.Route, target.Scene, caller, attached ) ) return false;
+		// Admission already checks each retained contributor separately. Removal and undo
+		// must also authorize the group that will supply the newly reduced value.
+		return replacing || !attached || wire.Combine == 0 || CanRetain( caller, target, wire );
+	}
+
+	static bool CanRetain( Connection caller, CircuitComponent target, CircuitWire removed )
+	{
+		foreach ( var sibling in target.Wires )
+		{
+			if ( sibling is null || sibling == removed || !Same( sibling.Input, removed.Input ) ) continue;
+			if ( removed.Combine == 0 || sibling.Combine != removed.Combine ||
+				CircuitAggregate.Reading( target, sibling ) is null || !CanRemove( caller, target, sibling, true ) ) return false;
+		}
+		return true;
 	}
 
 	static CircuitRoute CopyPath( CircuitRoute path )
@@ -149,12 +163,17 @@ public static class CircuitWiring
 		if ( reason is not null ) return reason;
 		var port = target.Ports.FindInput( input );
 		if ( !CircuitCombine.Valid( old.Combine, port ) ) return Mode;
+		// Moving away also changes the old input's reduction. Check its remaining
+		// contributors just as we do for a source change on the same input.
+		if ( (!sameTarget || !Same( old.Input, port.Id )) && !CanRetain( caller, origin, old ) )
+			return "circuit.refuse.not_yours";
 		foreach ( var occupant in target.Wires )
 		{
 			if ( occupant is null || occupant == old || !Same( occupant.Input, port.Id ) ) continue;
 			if ( old.Combine == 0 || occupant.Combine != old.Combine ||
 				((!sameTarget || !Same( old.Input, port.Id )) && priorSiblings?.Contains( occupant ) != true) ) return Stale;
 			if ( occupant.Source == source && Same( occupant.Output, output ) ) return Duplicate;
+			if ( CircuitAggregate.Reading( target, occupant ) is null ) return Stale;
 			if ( !CanRemove( caller, target, occupant, true ) ) return "circuit.refuse.not_yours";
 		}
 		if ( !sameTarget )
@@ -432,6 +451,7 @@ public static class CircuitWiring
 				if ( sibling.Source == source && Same( sibling.Output, output.Id ) ) return CircuitHostResult.Refuse( Duplicate );
 				if ( sibling.Combine != request.Combine && !(sibling.Combine == 0 && !HasSibling( target, sibling )) )
 					return CircuitHostResult.Refuse( Mode );
+				if ( CircuitAggregate.Reading( target, sibling ) is null ) return CircuitHostResult.Refuse( Stale );
 				if ( !CanRemove( request.Caller, target, sibling, true ) ) return CircuitHostResult.Refuse( "circuit.refuse.not_yours" );
 			}
 			if ( target.Wires.Count >= CircuitPolicy.Current().MaxWiresPerComponent )

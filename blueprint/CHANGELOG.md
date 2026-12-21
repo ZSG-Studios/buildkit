@@ -2,6 +2,7 @@
 
 ## Current Workshop build
 
+- Blueprint recognizes Circuit’s Player Filter gate and reconnects its inputs and outputs on paste.
 - Games can [exclude Blueprint or individual Circuit parts](Docs/Architecture.md#game-item-exclusions). The host checks nested parts and rechecks queued work when rules change. Existing files stay intact.
 - Combined Circuit inputs keep their sources and modes through a paste. Blueprint rejects duplicate connections, conflicting modes and malformed wire endpoints before reading objects into the scene.
 - Circuit wire labels stay exactly as entered, even when a label looks like an object ID.

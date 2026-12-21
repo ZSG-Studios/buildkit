@@ -18,6 +18,21 @@
 			.wire-unavailable { opacity: 0.45; }
 		}
 
+		.wire-replace-warning
+		{
+			width: 100%;
+			min-width: 0;
+			flex-shrink: 0;
+			white-space: normal;
+			color: $ui-text-strong;
+		}
+
+		.circuit-port-row .wire-modes .wire-kind
+		{
+			width: 100%;
+			white-space: normal;
+		}
+
 		.wire-identity
 		{
 			width: 100%;

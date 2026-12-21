@@ -235,7 +235,7 @@ public sealed class CircuitWireToolSheet : Panel
 		var draft = tool.Editing ? $"{tool.EditFrom?.Id}:{tool.EditOutput}:{tool.EditTo?.Id}:{tool.EditInput}:{tool.PickingEndpoint}:{tool.PickingSource}" : "";
 		var layout = part is CircuitMultiGate gate ? gate.Slots : part is CircuitSelector selector ? selector.Binding : 0;
 		var watch = $"{tool.Active}:{layout}:{tool.FollowAim}:{tool.Pinned?.Id}:{tool.Aimed?.Id}:{part?.Id}:{part?.WireRevision}:{part?.WireEnds}:{part?.WireModes}:{part?.WiredInputs}";
-		var pick = $"{tool.Connecting}:{tool.PendingPart?.Id}:{tool.PendingPort?.Id}:{tool.PendingPort?.IsInput}:{tool.UnwireReady}:{tool.MultipleWires}";
+		var pick = $"{tool.Connecting}:{tool.PendingPart?.Id}:{tool.PendingPart?.WireModes}:{tool.PendingPort?.Id}:{tool.PendingPort?.IsInput}:{tool.UnwireReady}:{tool.MultipleWires}";
 		return $"{watch}:{pick}:{draft}:{batch.Source.IsValid()}:{batch.Target.IsValid()}:{current}:{tool.Advanced}:{tool.Combine}:{tool.DraftPaint}:{tool.PortNames}:{tool.VisibleCable}:{tool.CableWidth}:{tool.SnapRoute}:{tool.Bends}:{tool.MovingBend}:{tool.Editing}:{tool.Matching}:{batch.Revision}";
 	}
 
@@ -496,7 +496,11 @@ public sealed class CircuitWireToolSheet : Panel
 		var mode = tool.Combine;
 		if ( mode >= 0 && mode < Modes.Length )
 			CircuitSheetPhrase.Set( toggle.AddChild<Label>( "wire-mode" ), Modes[mode] );
-		if ( !tool.Advanced ) return;
+		if ( !tool.Advanced )
+		{
+			CircuitSheetPhrase.Set( toggle.AddChild<Label>(), "#circuit.wire.combine" );
+			return;
+		}
 
 		CircuitSheetPhrase.Set( AddChild<Label>( "circuit-section" ), "#circuit.wire.combine" );
 		var input = tool.PendingPort;
@@ -515,7 +519,7 @@ public sealed class CircuitWireToolSheet : Panel
 			choice.AddClass( "wire-combine" );
 			CircuitSheetPhrase.Set( choice.AddChild<Label>(), Modes[i] );
 			choice.SetClass( "wire-selected", mode == i );
-			if ( input is { IsInput: true } && !CircuitCombine.Valid( i, input ) )
+			if ( input is { IsInput: true } && !CircuitWireTool.AcceptsMode( tool.PendingPart, input, i ) )
 			{
 				choice.AddClass( "wire-unavailable" );
 				continue;
@@ -730,7 +734,47 @@ public sealed class CircuitWireToolSheet : Panel
 			if ( motion && (port.Type == CircuitType.Vector || port.Type == CircuitType.Angle) ) reading.AddClass( "motion-reading" );
 			reading.Text = "—";
 			readings[port] = reading;
+			if ( inputs && !tool.Editing && part.IsWired( port.Id ) ) InputChoices( row, part, port );
 			WhereItGoes( row, port, inputs, part );
+		}
+	}
+
+	// Let a player choose how another source joins an occupied input without replacing its wire.
+	void InputChoices( Panel row, CircuitComponent part, CircuitPort port )
+	{
+		if ( tool.PendingPort is { IsInput: true } && tool.PendingPort != port ) return;
+		var version = generation;
+		var current = part.InputMode( port.Id );
+		Panel group = null;
+		for ( int i = 1; i < Modes.Length; i++ )
+		{
+			if ( !CircuitCombine.Valid( i, port ) || (current != 0 && current != i) ) continue;
+			if ( group is null )
+			{
+				if ( current == CircuitCombine.Single && tool.Combine == CircuitCombine.Single )
+				{
+					var warning = row.AddChild<Label>( "wire-replace-warning" );
+					CircuitSheetPhrase.Set( warning, "#circuit.wire.single_replace" );
+					warning.AddEventListener( "onclick", e => e.StopPropagation() );
+				}
+				if ( tool.Advanced ) return;
+				group = row.AddChild<Panel>( "wire-modes" );
+				group.AddEventListener( "onclick", e => e.StopPropagation() );
+				CircuitSheetPhrase.Set( group.AddChild<Label>( "wire-kind" ), "#circuit.wire.combine" );
+			}
+			var mode = i;
+			var choice = group.AddChild<Panel>( "wire-choice" );
+			choice.AddClass( "wire-input-mode" );
+			choice.SetClass( "wire-selected", mode == tool.Combine );
+			CircuitSheetPhrase.Set( choice.AddChild<Label>(), Modes[mode] );
+			choice.AddEventListener( "onclick", e =>
+			{
+				e.StopPropagation();
+				if ( !Live( version ) || tool.SheetPart != part || !part.IsValid() || tool.Editing || tool.Matching ||
+					part.Ports.FindInput( port.Id ) != port || !CircuitWireTool.AcceptsMode( part, port, mode ) ) return;
+				// Selecting a mode never sends a link or changes the pending port.
+				tool.Combine = mode;
+			} );
 		}
 	}
 
@@ -741,7 +785,7 @@ public sealed class CircuitWireToolSheet : Panel
 
 	bool Compatible( CircuitComponent part, CircuitPort port )
 	{
-		return tool.Editing ? tool.AcceptsEndpoint( part, port ) : tool.WouldConnect( port );
+		return tool.WouldConnect( part, port );
 	}
 
 	void BindPort( Panel row, CircuitComponent part, CircuitPort port )

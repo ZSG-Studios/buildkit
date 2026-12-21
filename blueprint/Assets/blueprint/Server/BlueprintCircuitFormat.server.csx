@@ -83,6 +83,7 @@ public static class BlueprintCircuitFormat
 		["gate.string_equal"] = "CircuitStringEqualGate",
 		["gate.number_to_string"] = "CircuitNumberToStringGate",
 		["gate.string_to_number"] = "CircuitStringToNumberGate",
+		["gate.player_filter"] = "CircuitPlayerFilterGate",
 		["input.button"] = "CircuitButton",
 		["input.constant"] = "CircuitConstant",
 		["input.numpad"] = "CircuitNumpadInput",

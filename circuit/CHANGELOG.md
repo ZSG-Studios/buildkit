@@ -2,6 +2,10 @@
 
 ## Current Workshop build
 
+- Wire port labels stay visible when part of the panel overlaps a solid object.
+- Occupied door inputs now offer **Any** and **All** directly. Wire warns before replacing a single connection and keeps your draft when the selected mode conflicts.
+- The **Player Filter** gate checks a player against SteamID64 allow and block lists. Its outputs control your circuit without changing building permissions.
+- CCTV cameras now have a rotating spherical eye recessed in the housing.
 - **Wire → Advanced** lets several sources share one input. Choose Any or All for switches, or Sum, Min or Max for numbers. Disconnect one source without disturbing the others.
 - **Camera** opens a lens view after placement. Aim with the mouse and left-click to save. Name cameras in Wire to identify them on the optional Access Camera Tablet.
 - Games can [restrict Circuit parts](Docs/Architecture.md#game-specific-catalog-restrictions) at startup. The host checks placement, edits and restored devices. The full catalog remains available by default.

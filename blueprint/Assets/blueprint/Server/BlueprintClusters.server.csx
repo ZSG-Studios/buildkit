@@ -25,7 +25,7 @@ public sealed class BlueprintClusters
 	// created before the format check was installed cannot vouch for any of its roots.
 	JsonArray checkedRoots;
 	// Internal walk revision, independent of the on-disk Circuit format.
-	const int WalkRevision = 4;
+	const int WalkRevision = 5;
 	int checkedVersion;
 	int itemRevision;
 	int refusedCap;

@@ -41,7 +41,7 @@ if ( !Game.Scripting.Run<bool>( "return CircuitTickRunner.Ensure( Game.ActiveSce
 	throw new Exception( "Missing Circuit fixed-update runner." );
 await Settle();
 foreach ( var name in new[] { "GroupEdge", "SafeguardOwnerIdentity", "ChipEdges", "BlueprintPartialStop", "StackAlignEdge",
-	"CombineMatrix", "WireUndoEdge", "WireDeliveryEdge", "WireIdentityEdge", "WireDisplayEdge", "BlueprintCombineEdge", "TabletEdge", "GameGrantEdge", "BulkRemovalEdge", "LensEdge", "GhostHeldEdge" } )
+	"CombineMatrix", "DoorInputs", "WireUndoEdge", "WireDeliveryEdge", "WireIdentityEdge", "WireDisplayEdge", "BlueprintCombineEdge", "TabletEdge", "GameGrantEdge", "BulkRemovalEdge", "LensEdge", "GhostHeldEdge" } )
 {
 	var body = System.IO.File.ReadAllText( System.IO.Path.Combine( @"__FOLDER__", name + ".cs" ) );
 	if ( string.IsNullOrWhiteSpace( body ) ) throw new Exception( name + " is empty" );

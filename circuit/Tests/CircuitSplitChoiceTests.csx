@@ -9,8 +9,9 @@ public static class CircuitSplitChoiceTests
 		var ids = CircuitCatalog.All().Select( entry => entry.Id ).ToList();
 		var gateIds = ids.Where( id => id.StartsWith( "gate.", StringComparison.Ordinal ) ).ToList();
 		var componentIds = ids.Except( gateIds ).ToList();
-		check.Equal( 65, gateIds.Count, "the catalog has the baseline 65 gates" );
-		check.Equal( 35, componentIds.Count, "Component includes the display camera only" );
+		check.Equal( 66, gateIds.Count, "the catalog has 66 gates" );
+		check.Equal( 35, componentIds.Count, "the catalog has 35 non-gate placement records" );
+		check.True( gateIds.Contains( "gate.player_filter" ), "Player Filter belongs to the Gate catalog" );
 		check.True( gate.Choices.Select( entry => entry.Id ).SequenceEqual( gateIds ), "Gate shows each gate once, in catalog order" );
 		check.True( component.Choices.Select( entry => entry.Id ).SequenceEqual( componentIds ), "Component shows each non-gate once, in catalog order" );
 

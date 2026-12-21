@@ -41,6 +41,9 @@ public sealed class CircuitPortMarkers
 		surface.NetworkMode = NetworkMode.Never;
 		surface.Tags.Add( "circuit_monitor_surface" );
 		panel = surface.AddComponent<Sandbox.WorldPanel>();
+		// Draw the aimed cards above world geometry without changing their pick plane.
+		panel.RenderOptions.Game = false;
+		panel.RenderOptions.Overlay = true;
 		panel.LookAtCamera = false;
 		panel.InteractionRange = 0f;
 		surface.Enabled = true;

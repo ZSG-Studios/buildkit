@@ -28,7 +28,7 @@ try {
 	$result = Invoke-HarnessScript ( Join-Path $folder 'Run.cs' ) @{ PID = $script:HarnessEditorId; FOLDER = $folder }
 	if ( $result.error ) { throw $result.error }
 	$rows = @( $result.rows )
-	if ( $rows.Count -ne 22 ) { throw "Expected 22 results, received $( $rows.Count )." }
+	if ( $rows.Count -ne 23 ) { throw "Expected 23 results, received $( $rows.Count )." }
 	foreach ( $row in $rows ) {
 		if ( $row -notmatch '^\w+ PASS .+' ) { $issues.Add( "Missing or unsuccessful result: $row" ) }
 		Write-Host $row
@@ -48,4 +48,4 @@ finally {
 	finally { Exit-Harness }
 }
 if ( $issues.Count ) { throw ( $issues -join [Environment]::NewLine ) }
-Write-Host '22 passed, 0 failed. Play stopped.'
+Write-Host '23 passed, 0 failed. Play stopped.'

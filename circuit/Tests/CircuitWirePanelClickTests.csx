@@ -34,7 +34,10 @@ public sealed class CircuitWirePanelClickTests
 		else
 		{
 			if ( surfaces.Count != 1 ) return $"expected one port card group at {phase}";
-			var panel = surfaces[0].GetComponent<Sandbox.WorldPanel>().GetPanel();
+			var display = surfaces[0].GetComponent<Sandbox.WorldPanel>();
+			if ( !display.IsValid() || !display.RenderOptions.Overlay || display.RenderOptions.Game || display.InteractionRange != 0f )
+				return $"wire cards lost their non-interactive overlay at {phase}";
+			var panel = display.GetPanel();
 			var labels = panel.Descendants.OfType<Label>().Where( x => x.HasClass( "wire-port-id" ) &&
 				x.IsVisible && x.Box.Rect.Height > 0 && x.Box.Rect.Width > 0 ).ToList();
 			if ( labels.Count != markers.Count || markers.Any( m => !labels.Any( x => x.Text == m.Port.Id ) ) )

@@ -108,6 +108,7 @@ public static class CircuitLooks
 		["gate.pulse"] = new CircuitLookEntry { Id = "gate.pulse", Name = "Pulse", NameSize = 14 },
 		["gate.delay"] = new CircuitLookEntry { Id = "gate.delay", Name = "Delay", NameSize = 14 },
 		// Selection
+		["gate.player_filter"] = new CircuitLookEntry { Id = "gate.player_filter", Name = "Player Filter", NameSize = 14 },
 		["gate.if"] = new CircuitLookEntry { Id = "gate.if", Name = "If", NameSize = 14 },
 		["gate.select"] = new CircuitLookEntry { Id = "gate.select", Name = "Select", NameSize = 14 },
 		// Trigonometry

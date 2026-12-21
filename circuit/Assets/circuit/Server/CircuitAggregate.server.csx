@@ -1,6 +1,17 @@
 /// <summary>Fold only this target's admitted wires in saved list order, never in event order.</summary>
 public static class CircuitAggregate
 {
+	// Restored sources can resolve after attachment. A live but incompatible contributor
+	// must invalidate the fold rather than silently dropping a vote from All.
+	public static CircuitValue Reading( CircuitComponent target, CircuitWire wire )
+	{
+		if ( !wire.IsLive || wire.Source is not CircuitComponent source || source.Scene != target.Scene ) return null;
+		var output = source.Ports.FindOutput( wire.Output );
+		if ( output is null || !CircuitTypes.IsNative( output.Type ) || output.Value is null ||
+			!CircuitTypes.IsNative( output.Value.Type ) ) return null;
+		return output.Value;
+	}
+
 	public static bool Apply( CircuitComponent target, string input, int mode )
 	{
 		var port = target.Ports.FindInput( input );
@@ -9,11 +20,9 @@ public static class CircuitAggregate
 		double result = 0;
 		foreach ( var wire in target.Wires )
 		{
-			if ( wire is null || !string.Equals( wire.Input, input, StringComparison.OrdinalIgnoreCase ) ||
-				!wire.IsLive || wire.Source is not CircuitComponent source ) continue;
-			var value = source.Output( wire.Output );
-			if ( wire.Combine != mode || value is null ||
-				(value.Type != CircuitType.Bool && value.Type != CircuitType.Number) )
+			if ( wire is null || !string.Equals( wire.Input, input, StringComparison.OrdinalIgnoreCase ) || !wire.IsLive ) continue;
+			var value = Reading( target, wire );
+			if ( wire.Combine != mode || value is null )
 			{
 				result = 0;
 				break;

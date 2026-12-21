@@ -62,6 +62,17 @@ public sealed class CircuitDoorDevice : CircuitComponent, Component.IPressable
 		Publish();
 	}
 
+	// A saved high describes the resting level, not a new command. Only the
+	// host's attachment and first-source paths prime these individual bits.
+	public void SampleRestoredInput( string input )
+	{
+		if ( !Networking.IsHost || !Bool( input ) ) return;
+		if ( input == "Open" ) held |= 1;
+		else if ( input == "Close" ) held |= 2;
+		else if ( input == "Lock" ) held |= 4;
+		else if ( input == "Unlock" ) held |= 8;
+	}
+
 	protected override void Evaluate()
 	{
 		if ( !Networking.IsHost || !Active || CatalogId != "control.door" ) return;

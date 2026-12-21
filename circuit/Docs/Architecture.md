@@ -141,7 +141,7 @@ Undo is per click, not per wire: the host records a click's wires on one hidden,
 | `CircuitRefuse.Send` | Host | `Send( Connection player, string reason, Dictionary<string,string> tokens = null )` | One-line refusal to a player. |
 
 ## Gates
-The Circuit tab lists 65 `gate.<name>` entries by category. Each gate derives from `CircuitComponent`. Native interoperability follows the signal members on that gate.
+The Circuit tab lists 66 `gate.<name>` entries by category. Each gate derives from `CircuitComponent`. Native interoperability follows the signal members on that gate.
 
 AND, OR, NAND, NOR, Add, Multiply, Min and Max start with A and B. As inputs are used they expose a spare through H. A connected zero or false counts. Disconnecting a used slot retains it until explicitly removed. Spare slots do not participate.
 
@@ -151,7 +151,7 @@ AND, OR, NAND, NOR, Add, Multiply, Min and Max start with A and B. As inputs are
 |---|---|
 | Arithmetic | `add`, `subtract`, `multiply`, `divide` (÷0 → 0), `modulo` (floored, ÷0 → 0), `power`, `min`, `max` (A, B → Out); `negate`, `abs`, `floor`, `ceil`, `round` (half away from zero), `sqrt` (negative → 0) (A → Out); `clamp` (Value, Min, Max → Out; Min wins when Min > Max) |
 | Comparison | `equal`, `not_equal`, `less`, `less_equal`, `greater`, `greater_equal` (A, B → Bool Out) |
-| Logic | `and`, `or`, `xor`, `nand`, `nor`, `xnor` (A, B → Out); `not` (A → Out) |
+| Logic | `and`, `or`, `xor`, `nand`, `nor`, `xnor` (A, B → Out); `not` (A → Out), `player_filter` (Player, AllowList, BlockList → Allowed, Blocked) |
 | Memory | `latch` (Data, Store↑, Reset → Out), `toggle` (In↑, Reset → Out), `counter` (Increment↑, Decrement↑, Reset → Count; setting Step ±1000) |
 | Time | `timer` (Run, Reset → Elapsed s), `pulse` (Run → Out on for one tick every Interval s, 0.02–3600, at least one low tick between pulses), `delay` (In → Out after Seconds, 0–60; ordered queue of 1024, oldest dropped on overflow) |
 | Selection | `if` (Condition, Then, Else → Out), `select` (Index 1–4, A–D → Out; type default outside range) |
