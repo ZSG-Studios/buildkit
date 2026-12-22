@@ -29,6 +29,17 @@ public sealed class SafeguardMenuState
 
 	internal void Accept( string wire )
 	{
+		if ( wire.Contains( "\n+" ) )
+		{
+			var lines = wire.Split( '\n' );
+			for ( var i = 1; i < lines.Length; i++ )
+			{
+				if ( !lines[i].StartsWith( "+" ) ) continue;
+				var previous = lines[i - 1];
+				lines[i] = previous.Substring( 0, previous.LastIndexOf( '.' ) + 1 ) + lines[i].Substring( 1 );
+			}
+			wire = string.Join( "\n", lines );
+		}
 		Reply = wire;
 		Revision++;
 	}

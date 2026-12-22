@@ -52,6 +52,7 @@ public static class CircuitCatalog
 		new( "gate.nor", "#circuit.gate.nor", Logic, "join_full", factory.CreateNorGate ),
 		new( "gate.xnor", "#circuit.gate.xnor", Logic, "join_left", factory.CreateXnorGate ),
 		new( "gate.player_filter", "#circuit.gate.player_filter", Logic, "person_search", factory.CreatePlayerFilterGate ),
+		new( "gate.voice_command", "#circuit.gate.voice_command", Logic, "record_voice_over", factory.CreateVoiceCommandGate ),
 		new( "gate.latch", "#circuit.gate.latch", Memory, "save", factory.CreateLatchGate ),
 		new( "gate.toggle", "#circuit.gate.toggle", Memory, "toggle_on", factory.CreateToggleGate ),
 		new( "gate.counter", "#circuit.gate.counter", Memory, "pin", factory.CreateCounterGate ),
@@ -96,6 +97,7 @@ public static class CircuitCatalog
 		new( "input.pod", "#circuit.component.pod", Inputs, "sports_esports", factory.CreatePodController ),
 		new( "control.fading_door", "#circuit.component.fading_door", Inputs, "door_front", factory.CreateFadingDoor ),
 		new( "input.keypad", "#circuit.component.keypad", Inputs, "dialpad", factory.CreateKeypad ),
+		new( "input.microphone", "#circuit.component.microphone", Inputs, "mic", factory.CreateMicrophone ),
 		new( "display.camera", "#circuit.component.feed_camera", Displays, "videocam", factory.CreateFeedCamera ),
 		new( "display.monitor", "#circuit.component.monitor", Displays, "monitor", factory.CreateMonitor ),
 		new( "display.lamp", "#circuit.component.lamp", Displays, "lightbulb", factory.CreateLamp ),
@@ -107,6 +109,7 @@ public static class CircuitCatalog
 		new( "display.digital_screen", "#circuit.component.digital_screen", Displays, "grid_on", factory.CreateDigitalScreen ),
 		new( "display.console_screen", "#circuit.component.console_screen", Displays, "terminal", factory.CreateConsoleScreen ),
 		new( "display.sound_emitter", "#circuit.component.sound_emitter", Displays, "volume_up", factory.CreateSoundEmitter ),
+		new( "output.voice_speaker", "#circuit.component.voice_speaker", Displays, "speaker", factory.CreateVoiceSpeaker ),
 		new( "sensor.gps", "#circuit.component.gps", Sensors, "my_location", factory.CreateGps ),
 		new( "sensor.gyroscope", "#circuit.component.gyroscope", Sensors, "explore", factory.CreateGyroscope ),
 		new( "sensor.speedometer", "#circuit.component.speedometer", Sensors, "speed", factory.CreateSpeedometer ),
@@ -172,6 +175,7 @@ public static class CircuitCatalog
 		["gate.or"] = "or any",
 		["gate.xor"] = "xor exclusive or",
 		["gate.player_filter"] = "player filter allowlist whitelist blocklist blacklist steamid steamid64 allowed blocked player list",
+		["gate.voice_command"] = "voice command microphone phrase match speech trigger",
 		["gate.not"] = "not invert inverse",
 		["gate.nand"] = "nand not and",
 		["gate.nor"] = "nor not or",
@@ -220,6 +224,7 @@ public static class CircuitCatalog
 		["input.pod"] = "pod controller seat controller driver vehicle keys",
 		["control.fading_door"] = "fading door fade existing owned prop apply attach access control security lock open close",
 		["input.keypad"] = "pin keypad code passcode access control security lock",
+		["input.microphone"] = "microphone mic record listen voice audio commands",
 		["display.camera"] = "cctv camera video screen feed surveillance security live",
 		["display.monitor"] = "cctv monitor cctv flatscreen flat screen flat panel tv television video feed surveillance security live display",
 		["display.lamp"] = "lamp light indicator level gradient colour color",
@@ -228,6 +233,7 @@ public static class CircuitCatalog
 		["display.digital_screen"] = "digital screen pixels display",
 		["display.console_screen"] = "console screen lines display",
 		["display.sound_emitter"] = "sound emitter speaker audio",
+		["output.voice_speaker"] = "voice speaker playback play recording sound audio",
 		["sensor.gps"] = "motion sensor gps position location gyroscope rotation pitch roll yaw speedometer speed velocity",
 		["sensor.gyroscope"] = "gyroscope angle rotation",
 		["sensor.speedometer"] = "speedometer speed velocity",
@@ -277,6 +283,9 @@ public static class CircuitCatalog
 	{
 		if ( CircuitGameItems.Revision() == 0 ) return true;
 		if ( IsExcluded( part.CatalogId ) ) return false;
+		if ( part is CircuitMicrophone ) return !IsExcluded( "input.microphone" );
+		if ( part is CircuitVoiceSpeaker ) return !IsExcluded( "output.voice_speaker" );
+		if ( part is CircuitVoiceCommandGate ) return !IsExcluded( "gate.voice_command" );
 		if ( part is CircuitForcer ) return !IsExcluded( "physics.forcer" );
 		if ( part is CircuitWeldLatch ) return !IsExcluded( "physics.latch" );
 		if ( part is CircuitVectorThruster ) return !IsExcluded( "physics.vector_thruster" );

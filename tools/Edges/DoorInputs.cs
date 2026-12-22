@@ -43,7 +43,7 @@ CircuitDoorDevice Device( string name, Vector3 position )
 {
 	var root = Root( name, position );
 	var door = root.AddComponent<CircuitDoorDevice>();
-	door.Configure( "bare", 0, 0, 1 );
+	door.Configure( "smart" );
 	root.Enabled = true;
 	return door;
 }

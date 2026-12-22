@@ -52,7 +52,7 @@
     "en": "Choose a builder"
   },
   "page.scope": {
-    "en": "Share axis locks or collisions separately. Sandbox ownership rules still apply."
+    "en": "Grant permissions separately. Keypad allows automatic code entry without revealing the code."
   },
   "page.solo": {
     "en": "Another player must join before you can share."
@@ -86,6 +86,9 @@
   },
   "page.locks": {
     "en": "Axis locks"
+  },
+  "page.keypad": {
+    "en": "Keypad"
   },
   "page.collisions": {
     "en": "Collisions"
@@ -130,7 +133,7 @@
     "en": "Recipient limit"
   },
   "rule.help2": {
-    "en": "Axis locks and collisions expire separately. One builder takes one slot even with both permissions. Set the limit to 0 to disable sharing."
+    "en": "Each permission expires separately. One builder takes one slot even with all three permissions. Set the limit to 0 to disable sharing."
   },
   "rule.help3": {
     "en": "Physics"

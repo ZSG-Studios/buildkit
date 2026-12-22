@@ -4,6 +4,7 @@ public sealed class CircuitDoorAccess
 	static readonly CircuitDoorAccess hooks = new();
 	public static CircuitDoorAccess Hooks() => hooks;
 	public System.Action<CircuitDoorPress> Submit { get; set; }
+	public System.Action<CircuitDoorDevice> Tick { get; set; }
 	public System.Action<Component> Forget { get; set; }
 }
 

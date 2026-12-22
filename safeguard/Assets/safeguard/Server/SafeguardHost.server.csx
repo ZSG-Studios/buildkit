@@ -188,16 +188,21 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 		return true;
 	}
 
+	/// <summary>Explicit guest authorization only. Consumers verify the device and handle its owner separately.</summary>
+	public bool AllowsKeypad( Connection caller, GameObject target ) => Can( caller, target, SafeguardAction.Keypad );
+
 	public bool Can( Connection caller, GameObject target, SafeguardAction action )
 	{
 		if ( checking ) { revision++; return false; }
-		if ( !Live( caller ) || (int)action < (int)SafeguardAction.Edit || (int)action > (int)SafeguardAction.Duplicate ) return false;
+		if ( !Live( caller ) || (int)action < (int)SafeguardAction.Edit || (int)action > (int)SafeguardAction.Keypad ) return false;
 		checking = true;
 		var before = revision;
 		try
 		{
 			var build = Lookup( target );
 			if ( build == null || build.Paid && (action == SafeguardAction.Delete || action == SafeguardAction.Duplicate) ) return false;
+			var keypad = action == SafeguardAction.Keypad;
+			if ( keypad && (caller == build.Owner || build.Paid || build.Root != target || !target.Active || !Active) ) return false;
 			if ( veto != null && veto( caller, target, (int)action ) ) return false;
 			if ( caller != build.Owner )
 			{
@@ -206,10 +211,11 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 				var shared = build.Shares != null && build.Shares.Allows( caller, action, now, Limit );
 				if ( !shared && builders.TryGetValue( build.Owner, out var trusted ) )
 					shared = trusted.Allows( caller, action, now, Limit );
-				if ( !shared && (grant == null || !grant( caller, target, (int)action )) ) return false;
-				if ( !SafeguardLinks.Isolated( Scene, build.Root ) ) return false;
+				if ( !shared && (keypad || grant == null || !grant( caller, target, (int)action )) ) return false;
+				// Keypad input never grants physical access to the linked assembly.
+				if ( !keypad && !SafeguardLinks.Isolated( Scene, build.Root ) ) return false;
 			}
-			return revision == before && Live( caller ) && Lookup( target ) == build;
+			return revision == before && Live( caller ) && Lookup( target ) == build && (!keypad || Active && target.Active);
 		}
 		catch ( Exception ) { return false; }
 		finally { checking = false; }

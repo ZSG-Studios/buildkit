@@ -1,0 +1,9 @@
+{
+  "Prefab": "access/weapons/keys.prefab",
+  "Title": "#access.weapon.keys.name",
+  "Description": "#access.weapon.keys.description",
+  "Category": "Weapon/Utility",
+  "Developer": false,
+  "__references": [],
+  "__version": 0
+}

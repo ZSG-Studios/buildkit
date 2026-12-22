@@ -39,6 +39,20 @@ public sealed class CircuitSelectorUiTests
 			CheckClosed( check, legacySettings, "circuit-sound", "Choose an option" );
 			check.Equal( legacy, draft.Sound, "opening a saved unlisted sound does not rewrite its path" );
 
+			var modes = settings.Descendants.OfType<Label>().Where( p => p.HasClass( "mode-option" ) ).ToList();
+			check.True( modes.Count == 2 && modes[0].Text == "Sound" && modes[0].HasClass( "selected" )
+				&& modes[1].Text == "Voice", "one Speaker selector defaults to Sound" );
+			model.Choose( "output.voice_speaker" );
+			settings.Tick();
+			CheckClosed( check, settings, "circuit-district", districts[1] );
+			check.True( settings.Descendants.OfType<Label>().Any( p => p.HasClass( "mode-option" )
+				&& p.HasClass( "selected" ) && p.Text == "Voice" ), "Voice selected" );
+			check.True( model.Settings is null && Find( settings, "circuit-sound" ) is null
+				&& Find( settings, "part-fields" ) is null, "Voice does not inherit Sound settings" );
+			model.Choose( "display.sound_emitter" );
+			settings.Tick();
+			check.True( Find( settings, "circuit-sound" ) is not null, "returning to Sound restores the picker" );
+
 			model.Choose( "input.button" );
 			settings.Tick();
 			CheckClosed( check, settings, "circuit-district", districts[1] );

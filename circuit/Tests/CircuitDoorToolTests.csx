@@ -13,33 +13,61 @@ public static class CircuitDoorToolTests
 			var holder = rig.Object( "circuit_test_door_tool" );
 			holder.Enabled = false;
 			var tool = holder.AddComponent<CircuitDoorTool>( false );
-			check.Equal( "handle", tool.Hardware, "initial hardware" );
-			foreach ( var id in new string[] { "bare", "handle", "key", "keypad", "smart" } )
+			check.Equal( "key", tool.Hardware, "default lock" );
+			var options = new string[] { "key", "keypad", "smart" };
+			foreach ( var id in options )
 			{
 				tool.Hardware = id;
-				check.Equal( id, tool.Hardware, "hardware preset" );
-				check.True( CircuitDoorInstall.Valid( id, -512f, 512f, -1 ), "host accepts both limits" );
+				check.True( CircuitDoorTool.Offers( id ) && tool.Hardware == id, "select lock " + id );
+				var count = id == "keypad" ? 2 : 1;
+				check.Equal( count, CircuitDoorMount.Parts( id ), "integrated hardware and optional keypad keys for " + id );
+				for ( int district = 0; district < 4; district++ )
+				{
+					var label = id + " style " + district;
+					var asset = CircuitDoorMount.ModelFor( id, district );
+					var path = CircuitDistrict.Path( CircuitField.Root + "door_" + id + ".vmdl", district );
+					check.True( CircuitDoorMount.Available( id, district ) && asset is not null && !asset.IsError &&
+						asset.Name == path && asset == CircuitDoorMount.PartModel( id, 0, district ), "thumbnail matches installed lock and lever " + label );
+					if ( id == "keypad" )
+					{
+						var keys = CircuitDoorMount.PartModel( id, 1, district );
+						check.True( keys is not null && !keys.IsError && keys.Name == CircuitField.Root + "key_idle.vmdl",
+							"only the idle keys are separate " + label );
+					}
+					check.True( CircuitDoorMount.PartModel( id, count, district ) is null, "no extra handle " + label );
+				}
 			}
-			tool.Hardware = "unknown";
-			check.Equal( "handle", tool.Hardware, "unknown preset falls back" );
-			check.True( !CircuitDoorInstall.Valid( "unknown", 0f, 0f, 1 ), "unknown request rejected" );
-			tool.Height = 513f;
-			tool.Offset = -513f;
-			check.Equal( 512f, tool.Height, "height limit" );
-			check.Equal( -512f, tool.Offset, "offset limit" );
-			tool.Height = float.NaN;
-			tool.Offset = float.PositiveInfinity;
-			check.Equal( 0f, tool.Height, "nonfinite height" );
-			check.Equal( 0f, tool.Offset, "nonfinite offset" );
+			foreach ( var invalid in new string[] { "bare", "handle", "unknown", "", null } )
+			{
+				tool.Hardware = "smart";
+				tool.Hardware = invalid;
+				check.Equal( "key", tool.Hardware, "obsolete or invalid preset uses default lock" );
+				check.True( !CircuitDoorTool.Offers( invalid ), "invalid hardware cannot be installed" );
+			}
 			tool.BuildSettingsSheet( body );
 			var sheet = body.Descendants.OfType<CircuitDoorSheet>().FirstOrDefault();
 			if ( sheet is null ) return "missing door sheet";
-			var rows = sheet.Descendants.OfType<Panel>().Where( p => p.HasClass( "door-model" ) ).ToList();
-			check.Equal( 5, rows.Count, "five models" );
-			check.Equal( 5, sheet.Descendants.OfType<Panel>().Count( p => p.HasClass( "door-thumb" ) ), "one thumbnail per model" );
-			check.Equal( 4, rows.Count( row => row.Descendants.OfType<Image>().Count( p => p.HasClass( "door-asset" ) ) == 1 ), "one authored thumbnail per hardware option" );
-			check.Equal( 1, sheet.Descendants.OfType<IconPanel>().Count( p => p.HasClass( "door-symbol" ) ), "bare option symbol" );
-			check.Equal( 1, rows.Count( p => p.HasClass( "selected" ) ), "one selected model" );
+			var hardware = sheet.Descendants.First( p => p.HasClass( "door-hardware" ) );
+			var rows = hardware.Descendants.Where( p => p.HasClass( "door-model" ) ).ToList();
+			if ( rows.Count != options.Length ) return "expected three integrated lock options";
+			check.True( hardware.Descendants.Any( p => p.HasClass( "door-hint" ) ), "automatic fitting hint" );
+			check.True( !hardware.Descendants.Any( p => p is SliderControl || p is TextEntry ||
+				p.HasClass( "door-button" ) ), "no manual placement controls" );
+			check.Equal( 0, tool.District, "default industrial style" );
+			tool.District = 3;
+			for ( int i = 0; i < options.Length; i++ )
+			{
+				var row = rows[i];
+				check.True( row.Descendants.OfType<Image>().Count( p => p.HasClass( "door-asset" ) ) == 1,
+					"authored thumbnail for " + options[i] );
+				tool.Hardware = options[i];
+				sheet.Tick();
+				check.Equal( options[i], tool.Hardware, "sheet preserves " + options[i] );
+				check.Equal( 3, tool.District, "switching locks preserves the selected style" );
+				check.Equal( 1, hardware.Descendants.Count( p => p.HasClass( "circuit-district" ) ), "one standard Model picker" );
+				check.Equal( 3, hardware.Descendants.Count( p => p.HasClass( "door-asset" ) ), "all lock thumbnails follow the style" );
+				check.True( row.HasClass( "selected" ) && rows.Count( p => p.HasClass( "selected" ) ) == 1, "one selected lock" );
+			}
 			var modes = sheet.Descendants.OfType<Panel>().First( p => p.HasClass( "door-line" ) )
 				.Descendants.OfType<Panel>().Where( p => p.HasClass( "door-button" ) ).ToList();
 			if ( modes.Count != 2 ) return "missing door mode switch";
@@ -50,32 +78,8 @@ public static class CircuitDoorToolTests
 			tool.Fading = false;
 			sheet.Tick();
 			check.True( modes[0].HasClass( "selected" ) && !modes[1].HasClass( "selected" ), "hardware selection restored" );
-			var sliders = sheet.Descendants.OfType<SliderControl>().Where( p => p.HasClass( "door-slider" ) ).ToList();
-			if ( sliders.Count != 2 ) return "missing door sliders";
-			foreach ( var slider in sliders )
-			{
-				check.Equal( -512f, slider.Min, "slider minimum" );
-				check.Equal( 512f, slider.Max, "slider maximum" );
-				check.Equal( 0.125f, slider.Step, "fine control" );
-			}
-			sliders[0].Value = 2.125f;
-			sliders[1].Value = -3.5f;
-			sheet.Tick();
-			check.Equal( 2.125f, tool.Height, "vertical change" );
-			check.Equal( -3.5f, tool.Offset, "horizontal change" );
-			tool.Height = 23.03125f;
-			tool.Hardware = "keypad";
-			tool.Flip();
-			sheet.Tick();
-			sheet.Tick();
-			check.Equal( 23.03125f, tool.Height, "precise preset survives slider refresh" );
-			check.Equal( -1, tool.Side, "opposite face" );
-			tool.ResetPose();
-			sheet.Tick();
-			check.Equal( 1, tool.Side, "reset face" );
-			check.Equal( 0f, tool.Height, "reset height" );
-			check.Equal( 0f, tool.Offset, "reset offset" );
-			check.Equal( "keypad", tool.Hardware, "reset keeps selection" );
+			check.Equal( 3, tool.District, "switching modes preserves the selected style" );
+			check.Equal( "smart", tool.Hardware, "switching to Fading Door preserves the chosen lock" );
 			return check.Result();
 		}
 		finally

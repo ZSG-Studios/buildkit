@@ -8,12 +8,12 @@ policy.Supported = ( GameObject root ) => CircuitDoorApi.Hooks().Supported?.Invo
 policy.Allowed = ( GameObject root, Connection caller, string action ) =>
 {
 	var game = CircuitDoorApi.Hooks();
-	return action == "unlock" && game.Supported?.Invoke( root ) == true && game.Act is not null &&
+	return (action == "lock" || action == "unlock") && game.Supported?.Invoke( root ) == true && game.Act is not null &&
 		game.Allowed?.Invoke( root, caller, action ) == true;
 };
 policy.Act = ( GameObject root, Connection caller, string action ) =>
 {
 	var game = CircuitDoorApi.Hooks();
-	return action == "unlock" && game.Supported?.Invoke( root ) == true && game.Allowed is not null &&
+	return (action == "lock" || action == "unlock") && game.Supported?.Invoke( root ) == true && game.Allowed is not null &&
 		game.Act?.Invoke( root, caller, action ) == true;
 };

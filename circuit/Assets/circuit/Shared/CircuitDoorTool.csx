@@ -15,8 +15,15 @@ public sealed class CircuitDoorTool : ToolMode, ICustomSettingsSheet
 		base.OnDisabled();
 	}
 
+	string hardware = "key";
 	public int District { get; set; }
-	string hardware = "handle";
+	int unlockSeconds = 5;
+	public int UnlockSeconds
+	{
+		get => unlockSeconds;
+		set => unlockSeconds = Math.Clamp( value, 1, 60 );
+	}
+	public bool TimedUnlock => !Fading && (Hardware == "smart" || Hardware == "keypad");
 	public bool Fading { get; set; }
 	public bool EditingFade { get; set; }
 	public readonly CircuitPlacer Fade = new CircuitPlacer( false ) { Entry = "control.fading_door" };
@@ -49,9 +56,6 @@ public sealed class CircuitDoorTool : ToolMode, ICustomSettingsSheet
 	{
 		Fade.Spawn( point, "control.fading_door", settings, Wiring() );
 	}
-	float height;
-	float offset;
-	int side = 1;
 
 	public override string Name
 	{
@@ -69,25 +73,15 @@ public sealed class CircuitDoorTool : ToolMode, ICustomSettingsSheet
 		actionCaptions?.For( this, "#circuit.tool.door.description" ) ?? "#circuit.tool.door.description";
 
 	[Property, Hide, Title( "#circuit.door.hardware" )]
-	public string Hardware { get => hardware; set => hardware = Offers( value ) ? value : "handle"; }
+	public string Hardware { get => hardware; set => hardware = Offers( value ) ? value : "key"; }
 
-	[Property, Hide, Range( -512f, 512f )]
-	public float Height { get => height; set => height = Limit( value ); }
-
-	[Property, Hide, Range( -512f, 512f )]
-	public float Offset { get => offset; set => offset = Limit( value ); }
-
-	[Property, Hide, Title( "#circuit.door.hardware" )]
-	public int Side { get => side; set => side = value < 0 ? -1 : 1; }
-
-	public static bool Offers( string id ) => CircuitDoorInstall.Valid( id, 0f, 0f, 1 );
-	static float Limit( float value ) => float.IsFinite( value ) ? Math.Clamp( value, -512f, 512f ) : 0f;
+	public static bool Offers( string id ) => CircuitDoorInstall.Valid( id );
 
 	public void BuildSettingsSheet( Panel body ) => body.AddChild( new CircuitDoorSheet( this ) );
 
-	public void Flip()
+	void CopyFade()
 	{
-		if ( !Fading ) { Side = -Side; return; }
+		if ( !Fading ) return;
 		var point = TraceSelect();
 		var door = Attached( point );
 		if ( !door.IsValid() ) return;
@@ -127,35 +121,36 @@ public sealed class CircuitDoorTool : ToolMode, ICustomSettingsSheet
 		if ( issue is not null ) CircuitFixedNotice.Send( caller, issue );
 		else FirePostToolAction( ToolInput.Primary );
 	}
-	public void ResetPose()
+
+	void ResetFade()
 	{
-		if ( Fading ) { Fade.ResetSettings(); return; }
-		Height = 0f;
-		Offset = 0f;
-		Side = 1;
+		if ( Fading ) Fade.ResetSettings();
 	}
 
 	string InstallHint() => Fading ? (EditingFade ? actionCaptions.For( this, "#circuit.hint.edit" ) : "#circuit.hint.place") : actionCaptions.For( this, "#circuit.door.install" );
-	string FlipHint() => Fading ? "#circuit.hint.copy" : actionCaptions.For( this, "#circuit.door.flip" );
-	string ResetHint() => Fading ? "#circuit.hint.reset_settings" : actionCaptions.For( this, "#circuit.door.reset" );
+	string CopyHint() => Fading ? "#circuit.hint.copy" : null;
+	string ResetHint() => Fading ? "#circuit.hint.reset_settings" : null;
 
 	protected override void OnStart()
 	{
 		base.OnStart();
 		RegisterAction( ToolInput.Primary, InstallHint, Place );
-		RegisterAction( ToolInput.Secondary, FlipHint, Flip );
-		RegisterAction( ToolInput.Reload, ResetHint, ResetPose );
+		RegisterAction( ToolInput.Secondary, CopyHint, CopyFade );
+		RegisterAction( ToolInput.Reload, ResetHint, ResetFade );
 	}
 
 	public override void OnControl()
 	{
 		var point = TraceSelect();
-		var root = point.IsValid() && !point.IsPlayer ? point.GameObject.Root : null;
-		IsValidState = Fading ? (EditingFade ? Attached( point ).IsValid() : Fade.Validity( point )) : root.IsValid() && CircuitDoorApi.Supported( root ) && CircuitDoorMount.Available( Hardware, District );
+		var root = !Fading && point.IsValid() && !point.IsPlayer ? CircuitDoorApi.Resolve( point.GameObject ) : null;
+		var eligible = root.IsValid() && CircuitDoorApi.CanInstall( root ) &&
+			(!CircuitNativeDoor.Has( root ) || CircuitDoorApi.Hooks().Supported?.Invoke( root ) == true || CircuitNativeDoor.CanFit( root ));
+		IsValidState = Fading ? (EditingFade ? Attached( point ).IsValid() : Fade.Validity( point ))
+			: eligible && CircuitDoorMount.Available( Hardware, District );
 		base.OnControl();
 		if ( Fading ) { if ( !IsProxy ) Fade.Ghost( this, point, IsValidState ); return; }
 		if ( !IsProxy && IsValidState && root.IsValid() )
-			CircuitDoorMount.Preview( root, Hardware, Height, Offset, Side, IsValidState, District );
+			CircuitDoorMount.Preview( root, Hardware, IsValidState, District );
 	}
 
 	void Place()
@@ -169,28 +164,31 @@ public sealed class CircuitDoorTool : ToolMode, ICustomSettingsSheet
 			UpdateFade( point, door, (int)door.Activation, door.Seconds, Fade.Settings ?? "{\"Activation\":0,\"Seconds\":3}" );
 		}
 		else if ( Fading ) AttachFade( point, Fade.Settings );
-		else if ( !CircuitDoorMount.Available( Hardware, District ) )
+		else
 		{
-			Notices.AddNotice( "block", CircuitLook.Invalid, CircuitSheetPhrase.Resolve( "#circuit.refuse.model_missing" ), 3 );
-			return;
+			if ( !CircuitDoorMount.Available( Hardware, District ) )
+			{
+				Notices.AddNotice( "block", CircuitLook.Invalid, CircuitSheetPhrase.Resolve( "#circuit.refuse.model_missing" ), 3 );
+				return;
+			}
+			Install( point, Hardware, District, TimedUnlock ? UnlockSeconds : 5 );
 		}
-		else Install( point, Hardware, Height, Offset, Side, Hardware == "bare" ? 0 : District );
 		if ( IsValidState ) ShootEffects( point );
 	}
 
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	public void Install( ToolMode.SelectionPoint point, string id, float up, float across, int face, int district = 0 )
+	public void Install( ToolMode.SelectionPoint point, string id, int district, int unlockSeconds )
 	{
 		if ( !FireToolAction( ToolInput.Primary ) ) return;
 		var caller = Rpc.Caller;
 		if ( caller is null ) return;
-		if ( !point.IsValid() || point.IsPlayer || !CircuitDoorInstall.Valid( id, up, across, face ) )
+		if ( !point.IsValid() || point.IsPlayer || !CircuitDoorInstall.Valid( id ) || !CircuitDistrict.Valid( district ) || !CircuitDoorInstall.ValidSeconds( unlockSeconds ) )
 		{
 			CircuitFixedNotice.Send( caller, "circuit.refuse.door_fit" );
 			return;
 		}
-		var root = point.GameObject.Root;
-		if ( !root.IsValid() || !CircuitDoorApi.Supported( root ) )
+		var root = CircuitDoorApi.Resolve( point.GameObject );
+		if ( !root.IsValid() || !CircuitDoorApi.CanInstall( root ) )
 		{
 			CircuitFixedNotice.Send( caller, "circuit.refuse.door_fit" );
 			return;
@@ -206,7 +204,7 @@ public sealed class CircuitDoorTool : ToolMode, ICustomSettingsSheet
 		var apply = CircuitDoorInstall.Hooks().Apply;
 		var result = apply?.Invoke( new CircuitDoorRequest
 		{
-			Target = root, Caller = caller, Hardware = id, District = district, Height = up, Offset = across, Side = face
+			Target = root, Caller = caller, Hardware = id, District = district, UnlockSeconds = id == "key" ? 5 : unlockSeconds
 		} );
 		if ( result is null || !result.Ok || !result.Object.IsValid() || result.Object == root || result.Object == point.GameObject )
 		{

@@ -115,6 +115,21 @@ public static class CircuitKeypadTests
 	static void PhysicalKeys( CircuitCheck check )
 	{
 		var input = new CircuitKeypadInput();
+		foreach ( var owner in new bool[] { true, false } )
+		{
+			check.Equal( 0, input.Tap( 11, owner, 0 ), "empty physical OK asks the host for access" );
+			check.True( input.Mask == "" && input.Display( 0 ) == "ENTER PIN", "no digits or local grant on empty OK" );
+			check.Equal( -1, input.Tap( 12, owner, 0 ), "empty SET never requests access" );
+			check.Equal( -1, input.Tap( 10, owner, 0 ), "empty backspace never requests access" );
+			check.Equal( -1, input.Tap( 0, owner, 0 ), "zero remains a local digit" );
+			check.Equal( -1, input.Tap( 11, owner, 0 ), "partial zero entry never requests automatic access" );
+			check.Equal( "*", input.Mask, "short entry remains masked" );
+			check.Equal( -1, input.Tap( 10, owner, 0 ), "erase the only digit" );
+			check.Equal( 0, input.Tap( 11, owner, 0 ), "empty OK after erasing all digits" );
+		}
+		check.Equal( -1, input.Tap( 13, true, 0 ), "arm reset" );
+		check.Equal( -1, input.Tap( 11, true, 0 ), "OK cancels reset without requesting access" );
+		check.Equal( "", input.Mask, "reset confirmation cleared" );
 		input.Feedback( 1, 0 );
 		check.Equal( "ENTER PIN", input.Display( 1.5 ), "result timeout" );
 		input.Feedback( -1, 0 );

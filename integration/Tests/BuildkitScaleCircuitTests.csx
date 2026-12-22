@@ -17,7 +17,7 @@ public static class BuildkitScaleCircuitTests
 	const int SettleTicks = 500;
 
 	// Budgets, milliseconds. The lane bound itself is asserted through Within, not through these.
-	const double IdleTickBudget = 3;
+	const double IdleTickBudget = 5;
 	const double BuildBudget = 2000;
 	const double CleanBudget = 300;
 

@@ -58,19 +58,154 @@ def text(label,x,y,z,h,i=5):
         for p in v:
             p.co[n]=(p.co[n]-mid)*s
 
-def casting(x,w,h,d):
-    box(x,0,0,w,h,d*.32,14,.14)
-    box(x,0,d*.30,w-.13,h-.13,d*.24,1,.07)
-    box(x,0,d*.53,w-.08,h-.08,d*.47,0,.18)
-    for sx in (-1,1):
-        for sy in (-1,1):
-            xx=x+sx*(w/2-.36)
-            yy=sy*(h/2-.36)
-            cap(xx,yy,d-.005,.152,.032,1)
-            cap(xx,yy,d+.021,.119,.062,4)
-            box(xx,yy,d+.082,.18,.036,.008,1).rotation_euler.z=sx*.86+sy*.45
+# All parts share the spindle pivot. In the exported FBX -Y is outward.
+# Keep the original door_handle files for pre-integrated saves only.
+import sys
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).parent))
+import Districts
+Districts.original = field
 
-def export(name, dims, offset):
+def keypad(pts, tris, uv, normals, suffix):
+    # Extend the actual casting, preserving key wells, plate, display and
+    # legend coordinates. No second housing sits behind or below the pad.
+    bpy.ops.import_scene.fbx(filepath=str(field/('keypad'+suffix+'.fbx')),use_anim=False)
+    obj = bpy.context.selected_objects[0]
+    mesh = obj.data
+    conduit = set()
+    for ids in Districts.parts(mesh):
+        (left,right),_,(bottom,top) = Districts.bounds(mesh,ids)
+        # The standalone unit's exposed cable elbow is unnecessary on a leaf.
+        if bottom > 4.5 and left > -.6 and right < .6 and top > 5:
+            conduit.update(ids)
+            continue
+        for j in ids:
+            v = mesh.vertices[j].co
+            if top < -4.25 or (top > 4.5 and bottom < -4.5 and
+                               (v.z < -4.16 or (abs(v.x)>3.045 and v.z < -2.9))):
+                v.z -= 3.55 / .68
+            v.x *= .68
+            v.z = v.z * .68 + 5.15
+            v.y -= .82
+    mesh.update()
+    mesh.calc_loop_triangles()
+    remap = {}
+    for v in mesh.vertices:
+        if v.index in conduit: continue
+        remap[v.index] = len(pts)
+        pts.append(tuple(v.co))
+    for tri in mesh.loop_triangles:
+        if tri.vertices[0] in conduit: continue
+        tris.append(tuple(remap[j] for j in tri.vertices))
+        for loop in tri.loops:
+            uv.append(tuple(mesh.uv_layers.active.data[loop].uv))
+            normals.append(tuple(mesh.corner_normals[loop].vector))
+    bpy.data.objects.remove(obj,do_unlink=True)
+
+def shield(width, top, depth, style):
+    # One extrusion all the way from the top escutcheon to the foot.
+    profiles = {
+        'enamel': [(0,.09,14),(.18,0,14),(.28,0,1),(.39,.06,1),(.47,.04,0),(.9,.04,0),(1,.12,0)],
+        'residential': [(0,.16,6),(.3,.04,14),(.43,0,13),(.54,0,0),(.92,.04,0),(1,.13,0)],
+        'commercial': [(0,.21,6),(.32,.05,4),(.52,0,6),(.65,.12,2),(.76,.04,0),(.95,.04,0),(1,.1,0)],
+        'underground': [(0,.07,14),(.18,0,14),(.29,0,1),(.38,.1,6),(.75,.1,6),(.88,.02,14),(1,.06,0)]
+    }
+    n = {'enamel':4,'residential':9,'commercial':1,'underground':1}[style]
+    count = (n+1)*4
+    rings = []
+    for t,inset,slot in profiles[style]:
+        ring = []
+        for k,(sx,sy) in enumerate(((1,1),(-1,1),(-1,-1),(1,-1))):
+            r = {'enamel':.31,'residential':.79,'commercial':.58 if k%2 else .19,'underground':.26}[style]
+            for j in range(n+1):
+                a = (k+j/n)*math.pi/2
+                ring.append((sx*(width/2-inset-r)+r*math.cos(a),
+                             (top if sy>0 else -1.8)-sy*(inset+r)+r*math.sin(a),depth*t))
+        rings.append(ring)
+    mesh = bpy.data.meshes.new('Door shield')
+    faces = [tuple(reversed(range(count)))]
+    slots = [14]
+    for i,(_,_,slot) in enumerate(profiles[style][1:]):
+        for j in range(count):
+            a,b = i*count+j,i*count+(j+1)%count
+            faces.append((a,b,b+count,a+count))
+            slots.append(slot)
+    faces.append(tuple(range((len(rings)-1)*count,len(rings)*count)))
+    slots.append(0)
+    mesh.from_pydata([p for ring in rings for p in ring],[],faces)
+    for mat in mats: mesh.materials.append(mat)
+    for f,slot in zip(mesh.polygons,slots): f.material_index = slot
+    mesh.update()
+    obj = bpy.data.objects.new('Shield',mesh)
+    scene.collection.objects.link(obj)
+    parts.append(obj)
+    for sx in (-1,1):
+        x = sx*(width/2-.49)
+        for y in (-1.28,top-.55):
+            cap(x,y,depth-.01,.156,.053,1)
+            cap(x,y,depth+.033,.114,.049,4)
+            box(x,y,depth+.08,.166,.033,.01,1).rotation_euler.z = sx*.67
+        if style == 'underground':
+            for y in (-.34,top-1.5):
+                box(sx*(width/2-.19),y,depth-.17,.31,1.31,.26,14)
+        if style == 'residential':
+            box(sx*(width/2-.26),(top-1.8)/2,depth-.014,.07,top-.4,.044,13)
+        if style == 'commercial':
+            box(sx*(width/2-.24),1.9,depth-.014,.11,5.2,.046,2)
+
+def lever(depth):
+    cap(0,0,depth-.035,1.38,.145,1)
+    cap(0,0,depth+.095,1.28,.16,4)
+    cap(0,0,depth+.24,1.085,.09,14)
+    cap(0,0,depth+.31,.89,.13,13)
+    cap(0,0,depth+.41,.73,2.64-depth,4)
+    box(-1.95,0,2.49,5.36,1.26,.82,4,.24)
+    box(-2.98,0,2.43,3.64,1.36,.96,6,.21)
+    box(-1.29,0,2.421,.16,1.375,.975,13,.06)
+    for i in range(7):
+        box(-4.28+i*.255,0,3.385,.088,.86,.015,1)
+    cap(0,0,3.294,.42,.075,14)
+    cap(0,0,3.361,.25,.031,4)
+
+def cylinder():
+    cap(0,0,.53,1.26,.14,1)
+    cap(0,0,.648,1.183,.26,4)
+    cap(0,0,.896,1.045,.08,14)
+    cap(0,0,.972,.94,.219,13)
+    cap(0,0,1.18,.683,.075,1)
+    cap(0,0,1.24,.632,.056,13)
+    cap(0,.168,1.293,.203,.007,1)
+    box(0,-.158,1.292,.153,.528,.007,1)
+    box(.087,-.201,1.292,.118,.098,.006,1)
+    text('KEY',0,1.824,.546,.35)
+    for k in range(5):
+        box((k-2)*.328,-1.89,.536,.122,.444,.055,1)
+
+def reader():
+    box(0,.1,1.35,4.28,6.57,.246,1,.12)
+    box(0,.1,1.59,4.01,6.25,.14,6,.06)
+    cap(0,.62,1.718,1.694,.1,14)
+    cap(0,.62,1.806,1.553,.088,9)
+    cap(-.66,.62,1.893,.122,.007,5)
+    for radius in (.48,.91,1.34):
+        points=[]
+        for j in range(21):
+            angle=math.radians((j-10)*4.45)
+            for r in (radius-.054,radius+.054):
+                points.append((-.66+r*math.cos(angle),.62+r*math.sin(angle),1.9))
+        shape=bpy.data.meshes.new('Wave')
+        shape.from_pydata(points,[],[(i,i+1,i+3,i+2) for i in range(0,40,2)])
+        shape.materials.append(mats[5])
+        ob=bpy.data.objects.new('Signal',shape)
+        scene.collection.objects.link(ob)
+        parts.append(ob)
+    text('SMART',0,3.852,1.367,.398)
+    box(0,-2.03,1.725,2.68,.372,.056,1)
+    box(0,-2.03,1.774,2.41,.139,.02,8)
+    for k in range(9):
+        box((k-4)*.314,-3.768,1.351,.144,.434,.068,1)
+
+def export(name, dims, style, suffix, reverse):
     bpy.context.view_layer.update()
     dep=bpy.context.evaluated_depsgraph_get()
     pts=[]; tris=[]; uv=[]; normals=[]
@@ -78,12 +213,12 @@ def export(name, dims, offset):
         obj=o.evaluated_get(dep)
         mesh=obj.data
         mesh.calc_loop_triangles()
-        idx=int(mesh.materials[0].name)
         start=len(pts)
         verts=[obj.matrix_world@v.co for v in mesh.vertices]
         pts.extend((v.x,-v.z,v.y) for v in verts)
         nm=obj.matrix_world.to_3x3().inverted_safe().transposed()
         for tri in mesh.loop_triangles:
+            idx=int(mesh.materials[tri.material_index].name)
             tris.append(tuple(start+j for j in tri.vertices))
             for loop in tri.loops:
                 p=verts[mesh.loops[loop].vertex_index]
@@ -91,8 +226,12 @@ def export(name, dims, offset):
                 normals.append((n.x,-n.z,n.y))
                 uv.append(((idx%4+.5+.37*math.sin(p.x*.81+p.z*.43))/4,
                            (idx//4+.5+.37*math.sin(p.y*.8-p.z*.69))/4))
-    d,w,h=dims
-    for coords,lo,hi in zip(zip(*pts),(-w/2,-d,-h/2),(w/2,0,h/2)):
+    if name=='door_keypad':
+        keypad(pts,tris,uv,normals,suffix)
+    name += ('_reverse' if reverse else '') + suffix
+    w,top,d=dims
+    left,right = (-w/2,4.8) if reverse else (-4.8,w/2)
+    for coords,lo,hi in zip(zip(*pts),(left,-3.4,-1.8),(right,.6,top)):
         assert max(abs(min(coords)-lo),abs(max(coords)-hi))<.0001,(name,min(coords),max(coords))
     mesh=bpy.data.meshes.new(name)
     mesh.from_pydata(pts,[],tris)
@@ -113,94 +252,35 @@ def export(name, dims, offset):
                              axis_up='Z',bake_anim=False,mesh_smooth_type='OFF')
     bpy.data.objects.remove(output,do_unlink=True)
     doc=(field/'chip.vmdl').read_text().replace('field/chip.fbx','field/'+name+'.fbx')
+    doc=doc.replace('field/enamel.vmat','field/'+style+'.vmat')
     (field/(name+'.vmdl')).write_text(doc,encoding='utf-8',newline='\n')
     print(name, dims, len(tris),flush=True)
-    for p in parts:
-        p.location.x+=offset
-    parts.clear()
 
-# Cast lever with a pinned steel rose and rubber grip.
-casting(-1.7,2.6,6,.58)
-cap(-1.7,0,.57,1.012,.16,1)
-cap(-1.7,0,.718,.936,.24,4)
-cap(-1.7,0,.942,.724,.105,14)
-cap(-1.7,0,1.032,.628,.106,13)
-cap(-1.7,0,1.115,.556,1.075,4)
-box(.32,0,1.985,5.36,.84,.563,4,.19)
-box(.91,0,1.905,3.64,.98,.69,6,.18)
-box(-.781,0,1.911,.105,.967,.677,2,.04)
-for i in range(6):
-    box(2.22-i*.225,0,2.594,.054,.60,.006,1)
-for y in (-1.925,1.925):
-    box(-1.7,y,.576,1.53,.071,.02,14)
-export('door_handle',(2.6,6,6),-5.35)
 
-# Mortise key cylinder with a recessed pin bore and milled keyway.
-casting(0,3,6,.54)
-cap(0,0,.53,1.26,.14,1)
-cap(0,0,.648,1.183,.26,4)
-cap(0,0,.896,1.045,.08,14)
-cap(0,0,.972,.94,.219,13)
-cap(0,0,1.18,.683,.075,1)
-cap(0,0,1.24,.632,.056,13)
-cap(0,.168,1.293,.203,.007,1)
-box(0,-.158,1.292,.153,.528,.007,1)
-box(.087,-.201,1.292,.118,.098,.006,1)
-text('KEY',0,1.824,.546,.35)
-for k in range(5):
-    box((k-2)*.328,-1.89,.536,.122,.444,.055,1)
-export('door_key',(1.3,3,6),-.29)
-
-# Contactless reader with a recessed scanning plate and etched radio waves.
-casting(0,5,9,1.36)
-box(0,.1,1.35,4.28,6.57,.246,1,.12)
-box(0,.1,1.59,4.01,6.25,.14,6,.06)
-cap(0,.62,1.718,1.694,.1,14)
-cap(0,.62,1.806,1.553,.088,9)
-cap(-.66,.62,1.893,.122,.007,5)
-for radius in (.48,.91,1.34):
-    points=[]
-    for j in range(21):
-        angle=math.radians((j-10)*4.45)
-        for r in (radius-.054,radius+.054):
-            points.append((-.66+r*math.cos(angle),.62+r*math.sin(angle),1.9))
-    shape=bpy.data.meshes.new('Wave')
-    shape.from_pydata(points,[],[(i,i+1,i+3,i+2) for i in range(0,40,2)])
-    shape.materials.append(mats[5])
-    ob=bpy.data.objects.new('Signal',shape)
-    scene.collection.objects.link(ob)
-    parts.append(ob)
-text('SMART',0,3.852,1.367,.398)
-box(0,-2.03,1.725,2.68,.372,.056,1)
-box(0,-2.03,1.774,2.41,.139,.02,8)
-for k in range(9):
-    box((k-4)*.314,-3.768,1.351,.144,.434,.068,1)
-export('door_smart',(1.9,5,9),4.37)
-
-# Optional studio proof, outside the addon and package.
-import sys
-if '--render-proof' in sys.argv:
-    box(0,0,-.30,48,36,.3,14)
-    def aim(o):
-        o.rotation_euler=(Vector((-.75,0,1))-o.location).to_track_quat('-Z','Y').to_euler()
-    for loc,energy,size in [((-9,7,13),2900,8),((8,0,8),800,6),((-4,-6,3),260,3)]:
-        bpy.ops.object.light_add(type='AREA',location=loc)
-        obj=bpy.context.object
-        obj.data.energy=energy
-        obj.data.size=size
-        aim(obj)
-    bpy.ops.object.camera_add(location=(.45,-7,27))
-    cam=bpy.context.object
-    aim(cam)
-    cam.data.type='ORTHO'
-    cam.data.ortho_scale=18.5
-    scene.camera=cam
-    scene.world=bpy.data.worlds.new('Studio')
-    scene.world.color=(.17,.19,.22)
-    scene.render.engine='CYCLES'
-    scene.cycles.samples=10
-    scene.render.resolution_x=1200
-    scene.render.resolution_y=740
-    scene.render.resolution_percentage=100
-    scene.render.filepath=sys.argv[-1]
-    bpy.ops.render.render(write_still=True)
+for style in ['enamel',*Districts.styles]:
+    suffix = '' if style=='enamel' else '_'+style
+    for name,dim in [('door_key',(3.6,6.3,.54)),('door_smart',(4.6,8,1.36)),('door_keypad',(4.76,8.55,1.4))]:
+        if name!='door_keypad':
+            if name=='door_key': cylinder()
+            else: reader()
+            for part in parts:
+                if name=='door_key':
+                    part.location.y += 3.9
+                else:
+                    part.scale.x *= .8
+                    part.scale.y *= .74
+                    part.location.x *= .8
+                    part.location.y = part.location.y*.74 + 4.62
+            shield(*dim,style)
+        # Bridge the recess on inset leaf panels without moving the pivot.
+        box(0,(dim[1]-1.8)/2,-.60,dim[0]-.7,dim[1]+1.1,.63,1,.19)
+        first = len(parts)
+        lever(dim[2])
+        export(name,dim,style,suffix,False)
+        # The grip is built from symmetric caps and blocks. Reflect only
+        # their centres to keep the lock, keypad and legends unchanged.
+        for obj in parts[first:]:
+            obj.location.x = -obj.location.x
+        export(name,dim,style,suffix,True)
+        for obj in parts: bpy.data.objects.remove(obj,do_unlink=True)
+        parts.clear()

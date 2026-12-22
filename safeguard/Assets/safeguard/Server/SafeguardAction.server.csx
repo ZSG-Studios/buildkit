@@ -1,5 +1,5 @@
-/// <summary>Only axis locks and collisions can be delegated by a player.</summary>
+/// <summary>Append actions to preserve existing host callback values.</summary>
 public enum SafeguardAction
 {
-	Edit, AxisLocks, Collisions, Delete, Duplicate
+	Edit, AxisLocks, Collisions, Delete, Duplicate, Keypad
 }

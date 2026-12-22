@@ -23,9 +23,28 @@ public static class SafeguardUtilities
 			if ( sharing ) host.AppendGrants( caller, root, lines );
 			if ( admin ) SafeguardAdminRules.AppendRules( host, lines );
 			var reply = string.Join( "\n", lines );
-			return reply.Length <= SafeguardMenu.MaxReply ? reply : SafeguardMenu.Busy;
+			if ( reply.Length <= SafeguardMenu.MaxReply ) return reply;
+			return Compact( lines );
 		}
 		catch ( Exception ) { return SafeguardMenu.Denied; }
+	}
+
+	// At the 64-recipient cap both scopes may have all three actions.
+	// Reuse adjacent scope and recipient prefixes to stay within the original wire limit.
+	static string Compact( List<string> lines )
+	{
+		var previous = "";
+		for ( var i = 0; i < lines.Count; i++ )
+		{
+			var row = lines[i];
+			var end = row.LastIndexOf( '.' );
+			if ( end < 0 ) { previous = ""; continue; }
+			var prefix = row.Substring( 0, end + 1 );
+			if ( prefix == previous ) lines[i] = "+" + row.Substring( end + 1 );
+			previous = prefix;
+		}
+		var reply = string.Join( "\n", lines );
+		return reply.Length <= SafeguardMenu.MaxReply ? reply : SafeguardMenu.Busy;
 	}
 
 	static GameObject Resolve( SafeguardHost host, Connection caller )
@@ -60,7 +79,8 @@ public static class SafeguardUtilities
 		if ( op == "prop" && (!root.IsValid() || target == Guid.Empty || target != root.Id) ) return "missing";
 		var peer = Connection.Find( recipient );
 		if ( !SafeguardGrants.Online( peer ) || peer.Id != recipient ) return "missing";
-		var action = key == "locks" ? SafeguardAction.AxisLocks : SafeguardAction.Collisions;
+		var action = key == "locks" ? SafeguardAction.AxisLocks :
+			key == "keypad" ? SafeguardAction.Keypad : SafeguardAction.Collisions;
 		var changed = op == "prop" ? host.SetGrant( caller, root, peer, action, value == 1 )
 			: host.Trust( caller, peer, action, value == 1 );
 		return changed ? "ok" : "denied";

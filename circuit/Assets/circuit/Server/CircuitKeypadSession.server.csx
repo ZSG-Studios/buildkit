@@ -18,9 +18,17 @@ public sealed class CircuitKeypadSession
 
 	public int Attempt( int entry, double now )
 	{
-		if ( !Valid( entry ) || !double.IsFinite( now ) || now < next ) return 0;
+		return Valid( entry ) ? Record( entry == code, now ) : 0;
+	}
+
+	// Only after physical verification and host approval. Share the pad-wide lockout.
+	public int AttemptAuthorized( double now ) => Valid( code ) ? Record( true, now ) : 0;
+
+	int Record( bool accepted, double now )
+	{
+		if ( !double.IsFinite( now ) || now < next ) return 0;
 		next = now + 1.0;
-		if ( entry == code )
+		if ( accepted )
 		{
 			failures = 0;
 			return 1;

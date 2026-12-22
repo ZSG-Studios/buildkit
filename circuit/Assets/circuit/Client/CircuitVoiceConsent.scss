@@ -1,0 +1,42 @@
+@import "/UI/Theme.scss";
+
+.circuit-voice
+{
+	position: absolute;
+	top: 6%;
+	left: 0;
+	right: 0;
+	justify-content: center;
+	pointer-events: none;
+	color: $ui-text;
+	font-size: $ui-settings-font;
+
+	.voice-card
+	{
+		width: 560px;
+		max-width: 94%;
+		flex-direction: column;
+		background-color: $ui-well;
+		border: 2px solid $color-accent;
+		border-radius: $ui-menu-radius;
+		padding: $ui-section-gap;
+		gap: $hud-radius-sm;
+		&.live { background-color: #690f22; border-color: #ff6077; }
+	}
+	.voice-title { color: white; font-weight: bold; font-size: 19px; white-space: normal; }
+	.voice-row { align-items: center; gap: $hud-radius-sm; }
+	.voice-kind { flex-grow: 1; font-weight: bold; }
+	.voice-id { font-size: 14px; }
+	.voice-button
+	{
+		flex-grow: 1;
+		height: $context-menu-bar-height;
+		justify-content: center;
+		align-items: center;
+		border-radius: $hud-radius-sm;
+		background-color: $ui-hover-fill;
+		pointer-events: all;
+		cursor: pointer;
+		&:hover { background-color: $color-accent; }
+	}
+}

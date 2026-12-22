@@ -5,7 +5,7 @@ public sealed class SafeguardGrants
 	double last;
 
 	public static bool Narrow( SafeguardAction action ) =>
-		action == SafeguardAction.AxisLocks || action == SafeguardAction.Collisions;
+		action == SafeguardAction.AxisLocks || action == SafeguardAction.Collisions || action == SafeguardAction.Keypad;
 
 	public static bool Online( Connection actor ) =>
 		actor != null && actor.Id != Guid.Empty && Connection.Find( actor.Id ) == actor;
@@ -17,7 +17,7 @@ public sealed class SafeguardGrants
 		for ( var i = recipients.Count - 1; i >= 0; i-- )
 		{
 			var entry = recipients[i];
-			if ( entry.Locks <= now && entry.Collisions <= now || !Online( entry.Actor ) ||
+			if ( entry.Expired( now ) || !Online( entry.Actor ) ||
 				entry.Id != entry.Actor.Id ) recipients.RemoveAt( i );
 		}
 		if ( recipients.Count > limit ) recipients.RemoveRange( limit, recipients.Count - limit );
@@ -38,8 +38,9 @@ public sealed class SafeguardGrants
 		}
 		var until = allow ? now + seconds : 0;
 		if ( action == SafeguardAction.AxisLocks ) entry.Locks = until;
-		else entry.Collisions = until;
-		if ( entry.Locks <= last && entry.Collisions <= last ) recipients.Remove( entry );
+		else if ( action == SafeguardAction.Collisions ) entry.Collisions = until;
+		else entry.Keypad = until;
+		if ( entry.Expired( last ) ) recipients.Remove( entry );
 		return true;
 	}
 
@@ -50,6 +51,7 @@ public sealed class SafeguardGrants
 		foreach ( var entry in recipients )
 		{
 			var prefix = $"{scope}.{entry.Id:D}.";
+			if ( entry.Keypad > now ) lines.Add( prefix + "keypad=" + (int)Math.Ceiling( entry.Keypad - now ) );
 			if ( entry.Locks > now ) lines.Add( prefix + "locks=" + (int)Math.Ceiling( entry.Locks - now ) );
 			if ( entry.Collisions > now ) lines.Add( prefix + "collisions=" + (int)Math.Ceiling( entry.Collisions - now ) );
 		}
@@ -59,7 +61,11 @@ public sealed class SafeguardGrants
 	{
 		if ( !Narrow( action ) || !Refresh( now, limit ) ) return false;
 		foreach ( var entry in recipients )
-			if ( entry.Actor == actor ) return (action == SafeguardAction.AxisLocks ? entry.Locks : entry.Collisions) > now;
+		{
+			if ( entry.Actor != actor ) continue;
+			if ( action == SafeguardAction.Keypad ) return entry.Keypad > now;
+			return (action == SafeguardAction.AxisLocks ? entry.Locks : entry.Collisions) > now;
+		}
 		return false;
 	}
 }

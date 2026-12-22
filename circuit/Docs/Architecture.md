@@ -275,7 +275,7 @@ Numpad groups Listen and Send. Data Connector groups Plug and Socket. Motion Sen
 
 [CircuitField](../Assets/circuit/Shared/CircuitField.csx) maps registered IDs to [field models](../Assets/circuit/field/) with local +X facing out. Gates share `gate.vmdl` with operation groups. Screen modes share `monitor.vmdl`, Camera uses `cctv.vmdl`, both Numpad modes use `numpad.vmdl` and Chip uses `chip.vmdl`. Button and Keypad fit the casting separately from conduits that cross the mounting plane.
 
-[CircuitDistrict](../Assets/circuit/Shared/CircuitDistrict.csx) maps 0 Industrial to the base filename and 1 Residential, 2 Commercial and 3 Underground to the suffixes `_residential`, `_commercial` and `_underground` before `.vmdl`. A placement request carries a district ID. The host resolves the model from the catalogue and rejects invalid or unavailable choices. Appearance is separate from port identity. Placed edits derive the district from the existing renderer. Door hardware records its own district for replacement and undo. Fading Door retains the original barrier.
+[CircuitDistrict](../Assets/circuit/Shared/CircuitDistrict.csx) maps 0 Industrial to the base filename and 1 Residential, 2 Commercial and 3 Underground to the suffixes `_residential`, `_commercial` and `_underground` before `.vmdl`. A placement request carries a district ID. The host resolves the model from the catalogue and rejects invalid or unavailable choices. Appearance is separate from port identity. Placed edits derive the district from the existing renderer. Door hardware records one district for the entire fitting. The host determines the snap pose from the leaf. Fading Door retains the original barrier.
 
 ### Device contracts
 
@@ -351,7 +351,7 @@ The chip is the `CircuitChip*` files under `Shared/Chip`, `Server/Chip` and `Cli
 
 ## Door adapter
 
-Register the game-owned callbacks on `CircuitDoorApi.Hooks()` at startup. `Supported(root)` claims a specific door root. A claimed root needs all four host callbacks below. A denied action cannot fall through to Sandbox prop movement.
+Register the game-owned callbacks on `CircuitDoorApi.Hooks()` at startup. `CircuitDoorApi.Resolve(hit)` walks up from the hit collider and stops at the closest fitted, native or game-claimed door leaf. Register the same exact-leaf predicate for client previews. Do not claim the map, a group of doors or the entire building. Returning false for an unrelated leaf leaves it available to Sandbox. `Supported(root)` claims a specific door root. A claimed root needs all four host callbacks below. A denied action cannot fall through to Sandbox prop movement.
 
 | Callback | Contract |
 |---|---|
@@ -359,4 +359,26 @@ Register the game-owned callbacks on `CircuitDoorApi.Hooks()` at startup. `Suppo
 | `Open(root)` and `Locked(root)` | Read current authoritative state. |
 | `Act(root, caller, action)` | Execute the requested action with the game's own obstruction and movement checks. Return success. |
 
-An optional `Detach(root)` hook can refuse removal. Clients can register a matching Supported predicate for preview. The host rechecks each action. Keep PINs and ownership credentials out of synchronized state. Unclaimed Sandbox targets require an owned static or frozen prop or Build Tool piece. Their movement uses a guarded quarter turn. Hardware is attached to the original root. Undo tracks a separate marker.
+A physical OK press with an empty buffer requests quick entry. The host verifies the current configured session and owner, checks the caller and aim, and keeps the PIN server-side. A game can supply a non-owner check with `CircuitKeypadAccess.Install(Func<Connection, GameObject, bool> grant)`. With no custom check, the host looks up the optional Safeguard delegate `buildkit.safeguard.v1.keypad` in the game script store. Keep this permission separate from editing, lock changes, PIN configuration and ordinary access to map doors.
+
+An optional `Detach(root)` hook can refuse removal. Clients can register a matching Supported predicate for preview. The host rechecks each action. Keep PINs and ownership credentials out of synchronized state. For a game-owned installation, check that the leaf is bare and the caller has installation rights. Existing fittings cannot be replaced in place. A native `Sandbox.Mapping.Door` keeps its own rotation, slide, sound and lock logic. Without a game claim, a caller must own the native leaf directly or be a live player fitting an unowned door in a loaded map. The first installer controls the fitting through a temporary connection ID. The map leaf remains unowned. Unlocked movement stays public. On departure Circuit retires the fitting and releases its own lock. A reciprocal native pair shares one fitting. Both leaves must be eligible and pass host permissions. A one-way link, extra incoming link, mismatched owner or changed pairing blocks the operation. The local Sandbox hinge accepts only recognized, owned static or frozen door models for new installations. Its movement uses a guarded quarter turn. Undo tracks a separate marker and leaves the door intact.
+
+## Voice integration
+
+The Microphone, Speaker and Voice Command gate are Circuit scripts. Speaker uses one model and two placement records. `display.sound_emitter` remains the default Sound mode. `output.voice_speaker` selects Voice mode with its own ports and approval checks. Changing modes on a wired device uses the normal connection loss review. The game must supply the audio backend on each participating client. The standalone Sandbox script environment does not expose `Sandbox.Speech.Recognition` or `Sandbox.SoundStream`. Installing Workshop content alone does not enable recording or command recognition.
+
+The adapter is a required part of Microphone support. The Sandbox addon publisher skips compiled gameplay sources. Adding the C# files to an addon resource list cannot register the provider. For a compiled game, include the source files from [Assets/Code/Voice](../Assets/Code/Voice) in the game's client build. Install the provider once for the active scene after the game scripting context is available.
+
+```csharp
+using Buildkit.Circuit.Voice;
+
+// Supply a full-screen local HUD panel for the built-in prompt.
+bool installed = CircuitVoiceAdapter.Install( scene, fullScreenHudPanel );
+```
+
+For a custom consent UI, use `CircuitVoiceAdapter.Install( scene, PollApproval, DismissPrompt )` instead. The adapter calls `PollApproval` with the request ID, microphone object ID and command list. Show one local prompt per request and return `0` while waiting, `1` for explicit approval or `-1` for rejection. `DismissPrompt` takes the request ID and closes only that prompt. The empty string identifies a recording request. A nonempty string identifies one recognition request with a closed list of up to eight comma-separated phrases. The approval window is ten seconds, followed by two seconds to start the approved action. Reject unknown, expired, repeated or altered requests. Never authorize based only on ownership, a server message, a Wire input or a Chip. Reserve the engine's single recognizer while using this adapter.
+
+- **Record** requires exactly one active local player Voice component using push-to-talk, currently idle with loopback disabled. Ordinary voice chat transmission still applies. The adapter temporarily routes only the local player's loopback through a private child mixer and suppresses the local echo. Do not route other audio into that mixer.
+- **Listen** uses the default input device and an installed speech language. The recognizer returns one configured index at confidence 0.7 or above. Unrecognized speech produces no match. Circuit does not keep a transcript.
+- **Playback** uses a local spatial sound at the owner's speaker. The host holds one temporary clip per owner for at most 60 seconds, in up to ten chunks totaling at most 40,000 bytes of unsigned 8-bit mono audio at 8 kHz. A speaker must resolve to its owner's live Microphone through its Source input. The clip is sent back only to the owner. The host can read the uploaded audio.
+- **Lifetime** changes in ownership, disconnection, device removal or a change to the microphone command list invalidate the session. Clips are excluded from saves and Blueprints. Wire and Expression read status and matches without receiving audio bytes.

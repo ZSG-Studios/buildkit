@@ -32,6 +32,7 @@ public static class CircuitField
 		if ( id.StartsWith( "gate." ) ) return Root + "gate.vmdl";
 		if ( CircuitTvSize.Screen( id ) ) return Root + "monitor.vmdl";
 		if ( id == "display.camera" ) return Root + "cctv.vmdl";
+		if ( id == "output.voice_speaker" ) return Root + "sound_emitter.vmdl";
 		if ( id == "input.numpad_output" ) return Root + "numpad.vmdl";
 		if ( id == "chip" ) return Root + "chip.vmdl";
 		return Root + id.Substring( id.IndexOf( '.' ) + 1 ) + ".vmdl";

@@ -8,7 +8,7 @@ public static class CircuitChipSuggestions
 		"function", "return", "switch", "case", "default", "local", "event",
 		"number", "string", "vector", "angle", "entity", "array", "table",
 		"first()", "entity()", "owner()", "exit()", "runOnTick()", "tickInterval()",
-		"vec()", "ang()", "holoCreate()", "holoPos()", "holoAng()"
+		"vec()", "ang()", "holoCreate()", "holoPos()", "holoAng()", "voiceCommand()", "voiceMatched()"
 	};
 
 	public static string Prefix( string text, int caret, CircuitChipLexResult lexed )

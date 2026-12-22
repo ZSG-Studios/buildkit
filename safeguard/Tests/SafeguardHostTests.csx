@@ -26,6 +26,9 @@ public static class SafeguardHostTests
 			Ownable.Set( initial, actor );
 			initial.Enabled = true;
 			check.True( host.TrackSpawn( root, actor ) && host.Owner( child ) == actor, "Spawn binds descendants" );
+			check.True( !host.AllowsKeypad( actor, root ) && !host.AllowsKeypad( actor, other ) &&
+				!host.AllowsExisting( actor, other, SafeguardAction.Keypad ) &&
+				!host.Trust( actor, actor, SafeguardAction.Keypad, true ), "Keypad requires an explicit guest grant" );
 			check.True( !host.Can( actor, initial, edit ) && !host.AllowsExisting( actor, initial, edit ), "Initial link has no rights" );
 			initial.Parent = null;
 			initial.Destroy();

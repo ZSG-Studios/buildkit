@@ -1,29 +1,24 @@
-/// <summary>The tool supplies a target and a mount recipe. The host chooses the actual model.</summary>
+/// <summary>The tool supplies a target and hardware. The host chooses the actual model.</summary>
 public sealed class CircuitDoorRequest
 {
 	public GameObject Target { get; set; }
 	public Connection Caller { get; set; }
 	public string Hardware { get; set; }
 	public int District { get; set; }
-	public float Height { get; set; }
-	public float Offset { get; set; }
-	public int Side { get; set; } = 1;
+	public int UnlockSeconds { get; set; } = 5;
 }
 
 public sealed class CircuitDoorInstall
 {
 	static readonly CircuitDoorInstall hooks = new();
 	public static CircuitDoorInstall Hooks() => hooks;
+	internal double LastRemove { get; set; } = -1;
 	public System.Func<CircuitDoorRequest, CircuitHostResult> Apply { get; set; }
 
 	public System.Func<CircuitFadeEdit, string> EditFade { get; set; }
 
-	public static bool Valid( string hardware, float height, float offset, int side )
-	{
-		if ( side != 1 && side != -1 ) return false;
-		if ( !float.IsFinite( height ) || !float.IsFinite( offset ) || MathF.Abs( height ) > 512f || MathF.Abs( offset ) > 512f ) return false;
-		return hardware == "bare" || hardware == "handle" || hardware == "key" || hardware == "keypad" || hardware == "smart";
-	}
+	public static bool ValidSeconds( int seconds ) => seconds >= 1 && seconds <= 60;
+	public static bool Valid( string id ) => id == "key" || id == "keypad" || id == "smart";
 }
 
 /// <summary>One existing attachment, with the settings seen at the time of the click.</summary>

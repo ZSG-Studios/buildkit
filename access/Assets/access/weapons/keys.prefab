@@ -1,0 +1,156 @@
+{
+  "RootObject": {
+    "__guid": "4344f2a9-df6a-48bc-94ba-e2876d7938e6",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "keys",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "1,1,1",
+    "Tags": "",
+    "Enabled": true,
+    "NetworkMode": 2,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 1,
+    "Components": [
+      {
+        "__type": "AccessKeysWeapon",
+        "__guid": "a716745c-10ca-4466-b963-1b43959840a4",
+        "__enabled": true,
+        "DisplayName": "#access.weapon.keys.name",
+        "PreferredSlot": 5,
+        "SlotOrder": 5,
+        "HoldBone": "hold_r",
+        "HoldType": "pistol",
+        "Handedness": "Right",
+        "UsesAmmo": false,
+        "UsesClips": false,
+        "AutoReload": false,
+        "UsableByNpcs": false,
+        "PrimaryAutomatic": false,
+        "SecondaryAutomatic": false,
+        "StartingAmmo": 0,
+        "DroppedGameObject": {
+          "_type": "gameobject",
+          "go": "9307ad21-7b25-42f7-b041-568cad6653a3"
+        },
+        "WorldModelPrefab": {
+          "_type": "gameobject",
+          "prefab": "access/weapons/keys_wm.prefab"
+        },
+        "ViewModelPrefab": {
+          "_type": "gameobject",
+          "prefab": "access/weapons/keys_vm.prefab"
+        }
+      },
+      {
+        "__type": "Sandbox.BoxCollider",
+        "__guid": "bf8cfe01-1b37-41d9-8379-89df32e1f1db",
+        "__enabled": true,
+        "Center": "0.12,1.78,0",
+        "Scale": "7.96,5.02,1.10",
+        "Static": false
+      },
+      {
+        "__type": "Sandbox.Rigidbody",
+        "__guid": "5d571ecd-1bb9-4ef6-a863-4bcc94e9566b",
+        "__enabled": true,
+        "Gravity": true,
+        "MotionEnabled": true
+      }
+    ],
+    "Children": [
+      {
+        "__guid": "9307ad21-7b25-42f7-b041-568cad6653a3",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "keys_dropped",
+        "Position": "0,0,0",
+        "Rotation": "0.70710678,0,0,0.70710678",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [
+          {
+            "__type": "Sandbox.ModelRenderer",
+            "__guid": "b7023334-535e-4ff9-9fb2-dba2262dad52",
+            "__enabled": true,
+            "Model": "access/field/keys.vmdl",
+            "RenderType": "On",
+            "Tint": "1,1,1,1"
+          }
+        ],
+        "Children": [
+          {
+            "__guid": "1ce70fa4-363c-4ee2-b964-3d7641005359",
+            "__version": 2,
+            "Flags": 0,
+            "Name": "access_keys_fob",
+            "Position": "-2.52579,0,-0.32855",
+            "Rotation": "0,0.16504761,0,0.98628560",
+            "Scale": "1,1,1",
+            "Tags": "",
+            "Enabled": true,
+            "NetworkMode": 0,
+            "NetworkFlags": 0,
+            "NetworkOrphaned": 0,
+            "NetworkTransmit": false,
+            "OwnerTransfer": 1,
+            "Components": [
+              {
+                "__type": "Sandbox.ModelRenderer",
+                "__guid": "e575d9f3-6df4-45f3-8019-d3afcf3aafd4",
+                "__enabled": true,
+                "Model": "access/field/keys_fob.vmdl",
+                "RenderType": "On",
+                "Tint": "1,1,1,1"
+              }
+            ],
+            "Children": []
+          },
+          {
+            "__guid": "56f14d70-678c-4ca1-8dcd-80c749727c68",
+            "__version": 2,
+            "Flags": 0,
+            "Name": "access_keys_spare",
+            "Position": "-1.72821,0,-0.55725",
+            "Rotation": "0,0.01745241,0,0.99984770",
+            "Scale": "1,1,1",
+            "Tags": "",
+            "Enabled": true,
+            "NetworkMode": 0,
+            "NetworkFlags": 0,
+            "NetworkOrphaned": 0,
+            "NetworkTransmit": false,
+            "OwnerTransfer": 1,
+            "Components": [
+              {
+                "__type": "Sandbox.ModelRenderer",
+                "__guid": "731f3244-a4c8-49d7-b717-58a955369b7b",
+                "__enabled": true,
+                "Model": "access/field/keys_spare.vmdl",
+                "RenderType": "On",
+                "Tint": "1,1,1,1"
+              }
+            ],
+            "Children": []
+          }
+        ]
+      }
+    ]
+  },
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "ResourceVersion": 2,
+  "__references": [],
+  "__version": 2
+}

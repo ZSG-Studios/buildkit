@@ -4,17 +4,18 @@ public sealed class CircuitDoorSheet : Panel
 {
 	readonly CircuitDoorTool tool;
 	readonly Dictionary<string, Panel> rows = new();
-	readonly Panel front;
 	readonly Panel hardware;
+	readonly Panel models;
+	readonly Panel timer;
+	SliderControl seconds;
+	int displayedSeconds;
 	readonly Panel fade;
 	readonly Label normal;
 	readonly Label fading;
 	readonly Label edit;
-	readonly Panel back;
-	readonly CircuitDoorAxis height;
-	readonly CircuitDoorAxis offset;
+	readonly Dictionary<string, Panel> thumbs = new();
+	int shownDistrict = -1;
 	string shown;
-	int side;
 
 	public CircuitDoorSheet( CircuitDoorTool tool )
 	{
@@ -42,7 +43,7 @@ public sealed class CircuitDoorSheet : Panel
 						align-items: center;
 						gap: $hud-radius-sm;
 					}
-					.door-model, .door-button, .door-step {
+					.door-model, .door-button {
 						background-color: $ui-well;
 						border-radius: $ui-menu-radius;
 						border: 1px solid transparent;
@@ -64,27 +65,17 @@ public sealed class CircuitDoorSheet : Panel
 					}
 					.door-asset { width: 100%; height: 100%; }
 
-					.door-symbol { color: $ui-text; }
 					.door-check { color: $ui-sidebar-heading-text; opacity: 0; }
 					.selected .door-check { opacity: 1; color: $ui-selected-text; }
-					.selected .door-symbol { color: $ui-selected-text; }
+					.door-hint { white-space: normal; color: $ui-text-label; flex-shrink: 0; }
 					.door-title, .door-button { flex-grow: 1; white-space: normal; }
 					.door-line .door-button { width: 50%; }
-					.door-button, .door-step {
+					.door-button {
 						min-height: $ui-menu-control-height;
 						text-align: center;
 						align-items: center;
 						justify-content: center;
 					}
-					.door-step { width: $ui-menu-control-height; flex-shrink: 0; }
-					.door-field {
-						@include ui-text-entry;
-						width: 38%;
-						height: $ui-menu-control-height;
-						text-align: center;
-						pointer-events: all;
-					}
-					.door-slider { width: 100%; height: $ui-menu-control-height; flex-shrink: 0; pointer-events: all; }
 				}
 			}
 
@@ -106,66 +97,56 @@ public sealed class CircuitDoorSheet : Panel
 		fade.AddChild( new CircuitCatalogSheet( tool.Fade, true ) );
 		hardware = AddChild<Panel>( "door-hardware" );
 		hardware.Style.FlexDirection = FlexDirection.Column;
-		Choice( "bare" );
-		Choice( "handle" );
+		CircuitSheetPhrase.Set( hardware.AddChild<Label>( "door-hint" ), "#circuit.door.snap_hint" );
 		Choice( "key" );
 		Choice( "keypad" );
 		Choice( "smart" );
-		districtPicker = hardware.AddChild<Panel>( "door-district" );
-		districtPicker.Style.FlexDirection = FlexDirection.Column;
-		districtPicker.Style.FlexShrink = 0;
-		var sides = hardware.AddChild<Panel>( "door-line" );
-		front = SideButton( sides, 1, "#circuit.door.front" );
-		back = SideButton( sides, -1, "#circuit.door.back" );
-		height = new CircuitDoorAxis( hardware, tool, true );
-		offset = new CircuitDoorAxis( hardware, tool, false );
-		var reset = hardware.AddChild<Label>( "door-button" );
-		CircuitSheetPhrase.Set( reset, "#circuit.door.reset" );
-		reset.AddEventListener( "onclick", () => tool.ResetPose() );
+		timer = hardware.AddChild<Panel>( "door-timer" );
+		timer.Style.FlexDirection = FlexDirection.Column;
+		timer.Style.FlexShrink = 0;
+		models = hardware.AddChild<Panel>( "door-models" );
+		models.Style.FlexDirection = FlexDirection.Column;
+		models.Style.FlexShrink = 0;
 		Refresh();
+	}
+
+	void RefreshTimer()
+	{
+		if ( !tool.TimedUnlock )
+		{
+			if ( seconds is not null ) timer.DeleteChildren( true );
+			seconds = null;
+			timer.Style.Display = DisplayMode.None;
+			return;
+		}
+		if ( seconds is null )
+		{
+			timer.Style.Display = DisplayMode.Flex;
+			CircuitSheetPhrase.Set( timer.AddChild<Label>( "door-title" ), "#circuit.door.unlock_seconds" );
+			seconds = timer.AddChild<SliderControl>( "door-seconds" );
+			seconds.ShowTextEntry = true;
+			seconds.Min = 1;
+			seconds.Max = 60;
+			seconds.Step = 1;
+			seconds.TickStep = 5;
+			CircuitSheetPhrase.Set( timer.AddChild<Label>( "door-hint" ), "#circuit.door.unlock_hint" );
+		}
+		else if ( displayedSeconds == tool.UnlockSeconds && seconds.Value != displayedSeconds )
+			tool.UnlockSeconds = (int)Math.Round( seconds.Value );
+
+		displayedSeconds = tool.UnlockSeconds;
+		if ( seconds.Value != displayedSeconds ) seconds.Value = displayedSeconds;
 	}
 
 	void Choice( string id )
 	{
 		var row = hardware.AddChild<Panel>( "door-model" );
 		rows[id] = row;
-		Thumbnail( row, id );
+		thumbs[id] = row.AddChild<Panel>( "door-thumb" );
 		CircuitSheetPhrase.Set( row.AddChild<Label>( "door-title" ), CircuitDoorMount.Title( id ) );
 		row.AddChild<IconPanel>( "door-check" ).Text = "check";
 		row.AddEventListener( "onclick", () => tool.Hardware = id );
 	}
-
-	void Thumbnail( Panel row, string id )
-	{
-		var thumb = row.AddChild<Panel>( "door-thumb" );
-		if ( id == "bare" )
-		{
-			thumb.AddChild<IconPanel>( "door-symbol" ).Text = "meeting_room";
-			return;
-		}
-		thumbs[id] = thumb;
-	}
-
-	readonly Dictionary<string, Panel> thumbs = new();
-	int shownDistrict = -1;
-
-	void DrawThumb( Panel thumb, string id )
-	{
-		thumb.DeleteChildren( true );
-		var asset = CircuitDoorMount.ModelFor( id, tool.District );
-		if ( asset is not null && !asset.IsError && !string.IsNullOrEmpty( asset.ResourcePath ) )
-			thumb.AddChild<Image>( "door-asset" ).SetTexture( $"thumb:{asset.ResourcePath}" );
-	}
-
-	Panel SideButton( Panel parent, int face, string title )
-	{
-		var button = parent.AddChild<Label>( "door-button" );
-		CircuitSheetPhrase.Set( button, title );
-		button.AddEventListener( "onclick", () => tool.Side = face );
-		return button;
-	}
-
-	readonly Panel districtPicker;
 
 	public override void Tick()
 	{
@@ -181,105 +162,25 @@ public sealed class CircuitDoorSheet : Panel
 		normal.SetClass( "selected", !tool.Fading );
 		fading.SetClass( "selected", tool.Fading );
 		edit.SetClass( "selected", tool.EditingFade );
-		districtPicker.Style.Display = tool.Hardware == "bare" ? DisplayMode.None : DisplayMode.Flex;
 		hardware.Style.Display = tool.Fading ? DisplayMode.None : DisplayMode.Flex;
 		fade.Style.Display = tool.Fading ? DisplayMode.Flex : DisplayMode.None;
-		if ( shown != tool.Hardware )
-		{
-			shown = tool.Hardware;
-			districtPicker.DeleteChildren( true );
-			if ( shown != "bare" )
-				CircuitDistrictPicker.Add( districtPicker, () => tool.District, value => tool.District = value,
-					style => CircuitDoorMount.ModelFor( tool.Hardware, style )?.Name );
-			foreach ( var pair in rows ) pair.Value.SetClass( "selected", pair.Key == shown );
-		}
-		if ( shownDistrict != tool.District )
+		if ( !tool.Fading && shownDistrict != tool.District )
 		{
 			shownDistrict = tool.District;
-			foreach ( var thumb in thumbs ) DrawThumb( thumb.Value, thumb.Key );
+			foreach ( var pair in thumbs )
+			{
+				pair.Value.DeleteChildren( true );
+				var asset = CircuitDoorMount.ModelFor( pair.Key, shownDistrict );
+				if ( asset is not null && !asset.IsError && !string.IsNullOrEmpty( asset.ResourcePath ) )
+					pair.Value.AddChild<Image>( "door-asset" ).SetTexture( $"thumb:{asset.ResourcePath}" );
+			}
 		}
-		if ( side != tool.Side )
-		{
-			side = tool.Side;
-			front.SetClass( "selected", side == 1 );
-			back.SetClass( "selected", side == -1 );
-		}
-		height.Refresh();
-		offset.Refresh();
-	}
-}
-
-public sealed class CircuitDoorAxis
-{
-	readonly CircuitDoorTool tool;
-	readonly bool vertical;
-	readonly TextEntry field;
-	readonly SliderControl slider;
-	float shown;
-	float thumb;
-
-	public CircuitDoorAxis( Panel parent, CircuitDoorTool tool, bool vertical )
-	{
-		this.tool = tool;
-		this.vertical = vertical;
-		var line = parent.AddChild<Panel>( "door-line" );
-		CircuitSheetPhrase.Set( line.AddChild<Label>( "door-title" ), vertical ? "#circuit.door.height" : "#circuit.door.offset" );
-		Nudge( line, -0.125f );
-		field = line.AddChild<TextEntry>( "door-field" );
-		field.AddEventListener( "onsubmit", () => { Commit(); field.Blur(); } );
-		field.AddEventListener( "onblur", () => Commit() );
-		field.AddEventListener( "onescape", () => { field.Text = Value.ToString(); field.Blur(); } );
-		Nudge( line, 0.125f );
-		slider = parent.AddChild<SliderControl>( "door-slider" );
-		slider.ShowTextEntry = false;
-		slider.ShowRange = false;
-		slider.Min = -512f;
-		slider.Max = 512f;
-		slider.TickStep = 128f;
-		slider.Step = 0.125f;
-		Display();
-	}
-
-	float Value
-	{
-		get => vertical ? tool.Height : tool.Offset;
-		set
-		{
-			if ( vertical ) tool.Height = value;
-			else tool.Offset = value;
-		}
-	}
-
-	void Nudge( Panel line, float amount )
-	{
-		var button = line.AddChild<Label>( "door-step" );
-		button.Text = amount < 0 ? "−" : "+";
-		button.AddEventListener( "onclick", () => Value += amount );
-	}
-
-	void Commit()
-	{
-		if ( float.TryParse( field.Text, System.Globalization.NumberStyles.Float,
-			System.Globalization.CultureInfo.CurrentCulture, out var value ) && float.IsFinite( value ) ) Value = value;
-		field.Text = Value.ToString();
-		Display();
-	}
-
-	void Display()
-	{
-		shown = Value;
-		slider.Value = shown;
-		thumb = slider.Value;
-		if ( !field.HasFocus ) field.Text = shown.ToString();
-	}
-
-	public void Refresh()
-	{
-		if ( shown != Value ) Display();
-		else if ( slider.Value != thumb )
-		{
-			Value = (float)Math.Round( (double)slider.Value * 8 ) / 8f;
-			Display();
-		}
+		RefreshTimer();
+		if ( shown == tool.Hardware ) return;
+		shown = tool.Hardware;
+		models.DeleteChildren( true );
+		CircuitDistrictPicker.Add( models, () => tool.District, value => tool.District = value,
+			style => CircuitDoorMount.ModelFor( tool.Hardware, style )?.Name );
+		foreach ( var pair in rows ) pair.Value.SetClass( "selected", pair.Key == shown );
 	}
 }

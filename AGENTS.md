@@ -13,6 +13,12 @@ Use Docs/Plan.md and Docs/Rules.md. Keep Sandbox unchanged. Run tools/Check.ps1,
 
 Use one chat by default. When the user requests parallel work, coordinate exclusive paths and one editor owner. Report evidence and remaining blockers. Do not create schedules or automatically refill work.
 
+## Game integration boundary
+
+Whenever DarkRP or DarkRP Next comes up, expose or extend a reusable, documented Buildkit API and notify the DarkRP coordinator of the contract and validation needs. Keep every DarkRP-specific adapter, property rule, permission decision, map identifier, model mapping, UI and gameplay implementation in the DarkRP project. Buildkit must work independently in Sandbox with no DarkRP dependency. Do not import game code, register game-specific defaults or infer permission from a map hit.
+
+Test the public contract in Buildkit with generic fixtures, including refusals and ordinary Sandbox behavior. The consuming project owns its integration and live map checks. Report those results separately. A missing or denied permission on a claimed target must never fall through to a less restrictive path.
+
 ## Buildkit chat directory
 
 Use these existing chats when the user requests collaboration. A directory entry does not start work. Give each changed path to one owner, and keep one editor owner for all engine checks.

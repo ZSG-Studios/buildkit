@@ -1,0 +1,110 @@
+{
+  "RootObject": {
+    "__guid": "dd201ad4-c586-40c2-a8bb-449e60e828ec",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "keys_wm",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "1,1,1",
+    "Tags": "",
+    "Enabled": true,
+    "NetworkMode": 0,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 1,
+    "Components": [],
+    "Children": [
+      {
+        "__guid": "f6c22098-3b94-48b2-8c75-9d89e6e514eb",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "access_world_item",
+        "Position": "0.266,-0.9045,2.1243",
+        "Rotation": "0.04615201,-0.03518194,0.81991255,-0.56953967",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [
+          {
+            "__type": "Sandbox.ModelRenderer",
+            "__guid": "6631b9d6-a504-4249-968e-717899b9c1a0",
+            "__enabled": true,
+            "Model": "access/field/keys.vmdl",
+            "RenderType": "On",
+            "Tint": "1,1,1,1"
+          }
+        ],
+        "Children": [
+          {
+            "__guid": "573a9dd2-dd10-4816-8574-7ea7f0d6a124",
+            "__version": 2,
+            "Flags": 0,
+            "Name": "access_keys_fob",
+            "Position": "-2.52579,0,-0.32855",
+            "Rotation": "0,0.16504761,0,0.98628560",
+            "Scale": "1,1,1",
+            "Tags": "",
+            "Enabled": true,
+            "NetworkMode": 0,
+            "NetworkFlags": 0,
+            "NetworkOrphaned": 0,
+            "NetworkTransmit": false,
+            "OwnerTransfer": 1,
+            "Components": [
+              {
+                "__type": "Sandbox.ModelRenderer",
+                "__guid": "8bcb7d60-49ab-48d8-85fe-250a1b2e6b14",
+                "__enabled": true,
+                "Model": "access/field/keys_fob.vmdl",
+                "RenderType": "On",
+                "Tint": "1,1,1,1"
+              }
+            ],
+            "Children": []
+          },
+          {
+            "__guid": "045a1399-b57b-4834-a09b-169530ac450f",
+            "__version": 2,
+            "Flags": 0,
+            "Name": "access_keys_spare",
+            "Position": "-1.72821,0,-0.55725",
+            "Rotation": "0,0.01745241,0,0.99984770",
+            "Scale": "1,1,1",
+            "Tags": "",
+            "Enabled": true,
+            "NetworkMode": 0,
+            "NetworkFlags": 0,
+            "NetworkOrphaned": 0,
+            "NetworkTransmit": false,
+            "OwnerTransfer": 1,
+            "Components": [
+              {
+                "__type": "Sandbox.ModelRenderer",
+                "__guid": "d2bf3c8d-4e67-4188-87d7-f888cf442f83",
+                "__enabled": true,
+                "Model": "access/field/keys_spare.vmdl",
+                "RenderType": "On",
+                "Tint": "1,1,1,1"
+              }
+            ],
+            "Children": []
+          }
+        ]
+      }
+    ]
+  },
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "ResourceVersion": 2,
+  "__references": [],
+  "__version": 2
+}

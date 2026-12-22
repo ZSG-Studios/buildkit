@@ -62,32 +62,39 @@ public sealed class CircuitDoorInstaller
 		var caller = request?.Caller;
 		if ( !Networking.IsHost || caller is null || caller.Id == Guid.Empty )
 			return CircuitHostResult.Refuse( "circuit.refuse.unavailable" );
+		var seconds = request.UnlockSeconds;
+		if ( !CircuitDoorInstall.ValidSeconds( seconds ) ) return CircuitHostResult.Refuse( "circuit.refuse.door_fit" );
 		var root = request.Target;
-		if ( !root.IsValid() || root.IsDestroyed || root.Root != root || root.Tags.Has( "player" ) ||
-			!CircuitDoorInstall.Valid( request.Hardware, request.Height, request.Offset, request.Side ) ||
-			!CircuitDistrict.Valid( request.District ) || !CircuitDoorMount.Available( request.Hardware, request.District ) ||
-			CircuitLimits.IsPendingRoot( root ) || !CircuitDoorApi.Supported( root ) || !InReach( root, caller ) )
+		var peer = CircuitNativeDoor.Partner( root );
+		if ( peer is not null && (CircuitLimits.IsPendingRoot( peer ) || !InReach( peer, caller )) )
 			return CircuitHostResult.Refuse( "circuit.refuse.no_target" );
-		if ( !CircuitDoorApi.Allowed( root, caller, "install" ) || !CircuitBuildGuard.Allows( caller, root, false ) )
+		if ( !CircuitDoorApi.ValidRoot( root ) ||
+			!CircuitDoorInstall.Valid( request.Hardware ) || !CircuitDistrict.Valid( request.District ) ||
+			!CircuitDoorMount.Available( request.Hardware, request.District ) ||
+			CircuitLimits.IsPendingRoot( root ) || !CircuitDoorApi.CanInstall( root ) || !InReach( root, caller ) )
+			return CircuitHostResult.Refuse( "circuit.refuse.no_target" );
+		if ( !CircuitDoorApi.Allowed( root, caller, "install" ) || !CircuitBuildGuard.Allows( caller, root, false ) ||
+			(peer is not null && !CircuitBuildGuard.Allows( caller, peer, false )) )
 			return CircuitHostResult.Refuse( "circuit.refuse.not_yours" );
-		if ( CircuitDoorApi.Open( root ) || CircuitDoorApi.Locked( root ) )
+		var claimed = CircuitDoorApi.Hooks().Supported?.Invoke( root ) == true;
+		var native = CircuitNativeDoor.Has( root ) && !claimed;
+		var map = native && !root.GetComponent<Ownable>( true ).IsValid();
+		if ( native ? !CircuitNativeDoor.CanFit( root ) : CircuitDoorApi.Open( root ) || CircuitDoorApi.Locked( root ) )
 			return CircuitHostResult.Refuse( "circuit.refuse.door_busy" );
-		var attached = root.Components.Get<CircuitComponent>( FindMode.EverythingInSelf );
-		var device = attached as CircuitDoorDevice;
-		var fresh = !attached.IsValid();
-		if ( !fresh && (!device.IsValid() || !device.Active) ) return CircuitHostResult.Refuse( "circuit.refuse.no_target" );
-		if ( fresh )
-		{
-			var refusal = CircuitLimits.CheckSpawn( caller );
-			if ( refusal is not null ) return CircuitHostResult.Refuse( refusal );
-		}
-		else
-		{
-			if ( !CircuitLimits.Spawns().TryUse( caller.Id, Time.NowDouble, CircuitPolicy.Current().SpawnsPerSecond ) )
-				return CircuitHostResult.Refuse( "circuit.refuse.too_fast" );
-			if ( device.Hardware == request.Hardware && device.District == request.District && device.Height == request.Height &&
-				device.Offset == request.Offset && device.Side == request.Side ) return CircuitHostResult.Refuse( "circuit.refuse.door_same" );
-		}
+		// Authorization hooks can change the selected root. Never replace an
+		// attachment or accept a missing snap surface after those callbacks.
+		if ( !CircuitDoorApi.CanInstall( root ) || CircuitLimits.IsPendingRoot( root ) ||
+			CircuitDoorMount.Pose( root, request.Hardware ).Scale.x <= 0 )
+			return CircuitHostResult.Refuse( "circuit.refuse.door_fit" );
+		if ( native && (!CircuitDoorApi.Allowed( root, caller, "install" ) ||
+			CircuitDoorApi.Hooks().Supported?.Invoke( root ) == true || map == root.GetComponent<Ownable>( true ).IsValid() ||
+			!CircuitDoorApi.CanInstall( root )) )
+			return CircuitHostResult.Refuse( "circuit.refuse.not_yours" );
+		if ( CircuitNativeDoor.Partner( root ) != peer || (peer is not null &&
+			(!native || CircuitLimits.IsPendingRoot( peer ) || !InReach( peer, caller ) || !InReach( root, caller ))) )
+			return CircuitHostResult.Refuse( "circuit.refuse.door_fit" );
+		var refusal = CircuitLimits.CheckSpawn( caller );
+		if ( refusal is not null ) return CircuitHostResult.Refuse( refusal );
 
 		var parent = CircuitSystem.State().UndoTokens.Root( root.Scene );
 		var marker = new GameObject( parent, false, "circuit_hardware_undo" );
@@ -96,15 +103,27 @@ public sealed class CircuitDoorInstaller
 		var undo = marker.AddComponent<CircuitHardwareUndo>();
 		try
 		{
-			if ( fresh ) device = root.AddComponent<CircuitDoorDevice>( false );
-			undo.Remember( device, caller.Id, fresh );
-			device.Configure( request.Hardware, request.Height, request.Offset, request.Side, request.District );
-			if ( fresh ) device.Enabled = true;
+			var device = root.AddComponent<CircuitDoorDevice>( false );
+			device.PairedLeaf = peer;
+			if ( map ) device.MapInstaller = caller.Id;
+			undo.Remember( device, caller.Id );
+			device.Configure( request.Hardware, request.District, seconds );
+			device.Enabled = true;
 			if ( !CircuitSystem.State().Live.Contains( device ) )
 			{
 				undo.Restore();
 				marker.Destroy();
 				return CircuitHostResult.Refuse( "circuit.refuse.component_limit" );
+			}
+			if ( !claimed )
+			{
+				if ( !CircuitDoorAdapterHost.State().Arm( device, caller ) )
+				{
+					undo.Restore();
+					marker.Destroy();
+					return CircuitHostResult.Refuse( "circuit.refuse.door_busy" );
+				}
+				device.Report( true );
 			}
 			if ( root.Network.Active ) root.Network.Refresh( device );
 			marker.Enabled = true;
@@ -122,42 +141,18 @@ public sealed class CircuitDoorInstaller
 public sealed class CircuitHardwareUndo : Component
 {
 	static readonly Dictionary<GameObject, CircuitHardwareUndo> markers = new();
-	static readonly Dictionary<CircuitDoorDevice, CircuitHardwareUndo> latest = new();
-	CircuitDoorDevice device;
-	CircuitHardwareUndo previous;
-	Guid installer;
-	string hardware;
-	int district;
-	float height;
-	float offset;
-	int side;
-	bool created;
-
-	public void Remember( CircuitDoorDevice target, Guid caller, bool fresh )
-	{
-		device = target;
-		installer = caller;
-		created = fresh;
-		if ( fresh ) return;
-		hardware = target.Hardware;
-		district = target.District;
-		height = target.Height;
-		offset = target.Offset;
-		side = target.Side;
-		latest.TryGetValue( target, out previous );
-	}
-
+	CircuitDoorReceipt receipt;
+	public void Remember( CircuitDoorDevice target, Guid caller ) => receipt = new CircuitDoorReceipt( target, caller );
+	public void Restore() => receipt?.Restore();
 	protected override void OnEnabled()
 	{
 		base.OnEnabled();
 		markers[GameObject] = this;
-		latest[device] = this;
 	}
 
 	protected override void OnDestroy()
 	{
 		markers.Remove( GameObject );
-		if ( device is not null && latest.TryGetValue( device, out var top ) && top == this ) latest.Remove( device );
 		base.OnDestroy();
 	}
 
@@ -168,33 +163,124 @@ public sealed class CircuitHardwareUndo : Component
 		{
 			if ( marker is null || !markers.TryGetValue( marker, out var token ) ) continue;
 			markers.Remove( marker );
-			if ( token.IsValid() ) token.TryUndo();
+			if ( token.IsValid() ) token.receipt?.TryUndo();
 		}
 	}
 
-	void TryUndo()
+}
+
+// The installer can remove their map fitting even after the undo history expires.
+public sealed class CircuitDoorReceipt
+{
+	CircuitDoorDevice device;
+	Guid installer;
+	GameObject paired;
+	Sandbox.Mapping.Door leaf;
+	Sandbox.Mapping.Door other;
+
+	public CircuitDoorReceipt( CircuitDoorDevice target, Guid caller )
 	{
-		if ( !device.IsValid() || !latest.TryGetValue( device, out var top ) || top != this ) return;
+		device = target;
+		if ( target.MapInstaller != Guid.Empty ) target.RemoveFitting = Remove;
+		installer = caller;
+		paired = target.PairedLeaf;
+		var root = target.GameObject;
+		leaf = root.GetComponent<Sandbox.Mapping.Door>( true );
+		if ( paired.IsValid() ) other = paired.GetComponent<Sandbox.Mapping.Door>( true );
+	}
+
+	bool removing;
+
+	bool Aimed( Connection caller, GameObject hit, RemoverTool tool )
+	{
+		if ( !device.IsValid() || !device.Active || device.MapInstaller != caller.Id || !Same( device.GameObject ) ||
+			!hit.IsValid() || (hit != device.GameObject && hit != paired) || !tool.IsValid() || !tool.Active ||
+			CircuitDoorDevice.EquippedRemover( Player.FindForConnection( caller ) ) != tool ||
+			!CircuitNativeDoor.LocalMap( device.GameObject, caller ) || CircuitLimits.IsPendingRoot( device.GameObject ) ||
+			(paired is not null && CircuitLimits.IsPendingRoot( paired )) ) return false;
+		var point = tool.TraceSelect();
+		return point.IsValid() && !point.IsPlayer && CircuitDoorApi.Resolve( point.GameObject ) == hit &&
+			point.GameObject.Network.RootGameObject == hit &&
+			!hit.Tags.Has( "removable" ) && !hit.Tags.Has( "debris" ) &&
+			point.GameObject.GetBounds().Center.Distance( tool.Player.EyeTransform.Position ) <= 1024f;
+	}
+
+	void Remove( Connection caller, GameObject hit )
+	{
+		if ( removing || !Networking.IsHost || caller is null || caller.Id != installer ||
+			!CircuitNativeDoor.LivePlayer( caller ) || CircuitLimits.CheckEdit( caller ) is not null ) return;
+		removing = true;
+		try
+		{
+			var tool = CircuitDoorDevice.EquippedRemover( Player.FindForConnection( caller ) );
+			if ( !Aimed( caller, hit, tool ) ) return;
+			var scene = tool.Scene;
+			var action = new IToolActionEvents.ActionData { Tool = tool, Input = ToolInput.Primary, Player = caller };
+			scene.RunEvent<IToolActionEvents>( ( IToolActionEvents x ) => x.OnToolAction( action ) );
+			if ( action.Cancelled || !Aimed( caller, hit, tool ) ) return;
+			TryUndo();
+			if ( device.IsValid() && device.Active ) return;
+			var post = new IToolActionEvents.PostActionData { Tool = tool, Input = ToolInput.Primary, Player = caller };
+			scene.RunEvent<IToolActionEvents>( ( IToolActionEvents x ) => x.OnPostToolAction( post ) );
+		}
+		finally { removing = false; }
+	}
+
+	bool Same( GameObject root )
+	{
+		return device.IsValid() && root.IsValid() && !root.IsDestroyed && device.GameObject == root &&
+			root.GetComponent<CircuitDoorDevice>( true ) == device && device.PairedLeaf == paired &&
+			CircuitNativeDoor.Partner( root ) == paired && root.GetComponent<Sandbox.Mapping.Door>( true ) == leaf &&
+			(leaf is null || leaf.IsValid()) && (paired is null || (paired.IsValid() && other.IsValid() &&
+				paired.GetComponent<Sandbox.Mapping.Door>( true ) == other));
+	}
+
+	bool ReleaseAutomatic( GameObject root, Connection caller )
+	{
+		if ( !Same( root ) || !device.AutomaticLock || caller is null ||
+			CircuitDoorApi.Hooks().Supported?.Invoke( root ) == true || CircuitDoorApi.Open( root ) ||
+			!CircuitDoorApi.Locked( root ) || !CircuitDoorApi.Allowed( root, caller, "unlock" ) ||
+			!Same( root ) || !device.AutomaticLock ) return false;
+		return CircuitDoorApi.Act( root, caller, "unlock" );
+	}
+
+	public void TryUndo()
+	{
+		if ( !device.IsValid() ) return;
 		var root = device.GameObject;
 		var caller = Connection.Find( installer );
-		if ( caller is null || !root.IsValid() || root.IsDestroyed || root.GetComponent<CircuitDoorDevice>( true ) != device ||
-			!CircuitDoorApi.Allowed( root, caller, "install" ) || CircuitDoorApi.Open( root ) || CircuitDoorApi.Locked( root ) ) return;
-		if ( !CircuitBuildGuard.Allows( caller, root, false ) || (created && !CircuitDoorApi.Detach( root )) ) return;
-		latest.Remove( device );
-		if ( previous.IsValid() ) latest[device] = previous;
-		Restore();
+		if ( caller is null || !Same( root ) ) return;
+		var locked = CircuitDoorApi.Locked( root );
+		if ( locked && !device.AutomaticLock ) return;
+		if ( !CircuitDoorApi.Allowed( root, caller, locked ? "unlock" : "install" ) ||
+			!CircuitBuildGuard.Allows( caller, root, false ) || (paired is not null &&
+			(!paired.IsValid() || !CircuitBuildGuard.Allows( caller, paired, false ))) || !Same( root ) ) return;
+		if ( locked && !ReleaseAutomatic( root, caller ) ) return;
+		var detached = false;
+		try
+		{
+			if ( !Same( root ) || !CircuitDoorApi.Allowed( root, caller, "install" ) ||
+				CircuitDoorApi.Locked( root ) || (CircuitDoorApi.Open( root ) && (!CircuitNativeDoor.CanFit( root ) ||
+				CircuitDoorApi.Hooks().Supported?.Invoke( root ) == true)) || !Same( root ) ||
+				!CircuitDoorApi.Detach( root ) ) return;
+			detached = true;
+			Restore();
+		}
+		finally
+		{
+			if ( locked && !detached && Same( root ) ) CircuitDoorAdapterHost.State().Arm( device, caller );
+		}
 	}
 
 	public void Restore()
 	{
 		if ( !device.IsValid() ) return;
 		var root = device.GameObject;
-		if ( created )
-		{
-			device.Enabled = false;
-			device.Destroy();
-		}
-		else device.Configure( hardware, height, offset, side, district );
+		// Installation rollback can run after the lock was applied but before network refresh completed.
+		if ( device.AutomaticLock && ReleaseAutomatic( root, Connection.Find( installer ) ) && leaf is null )
+			CircuitDoorApi.Detach( root );
+		device.Enabled = false;
+		device.Destroy();
 		if ( root.IsValid() && !root.IsDestroyed && root.Network.Active ) root.Network.Refresh();
 	}
 }

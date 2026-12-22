@@ -34,6 +34,7 @@ public static class CircuitDoorApiTests
 		GameObject prop = null;
 		GameObject block = null;
 		GameObject obstacle = null;
+		var stock = new List<GameObject>();
 		try
 		{
 			map = new GameObject( true, "circuit_test_map_door" );
@@ -46,6 +47,7 @@ public static class CircuitDoorApiTests
 			hooks.Allowed = game.Allowed;
 			hooks.Act = game.Act;
 			check.True( CircuitDoorApi.Supported( map ) && CircuitDoorApi.Allowed( map, caller, "install" ), "map admission" );
+			check.True( CircuitDoorApi.CanInstall( map ), "bare world leaf is recognized through the complete game adapter" );
 			check.True( !CircuitDoorApi.Act( map, caller, "install" ) && !CircuitDoorApi.Act( map, null, "open" ) &&
 				!CircuitDoorApi.Act( map, caller, "Open" ), "only known physical requests with an actor" );
 			foreach ( var action in new[] { "install", "use", "open", "close", "push", "pull", "lock", "unlock" } )
@@ -75,7 +77,55 @@ public static class CircuitDoorApiTests
 			prop.Enabled = true;
 			check.True( !CircuitDoorApi.Act( prop, caller, "push" ), "unowned prop refuses" );
 			Ownable.Set( prop, caller );
-			CheckSwing( check, prop, caller );
+			check.True( !CircuitDoorApi.CanInstall( prop ) && !CircuitDoorApi.Act( prop, caller, "push" ),
+				"an owned frozen cube is still not a stock door" );
+			foreach ( var path in new[]
+			{
+				"models/sbox/doors/door_a/door_a.vmdl", "models/sbox/doors/door_b/door_b.vmdl",
+				"models/sbox/doors/door_b/door_b2.vmdl", "models/sbox/doors/door_metal_a/door_metal_a.vmdl",
+				"models/sbox/doors/door_metal_b/door_metal_b.vmdl"
+			} )
+			{
+				var model = Model.Load( path );
+				if ( model is null || model.IsError ) return "missing stock Sandbox door " + path;
+				var leaf = new GameObject( false, "circuit_test_stock_door" );
+				leaf.WorldPosition = new Vector3( 3400f + stock.Count * 256f, 2048, 8300 );
+				stock.Add( leaf );
+				var leafProp = leaf.AddComponent<Prop>();
+				leafProp.IsStatic = true;
+				leafProp.Model = model;
+				Ownable.Set( leaf, caller );
+				leaf.Enabled = true;
+				check.True( CircuitDoorApi.CanInstall( leaf ) && CircuitDoorApi.Allowed( leaf, caller, "install" ), path + " accepts the owned frozen leaf" );
+			}
+			var moving = new GameObject( false, "circuit_test_moving_door" );
+			stock.Add( moving );
+			moving.WorldPosition = new Vector3( 5400, 2048, 8300 );
+			var movingProp = moving.AddComponent<Prop>();
+			var swingRoot = stock[0];
+			var swingModel = swingRoot.GetComponent<Prop>().Model;
+			movingProp.Model = swingModel;
+			movingProp.IsStatic = false;
+			Ownable.Set( moving, caller );
+			moving.Enabled = true;
+			var propBody = moving.GetComponent<Rigidbody>( true );
+			if ( !propBody.IsValid() ) propBody = moving.AddComponent<Rigidbody>();
+			propBody.MotionEnabled = true;
+			check.True( !CircuitDoorApi.Allowed( moving, caller, "install" ), "moving stock leaf cannot install" );
+
+			if ( CircuitDoorApi.Body( swingRoot ) != swingModel || !CircuitSystem.CanQueryFor( caller.Id ) )
+				return "stock leaf swing fixture lacks the original frozen model or query budget";
+			var swing = CircuitDoorMotionHost.Swing( swingRoot, caller, 1 );
+			if ( swing is null ) return "stock leaf swing fixture could not establish its clear endpoint";
+			obstacle = new GameObject( false, "circuit_test_swing_obstacle" );
+			obstacle.WorldPosition = swing.Pose.PointToWorld( swingModel.Bounds.Center );
+			obstacle.AddComponent<BoxCollider>().Scale = Vector3.One * 6f;
+			obstacle.Enabled = true;
+			var before = swingRoot.WorldPosition;
+			check.True( !CircuitDoorApi.Act( swingRoot, caller, "push" ) && !CircuitDoorApi.Open( swingRoot ), "occupied stock swing refused" );
+			check.Near( before, swingRoot.WorldPosition, 0.001f, "blocked swing makes no partial move" );
+			obstacle.Enabled = false;
+			CheckSwing( check, swingRoot, caller );
 
 			block = new GameObject( false, "circuit_test_swing_builder" );
 			block.WorldPosition = new Vector3( 2200, 2048, 8300 );
@@ -89,16 +139,9 @@ public static class CircuitDoorApiTests
 			rigid.MotionEnabled = false;
 			block.Enabled = true;
 			Ownable.Set( block, caller );
-			obstacle = new GameObject( false, "circuit_test_swing_obstacle" );
-			obstacle.WorldPosition = block.WorldTransform.PointToWorld( piece.Renderer.Model.Bounds.Center ) + new Vector3( -16, -8, 0 );
-			obstacle.AddComponent<BoxCollider>().Scale = Vector3.One * 6f;
-			obstacle.Enabled = true;
-			var before = block.WorldPosition;
-			check.True( !CircuitDoorApi.Act( block, caller, "push" ) && !CircuitDoorApi.Open( block ), "occupied swing refused" );
-			check.Near( before, block.WorldPosition, 0.001f, "no partial move" );
-			obstacle.Enabled = false;
-			CheckSwing( check, block, caller );
-			check.True( !rigid.MotionEnabled && piece.Collider.Enabled, "frozen body and collider preserved" );
+			check.True( !CircuitDoorApi.CanInstall( block ) && !CircuitDoorApi.Act( block, caller, "push" ),
+				"owned frozen blockout cannot become a hinged door" );
+			check.True( !rigid.MotionEnabled && piece.Collider.Enabled, "rejection preserves the frozen blockout collider" );
 		}
 		finally
 		{
@@ -107,6 +150,8 @@ public static class CircuitDoorApiTests
 			hooks.Open = null;
 			hooks.Locked = null;
 			hooks.Act = null;
+			foreach ( var leaf in stock )
+				if ( leaf.IsValid() ) leaf.Destroy();
 			if ( obstacle.IsValid() ) obstacle.Destroy();
 			if ( block.IsValid() ) block.Destroy();
 			if ( prop.IsValid() ) prop.Destroy();

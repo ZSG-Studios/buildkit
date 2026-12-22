@@ -14,19 +14,23 @@ Open **Q → Circuit** and select a device or gate directly. Its settings appear
 Use **Wire** to connect ports, edit wires and watch live values. Use **Door** to fit hardware or turn an owned barrier into a **Fading Door**. Use **Expression Chip** for programmable logic.
 
 ## Tools
-In the default catalog, search **component** to list the 22 device families or **gate** to list all 66 gates. You can also search by name, such as **Delay** or **XOR**. Search **inspect** or **pin** to find **Wire**.
+In the default catalog, search **component** to list the 23 device families or **gate** to list all 67 gates. You can also search by name, such as **Delay** or **XOR**. Search **inspect** or **pin** to find **Wire**.
 
 Games can [limit available parts](Docs/Architecture.md#game-specific-catalog-restrictions). When loading a build, the host disables excluded Circuit devices and keeps their saved settings.
 
 ### Door
 
-Freeze a prop or Build Tool blockout you own and leave room for the swing. Choose **Door**, select hardware and aim at the panel. Adjust height and offset, right-click to switch sides, or reload to reset the mount. Left-click to install. Close and unlock the door before replacing hardware or undoing an installation.
+Choose a **bare door**. In Sandbox, spawn and freeze one of the five stock door leaves you own. Any player can fit a bare, unlocked Sandbox map door while it is fully open or closed. For double doors linked to each other by the map, fit one leaf and use Keys on either leaf to lock or unlock both. Nearby doors stay independent. The first fitting puts matching handles on both sides. Everyone can use an unlocked door. Only the installer can configure, wire or remove the fitting, which comes off when they disconnect. A static map decoration has no door mechanism. Games control which of their own doors can be fitted. A frame, loose handle or ordinary prop cannot take a lock. Use **Fading Door** for a prop or Build Tool blockout.
 
-- **Bare** uses no handle. Press Use to push, crouch and press Use to pull, or press Use again to close.
-- **Handle** opens and closes an unlocked door.
-- **Key lock** uses the host’s ownership and permission checks. Crouch and press Use to toggle the lock.
-- **Keypad** accepts four to six digits. Press Use on the numbered keys and SET to configure it, then enter the PIN and press OK. Changing the hardware clears the PIN.
-- **Smart lock** uses the host game's Use action and supports lock controls through Wire.
+Choose **Door**, select a lock and aim at the door. The lock and handle share a compact faceplate on the opening edge. The lever points inward. **Model** changes the finish of the hardware, leaving the door itself intact. Left-click to install. In Sandbox all three fittings lock the door immediately if closed, or when it next closes if fitted open. Undo releases the automatic lock. If you locked the door separately with Keys or Wire, unlock it before undoing the fitting. On a Sandbox map door, the installer can aim **Remover** at the door to take off the fitting. The map door stays in place. On a spawned prop door, use Undo to keep the panel because Remover deletes the prop.
+
+- **Key lock** checks ownership and permissions. Crouch and press Use to toggle the lock.
+- **Keypad** accepts four to six digits. Press Use on the numbered keys, then SET to configure it while locked. Moving across the gaps between keys keeps the entry. Looking away or waiting 20 seconds clears the unfinished entry. Enter the PIN and press OK to unlock.
+- **Smart lock** lets the installer or owner press Use on the reader above the lever to unlock. Crouch and use the lever to toggle the lock manually.
+
+**Opening a door.** Smart and Keypad access unlocks the door without moving it. Press Use on the lever to open it. In Sandbox, set **Unlock time (seconds)** from 1 to 60 before fitting the lock. If nobody opens the door, it locks again after that time (5 seconds by default). Once opened, it locks again when closed. The timer never closes the door. If you lock an open door with Keys or Wire, you can still shut it. The lock engages once both leaves are fully closed. Unlocking before then cancels the request. Games that manage their own doors control their own lock timing.
+
+**Quick entry.** On a configured keypad, press **Use** on **OK** with no digits entered. This works on both the standalone keypad and the door fitting. On a locked keypad door, use the lever once for quick entry and again to open. The owner can grant another player **Keypad** access in **Utilities → Safeguard → Sharing**. The other player never receives the code. Axis lock and collision permissions do not grant entry. Explicitly unlocking the door with Keys or Wire leaves it unlocked. A separate lock applied with Keys or Wire blocks PIN and quick entry until explicitly unlocked. Game permissions still apply.
 
 Connect **Open**, **Close**, **Lock** or **Unlock** to an authorized source. Read **IsOpen**, **Locked** and **Denied** to display the result. A blocked swing leaves the door in place. Games authorize their own map doors through the [door adapter](Docs/Architecture.md#door-adapter).
 
@@ -36,7 +40,7 @@ On a Fading Door, choose **Hold** to keep the passage open while either button i
 
 ### Choose a district
 
-Before placing a device, gate or chip, open **Model** and choose **Industrial**, **Residential**, **Commercial** or **Underground**. Check the housing in the preview. The district leaves the ports unchanged. Editing an installed device or uploading a program to an existing chip keeps its housing. Door hardware also has a **Model** choice. Bare doors and Fading Doors keep the original barrier.
+Before placing a device, gate or chip, open **Model** and choose **Industrial**, **Residential**, **Commercial** or **Underground**. Check the housing in the preview. The district leaves the ports unchanged. Editing an installed device or uploading a program to an existing chip keeps its housing. Door hardware also has a **Model** choice. The lock and handle share one finish. Fading Doors keep the original barrier.
 
 ### Wire (`circuit_wire`)
 Choose a colour in **Wire**. Click an output and a compatible input to connect them directly. Either end can come first. On a part with a single clear choice you can click the body. Aim at a specific port when there is more than one compatible destination.
@@ -123,8 +127,8 @@ To build your first circuit, place **Button** and **Light**. Select **Wire** and
 
 | Group | Devices |
 | --- | --- |
-| Controls | Button, Keypad, Numpad, Seat Controller, Constant |
-| Media | Camera, Screen, Light, Speaker |
+| Controls | Button, Keypad, Numpad, Seat Controller, Constant, Microphone |
+| Media | Camera, Screen, Light, Speaker (Sound or Voice) |
 | Sensors | Motion Sensor, Range Sensor, Target Finder |
 | Physics | Force Beam, Vector Thruster, Hoverball, Hydraulic Controller, Adjustable Weight, Weld Latch, Servo, Magnet |
 | Connections | Radio, Data Connector |
@@ -135,7 +139,7 @@ To build your first circuit, place **Button** and **Light**. Select **Wire** and
 
 Motion Sensor reports position, rotation and velocity simultaneously. Numpad has Listen and Send modes. Data Connector has Plug and Socket modes. Light can illuminate a room or act as a status indicator.
 
-For **Speaker**, choose one of ten sounds under **Sound**, such as **Vehicle horn** or **Engine stop**. Use the speaker icon to audition the selection locally for up to three seconds. Click again to stop. Wire **Play** to start the sound when the signal turns on and stop it when the signal turns off. Enable **Loop** to repeat while powered. Wired **Volume** and **Pitch** override the settings. A wired volume of zero is silent.
+Choose **Speaker → Sound** for a preset or **Speaker → Voice** for a recorded message. Existing speakers stay in Sound mode with their settings and wiring. If you switch modes on a connected speaker, review which wires will be removed before confirming. In Sound mode, choose one of ten sounds, such as **Vehicle horn** or **Engine stop**. Use the speaker icon to audition the selection locally for up to three seconds. Click again to stop. Wire **Play** to start the sound when the signal turns on and stop it when the signal turns off. Enable **Loop** to repeat while powered. Wired **Volume** and **Pitch** override the settings. A wired volume of zero is silent.
 
 On **Light**, a Circuit wire connected to **Level** takes priority over a Sandbox signal on the same input. Disconnect all Circuit wires from **Level** to use the Sandbox signal. A connected zero shows the low end of the gradient. **Color** overrides the gradient, including black. **On** controls room lighting when **Cast Light** is enabled.
 
@@ -147,6 +151,18 @@ The face of a component is the side facing away from the surface it was placed o
 2. Choose **Circuit → Controls → Keypad**. Place it, enter four to six digits with **Use** and press **SET**. Connect **Grant** on the Keypad to **Open** on the barrier with **Wire**. Enter the PIN and press **OK** to test it.
 3. Timed activation opens the passage for the configured delay. Hold keeps the passage open while powered, including when power returns before an obstruction clears. Toggle changes state on each rising edge. Close takes priority in every mode. After Close, release Open and activate it again to reopen. The prop waits for the opening to clear before becoming solid again.
 4. Undo the Fading Door action to remove the behaviour and keep the original prop. Undo any later wiring actions first.
+
+### Use voice commands and recorded messages
+
+**Microphone requires game support.** A Workshop subscription gives you the parts and Wire controls. Recording, voice playback and spoken commands require the game to include [Circuit’s voice adapter](Docs/Architecture.md#voice-integration) on every participating client. Stock Sandbox cannot load this code from an addon. If you see “Voice unavailable,” the request stops without recording.
+
+In a supported game, connect **Microphone** to **Speaker → Voice** for playback or the **Voice Command** gate for spoken controls.
+
+- **Voice command** — Set **Voice commands** to up to eight comma-separated phrases, for example `lights on, lights off`. Use up to 32 characters per phrase. Wire its **Source** to **Mic** on a Voice Command gate. Wire a Constant with one of those phrases into **Phrase** and hold **Enable** high. Request **Listen** and approve it locally. Say the phrase to pulse **Matched**. Try a Light first. Speech can be misheard, so keep permissions and lock checks separate.
+- **Recorded message** — Choose **Speaker → Voice** and connect the Microphone’s **Source** to the Speaker’s **Source**. Request **Record** and approve it locally. Hold push-to-talk and speak during the recording window of just under five seconds. Other players may hear normal voice chat while you record. The host receives the clip and holds it in memory for up to 60 seconds. Wait for **Ready**, then pulse **Play** and approve playback. Only you hear the replay from your speaker. Use **Stop** to end playback and **Clear** on the Microphone to discard the recording.
+- **Expression** — Open the **Voice Controls** sample. Use `Mic:voiceMatched()` to check a match, `Mic:voiceCommand()` for the command number or `Mic:voiceMatched(2)` for the second phrase. These calls expose matches only. They cannot listen to the microphone or read recordings.
+
+Command listening uses the configured list without keeping a transcript. Recording is a separate action. A Wire signal can request access, but only the player at the microphone can approve it.
 
 ### Aim a new Camera
 
@@ -167,7 +183,7 @@ To watch a feed on a Video Screen, you must own both devices. The picture appear
 Wall-mounted Video Screens render up to two feeds locally, with at most one capture per update. One nearby screen can use 768 × 432 at up to 24 frames per second. Distant and secondary screens use 320 × 180 at up to 10 frames per second. Actual rates depend on your frame rate. The host sends the feed identity and camera pose. The video stays on your machine.
 
 ## What parts look like
-The 66 gates share a housing with an operation symbol. Screen modes share one housing, as do both Numpad modes. A Fading Door keeps the selected prop. Use the placement preview to check the face and orientation before installing a part.
+The 67 gates share a housing with an operation symbol. Screen modes share one housing, as do both Numpad modes. A Fading Door keeps the selected prop. Use the placement preview to check the face and orientation before installing a part.
 
 - **Keypad** — Aim directly at each key and press **Use**. Enter four to six digits and press **SET** to configure your own pad. Enter the PIN and press **OK** to try it. Press **RESET** twice to clear your own PIN. The face masks your digits and leaves you in control of the player.
 - **Sensors and physics** — Use the placement preview to check which way a sensor or thruster will face.

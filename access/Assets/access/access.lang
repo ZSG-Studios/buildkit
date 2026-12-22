@@ -1,5 +1,8 @@
 {
   "@prefix": "access",
+  "weapon.keys.name": { "en": "Keys" },
+  "weapon.keys.description": { "en": "Aim at a door. Press primary to lock or secondary to unlock." },
+  "access.locked": { "en": "Door locked" },
   "weapon.lockpick.name": { "en": "Lockpick" },
   "weapon.lockpick.description": { "en": "Hold primary on a mechanical lock. Release to cancel." },
   "weapon.hackpad.name": { "en": "Hackpad" },

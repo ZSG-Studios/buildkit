@@ -140,10 +140,10 @@ function Get-UniqueChild($node,$name) {
 function Read-Asset($name) {
     Get-Content -LiteralPath "$Assets/weapons/$name" -Raw | ConvertFrom-Json -Depth 100
 }
-foreach($name in 'lockpick','hackpad','tablet') {
+foreach($name in 'lockpick','hackpad','tablet','keys') {
     $sent = Read-Asset "$name.sent"
     $weapon = (Read-Asset "$name.prefab").RootObject
-    $type = if ($name -eq 'hackpad') {'AccessHackpadWeapon'} elseif ($name -eq 'tablet') {'AccessTabletWeapon'} else {'AccessLockpickWeapon'}
+    $type = if ($name -eq 'hackpad') {'AccessHackpadWeapon'} elseif ($name -eq 'tablet') {'AccessTabletWeapon'} elseif ($name -eq 'keys') {'AccessKeysWeapon'} else {'AccessLockpickWeapon'}
     $entry = @($weapon.Components | Where-Object __type -CEQ $type)
     if ($entry.Count -ne 1 -or !$entry[0].__enabled -or $sent.Prefab -cne "access/weapons/$name.prefab" -or
         $entry[0].ViewModelPrefab.prefab -cne "access/weapons/${name}_vm.prefab" -or
@@ -165,6 +165,14 @@ foreach($name in 'lockpick','hackpad','tablet') {
         foreach ($strip in 'access_track','access_charge','access_scan') {
             $render = (Get-UniqueChild $item $strip).Components[0]
             if ($render.__type -cne 'Sandbox.ModelRenderer' -or !$render.RenderOptions.OverlayLayer) {throw "Bad $strip renderer"}
+        }
+    }
+    if ($name -eq 'keys') {
+        foreach ($parent in $item,(Get-UniqueChild $world 'access_world_item'),(Get-UniqueChild $weapon 'keys_dropped')) {
+            $tag = Get-UniqueChild $parent 'access_keys_fob'
+            $spare = Get-UniqueChild $parent 'access_keys_spare'
+            if ($tag.Position -eq $spare.Position -or $tag.Components[0].Model -cne 'access/field/keys_fob.vmdl' -or
+                $spare.Components[0].Model -cne 'access/field/keys_spare.vmdl') {throw 'Bad hanging key attachment'}
         }
     }
     "PASS $name registration, world and viewmodel bindings"

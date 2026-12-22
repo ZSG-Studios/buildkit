@@ -5,14 +5,18 @@ public static class CircuitDoorExtension
 	public static Component Resolve( GameObject hit )
 	{
 		if ( !hit.IsValid() || hit.IsDestroyed || !hit.Active || hit.Tags.Has( "player" ) ) return null;
-		var door = hit.GetComponentInParent<CircuitDoorDevice>( true );
-		if ( !door.IsValid() || !door.Active || door.CatalogId != "control.door" ) return null;
-		var root = door.GameObject;
-		return CircuitDoorApi.ValidRoot( root ) && hit.Root == root ? door : null;
+		var root = CircuitDoorApi.Resolve( hit );
+		if ( !root.IsValid() ) return null;
+		var door = root.GetComponent<CircuitDoorDevice>( true );
+		if ( !door.IsValid() ) return null;
+		// Keep an inactive or invalid fitting from becoming a bare native lock.
+		if ( CircuitNativeDoor.Has( root ) ) return door;
+		return door.Active && door.CatalogId == "control.door" ? door : null;
 	}
 
 	static bool Matches( CircuitDoorDevice door, bool electronic ) =>
-		door.IsValid() && (electronic ? door.Hardware == "smart" || door.Hardware == "keypad" : door.Hardware == "key");
+		door.IsValid() && door.Active && door.CatalogId == "control.door" &&
+		(electronic ? door.Hardware == "smart" || door.Hardware == "keypad" : door.Hardware == "key");
 
 	/// <summary>The consumer compares this alongside the exact device identity across the hold.</summary>
 	public static string Stamp( GameObject root )
@@ -26,7 +30,17 @@ public static class CircuitDoorExtension
 			var claimed = CircuitDoorApi.Hooks().Supported?.Invoke( root ) == true;
 			if ( !door.IsValid() || Resolve( root ) != door ) return null;
 			var motion = root.GetComponent<CircuitDoorMotion>( true );
-			return door.Hardware + ":" + (motion.IsValid() ? motion.Id : Guid.Empty).ToString( "N" ) +
+			var native = root.GetComponent<Sandbox.Mapping.Door>( true );
+			var pairStamp = "";
+			if ( native.IsValid() && !claimed )
+			{
+				if ( CircuitNativeDoor.Fitting( root ) != door || !CircuitNativeDoor.CheckLinks( root ) ) return null;
+				var peer = CircuitNativeDoor.Partner( root );
+				if ( peer.IsValid() ) pairStamp = ":pair:" + peer.Id.ToString( "N" ) + ":" +
+					peer.GetComponent<Sandbox.Mapping.Door>( true ).Id.ToString( "N" );
+			}
+			return door.Hardware + pairStamp + ":" + (motion.IsValid() ? motion.Id : Guid.Empty).ToString( "N" ) +
+				(native.IsValid() ? ":leaf:" + native.Id.ToString( "N" ) : "") +
 				(claimed ? ":game" : ":local");
 		}
 		catch { return null; }
@@ -52,6 +66,15 @@ public static class CircuitDoorExtension
 	public static bool Unlock( GameObject root, GameObject actor, bool electronic ) =>
 		Check( root, actor, electronic, true );
 
+	// Keep the same authority across callbacks. Only an unclaimed native map
+	// leaf verified by the host adapter may have no owner.
+	static bool Authorized( CircuitDoorDevice door, Connection caller, Connection owner )
+	{
+		if ( !door.IsValid() || door.Owner != owner ) return false;
+		if ( owner is not null ) return owner == caller;
+		return CircuitNativeDoor.Has( door.GameObject ) && CircuitNativeDoor.LocalMap( door.GameObject, caller );
+	}
+
 	static bool Check( GameObject root, GameObject actor, bool electronic, bool commit )
 	{
 		if ( !Networking.IsHost || !actor.IsValid() || actor.IsDestroyed || !actor.Active ||
@@ -62,7 +85,9 @@ public static class CircuitDoorExtension
 		var caller = player.Network.Owner;
 		var door = Resolve( root ) as CircuitDoorDevice;
 		if ( caller is null || caller.Id == Guid.Empty || Player.FindForConnection( caller ) != player ||
-			!Matches( door, electronic ) || door.Owner != caller || !OwnableExtensions.HasAccess( root, caller ) ) return false;
+			!Matches( door, electronic ) || !OwnableExtensions.HasAccess( root, caller ) ) return false;
+		var owner = door.Owner;
+		if ( !Authorized( door, caller, owner ) ) return false;
 		var kind = door.Hardware;
 		var stamp = Stamp( root );
 		if ( stamp is null ) return false;
@@ -70,12 +95,12 @@ public static class CircuitDoorExtension
 		{
 			if ( !Locked( root, electronic ) || !CircuitDoorApi.Allowed( root, caller, "unlock" ) ||
 				Stamp( root ) != stamp ||
-				!door.IsValid() || Resolve( root ) != door || door.Hardware != kind || door.Owner != caller ||
+				!Authorized( door, caller, owner ) || Resolve( root ) != door || door.Hardware != kind ||
 				!player.IsValid() || !player.Active || player.Network.Owner != caller || root.IsProxy ) return false;
 			if ( !commit ) return true;
 			if ( !CircuitDoorApi.Act( root, caller, "unlock" ) || !CircuitDoorApi.Supported( root ) ||
 				CircuitDoorApi.Locked( root ) || !door.IsValid() || Resolve( root ) != door ||
-				door.Hardware != kind || door.Owner != caller ) return false;
+				door.Hardware != kind || !Authorized( door, caller, owner ) ) return false;
 			door.Report( true );
 			return true;
 		}

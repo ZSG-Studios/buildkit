@@ -12,7 +12,7 @@ public sealed class AccessMapPolicy
 /// <summary>Native map leaves only. A trace can hit a child collider under a shared map root.</summary>
 public static class AccessMappedDoor
 {
-	public static GameObject Resolve( GameObject hit )
+	public static GameObject Resolve( GameObject hit, bool fitted = false )
 	{
 		if ( !hit.IsValid() || hit.Scene != Game.ActiveScene || !hit.Active ) return null;
 		GameObject leaf = null;
@@ -22,18 +22,20 @@ public static class AccessMappedDoor
 			if ( !go.GetComponent<Sandbox.Mapping.Door>( true ).IsValid() ) continue;
 			foreach ( var door in go.Components.GetAll<Sandbox.Mapping.Door>( FindMode.EverythingInSelf ) )
 			{
-				if ( leaf.IsValid() || !door.Active || !door.IsUsable || door.LinkedDoor is not null ) return null;
+				if ( leaf.IsValid() || !door.Active || !door.IsUsable || (door.LinkedDoor is not null && (!fitted || !door.LinkedDoor.IsValid() ||
+					door.LinkedDoor == door || door.LinkedDoor.LinkedDoor != door || !door.LinkedDoor.Active || !door.LinkedDoor.IsUsable)) ) return null;
 				leaf = go;
 			}
 		}
 		return leaf;
 	}
 
-	public static bool Locked( GameObject root )
+	public static bool Locked( GameObject root, bool fitted = false )
 	{
-		if ( !root.IsValid() || Resolve( root ) != root ) return false;
+		if ( !root.IsValid() || Resolve( root, fitted ) != root ) return false;
 		var door = root.GetComponent<Sandbox.Mapping.Door>();
-		return door.IsValid() && door.IsLocked && door.State == Sandbox.Mapping.Door.DoorState.Closed;
+		return door.IsValid() && door.IsLocked && door.State == Sandbox.Mapping.Door.DoorState.Closed &&
+			(door.LinkedDoor is null || (door.LinkedDoor.IsLocked && door.LinkedDoor.State == Sandbox.Mapping.Door.DoorState.Closed));
 	}
 
 	static bool Eligible( GameObject root, GameObject actor, Connection caller )

@@ -4,7 +4,7 @@
 
 Enable one edition per session. Install the same edition on all peers.
 
-Open **Utilities → Safeguard → Sharing** to choose another player. Aim at an owned, unpaid prop and refresh the selection. Grant axis locks or collision changes for that prop, or trust the player across eligible builds. Revoke each permission separately or clear both scopes with **Revoke all**. Admins can edit grant limits, ghosting, damage, movement and pickup rules in **Utilities → Safeguard → Server**. Review the slow-frame action before selecting Remove, which can destroy builds.
+Open **Utilities → Safeguard → Sharing** to choose another player. Aim at an owned, unpaid prop and refresh the selection. Choose **Axis locks**, **Collisions** or **Keypad** for that prop, or trust the player across eligible builds. Keypad starts off and lets a guest use automatic code entry on compatible devices. To end access, revoke Keypad in every scope where you granted it. Revoke each permission separately or clear both scopes with **Revoke all**. Admins can edit grant limits, ghosting, damage, movement and pickup rules in **Utilities → Safeguard → Server**. Review the slow-frame action before selecting Remove, which can destroy builds.
 
 Your game may provide its own controls and hide either section. If neither section is available to you, Safeguard disappears from Utilities. Existing grants still expire normally, and physics protections continue to run. Game authors can [configure the available sections](Api.md#game-specific-utilities).
 
@@ -60,7 +60,7 @@ The Sandbox collision spam guard needs a host adapter that calls `SafeguardPropS
 
 ### Buildkit Play
 
-Play observes both listeners before it calls `BuildkitSafeguardBridge.Install()`. This bridge belongs to Play. The four building addons can load independently. A host using the bridge still checks stock ownership and tool permissions. The bridge can veto an edit or duplication of a tracked root. It preserves the existing behavior for untracked objects and refuses stale registrations.
+Play binds `BuildkitSafeguardBridge.Install()` to each scene's current host, including maps without a test meter. This bridge belongs to Play. The four building addons can load independently. A host using the bridge still checks stock ownership and tool permissions. The bridge can veto an edit or duplication of a tracked root. It preserves the existing behavior for untracked objects and refuses stale registrations.
 
 Run the following checks from the main checkout with the saved Play editor idle. The first command checks the compiled policy outside Play. The two Play suites cover Safeguard itself and its interaction with the installed tools.
 
@@ -92,11 +92,11 @@ guard.Trust( caller, recipient, SafeguardAction.AxisLocks, true );
 guard.RevokeAll( caller );
 ```
 
-Set Seconds (1–86400, default 300) and Limit (0–64 recipients per table, default 8) on the host. Renewals replace the deadline. Both permissions share a recipient slot. A zero limit clears entries on refresh. MarkPaid removes root grants, prevents delegation, and denies delete and duplicate even to the owner. Owner returns the current connection or null.
+Set Seconds (1–86400, default 300) and Limit (0–64 recipients per table, default 8) on the host. Renewals replace the deadline. All three permissions share a recipient slot and expire independently. A zero limit clears entries on refresh. MarkPaid removes root grants, prevents delegation, and denies delete and duplicate even to the owner. Owner returns the current connection or null.
 
 ### Extensions and boundaries
 
-Install replaces the scene's three callbacks together. A true first result vetoes the requested action. The second may grant only axis locks or collisions on unpaid builds. The third admits a held tool before it acts. Use null for an unused callback. Exceptions, recursive Can calls and callback replacement during a decision fail closed. Action numbers in order are Edit (0), AxisLocks (1), Collisions (2), Delete (3) and Duplicate (4).
+Install replaces the scene's three callbacks together. A true first result vetoes the requested action. The second may grant only axis locks or collisions on unpaid builds. The third admits a held tool before it acts. Use null for an unused callback. Exceptions, recursive Can calls and callback replacement during a decision fail closed. Action numbers in order are Edit (0), AxisLocks (1), Collisions (2), Delete (3), Duplicate (4) and Keypad (5). The optional Keypad service requires an explicit player grant. See the [host API](Api.md#keypad-entry).
 
 ```cs
 guard.Install(

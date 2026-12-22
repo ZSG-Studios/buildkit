@@ -2,6 +2,8 @@
 
 ## Current Workshop build
 
+- Sharing now offers a separate Keypad permission. Grant it for one eligible build or across trusted builds so another player can use quick entry without learning your PIN.
+
 - Games can hide Sharing, Server or both in Utilities. The host rejects requests for unavailable controls and omits their data from replies. Existing grants keep their original expiry.
 - The Sandbox host now reads each active physgun’s grab and pull targets directly each physics step. This removes the scan of every tracked prop against every active physgun.
 - Added coverage for nested restrictions, stale controls and direct requests to disabled sections.

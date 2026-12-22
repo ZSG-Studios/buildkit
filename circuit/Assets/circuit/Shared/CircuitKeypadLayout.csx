@@ -49,16 +49,22 @@ public static class CircuitKeypadLayout
 	}
 
 	public static int PickFace( Transform face, Ray ray, bool field = false )
+		=> Math.Max( -1, PickSurface( face, ray, field ) );
+
+	// A gap or display on this face keeps the pending entry, but cannot activate a key.
+	// -2 misses the face, -1 is on the face between keys.
+	public static int PickSurface( Transform face, Ray ray, bool field )
 	{
-		if ( face.Scale.x <= 0 ) return -1;
+		if ( face.Scale.x <= 0 || face.Scale.y <= 0 || face.Scale.z <= 0 ) return -2;
 		var normal = face.Rotation.Forward;
 		var approach = -Vector3.Dot( ray.Forward, normal );
-		if ( approach <= 0.0001f ) return -1;
+		if ( approach <= 0.0001f ) return -2;
 		var distance = (Vector3.Dot( ray.Position - face.Position, normal ) - face.Scale.x) / approach;
-		if ( !float.IsFinite( distance ) || distance < 0 ) return -1;
+		if ( !float.IsFinite( distance ) || distance < 0 ) return -2;
 		var offset = ray.Project( distance ) - face.Position;
 		var horizontal = -Vector3.Dot( offset, face.Rotation.Right ) / face.Scale.y;
 		var vertical = Vector3.Dot( offset, face.Rotation.Up ) / face.Scale.z;
+		if ( Math.Abs( horizontal ) > 0.5f || Math.Abs( vertical ) > 0.5f ) return -2;
 		for ( var key = 0; key < Display; key++ )
 		{
 			var centre = Centre( key, field );

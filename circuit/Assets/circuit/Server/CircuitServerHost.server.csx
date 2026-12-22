@@ -57,7 +57,20 @@ public sealed class CircuitServerAdapter
 
 	public static bool CanBuild( Connection caller, GameObject target )
 		=> caller is not null && target.IsValid() && !target.IsDestroyed &&
-			OwnableExtensions.HasAccess( target, caller ) && CircuitBuildGuard.Allows( caller, target, false );
+			OwnableExtensions.HasAccess( target, caller ) && CircuitBuildGuard.Allows( caller, target, false ) &&
+			(!CircuitNativeDoor.Has( target ) || CanBuildLeaf( caller, target ));
+
+	static bool CanBuildLeaf( Connection caller, GameObject target )
+	{
+		var fitting = CircuitNativeDoor.Fitting( target );
+		if ( !fitting.IsValid() ) return !target.GetComponent<CircuitDoorDevice>( true ).IsValid() &&
+			target.GetComponent<Sandbox.Mapping.Door>( true ).LinkedDoor is null;
+		if ( fitting.MapInstaller != Guid.Empty && fitting.MapInstaller != caller.Id ) return false;
+		var peer = CircuitNativeDoor.Partner( target );
+		return peer is null || (OwnableExtensions.HasAccess( peer, caller ) &&
+			CircuitBuildGuard.Allows( caller, peer, false ) && CircuitNativeDoor.Partner( target ) == peer &&
+			CircuitNativeDoor.Fitting( target ) == fitting);
+	}
 
 	public void Attach( CircuitComponent component ) => CircuitSystem.Attach( component );
 	public void Detach( CircuitComponent component ) => CircuitSystem.Detach( component );

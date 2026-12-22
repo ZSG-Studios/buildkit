@@ -140,11 +140,11 @@ if(command=="open") tabs.SelectTab(tab);
                 GameObject root;
                 if(i==2)
                 {
-                    root=new GameObject(false,""handle"");
+                    root=new GameObject(false,""lock"");
                     root.NetworkMode=NetworkMode.Never;
                     var renderer=root.AddComponent<ModelRenderer>();
-                    renderer.Model=CircuitDoorMount.ModelFor(""handle"");
-                    root.WorldTransform=CircuitDoorMount.PartPose(surface,""handle"",renderer.Model,0);
+                    renderer.Model=CircuitDoorMount.PartModel(""key"",0);
+                    root.WorldTransform=CircuitDoorMount.PartPose(surface,""key"",renderer.Model,0);
                 }
                 else
                 {

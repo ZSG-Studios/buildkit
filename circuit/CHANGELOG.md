@@ -2,6 +2,11 @@
 
 ## Current Workshop build
 
+- Door mounts a compact lock and lever on both sides of a bare door. Public Sandbox map doors stay unowned, and the first installer controls the fitting until removal, undo or disconnect. Choose Key lock, Keypad or Smart lock and one of the four Circuit finishes.
+- Smart and Keypad access leaves the door closed until you use the lever. Set a 1–60 second unlock window. An open door stays open. A requested lock waits for both leaves to shut.
+- Use Remover on your fitted Sandbox map door to remove the hardware while keeping the door. Unlock a deliberate lock first.
+- Microphone, Speaker voice mode, the Voice Command gate and Expression controls require the game to include Circuit’s voice adapter for audio and recognition. Stock Sandbox Workshop scripts cannot capture audio alone.
+- Owners and players with the Safeguard Keypad permission can press OK on an empty keypad to use it without typing the PIN.
 - Wire port labels stay visible when part of the panel overlaps a solid object.
 - Occupied door inputs now offer **Any** and **All** directly. Wire warns before replacing a single connection and keeps your draft when the selected mode conflicts.
 - The **Player Filter** gate checks a player against SteamID64 allow and block lists. Its outputs control your circuit without changing building permissions.

@@ -49,7 +49,11 @@ public sealed class CircuitKeypadServer
 				return;
 			}
 			if ( action != CircuitKeypad.Enter || session is null ) return;
-			var result = session.Attempt( entry, Time.NowDouble );
+			var automatic = fromWorld && entry == 0;
+			if ( automatic && (!CircuitKeypadAccess.Allows( caller, pad.GameObject.Root ) ||
+				!pad.IsValid() || !pad.Active || pad.GameObject.Root.GetComponent<Ownable>()?.Owner != owner ||
+				!sessions.TryGetValue( pad, out var current ) || current != session) ) return;
+			var result = automatic ? session.AttemptAuthorized( Time.NowDouble ) : session.Attempt( entry, Time.NowDouble );
 			if ( result != 0 )
 			{
 				pad.Pulse( result, owner.Id );

@@ -28,6 +28,7 @@ public sealed class CircuitCatalogFactory
 	public CircuitComponent CreateOrGate( GameObject go ) => go.AddComponent<CircuitOrGate>();
 	public CircuitComponent CreateXorGate( GameObject go ) => go.AddComponent<CircuitXorGate>();
 	public CircuitComponent CreatePlayerFilterGate( GameObject go ) => go.AddComponent<CircuitPlayerFilterGate>();
+	public CircuitComponent CreateVoiceCommandGate( GameObject go ) => go.AddComponent<CircuitVoiceCommandGate>();
 	public CircuitComponent CreateNotGate( GameObject go ) => go.AddComponent<CircuitNotGate>();
 	public CircuitComponent CreateNandGate( GameObject go ) => go.AddComponent<CircuitNandGate>();
 	public CircuitComponent CreateNorGate( GameObject go ) => go.AddComponent<CircuitNorGate>();
@@ -76,6 +77,7 @@ public sealed class CircuitCatalogFactory
 	public CircuitComponent CreatePodController( GameObject go ) => go.AddComponent<CircuitPodController>();
 	public CircuitComponent CreateFadingDoor( GameObject go ) => go.AddComponent<CircuitFadingDoor>();
 	public CircuitComponent CreateKeypad( GameObject go ) => go.AddComponent<CircuitKeypad>();
+	public CircuitComponent CreateMicrophone( GameObject go ) => go.AddComponent<CircuitMicrophone>();
 	public CircuitComponent CreateFeedCamera( GameObject go ) => go.AddComponent<CircuitFeedCamera>();
 	public CircuitComponent CreateMonitor( GameObject go ) => go.AddComponent<CircuitMonitor>();
 	public CircuitComponent CreateLamp( GameObject go ) => CircuitLamp.Build( go );
@@ -85,6 +87,7 @@ public sealed class CircuitCatalogFactory
 	public CircuitComponent CreateDigitalScreen( GameObject go ) => go.AddComponent<CircuitDigitalScreen>();
 	public CircuitComponent CreateConsoleScreen( GameObject go ) => go.AddComponent<CircuitConsoleScreen>();
 	public CircuitComponent CreateSoundEmitter( GameObject go ) => go.AddComponent<CircuitSoundEmitter>();
+	public CircuitComponent CreateVoiceSpeaker( GameObject go ) => go.AddComponent<CircuitVoiceSpeaker>();
 	public CircuitComponent CreateGps( GameObject go ) => go.AddComponent<CircuitGps>();
 	public CircuitComponent CreateGyroscope( GameObject go ) => go.AddComponent<CircuitGyroscope>();
 	public CircuitComponent CreateSpeedometer( GameObject go ) => go.AddComponent<CircuitSpeedometer>();

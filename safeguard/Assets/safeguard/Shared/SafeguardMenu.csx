@@ -25,7 +25,7 @@ public static class SafeguardMenu
 		if ( op == "rule" ) return empty && key.Length > 0;
 		if ( op != "prop" && op != "trust" ) return false;
 		return (target != Guid.Empty) == (op == "prop") && recipient != Guid.Empty &&
-			(key == "locks" || key == "collisions") && (value == 0 || value == 1);
+			(key == "locks" || key == "collisions" || key == "keypad") && (value == 0 || value == 1);
 	}
 
 	public static void Request( string op, Guid target, Guid recipient, string key, int value )

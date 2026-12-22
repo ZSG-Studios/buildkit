@@ -1,7 +1,7 @@
 # Buildkit for s&box
 
 ## Context
-Six independent addons extend Facepunch Sandbox. Circuit, Blueprint, Stack and Align share building conventions. [Access](../access/README.md) provides the Lockpick, Hackpad and Camera Tablet. [Safeguard](../safeguard/README.md) provides host permissions and prop protection. Games can [exclude individual items and actions](GameItems.md). The table records references for the four building addons.
+Six independent addons extend Facepunch Sandbox. Circuit, Blueprint, Stack and Align share building conventions. [Access](../access/README.md) provides Keys, the Lockpick, Hackpad and Camera Tablet. [Safeguard](../safeguard/README.md) provides host permissions and prop protection. Games can [exclude individual items and actions](GameItems.md). The table records references for the four building addons.
 
 | Addon | Replaces (GMod) | Reference license | How we use it |
 |---|---|---|---|
@@ -90,7 +90,7 @@ Each addon uses `ParentPackage: facepunch.sandbox`. Keep references between addo
 
 ## Phase 2: Circuit core
 
-The dedicated Circuit tab has 91 searchable rows. Wire, Expression chip and Door are the three top actions. Selecting one of 22 device families or 66 gates equips its placement tool and opens its settings directly. Align, Stack and Blueprint remain in Tools.
+The dedicated Circuit tab has 93 searchable rows. Wire, Expression chip and Door are the three top actions. Selecting one of 23 device families or 67 gates equips its placement tool and opens its settings directly. Align, Stack and Blueprint remain in Tools.
 - **Types:** Number, Bool, String, Vector, Angle, Entity, Array, Table (`CircuitValue`). Ports are declared in each component's `DefinePorts` (scripts can't declare or read custom attributes).
 - **Native bridge:** every Number and Bool port is *also* a real Sandbox signal port. Circuit gates can then drive stock thrusters, lights, wheels and motors, and stock buttons and seats can feed Circuit.
 - **CircuitSystem** delivers changes with a per-tick loop guard. The target stores each wire as data. A shared `ManualLink` pair can group the two roots. Single is the default input mode. Verify Any and All on fixed boolean inputs, Sum, Min and Max on fixed number inputs, and independent removal of each source.
@@ -127,9 +127,9 @@ Port and extend wirebox's set, using `Code/wirebox/components/*.cs` as the refer
 - Movement/physics: Forcer, Vector thruster, Hoverball and Hydraulic controllers, Weight, Weld/No-collide latch.
 - Comms: Wireless radio, Data plug/socket.
 
-Each component is one file containing its ports and `[Property]` settings and nothing else. The catalog has 101 records, including 66 gates and 35 other records. Related modes share a device row. Chip and Fading Door use their dedicated tools. Placement goes through tool actions. Keep the 25 component prefab paths and IDs for saved builds and omit direct Entities listings. CCTV sends video to a Screen without taking over the player camera.
+Each component is one file containing its ports and `[Property]` settings and nothing else. The catalog has 104 records, including 67 gates and 37 other records. Related modes share a device row. Chip and Fading Door use their dedicated tools. Placement goes through tool actions. Keep the 25 component prefab paths and IDs for saved builds and omit direct Entities listings. CCTV sends video to a Screen without taking over the player camera.
 
-Use **Door** for hinged props, Build Tool pieces and game-authorized map doors. Verify push and pull on bare doors, installed hardware on either side, lock state, owner checks, private keypad input, Wire actions and undo. Keep existing Fading door behavior separate.
+Use **Door** to snap a complete key lock, keypad or smart lock with handle onto a bare stock Sandbox door or an authorized world door. Verify the four hardware finishes, deny duplicate installations, check ownership, private keypad input, Wire actions and undo. Keep Fading Door behavior separate.
 
 Apply **Fading door** to an existing ordinary prop or Build Tool blockout owned by the player. Keep its original model, transform, owner and physics. Restore its tint, alpha and collision when it closes. Undo detaches the behaviour and leaves the prop in place. Reject invalid targets without spawning a replacement.
 
@@ -157,7 +157,7 @@ Phase 0 → (Phase 1 Align and Stack ∥ Phase 2 Circuit core) → (Phase 3 Blue
 - **Circuit:** stock button → AND gate → Lamp, and Number → stock thruster. After duplicate and paste, the wires still work.
 - **Blueprint:** save a 200-prop contraption with wires and a Chip, restart the map, run a queued paste, and test the upload limit as a client.
 - **Chip:** counter, hologram spinner and chat command samples. An infinite loop hits the quota without stalling the server.
-- **Access** Check Lockpick and Hackpad against compatible locks. Verify release, tool changes and target changes cancel an attempt. With Circuit installed, check camera placement, tablet paging, ownership changes and release to standby.
+- **Access** Check that Keys lock and unlock authorized doors, refuse bystanders and leave unowned bare map doors public. Check Lockpick and Hackpad against compatible locks. Verify release, tool changes and target changes cancel an attempt. With Circuit installed, check camera placement, tablet paging, ownership changes and release to standby.
 - **Safeguard** Verify ownership, grant expiry, revocation and paid-object restrictions. Check denied or stale targets before each mutation, including a later target in a batch and a target changed while work was queued. Verify that unrelated untracked objects retain normal Sandbox rules. Record solo host checks separately from two-player tests.
 - **UI** Verify Circuit in its own tab, Blueprint, Stack and Align in Tools, and Access in inventory at 16:9, 4:3 and 21:9. Verify Safeguard in Utilities, with no duplicate toolgun entry. Check that the host enforces permissions independently of which controls the client shows.
 - Run the `sbox-publishing` skill before any Workshop upload, and only publish when the user says so.

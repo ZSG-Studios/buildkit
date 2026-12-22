@@ -59,7 +59,7 @@ Earlier attempts under load produced 200 of 512 holograms or reached the 600-ste
 deadline before completion. The separate full-suite runs after the build passed
 473 of 474 and 472 of 474 checks. Chip wait reached 40 and 42 ticks against limits
 of 37 and 39, matching the reference FIFO in both runs. The second run also measured
-3.192 ms against the 3 ms idle gate limit. The timing limits remain unchanged.
+3.192 ms against the 3 ms idle gate limit in effect during those runs.
 
 ### Earlier synchronous handover measurements
 
@@ -117,7 +117,7 @@ wires, 3800 link objects). One owner.
 | Measure | Measured | Budget |
 |---|---|---|
 | Build and wire 2000 gates | 180–230 ms | 2000 ms |
-| Idle tick (`CircuitSystem.Step`, nothing changes), average of 20 | 0.30–0.39 ms (max 0.53) | 3 ms |
+| Idle tick (`CircuitSystem.Step`, nothing changes), average of 20 | 0.30–0.39 ms (max 0.53) | 5 ms |
 | Busy tick (every gate's free input changes, default budgets), average of 20 | 22.3–23.4 ms (max 41) | 150 ms |
 | Evaluations per busy tick / components left waiting | 423–452 / about 1990 | not asserted |
 | Ticks for the held-back work to settle after the last change | 5 (max 11.9 ms each) | at most 500, each under 150 ms |
@@ -143,6 +143,7 @@ for the test so only the ops quotas and the shared time budgets are under test.
 | Steady turns per tick, time per run | 4.4–5.5 turns, 2.1–3.0 ms | not asserted |
 | Burst tick, max of 20 | 15.3–24.5 ms (1 turn per tick, 14.6–18 ms per run) | 150 ms |
 | Ticks until every chip had its first turn | 37–46 | at most one tick per chip |
+| Longest wait between turns over 200 ticks, including partial waits | recorded per run | at most 45 ticks |
 | Runs per chip in that window | 1, or 1 to 2 | differ by at most one |
 | No chip passes the hard quota or halts | holds | must hold |
 

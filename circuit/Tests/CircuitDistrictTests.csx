@@ -43,7 +43,7 @@ public static class CircuitDistrictTests
 					check.Near( CircuitField.Place( pose, original ).Position, CircuitField.Place( pose, look ).Position, .005f, label + " mount" );
 				}
 			}
-			Fitting( check, "handle" );
+			check.True( !CircuitDoorInstall.Valid( "handle" ) && !CircuitDoorInstall.Valid( "bare" ), "no partial fittings" );
 			Fitting( check, "key" );
 			Fitting( check, "smart" );
 			Fitting( check, "keypad" );
@@ -54,25 +54,39 @@ public static class CircuitDistrictTests
 
 	static void Fitting( CircuitCheck check, string hardware )
 	{
-		var original = CircuitDoorMount.ModelFor( hardware );
-		for ( var district = 1; district <= 3; district++ )
+		for ( var district = 0; district <= 3; district++ )
+			CheckFitting( check, hardware, district );
+		check.True( !CircuitDoorMount.Available( hardware, 4 ), hardware + " invalid finish refused" );
+	}
+
+	static void CheckFitting( CircuitCheck check, string hardware, int district )
+	{
+		var pose = new Transform( new Vector3( 11, 17, 23 ), Rotation.FromAxis( Vector3.Up, 35 ) );
+		var count = CircuitDoorMount.Parts( hardware );
+		check.Equal( hardware == "keypad" ? 2 : 1, count, hardware + " one casting plus moving keys only" );
+		var model = CircuitDoorMount.PartModel( hardware, 0, district );
+		var mirrored = CircuitDoorMount.PartModel( hardware, 0, district, true );
+		check.True( mirrored is not null && !mirrored.IsError && mirrored != model &&
+			mirrored.Bounds.Maxs.y > 4.79f && mirrored.Bounds.Mins.y >= -2.39f, hardware + " reverse lever stays inward" );
+		var original = CircuitDoorMount.PartModel( hardware, 0 );
+		if ( model is null || model.IsError || original is null || original.IsError )
 		{
-			var model = CircuitDoorMount.ModelFor( hardware, district );
-			var label = hardware + " district " + district;
-			if ( original is null || model is null ) { check.True( false, label ); continue; }
-			check.True( model != original && !model.IsError, label + " housing" );
-			var pose = new Transform( new Vector3( 11, 17, 23 ), Rotation.FromAxis( Vector3.Up, 35 ) );
-			var body = CircuitDoorMount.PartPose( pose, hardware, model, 0, district );
-			check.True( body.Scale.x > 0 && CircuitDoorMount.PartPose( pose, hardware, original, 0, district ).Scale.x == 0, label + " selected body only" );
-			if ( hardware == "keypad" )
-			{
-				var keys = CircuitDoorMount.PartPose( pose, hardware, CircuitDoorMount.PartModel( hardware, 1, district ), 1, district );
-				check.Near( body.Position, keys.Position, .001f, label + " keys aligned" );
-				check.Near( body.Scale, keys.Scale, .001f, label + " key scale" );
-				check.True( CircuitDoorMount.KeypadBody( pose, 4 ).Scale.x == 0, label + " unknown district refused" );
-			}
-			check.Near( original.Bounds.Size, model.Bounds.Size, .005f, label + " size" );
-			check.Near( original.Bounds.Center, model.Bounds.Center, .005f, label + " pivot" );
+			check.True( false, hardware + " missing integrated lock and handle" );
+			return;
 		}
+		if ( district != 0 )
+		{
+			check.True( original != model, hardware + " distinct finish" );
+			check.Near( original.Bounds.Size, model.Bounds.Size, .005f, hardware + " casting size" );
+			check.Near( original.Bounds.Center, model.Bounds.Center, .005f, hardware + " casting pivot" );
+			check.True( CircuitDoorMount.PartPose( pose, hardware, original, 0, district ).Scale.x == 0, hardware + " wrong finish refused" );
+		}
+		var body = CircuitDoorMount.PartPose( pose, hardware, model, 0, district );
+		check.Near( pose.Position, body.Position, .001f, hardware + " integrated pivot" );
+		check.True( model.Bounds.Maxs.x >= 3 && model.Bounds.Mins.z < -1.79f && model.Bounds.Maxs.z > 6, hardware + " lever and reader envelope" );
+		if ( hardware != "keypad" ) return;
+		var keys = CircuitDoorMount.PartPose( pose, hardware, CircuitDoorMount.PartModel( hardware, 1, district ), 1, district );
+		check.Near( pose.PointToWorld( new Vector3( .82f, 0, 5.15f ) ), keys.Position, .001f, "keys aligned over lever" );
+		check.Near( body.Scale * new Vector3( 1f, .68f, .68f ), keys.Scale, .001f, "key scale" );
 	}
 }

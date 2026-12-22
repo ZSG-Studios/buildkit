@@ -13,8 +13,15 @@ For a new prop, register ownership from the authenticated spawn result. For an e
 | Change collisions | `SafeguardAction.Collisions` | `PropAction.Collisions` | Yes |
 | Remove | `SafeguardAction.Delete` | `PropAction.Delete` | No |
 | Copy a source | `SafeguardAction.Duplicate` | `PropAction.Duplicate` | No |
+| Automatic keypad entry | `SafeguardAction.Keypad` | Sandbox only | Yes, explicit grants only |
 
 Map actions explicitly in game adapters. Never turn an unknown operation into an edit or accept an owner ID from a client. A change to collisions gives no permission to duplicate or delete. A paid build refuses both of those actions even for its owner.
+
+## Keypad entry
+
+The Sandbox server publishes `buildkit.safeguard.v1.keypad` in `Game.Scripting.Globals` as a `System.Func<Connection, GameObject, bool>`. A compatible device can look up this optional callback at use time. Pass the authenticated caller and the exact tracked keypad or fitted door root. Keep device validation, range, ownership and normal code entry in the consumer. An absent service or refusal gives no automatic guest entry.
+
+`ledger.AllowsKeypad(caller, target)` checks guest access only. The target must be active, current and unpaid. Only an unexpired Keypad grant on the root or trust from its owner can authorize the caller. The host veto still applies. Axis locks, collisions and the general grant callback never authorize code entry. A wired keypad can accept input without conferring any rights over linked objects. Use `SetGrant` or `Trust` with `SafeguardAction.Keypad` and pass `false` to revoke the matching scope. Revoke both if both apply.
 
 ## Game-specific Utilities
 
@@ -65,11 +72,11 @@ if ( !ledger.Can( caller, target, SafeguardAction.Collisions ) ) return;
 | `Trust(caller, recipient, action, allow)` | Grant or revoke one action across eligible builds for the session. |
 | `RevokeAll(caller)` | Clear the owner's build grants and trusted builders. |
 | `MarkPaid(target)` | Clear the build's direct grants and prevent delegation, deletion and duplication through the ledger. |
-| `Install(deny, allow, tool)` | Replace the host callbacks together. True from deny vetoes the action. Allow can grant only the two delegable actions. The tool callback checks the tool and caller. Pass null for an unused callback. |
+| `Install(deny, allow, tool)` | Replace the host callbacks together. True from deny vetoes the action. Allow can grant only axis locks and collisions. The tool callback checks the tool and caller. Pass null for an unused callback. |
 
 The Sandbox defaults are 300 seconds and eight recipients per grant table. One recipient occupies one slot even with both actions. Renewal starts a new duration. Revoking a direct grant does not cancel a separate trust grant. Use `RevokeAll` when both must end.
 
-A tool event does not carry every affected object. Use the event for tool admission and the ledger for the individual targets. Delegation checks inspect connected objects. Run them when an action is attempted, outside continuous previews. A game adding its own connection types must check those relationships too.
+A tool event does not carry every affected object. Use the event for tool admission and the ledger for the individual targets. Physical delegation checks inspect connected objects. Run them when an action is attempted, outside continuous previews. A game adding its own connection types must check those relationships too.
 
 ### Changing a tracked hierarchy
 

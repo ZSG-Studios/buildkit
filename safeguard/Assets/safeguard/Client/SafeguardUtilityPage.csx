@@ -233,6 +233,7 @@ public sealed class SafeguardUtilityPage : UtilityPage
 	{
 		Permission( op, "locks", "#safeguard.page.locks" );
 		Permission( op, "collisions", "#safeguard.page.collisions" );
+		Permission( op, "keypad", "#safeguard.page.keypad" );
 	}
 
 	void Permission( string op, string key, string title )

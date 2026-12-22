@@ -114,6 +114,7 @@ public sealed class AccessAttempt
 	public Guid WeaponId { get; set; }
 	public Guid RootId { get; set; }
 	public Guid DeviceId { get; set; }
+	public Guid LeafId { get; set; }
 	public int Revision { get; set; }
 	public Guid AttributionId { get; set; }
 	public Guid OwnerId { get; set; }
@@ -196,6 +197,34 @@ public sealed class AccessServer
 			inventory.ActiveWeapon == weapon && inventory.Weapons.Contains( weapon );
 	}
 
+	// A fitted lock owns the action only on its own leaf. Never reinterpret a
+	// rejected native hierarchy as an ordinary fitted prop.
+	public static bool MatchesLeaf( GameObject hit, GameObject root, Guid leafId )
+	{
+		if ( !hit.IsValid() || !root.IsValid() ) return false;
+		var native = hit.GetComponentInParent<Sandbox.Mapping.Door>( true );
+		if ( !native.IsValid() ) return leafId == Guid.Empty && !root.GetComponent<Sandbox.Mapping.Door>( true ).IsValid();
+		return native.Id == leafId && native.GameObject == root &&
+			AccessMappedDoor.Resolve( hit, true ) == root && AccessMappedDoor.Locked( root, true );
+	}
+
+	static bool FittedMapAllowed( GameObject root, Connection caller, bool claimed )
+	{
+		for ( var go = root; go.IsValid() && go != root.Scene; go = go.Parent )
+		{
+			var owned = go.GetComponent<Ownable>( true );
+			if ( go.IsProxy || (owned.IsValid() && owned.Owner != caller) ||
+				(go.Network.Owner is not null && go.Network.Owner != caller) ) return false;
+		}
+		var door = root.GetComponent<Sandbox.Mapping.Door>();
+		foreach ( var other in root.Scene.GetAllComponents<Sandbox.Mapping.Door>() )
+			if ( other.IsValid() && other != door.LinkedDoor && other != door &&
+				(other.LinkedDoor == door || (door.LinkedDoor is not null && other.LinkedDoor == door.LinkedDoor)) ) return false;
+		if ( !claimed ) return caller.IsHost && caller == Connection.Local;
+		var policy = AccessMapPolicy.State();
+		return policy.Act is not null && policy.Allowed?.Invoke( root, caller, "unlock" ) == true;
+	}
+
 	float Advance( BaseSandboxWeapon weapon, Connection caller, double now, AccessAttempt prior )
 	{
 		var electronic = weapon is AccessHackpadWeapon;
@@ -220,10 +249,12 @@ public sealed class AccessServer
 		var revision = bridge.Revision;
 		var fitted = bridge.Resolve?.Invoke( hit.GameObject );
 		if ( fitted is not null && (!fitted.IsValid() || !fitted.Active) ) return -1f;
-		var leaf = AccessMappedDoor.Resolve( hit.GameObject );
-		if ( fitted.IsValid() == leaf.IsValid() ) return -1f;
-		var mapped = leaf.IsValid();
+		var leaf = AccessMappedDoor.Resolve( hit.GameObject, fitted.IsValid() );
+		var mapped = !fitted.IsValid();
+		if ( mapped && !leaf.IsValid() ) return -1f;
 		var root = mapped ? leaf : fitted.GameObject;
+		var leafId = leaf.IsValid() ? leaf.GetComponent<Sandbox.Mapping.Door>().Id : Guid.Empty;
+		if ( !mapped && !MatchesLeaf( hit.GameObject, root, leafId ) ) return -1f;
 		if ( root.IsDestroyed || root.IsProxy || root.Scene != player.Scene || (mapped && electronic) ||
 			!OwnableExtensions.HasAccess( hit.GameObject, caller ) || !OwnableExtensions.HasAccess( root, caller ) ) return -1f;
 		var attribution = root.GetComponentInParent<Ownable>( true );
@@ -231,7 +262,7 @@ public sealed class AccessServer
 		var owner = attribution.IsValid() ? attribution.Owner.Id : Guid.Empty;
 		var ownership = attribution.IsValid() ? attribution.Id : Guid.Empty;
 		var networkOwner = root.Network.Owner?.Id ?? Guid.Empty;
-		var claimed = mapped && AccessMapPolicy.Claimed( root );
+		var claimed = leaf.IsValid() && AccessMapPolicy.Claimed( root );
 		var kind = "";
 		Component device;
 		if ( mapped )
@@ -243,6 +274,7 @@ public sealed class AccessServer
 		else
 		{
 			device = fitted;
+			if ( prior is null && leaf.IsValid() && !FittedMapAllowed( root, caller, claimed ) ) return -1f;
 			if ( bridge.Locked?.Invoke( root, electronic ) != true ||
 				bridge.Allowed?.Invoke( root, actor, electronic ) != true ) return -1f;
 			kind = bridge.Stamp?.Invoke( root );
@@ -254,12 +286,12 @@ public sealed class AccessServer
 		{
 			PlayerId = player.Id, WeaponId = weapon.Id, RootId = root.Id, DeviceId = device.Id,
 			Revision = revision, AttributionId = ownership, OwnerId = owner, NetworkOwnerId = networkOwner,
-			Mapped = mapped, Claimed = claimed, Stamp = kind
+			Mapped = mapped, LeafId = leafId, Claimed = claimed, Stamp = kind
 		};
 		if ( attempt.PlayerId != player.Id || attempt.WeaponId != weapon.Id || attempt.RootId != root.Id ||
 			attempt.DeviceId != device.Id || attempt.Revision != revision || attempt.AttributionId != ownership ||
 			attempt.OwnerId != owner || attempt.NetworkOwnerId != networkOwner || attempt.Mapped != mapped ||
-			attempt.Claimed != claimed || attempt.Stamp != kind ) return -1f;
+			attempt.LeafId != leafId || attempt.Claimed != claimed || attempt.Stamp != kind ) return -1f;
 
 		var progress = attempt.Hold.Advance( now, electronic );
 		if ( progress < 1f )
@@ -267,6 +299,8 @@ public sealed class AccessServer
 			if ( progress > 0f ) active[caller.Id] = attempt;
 			return progress;
 		}
+		if ( !mapped && leaf.IsValid() && (!FittedMapAllowed( root, caller, claimed ) ||
+			AccessMapPolicy.Claimed( root ) != claimed) ) return -1f;
 		// Permission hooks may have changed the live component on the same object.
 		// Match the exact lookup used by the relevant adapter before handing off.
 		if ( !Equipped( weapon, player, inventory, caller ) || actor.GetComponent<Player>() != player ||
@@ -282,7 +316,7 @@ public sealed class AccessServer
 		}
 		else if ( bridge.Resolve?.Invoke( hit.GameObject ) != device ||
 			bridge.Stamp?.Invoke( root ) != attempt.Stamp ||
-			AccessMappedDoor.Resolve( hit.GameObject ).IsValid() ) return -1f;
+			!MatchesLeaf( hit.GameObject, root, attempt.LeafId ) ) return -1f;
 
 		if ( bridge.Revision != revision || AccessGameItems.Revision() != itemsRevision || !AccessGameItems.Allows( item ) ) return -1f;
 		var unlocked = mapped ? AccessMappedDoor.Unlock( root, actor ) : bridge.Unlock?.Invoke( root, actor, electronic ) == true;

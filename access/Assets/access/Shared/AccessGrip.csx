@@ -35,9 +35,11 @@ public sealed class AccessDigit
 			l0 > 0.1f && l0 < 3f && l1 > 0.1f && l1 < 3f;
 	}
 
-	public void Pose( SkinnedModelRenderer driver, Transform hold, float baseAngle, float midAngle, float tipAngle, float sweep )
+	public void Pose( SkinnedModelRenderer driver, Transform hold, float baseAngle, float midAngle, float tipAngle, float sweep, bool keyThumb = false )
 	{
 		var side = Rotation.FromRoll( sweep );
+		// Open the thumb at its base to clear the bow while preserving both joint lengths.
+		if ( keyThumb ) side = Rotation.FromAxis( new Vector3( -0.8132f, -0.5025f, 0.2936f ).Normal, 16f ) * side;
 		var r0 = side * Rotation.FromYaw( baseAngle );
 		var r1 = side * Rotation.FromYaw( midAngle );
 		var r2 = side * Rotation.FromYaw( tipAngle );
@@ -101,7 +103,13 @@ public sealed class AccessGrip
 	}
 
 	public void Draw( SkinnedModelRenderer driver, SkinnedModelRenderer arms, ModelRenderer item,
-		bool electronic, bool active, int percent )
+		bool electronic, bool active, int percent ) => Pose( driver, arms, item, electronic, active, false );
+
+	public void DrawKeys( SkinnedModelRenderer driver, SkinnedModelRenderer arms, ModelRenderer item, bool active )
+		=> Pose( driver, arms, item, false, active, true );
+
+	void Pose( SkinnedModelRenderer driver, SkinnedModelRenderer arms, ModelRenderer item,
+		bool electronic, bool active, bool keys )
 	{
 		if ( !driver.IsValid() || !arms.IsValid() || !item.IsValid() ) { Clear(); return; }
 		var now = Time.NowDouble;
@@ -133,8 +141,16 @@ public sealed class AccessGrip
 		var pitch = electronic ? -4f * blend + 0.65f * pressure : blend * (5f + 1.8f * stroke);
 		var yaw = electronic ? 5f * blend : -2.5f * blend;
 		var roll = electronic ? 5f * blend : 4f * stroke * blend;
+		if ( keys )
+		{
+			// Turn the wrist as a unit, keeping both pads on the flat bow.
+			pitch = -3f * blend;
+			yaw = 3f * blend;
+			roll = 13f * blend;
+		}
 		var turn = Rotation.From( pitch + 4f * draw, yaw, roll - 4f * draw );
 		var shift = electronic ? new Vector3( 0.3f, 1.8f, 1.1f ) : new Vector3( 0.35f + 0.28f * stroke, 0.8f, 0.55f );
+		if ( keys ) shift = new Vector3( 1.25f, 1f, 0.65f );
 		var pivot = new Vector3( 14f, -8f, -12f );
 		var offset = rest + pivot - turn * pivot + shift * blend - Vector3.Up * (3.5f * draw);
 		driver.LocalRotation = turn * baseRotation;
@@ -144,12 +160,23 @@ public sealed class AccessGrip
 		var parent = item.GameObject.Parent;
 		if ( driver.SceneModel is null || !parent.IsValid() ) return;
 		var hold = parent.WorldTransform;
-		if ( now - equipped < 0.3 ) return;
+		if ( !keys && now - equipped < 0.3 ) return;
 		if ( !ready ) ready = Bind( hold );
 		if ( !ready ) return;
 		hold = driver.WorldTransform.ToLocal( hold );
 		if ( hold.Position.Length > 48f ) return;
-		if ( electronic )
+		if ( keys )
+		{
+			// Pinch the bow with thumb and index. Curl the others behind the ring.
+			var pinch = hold.ToWorld( new Transform( new Vector3( 0.44f, -0.2f, 0.57f ), Rotation.Identity ) );
+			index.Pose( rig, pinch, -2f, -34f, -42f, -3f );
+			thumb.Pose( rig, pinch, 8f, 14f, 22f, -5f, true );
+			var relaxed = hold.ToWorld( new Transform( new Vector3( 0.21f, -0.13f, 0.57f ), Rotation.Identity ) );
+			middle.Pose( rig, relaxed, -5f, -25f, -32f, 0f );
+			ring.Pose( rig, relaxed, -9f, -29f, -36f, 1f );
+			pinky.Pose( rig, relaxed, -13f, -30f, -34f, 2f );
+		}
+		else if ( electronic )
 		{
 			// Support the slab on spread fingertips. Thumb lifts, reaches and presses at the lower bezel.
 			var relax = 4f * draw - 2f * blend;

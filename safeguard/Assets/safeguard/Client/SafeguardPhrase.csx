@@ -22,6 +22,7 @@ public static class SafeguardPhrase
             case "#safeguard.page.grant": return "Grant";
             case "#safeguard.page.grants": return "Access";
             case "#safeguard.page.guards": return "Guards";
+            case "#safeguard.page.keypad": return "Keypad";
             case "#safeguard.page.locks": return "Axis locks";
             case "#safeguard.page.missing": return "Aim at your prop and refresh.";
             case "#safeguard.page.motion": return "Movement";
@@ -36,7 +37,7 @@ public static class SafeguardPhrase
             case "#safeguard.page.reset": return "Revoke access";
             case "#safeguard.page.retry": return "No reply. Refresh to reconnect.";
             case "#safeguard.page.revoke": return "Revoke";
-            case "#safeguard.page.scope": return "Share axis locks or collisions separately. Sandbox ownership rules still apply.";
+            case "#safeguard.page.scope": return "Grant permissions separately. Keypad allows automatic code entry without revealing the code.";
             case "#safeguard.page.server": return "Server";
             case "#safeguard.page.sharing": return "Sharing";
             case "#safeguard.page.solo": return "Another player must join before you can share.";
@@ -67,7 +68,7 @@ public static class SafeguardPhrase
             case "#safeguard.rule.help17": return "Slow frames";
             case "#safeguard.rule.help18": return "A threshold of 0 disables this guard. Remove deletes moving player props that nobody is holding.";
             case "#safeguard.rule.help19": return "Registered pickups";
-            case "#safeguard.rule.help2": return "Axis locks and collisions expire separately. One builder takes one slot even with both permissions. Set the limit to 0 to disable sharing.";
+            case "#safeguard.rule.help2": return "Each permission expires separately. One builder takes one slot even with all three permissions. Set the limit to 0 to disable sharing.";
             case "#safeguard.rule.help20": return "Matching pickups merge when they come to rest close together. Set any of these values to 0 to disable that rule.";
             case "#safeguard.rule.help21": return "Pickup limits";
             case "#safeguard.rule.help22": return "Over the limit, older pickups can disappear. Zero disables a limit or the area check.";

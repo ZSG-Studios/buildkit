@@ -62,6 +62,8 @@ public static class CircuitChipLibrary
 		CircuitChipFindLib.Register( functions );
 		functions.Library = "sound";
 		CircuitChipSoundLib.Register( functions );
+		functions.Library = "voice";
+		CircuitChipVoiceLib.Register( functions );
 
 		return functions;
 	}

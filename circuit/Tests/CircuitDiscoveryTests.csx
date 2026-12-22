@@ -35,6 +35,8 @@ public static class CircuitDiscoveryTests
 			Search( check, sheet, search, "CCTV flatscreen", "display.text_screen" );
 			Search( check, sheet, search, "Console screen", "display.text_screen" );
 			Search( check, sheet, search, "Digital screen", "display.text_screen" );
+			Search( check, sheet, search, "Voice speaker", "display.sound_emitter" );
+			Search( check, sheet, search, "Speaker", "display.sound_emitter" );
 			search.Text = "GPS";
 			sheet.Tick();
 			check.Equal( 1, Count( sheet, "motion-match" ), "GPS highlights Position on Motion Sensor" );

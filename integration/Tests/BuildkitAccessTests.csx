@@ -27,10 +27,10 @@ public static class BuildkitAccessTests
 				bridge.Resolve( electronic ) == electronicPart && stamp is not null &&
 				bridge.Stamp( electronic ) is not null && bridge.Stamp( null ) is null,
 				"installed bridge resolves exact parts and has a valid stamp only for live fitted roots" );
-			mechanicalPart.Configure( "handle", 0, 0, 1 );
+			mechanicalPart.Configure( "smart" );
 			check.True( bridge.Resolve( mechanical ) == mechanicalPart && bridge.Stamp( mechanical ) != stamp &&
-				!bridge.Locked( mechanical, false ), "same-root hardware change invalidates the original stamp and category" );
-			mechanicalPart.Configure( "key", 0, 0, 1 );
+				!bridge.Locked( mechanical, false ) && bridge.Locked( mechanical, true ), "same-root hardware change invalidates the original stamp and category" );
+			mechanicalPart.Configure( "key" );
 			check.True( bridge.Locked( mechanical, false ) && !bridge.Locked( mechanical, true ),
 				"mechanical hardware is eligible only for the lockpick" );
 			check.True( bridge.Locked( electronic, true ) && !bridge.Locked( electronic, false ),
@@ -71,7 +71,7 @@ public static class BuildkitAccessTests
 		objects.Add( root );
 		root.WorldPosition = origin;
 		var prop = root.AddComponent<Prop>();
-		prop.Model = Model.Cube;
+		prop.Model = Model.Load( "models/sbox/doors/door_b/door_b.vmdl" );
 		var box = root.AddComponent<BoxCollider>();
 		box.Center = prop.Model.Bounds.Center;
 		box.Scale = prop.Model.Bounds.Size;
@@ -79,7 +79,7 @@ public static class BuildkitAccessTests
 		Ownable.Set( root, caller );
 		root.Enabled = true;
 		var door = root.AddComponent<CircuitDoorDevice>();
-		door.Configure( hardware, 0, 0, 1 );
+		door.Configure( hardware );
 		if ( CircuitDoorExtension.Resolve( root )?.GameObject == root && CircuitDoorApi.Act( root, caller, "lock" ) &&
 			CircuitDoorApi.Locked( root ) ) return root;
 		check.True( false, hardware + " fixture locks on the exact fitted root" );

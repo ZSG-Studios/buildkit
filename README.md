@@ -10,7 +10,7 @@ Independent addons for s&box's Sandbox mode.
 | **Blueprint** | Copy, save, share and paste whole contraptions | [blueprint/](blueprint) |
 | **Stack** | Place copies of a prop in a row, in any direction | [stack/](stack) |
 | **Align** | Move, rotate and mirror props precisely using points, lines and planes | [align/](align) |
-| **Access** | Use a Lockpick or Hackpad on supported doors and view your cameras on a handheld tablet. | [access/](access) |
+| **Access** | Lock and unlock doors with Keys, use a Lockpick or Hackpad on supported locks and view your cameras on a handheld tablet. | [access/](access) |
 | **Safeguard** | Manage prop physics, ownership and limited sharing through a host API | [safeguard/](safeguard) |
 
 ## API guides and Workshop listings

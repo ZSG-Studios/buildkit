@@ -4,8 +4,30 @@ public static class CircuitModernMenuTests
 	{
 		var check = new CircuitCheck();
 		var choices = CircuitCatalog.All().Where( item => !item.IsGate && CircuitMenu.Visible( item.Id ) ).ToList();
-		check.Equal( 22, choices.Count, "22 visible component families" );
-		check.Equal( 66, CircuitCatalog.Gates().Count(), "66 gates separate" );
+		check.Equal( 23, choices.Count, "23 visible component families" );
+		const string sound = "display.sound_emitter";
+		const string voice = "output.voice_speaker";
+		check.Equal( sound, CircuitMenu.Family( voice ), "Speaker defaults to Sound" );
+		check.Equal( "#circuit.mode.sound_mode", CircuitMenu.Mode( sound ), "Sound mode" );
+		check.Equal( "#circuit.mode.voice", CircuitMenu.Mode( voice ), "Voice mode" );
+		check.Equal( "circuit/field/sound_emitter.vmdl", CircuitField.PathFor( voice ), "shared Speaker model" );
+		for ( int district = 0; district < 4; district++ )
+			check.Equal( CircuitField.PathFor( sound, district ), CircuitField.PathFor( voice, district ), "same Speaker finish " + district );
+		var restore = CircuitGameItems.Restrict( new[] { sound } );
+		try
+		{
+			check.True( !CircuitMenu.Visible( sound ) && CircuitMenu.Visible( voice )
+				&& CircuitCatalog.Find( voice ).Matches( "speaker" ), "Voice remains reachable without Sound" );
+		}
+		finally { restore(); }
+		restore = CircuitGameItems.Restrict( new[] { voice } );
+		try
+		{
+			check.True( CircuitMenu.Visible( sound ) && !CircuitMenu.Visible( voice )
+				&& !CircuitCatalog.Find( sound ).Matches( "voice speaker" ), "Sound hides unavailable Voice search terms" );
+		}
+		finally { restore(); }
+		check.Equal( 67, CircuitCatalog.Gates().Count(), "67 gates separate" );
 		check.Equal( 7, CircuitCatalog.All().Count( item => CircuitTvSize.Screen( item.Id ) ), "seven screens" );
 		check.True( choices.Any( item => item.Id == "sensor.gps" && item.Matches( "gps" ) && item.Matches( "speedometer" ) ), "motion aliases" );
 		check.True( !choices.Any( item => item.Id == "control.fading_door" || item.Id == "chip" ), "dedicated tools" );

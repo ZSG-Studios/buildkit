@@ -79,12 +79,21 @@ public sealed class AccessMappedDoorTests
 			check.True( AccessMappedDoor.Resolve( wall ) is null && AccessMappedDoor.Resolve( map ) is null &&
 				!AccessMappedDoor.Unlock( map, actor ) && !AccessMappedDoor.Unlock( hit, actor ), "never act on world or collider" );
 			check.True( AccessMappedDoor.Locked( leaf ), $"requires closed locked leaf: {door.State}, locked={door.IsLocked}" );
+			check.True( AccessServer.MatchesLeaf( hit, leaf, door.Id ) && AccessServer.MatchesLeaf( leaf, leaf, door.Id ),
+				"fitted hardware may share the exact locked native leaf" );
+			check.True( !AccessServer.MatchesLeaf( wall, leaf, Guid.Empty ) &&
+				!AccessServer.MatchesLeaf( wall, leaf, door.Id ), "wall hit cannot select a fitted leaf" );
+			check.True( !AccessServer.MatchesLeaf( hit, map, door.Id ) && !AccessServer.MatchesLeaf( hit, other.GameObject, door.Id ) &&
+				!AccessServer.MatchesLeaf( hit, leaf, other.Id ) && !AccessServer.MatchesLeaf( hit, leaf, Guid.Empty ),
+				"refuse shared roots, siblings and changed native identity" );
 			check.True( !AccessMappedDoor.Unlock( leaf, null ), "null actor refused" );
 			check.True( !AccessMappedDoor.Unlock( leaf, wall ), "non-player refused" );
 			door.IsUsable = false;
+			check.True( !AccessServer.MatchesLeaf( hit, leaf, Guid.Empty ), "unusable leaf cannot masquerade as fitted prop" );
 			check.True( AccessMappedDoor.Resolve( hit ) is null && !AccessMappedDoor.Unlock( leaf, actor ), "nonusable door" );
 			door.IsUsable = true;
 			door.LinkedDoor = other;
+			check.True( !AccessServer.MatchesLeaf( hit, leaf, door.Id ), "linked leaf cannot use fitted adapter" );
 			check.True( AccessMappedDoor.Resolve( hit ) is null && !AccessMappedDoor.Unlock( leaf, actor ), "linked leaf" );
 			door.LinkedDoor = null;
 			other.LinkedDoor = door;
@@ -93,6 +102,7 @@ public sealed class AccessMappedDoorTests
 			var nested = new GameObject( leaf, true, "nested" );
 			nested.AddComponent<Sandbox.Mapping.Door>().IsUsable = true;
 			check.True( AccessMappedDoor.Resolve( nested ) is null, "two native leaves along one hit path are ambiguous" );
+			check.True( !AccessServer.MatchesLeaf( nested, leaf, door.Id ), "ambiguous hierarchy cannot use fitted adapter" );
 			var game = new AccessMappedDoorGame { Door = door };
 			hooks.Supported = game.Supports;
 			hooks.Act = game.Act;

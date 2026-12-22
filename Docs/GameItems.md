@@ -32,7 +32,7 @@ Call `CircuitCatalog.ExcludePhysicsParts( GameParts.Disabled() )` on the host an
 | BlueprintGameItems | `blueprint` for the tool, Circuit IDs for serialized parts |
 | StackGameItems | `stack`, `weld`, `nocollide` |
 | AlignGameItems | `align`, `mirror`, `move`, `rotate`, `lines`, `snap`, `offset`, `nudge_move`, `nudge_rotate` |
-| AccessGameItems | `lockpick`, `hackpad`, `tablet` |
+| AccessGameItems | `keys`, `lockpick`, `hackpad`, `tablet` |
 | SafeguardGameItems | `sharing`, `server` for Utilities controls. Existing safety rules remain active. |
 
 For example, `StackGameItems.Exclude( new[] { "weld" } )` still allows ordinary copies. Check `StackGameItems.Allows( "weld" )` when building a custom selector. Also check the parent tool ID. Refresh cached menus when `Revision()` changes. Sandbox can still list a tool or inventory item from fixed metadata. Games that own those lists should filter them with the same policy.

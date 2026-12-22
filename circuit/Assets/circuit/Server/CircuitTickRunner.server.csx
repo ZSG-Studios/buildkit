@@ -39,6 +39,7 @@ public sealed class CircuitTickRunner : Component, IChatEvent, Global.IUndoEvent
 
 	protected override void OnDisabled()
 	{
+		CircuitVoiceHost.Current().Reset();
 		Pressure.Detach();
 		base.OnDisabled();
 	}
@@ -53,6 +54,7 @@ public sealed class CircuitTickRunner : Component, IChatEvent, Global.IUndoEvent
 		var defer = Pressure.Busy() || catchUp;
 		try
 		{
+			CircuitVoiceHost.Current().Sweep();
 			CircuitSystem.TickIfDue( defer, Pressure );
 		}
 		finally

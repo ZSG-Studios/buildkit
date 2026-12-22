@@ -98,6 +98,10 @@ public static class SafeguardUtilitiesTests
 			!SafeguardMenu.Valid( "admin", empty, empty, "", 0 ), "no alternate caller or arbitrary command" );
 		check.True( SafeguardMenu.Valid( "prop", root, actor, "locks", 1 ) &&
 			SafeguardMenu.Valid( "trust", empty, actor, "collisions", 0 ), "grant and revoke shapes" );
+		check.True( SafeguardMenu.Valid( "prop", root, actor, "keypad", 1 ) &&
+			SafeguardMenu.Valid( "trust", empty, actor, "keypad", 0 ) &&
+			!SafeguardMenu.Valid( "trust", root, actor, "keypad", 1 ) &&
+			!SafeguardMenu.Valid( "prop", root, actor, "keypad", 2 ), "Keypad scopes and values" );
 		check.True( !SafeguardMenu.Valid( "prop", empty, actor, "locks", 1 ) &&
 			!SafeguardMenu.Valid( "prop", root, empty, "locks", 1 ) &&
 			!SafeguardMenu.Valid( "trust", root, actor, "collisions", 1 ) &&
@@ -105,7 +109,7 @@ public static class SafeguardUtilitiesTests
 		check.True( !SafeguardMenu.Valid( "prop", root, actor, "edit", 1 ) &&
 			!SafeguardMenu.Valid( "trust", empty, actor, "delete", 0 ) &&
 			!SafeguardMenu.Valid( "prop", root, actor, "locks", 2 ) &&
-			!SafeguardMenu.Valid( "trust", empty, actor, "locks", -1 ), "only two narrow boolean actions" );
+			!SafeguardMenu.Valid( "trust", empty, actor, "locks", -1 ), "only narrow boolean actions" );
 		check.True( SafeguardMenu.Valid( "rule", empty, empty, "Seconds", 300 ) &&
 			!SafeguardMenu.Valid( "rule", root, empty, "Seconds", 300 ) &&
 			!SafeguardMenu.Valid( "rule", empty, actor, "Seconds", 300 ) &&

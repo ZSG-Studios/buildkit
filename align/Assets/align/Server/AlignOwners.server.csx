@@ -81,7 +81,7 @@ public static class AlignOwners
 			label = string.Join( " ", words );
 		}
 		if ( label.StartsWith( "circuit_gate_" ) || label.StartsWith( "circuit_input_" ) ||
-			label.StartsWith( "circuit_display_" ) || label.StartsWith( "circuit_physics_" ) ||
+			label.StartsWith( "circuit_output_" ) || label.StartsWith( "circuit_display_" ) || label.StartsWith( "circuit_physics_" ) ||
 			label.StartsWith( "circuit_sensor_" ) || label.StartsWith( "circuit_comms_" ) || label == "circuit_chip" )
 		{
 			// Older saves used the internal category and part id.

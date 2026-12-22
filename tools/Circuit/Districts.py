@@ -16,10 +16,10 @@ styles = {
     "underground": "41443E 151618 EDA32E C44425 9B958A FFE4AB 292524 80543A 7A9650 080F0C 99F3A5 FFAD20 FF4F31 BA8141 61584D FFFFFF"
 }
 # Measured front of the casting in Blender coordinates, before raised parts.
-front = dict(door_handle=-.58,door_smart=-1.36,door_key=-.54,button=-.41, cctv=2.29, chip=-.512, constant=-.62, forcer=1.62,
+front = dict(door_handle=-.58,button=-.41, cctv=2.29, chip=-.512, constant=-.62, forcer=1.62,
     gate=-.81, gps=-.62, gyroscope=-.62, hoverball=0, hydraulic=4.88, indicator=.28, keypad=-.58,
     lamp=.65, latch=-.64, magnet=.07, monitor=-.68, numpad=-.53, pod=-.53, radio=-.62,
-    ranger=-.8, servo=-.27, socket=.18, plug=1.15, sound_emitter=-.9, speedometer=-.62,
+    ranger=-.8, servo=-.27, socket=.18, plug=1.15, speedometer=-.62,
     target_finder=-.8, vector_thruster=4.3, weight=-2.17)
 
 def palette(style):
@@ -163,7 +163,7 @@ def make(name,style):
         d=min(.135,clearance*.79)
         if style=='residential':
             radius=min(size*.68,1.96)
-            radius={'keypad':1.38,'monitor':.75,'door_smart':1.18,'button':1.47,'chip':1.56}.get(name,radius)
+            radius={'keypad':1.38,'monitor':.75,'button':1.47,'chip':1.56}.get(name,radius)
             profile=[(0,.26,6),(.09,.20,6),(.20,.18,14),(.27,.13,14),(.32,.075,13),(.41,.023,0),(.53,0,0),(.79,.012,0),(.92,.042,0),(.976,.079,0),(1,.118,0)]
             loft([(outline(X-i,Z-i,max(.14,radius-i),10),rear-D*t,k) for t,i,k in profile])
             if not screen:
@@ -187,7 +187,7 @@ def make(name,style):
                 strip(u,s*Z*.38,.145,.15,d*.38,4,.023)
         if style=='underground':
             cut=min(1.04,.372*size)
-            if name in ('keypad','door_smart'):cut=.69
+            if name=='keypad':cut=.69
             if screen:cut=.44
             profile=[(0,.09,14),(.09,0,14),(.18,0,1),(.245,.156,1),(.69,.156,6),(.745,.086,2),(.825,.086,1),(.904,0,14),(1,.077,0)]
             loft([(outline(X-i,Z-i,max(.08,cut-i*.42)),rear-D*t,k) for t,i,k in profile])
@@ -195,7 +195,7 @@ def make(name,style):
                 for t in (-1,1):
                     # Clamp blocks extend back across the sheet-metal seam.
                     W=.32 if size>2.1 else .21
-                    if name in ('door_smart','keypad','gate','monitor'):W=.224
+                    if name in ('keypad','gate','monitor'):W=.224
                     center=Z*.51
                     if name=='gate':center=Z*.53
                     length=max(.27,Z*.53)

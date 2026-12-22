@@ -91,6 +91,8 @@ public sealed class CircuitCatalogEntry
 				|| KeyName( id ).Contains( keyed, StringComparison.OrdinalIgnoreCase );
 
 		return CircuitCatalog.Words( id ).Contains( text, StringComparison.OrdinalIgnoreCase )
+			|| (id == "display.sound_emitter" && !CircuitCatalog.IsExcluded( "output.voice_speaker" )
+				&& CircuitCatalog.Words( "output.voice_speaker" ).Contains( text, StringComparison.OrdinalIgnoreCase ))
 			|| CircuitCatalog.Words( category ).Contains( text, StringComparison.OrdinalIgnoreCase )
 			|| KeyName( title ).Contains( keyed, StringComparison.OrdinalIgnoreCase )
 			|| KeyName( category ).Contains( keyed, StringComparison.OrdinalIgnoreCase );

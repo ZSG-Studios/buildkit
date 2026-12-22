@@ -10,7 +10,7 @@ All three items are available by default. At game startup run the same shared co
 AccessGameItems.Exclude( new[] { "hackpad" } );
 ```
 
-The case-sensitive IDs are `lockpick`, `hackpad` and `tablet`. Both methods reject a null array or any blank or untrimmed entry before applying changes. `Exclude` returns false for invalid input and `Restrict` returns null. Unknown IDs do not match any weapon. Exclusions last for the script lifetime. For a temporary restriction, call `AccessGameItems.Restrict( ids )` and invoke the returned action in `finally`. This releases only that scope. Adding a new exclusion, entering a scope or releasing it changes `AccessGameItems.Revision()`. Any revision interrupts outstanding holds, even if a temporary restriction starts and ends between heartbeats. Releasing the same scope twice has no further effect.
+The case-sensitive IDs are `keys`, `lockpick`, `hackpad` and `tablet`. Both methods reject a null array or any blank or untrimmed entry before applying changes. `Exclude` returns false for invalid input and `Restrict` returns null. Unknown IDs do not match any weapon. Exclusions last for the script lifetime. For a temporary restriction, call `AccessGameItems.Restrict( ids )` and invoke the returned action in `finally`. This releases only that scope. Adding a new exclusion, entering a scope or releasing it changes `AccessGameItems.Revision()`. Any revision interrupts outstanding holds, even if a temporary restriction starts and ends between heartbeats. Releasing the same scope twice has no further effect.
 
 Filter game-owned loadouts, shops and item lists with `AccessGameItems.Allows( id )` before offering or giving a weapon. Sandbox checks pickup and switching through the weapon. Its selector retains the active weapon and some inventory views list everything already owned. Access does not remove those entries or delete held items. The host rejects excluded use even when the weapon is already equipped. Door permissions still apply.
 
@@ -29,17 +29,21 @@ Pages start at zero. The tablet requests slots 0 and 1 even on a final page with
 
 Circuit identifies cameras by object UUID and displays the Wire label or a short ID. Two cameras can share a label. An owned camera with broadcasting turned off can still appear in the list as offline. The client feed provider works independently of the server-side door adapter.
 
+## Keys
+
+Access traces the equipped player's aim on the host. Circuit publishes `buildkit.circuit.v1.keys` as `System.Func<GameObject, Connection, bool, int>` in the host script globals. The arguments are the hit object, caller and requested locked state. A result of 1 confirms success, -1 denies the action and only 0 allows native resolution. Bare unowned map doors do not grant Keys permission. An owned native door must be closed and unlinked.
+
 ## Native map doors
 
 [AccessMappedDoor](Assets/access/Shared/AccessMappedDoor.csx) walks from the collider hit to a single active, usable `Sandbox.Mapping.Door`. The door must be closed, locked and free of links in either direction. The Lockpick works on these doors. The Hackpad requires a fitted electronic target.
 
-**An unclaimed map door admits only the local host.** For guests or a dedicated server, install the following callbacks on `AccessMapPolicy.State()` in the consuming server. Keep an unavailable policy's managed doors claimed and deny the action until the policy recovers.
+**The Lockpick admits only the local host for an unclaimed map door.** For guests or a dedicated server, install the following callbacks on `AccessMapPolicy.State()` in the consuming server. Keep an unavailable policy's managed doors claimed and deny the action until the policy recovers.
 
 | Callback | Contract |
 |---|---|
 | `Supported(GameObject root)` | Return true for a door your game manages. The root here is the individual door leaf. |
-| `Allowed(GameObject root, Connection caller, string action)` | Accept only `"unlock"` and check the authenticated caller against current game rules. The host calls this at admission and completion. |
-| `Act(GameObject root, Connection caller, string action)` | Unlock that exact leaf and return true on success. The host checks that the same component survived and is unlocked. |
+| `Allowed(GameObject root, Connection caller, string action)` | Check the authenticated caller against current game rules. The Lockpick requests `"unlock"`. Keys can request `"lock"` or `"unlock"`. The host calls this at admission and completion. |
+| `Act(GameObject root, Connection caller, string action)` | Apply the requested lock state to that exact leaf. The host checks that the component survived and reached the requested state. |
 
 A claim requires both permission and execution callbacks. A rejected or ineffective action stays failed. The host still checks ownership on the hit and the leaf hierarchy.
 
@@ -49,7 +53,7 @@ Call `AccessDoorBridge.Install(resolve, locked, allowed, unlock, stamp)` once pe
 
 | Callback | Return value |
 |---|---|
-| `resolve(GameObject hit)` | The active lock component on the intended device, or null for an unrelated hit. A hit resolving to both a map door and a fitted lock is rejected. |
+| `resolve(GameObject hit)` | The active lock component on the intended device, or null for an unrelated hit. When a fitting and a map door share the exact leaf, the fitting determines the required weapon. Both permission checks apply. A fitting on a different leaf is rejected. |
 | `locked(GameObject root, bool electronic)` | Whether this hardware is locked and matches the weapon. False for the weapon argument means Lockpick, true means Hackpad. |
 | `allowed(GameObject root, GameObject actor, bool electronic)` | Current permission for the player object. Keep this check free of side effects. |
 | `unlock(GameObject root, GameObject actor, bool electronic)` | Recheck the live game rule, perform the unlock and report success. Access relies on this result for fitted locks. |

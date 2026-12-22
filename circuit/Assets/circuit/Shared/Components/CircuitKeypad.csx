@@ -206,6 +206,9 @@ public sealed class CircuitKeypadInput
 			Mask = "RESET?";
 			return -1;
 		}
+		// Only a physical OK with an empty display requests host authorization.
+		// OK during reset cancels confirmation without requesting access.
+		if ( key == 11 && count == 0 && !resetting ) return 0;
 		if ( resetting ) Clear();
 		if ( key >= 11 )
 		{

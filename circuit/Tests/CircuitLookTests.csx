@@ -17,6 +17,7 @@ public static class CircuitLookTests
 			Stage( check, "Table", () => Table( check ) );
 			Stage( check, "Placement", () => Placement( check ) );
 			Stage( check, "DoorHardware", () => DoorHardware( check ) );
+			Stage( check, "DoorTrim", () => DoorTrim( check, rig ) );
 			Stage( check, "Families", () => Families( check, rig ) );
 			Stage( check, "Ghost", () => Ghost( check ) );
 			Stage( check, "Lamp", () => LampLight( check, rig ) );
@@ -60,7 +61,7 @@ public static class CircuitLookTests
 	static void Table( CircuitCheck check )
 	{
 		var all = CircuitCatalog.All();
-		check.Equal( 101, all.Count, "catalogue includes Player Filter and the prop attachment" );
+		check.Equal( 104, all.Count, "catalogue includes voice devices, gates and the prop attachment" );
 
 		foreach ( var entry in all )
 		{
@@ -124,24 +125,62 @@ public static class CircuitLookTests
 		check.Near( look.Size.z, size.z, 0.05f, "sized up the surface" );
 	}
 
+	static void DoorTrim( CircuitCheck check, CircuitTestRig rig )
+	{
+		var root = rig.Object( "trim", new Vector3( 0, 0, 7400 ) );
+		root.WorldRotation = Rotation.FromYaw( 33f );
+		var renderer = root.AddComponent<ModelRenderer>();
+		foreach ( var path in new[] { "door_a/door_a", "door_b/door_b", "door_b/door_b2", "door_metal_a/door_metal_a", "door_metal_b/door_metal_b" } )
+		{
+			renderer.Model = Model.Load( "models/sbox/doors/" + path + ".vmdl" );
+			var ribbed = path == "door_metal_a/door_metal_a";
+			foreach ( var hardware in new[] { "key", "keypad", "smart" } )
+			{
+				var pose = CircuitDoorMount.Pose( root, hardware );
+				var model = CircuitDoorMount.ModelFor( hardware );
+				var outer = root.WorldTransform.PointToLocal( pose.PointToWorld( model.Bounds.Maxs ) );
+				var label = path + " " + hardware;
+				if ( path.StartsWith( "door_metal" ) )
+					check.Near( .6f, (ribbed ? -1.35f : 0f) - outer.y, .01f, label + " outer clearance" );
+				else
+				{
+					var trim = path == "door_a/door_a" ? 3.98f : 5.25f;
+					var inner = root.WorldTransform.PointToLocal( pose.PointToWorld( new Vector3( 0, -model.Bounds.Maxs.y, 0 ) ) );
+					check.Near( -outer.y, trim + inner.y, .01f, label + " equal side gaps" );
+					check.True( -outer.y > .36f, label + " clears the moulding" );
+				}
+				if ( path == "door_a/door_a" )
+				{
+					check.Near( 3.24f, (outer.y - root.WorldTransform.PointToLocal( pose.Position ).y) * 2, .01f, label + " fits before moulding" );
+					check.Near( 3f, root.WorldTransform.PointToLocal( pose.Position ).x, .01f, label + " trim contact" );
+				}
+				if ( !ribbed ) continue;
+				check.Near( .6f, 51.7f - outer.z, .01f, label + " crossbar clearance" );
+				check.Near( 2.65f, root.WorldTransform.PointToLocal( pose.Position ).x, .01f, label + " panel contact" );
+			}
+		}
+	}
+
 	static void DoorHardware( CircuitCheck check )
 	{
 		var pose = new Transform( new Vector3( 18, -24, 32 ), new Angles( 13, 56, 27 ).ToRotation() );
 		CheckDoorHardware( check, "handle", new Vector3( 2.6f, 6f, 6f ), pose );
-		CheckDoorHardware( check, "key", new Vector3( 1.3f, 3f, 6f ), pose );
-		CheckDoorHardware( check, "smart", new Vector3( 1.9f, 5f, 9f ), pose );
+		CheckDoorHardware( check, "key", new Vector3( 4f, 6.6f, 8.1f ), pose );
+		CheckDoorHardware( check, "smart", new Vector3( 4f, 7.1f, 9.8f ), pose );
 		var keypad = CircuitDoorMount.PartModel( "keypad", 0 );
 		var idleKeys = CircuitDoorMount.PartModel( "keypad", 1 );
 		check.True( CircuitDoorMount.Parts( "keypad" ) == 2 && CircuitDoorMount.Available( "keypad" ) &&
-			keypad is not null && !keypad.IsError && keypad.Name == "circuit/field/keypad.vmdl" &&
+			keypad is not null && !keypad.IsError && keypad.Name == "circuit/field/door_keypad.vmdl" &&
 			idleKeys is not null && !idleKeys.IsError && idleKeys.Name == "circuit/field/key_idle.vmdl",
 			"Door Keypad uses the authored housing and separate physical keys" );
 		if ( keypad is null || keypad.IsError || idleKeys is null || idleKeys.IsError ) return;
 		var housingPose = CircuitDoorMount.PartPose( pose, "keypad", keypad, 0 );
 		var keysPose = CircuitDoorMount.PartPose( pose, "keypad", idleKeys, 1 );
-		check.True( housingPose.Scale.x > 0 && housingPose.Position == keysPose.Position &&
-			housingPose.Scale == keysPose.Scale && housingPose.Rotation == keysPose.Rotation,
-			"Door Keypad housing and keys retain the same positive mounting transform" );
+		check.True( housingPose.Scale.x > 0 && housingPose.Position == pose.Position &&
+			housingPose.Scale * new Vector3( 1f, .68f, .68f ) == keysPose.Scale && housingPose.Rotation == keysPose.Rotation,
+			"Door Keypad keys follow the compact reader dimensions and rotation" );
+		check.Near( new Vector3( 4f, 7.18f, 10.35f ), keypad.Bounds.Size, .01f, "integrated keypad envelope" );
+		check.Near( pose.PointToWorld( new Vector3( .82f, 0, 5.15f ) ), keysPose.Position, .001f, "keys sit on reader above lever" );
 	}
 
 	static void CheckDoorHardware( CircuitCheck check, string id, Vector3 size, Transform pose )
@@ -155,14 +194,15 @@ public static class CircuitLookTests
 
 		var bounds = model.Bounds;
 		check.Near( size, bounds.Size, 0.01f, id + " native hardware dimensions" );
-		check.Near( new Vector3( size.x * 0.5f, 0, 0 ), bounds.Center, 0.01f, id + " back-plane pivot and centered width and height" );
+		var rearCorner = id == "handle" ? new Vector3( 0, -3, -3 ) : new Vector3( -.6f, -4.8f, -1.8f );
+		check.Near( rearCorner + size * .5f, bounds.Center, .01f, id + " authored pivot" );
 		var placed = CircuitDoorMount.PartPose( pose, id, model, 0 );
 		check.Near( pose.Position, placed.Position, 0.001f, id + " preserves mount origin" );
 		check.Near( pose.Rotation.Forward, placed.Rotation.Forward, 0.001f, id + " local X follows mount normal" );
 		check.Near( pose.Rotation.Up, placed.Rotation.Up, 0.001f, id + " keeps mount roll" );
 		check.Near( pose.Scale, placed.Scale, 0.001f, id + " preserves mount scale" );
-		var rear = bounds.Center - Vector3.Forward * (bounds.Size.x * 0.5f);
-		check.Near( pose.Position, placed.PointToWorld( rear ), 0.01f, id + " rear centre is flush on a tilted mount" );
+		var rear = bounds.Mins - rearCorner;
+		check.Near( pose.Position, placed.PointToWorld( rear ), 0.01f, id + " mount plane stays aligned on a tilted surface" );
 	}
 
 	// Exercise every factory on an oblique mount. Keep the bodies disabled, as returned by Spawn.

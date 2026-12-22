@@ -24,26 +24,6 @@ public sealed class BuildkitPlayMeter : Component
 	int frames, slow, peak = -1;
 	double worst;
 
-	// Observe the addon before installing the optional Play consumer.
-	bool observed;
-	System.Action releaseSafeguard;
-
-	protected override void OnDestroy()
-	{
-		releaseSafeguard?.Invoke();
-		releaseSafeguard = null;
-	}
-
-	void ObserveSafeguard()
-	{
-		var hostPresent = Networking.IsHost && Scene.GetAllComponents<SafeguardHost>().Any( x => x.IsValid() && !x.GameObject.IsDestroyed );
-		var viewPresent = Scene.GetAllComponents<SafeguardGhostView>().Any( x => x.IsValid() && !x.GameObject.IsDestroyed );
-		if ( !viewPresent || (Networking.IsHost && !hostPresent) ) return;
-		observed = true;
-		Log.Info( $"[Safeguard startup] host={hostPresent} view={viewPresent}" );
-		if ( Networking.IsHost ) releaseSafeguard = BuildkitSafeguardBridge.Install();
-	}
-
 	protected override void OnEnabled()
 	{
 		previous = 0;
@@ -55,7 +35,7 @@ public sealed class BuildkitPlayMeter : Component
 
 	protected override void OnUpdate()
 	{
-		if ( !observed ) ObserveSafeguard();
+
 		var now = clock.Elapsed.TotalMilliseconds;
 		var c = CircuitTickMeter.State().TotalMs;
 		var b = BlueprintTickMeter.State().TotalMs;

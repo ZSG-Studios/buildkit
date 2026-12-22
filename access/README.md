@@ -1,8 +1,14 @@
 # Buildkit Access
 
-Find the **Lockpick**, **Hackpad** and **Camera Tablet** under **Weapon → Utility** in Sandbox. Equip them from your inventory. The server can restrict which items you can pick up, equip or use.
+Find **Keys**, the **Lockpick**, **Hackpad** and **Camera Tablet** under **Weapon → Utility** in Sandbox. Equip them from your inventory. The server can restrict which items you can pick up, equip or use.
 
 [Recent changes](CHANGELOG.md) · [Access API](Api.md)
+
+## Keys
+
+Equip **Keys**, aim at a closed door within 96 units and **left-click to lock** or **right-click to unlock**. Use the handle to move the door. You hold the brass key between your thumb and index finger. The silver key and leather fob swing independently from the ring.
+
+In Sandbox you can use Keys on your own native doors and on your Circuit fittings. On a public map door, install a fitting first. For native double doors linked to each other, one Circuit fitting lets you turn the lock from either leaf. Both leaves need to be closed to lock them. Its installer controls the lock, and other players can still use the unlocked door. Games can apply their own door permissions.
 
 ## Lockpick and Hackpad
 
@@ -29,9 +35,9 @@ With Circuit connected, give cameras labels like **North gate** and **Loading do
 
 Enable either Release or DEV per session. Use the same edition on the host and clients. For a source install, mount `access.sbproj` under `facepunch.sandbox`. Keep the scripts, language file, models and weapon prefabs together. Access does not require Circuit, Blueprint, Stack or Align.
 
-The inventory prefabs are `access/weapons/lockpick.prefab`, `access/weapons/hackpad.prefab` and `access/weapons/tablet.prefab`. Use the game's normal weapon pickup or distribution rules. None requires the toolgun.
+The inventory prefabs are `access/weapons/keys.prefab`, `access/weapons/lockpick.prefab`, `access/weapons/hackpad.prefab` and `access/weapons/tablet.prefab`. Use the game's normal weapon pickup or distribution rules. None requires the toolgun.
 
-See the [Access API](Api.md) for guest authorization, fitted lock callbacks and interruption checks. Unclaimed native map doors accept only the local host.
+See the [Access API](Api.md) for guest authorization, fitted lock callbacks and interruption checks. The standalone Lockpick requires the local host for unclaimed native map doors.
 
 ## Door support
 
