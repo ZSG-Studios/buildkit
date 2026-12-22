@@ -237,7 +237,57 @@ public sealed class CircuitPortCardLayout
 	public int ColumnOf( CircuitPortMarker card ) =>
 		(card.Port.IsInput ? 0 : InputColumns) + card.Column / (Motion ? 4 : RowsPerColumn);
 
+	float approach;
+
+	// Measure the rendered silhouette in camera space, including rotation and nonuniform scale.
+	// Keep the card plane parallel to the screen so both edges project the same distance.
+	public void PlaceProjected( IReadOnlyList<CircuitPortMarker> markers, BBox bounds, Transform model, Vector3 eye, Rotation camera )
+	{
+		var delta = model.PointToWorld( bounds.Center ) - eye;
+		var depth = Vector3.Dot( delta, camera.Forward );
+		var left = float.MaxValue;
+		var right = float.MinValue;
+		var top = float.MinValue;
+		var nearest = depth;
+		for ( int i = 0; i < 8; i++ )
+		{
+			var corner = new Vector3( (i & 1) == 0 ? bounds.Mins.x : bounds.Maxs.x,
+				(i & 2) == 0 ? bounds.Mins.y : bounds.Maxs.y, (i & 4) == 0 ? bounds.Mins.z : bounds.Maxs.z );
+			var offset = model.PointToWorld( corner ) - eye;
+			var z = Vector3.Dot( offset, camera.Forward );
+			if ( z < 0.1f )
+			{
+				// A box crossing the near plane has no finite projected width.
+				Place( markers, eye + delta, bounds.Size.z * 0.5f, eye, camera.Up );
+				return;
+			}
+			var x = Vector3.Dot( offset, camera.Right ) / z;
+			left = Math.Min( left, x );
+			right = Math.Max( right, x );
+			top = Math.Max( top, Vector3.Dot( offset, camera.Up ) / z );
+			nearest = Math.Min( nearest, z );
+		}
+		View = camera;
+		var plane = Math.Max( depth * 0.8f, nearest - 4f );
+		var y = Vector3.Dot( delta, camera.Up ) / depth;
+		var anchor = eye + (camera.Forward + camera.Right * ((left + right) * 0.5f) + camera.Up * y) * plane;
+		Arrange( markers, anchor, plane, Math.Min( top - y + 2f / depth, 0.22f ) * plane );
+	}
+
 	public void Place( IReadOnlyList<CircuitPortMarker> markers, Vector3 centre, float height, Vector3 eye, Vector3 up )
+	{
+		var delta = centre - eye;
+		var distance = delta.Length;
+		if ( distance < 0.1f ) { Rows = 0; return; }
+		var forward = delta.Normal;
+		if ( MathF.Abs( Vector3.Dot( forward, up ) ) > 0.99f ) up = Vector3.Forward;
+		View = Rotation.LookAt( forward, up );
+		var inset = Math.Min( distance * 0.2f, height + 4f );
+		var depth = distance - inset;
+		Arrange( markers, centre - forward * inset, depth, Math.Min( height + 2f, distance * 0.22f ) * depth / distance );
+	}
+
+	void Arrange( IReadOnlyList<CircuitPortMarker> markers, Vector3 anchor, float depth, float baseLift )
 	{
 		var inputs = 0;
 		for ( var i = 0; i < markers.Count; i++ )
@@ -249,21 +299,10 @@ public sealed class CircuitPortCardLayout
 		Rows = Motion ? 5 : Math.Min( RowsPerColumn, Math.Max( inputs, outputs ) );
 		InputColumns = (inputs + RowsPerColumn - 1) / RowsPerColumn;
 		Columns = Motion ? 3 : InputColumns + (outputs + RowsPerColumn - 1) / RowsPerColumn;
-		var delta = centre - eye;
-		var distance = delta.Length;
-		if ( distance < 0.1f || Rows == 0 ) { Rows = 0; return; }
-		var forward = delta.Normal;
-		if ( MathF.Abs( Vector3.Dot( forward, up ) ) > 0.99f ) up = Vector3.Forward;
-		View = Rotation.LookAt( forward, up );
-		// Bring the readout just in front of the component and keep it clear
-		// of the face. Bound its angular span on very large programmable chips.
-		var inset = Math.Min( distance * 0.2f, height + 4f );
-		var depth = distance - inset;
+		if ( Rows == 0 ) return;
 		Unit = depth * Math.Min( Motion ? 0.00116f : 0.00145f, 0.95f / (Columns * CellWidth) );
-		var baseLift = Math.Min( height + 2f, distance * 0.22f ) * depth / distance;
-		Centre = centre - forward * inset + View.Up * (baseLift + (Rows * 0.5f + 0.3f) * CellHeight * Unit);
-		// Centre the first column over the sensor, clear of the upper-left Wire HUD.
-		if ( Motion ) Centre += View.Right * (CellWidth * Unit);
+		approach = baseLift + (Rows * 0.5f + 0.3f) * CellHeight * Unit;
+		Centre = anchor + View.Up * approach;
 		for ( var i = 0; i < markers.Count; i++ )
 		{
 			var card = markers[i];
@@ -290,7 +329,7 @@ public sealed class CircuitPortCardLayout
 		var offset = ray.Project( distance ) - Centre;
 		if ( MathF.Abs( Vector3.Dot( offset, View.Right ) ) > Columns * CellWidth * Unit * 0.5f ) return 0f;
 		if ( Vector3.Dot( offset, View.Up ) > Rows * CellHeight * Unit * 0.5f ) return 0f;
-		return Vector3.Dot( ray.Forward, View.Up ) >= 0f ? distance : 0f;
+		return Vector3.Dot( offset, View.Up ) >= -approach - 0.001f ? distance : 0f;
 	}
 
 	public float CardDepth( Ray ray )

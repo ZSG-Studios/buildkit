@@ -36,6 +36,8 @@ public static class CircuitMotionCardTests
 				layout.Place( markers, centre, 25f, eye, up );
 				check.True( layout.Motion && layout.Rows == 5 && layout.Columns == 3 && layout.InputColumns == 0,
 					"one title row and three output columns" );
+				check.True( MathF.Abs( Vector3.Dot( markers[4].Position - centre, layout.View.Right ) ) < 0.001f,
+					"middle motion column is directly above the sensor" );
 				var depth = Vector3.Dot( layout.Centre - eye, layout.View.Forward );
 				var top = Vector3.Dot( layout.Centre - eye, layout.View.Up ) + layout.Rows * 0.5f * CircuitPortCardLayout.CellHeight * layout.Unit;
 				check.True( top < depth * 0.47f, "card titles inside 96-unit capture projection at " + distance );
@@ -62,6 +64,7 @@ public static class CircuitMotionCardTests
 				check.True( layout.Pick( markers, new Ray( eye, (blank - eye).Normal ) ) is null, "no phantom third movement card" );
 			}
 			check.True( native.SequenceEqual( gps.Ports.Outputs ), "native output order preserved" );
+			CheckProjection( check, markers );
 			var add = rig.Spawn( "gate.add" );
 			var normal = new List<CircuitPortMarker>();
 			CircuitPortPick.Build( add.Ports, normal );
@@ -74,10 +77,45 @@ public static class CircuitMotionCardTests
 				check.True( markers[i].Heading is null && markers[i].Port == normal[i].Port &&
 					markers[i].Column == normal[i].Column && markers[i].Row == normal[i].Row &&
 					markers[i].Spread == normal[i].Spread, "unchanged Add card " + i );
+			CheckProjection( check, markers );
+			var ports = new CircuitPorts();
+			for ( var i = 0; i < 17; i++ ) ports.Input( "Input" + i, CircuitType.Number );
+			for ( var i = 0; i < 9; i++ ) ports.Output( "Output" + i, CircuitType.Number );
+			CircuitPortPick.Build( ports, markers );
+			CheckProjection( check, markers );
 			CircuitPortPick.BuildCards( null, markers );
 			check.Equal( 0, markers.Count, "lost aim clears cards" );
 			return check.Result();
 		}
 		finally { rig.Dispose(); }
+	}
+
+	// The off-centre pivot is four units behind the box centre. Rolling the model puts
+	// its scaled Z extent across the screen. The near and far edges project differently.
+	static void CheckProjection( CircuitCheck check, List<CircuitPortMarker> markers )
+	{
+		var layout = new CircuitPortCardLayout();
+		var bounds = new BBox( new Vector3( 0, -2, -10 ), new Vector3( 8, 2, 10 ) );
+		foreach ( var side in new[] { -1f, 1f } )
+		{
+			var model = new Transform( Vector3.Forward * 96f + Vector3.Right * (side * 32f) - Vector3.Up * 26f,
+				new Angles( 0, 0, 90 ).ToRotation(), new Vector3( 1, 1, 2 ) );
+			layout.PlaceProjected( markers, bounds, model, Vector3.Zero, Rotation.Identity );
+			var left = float.MaxValue;
+			var right = float.MinValue;
+			foreach ( var card in markers )
+			{
+				var x = Vector3.Dot( card.Position, Vector3.Right );
+				var z = Vector3.Dot( card.Position, Vector3.Forward );
+				var half = CircuitPortCardLayout.CellWidth * layout.Unit * 0.5f;
+				left = Math.Min( left, (x - half) / z );
+				right = Math.Max( right, (x + half) / z );
+				var ray = new Ray( Vector3.Zero, card.Position.Normal );
+				check.True( layout.CardDepth( ray ) > 0 && layout.Pick( markers, ray ) == card, "projected pick " + card.Port.Id );
+			}
+			var expected = side * (12f / 104f + 52f / 96f) * 0.5f;
+			check.True( MathF.Abs( (left + right) * 0.5f - expected ) < 0.0001f,
+				"full card grid centred on the rolled model at side " + side );
+		}
 	}
 }

@@ -1018,7 +1018,11 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		var up = view.IsValid() ? view.WorldRotation.Up : Vector3.Up;
 		var centre = CircuitWireDrawer.Center( markerPart.GameObject );
 		var height = HalfExtent( markerPart );
-		layout.Place( markers, centre, height, ray.Position, up );
+		var renderer = markerPart.GameObject.GetComponent<ModelRenderer>();
+		if ( view.IsValid() && renderer.IsValid() && renderer.Model is not null && !renderer.Model.IsError )
+			layout.PlaceProjected( markers, renderer.Model.Bounds, renderer.WorldTransform, view.WorldPosition, view.WorldRotation );
+		else
+			layout.Place( markers, centre, height, ray.Position, up );
 		if ( !hit.IsValid() && layout.Reach( ray ) <= 0f )
 		{
 			var offset = centre - ray.Position;
