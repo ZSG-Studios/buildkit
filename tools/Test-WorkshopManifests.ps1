@@ -50,10 +50,15 @@ foreach ($a in $addons) {
     }
     $paths = @('metadata.json')
     foreach ($file in Get-ChildItem -LiteralPath $dirs -File -Recurse) {
-        if ($file.Extension -notin '.csx','.lang','.scss','.vtex_c','.vmdl','.vmat','.prefab','.sent','.png') { continue }
+        if ($file.Extension -notin '.csx','.lang','.scss','.vtex_c','.vmdl','.vmat','.prefab','.sent','.png','.sound','.wav') { continue }
         $key = [IO.Path]::GetRelativePath($assets,$file.FullName).Replace('\','/').ToLowerInvariant()
         $paths += $key
-        if ($file.Extension -in '.lang','.vmdl','.vmat','.prefab','.sent') {
+        if ($file.Extension -eq '.wav') {
+            $compiled = [IO.Path]::ChangeExtension($key, '.vsnd_c')
+            if (!(Test-Path -LiteralPath (Join-Path $assets $compiled))) { throw "$key has not compiled" }
+            $paths += $compiled
+        }
+        if ($file.Extension -in '.lang','.vmdl','.vmat','.prefab','.sent','.sound') {
             if (!(Test-Path -LiteralPath ($file.FullName+'_c'))) { throw "$key has not compiled" }
             $paths += ($key+'_c')
         }

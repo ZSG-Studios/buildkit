@@ -16,6 +16,12 @@ public sealed class CircuitDoorTool : ToolMode, ICustomSettingsSheet
 	}
 
 	string hardware = "key";
+	string placementLabel = "";
+	public string PlacementLabel
+	{
+		get => placementLabel;
+		set => placementLabel = CircuitComponent.CleanLabel( value );
+	}
 	public int District { get; set; }
 	int unlockSeconds = 5;
 	public int UnlockSeconds
@@ -25,7 +31,7 @@ public sealed class CircuitDoorTool : ToolMode, ICustomSettingsSheet
 	}
 	public bool TimedUnlock => !Fading && (Hardware == "smart" || Hardware == "keypad");
 	public bool Fading { get; set; }
-	public bool EditingFade { get; set; }
+	public bool EditingFade { get => Fade.Editing; set => Fade.Editing = value; }
 	public readonly CircuitPlacer Fade = new CircuitPlacer( false ) { Entry = "control.fading_door" };
 	CircuitPlaceHooks hooks;
 
@@ -52,9 +58,9 @@ public sealed class CircuitDoorTool : ToolMode, ICustomSettingsSheet
 	}
 
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	public void AttachFade( ToolMode.SelectionPoint point, string settings )
+	public void AttachFade( ToolMode.SelectionPoint point, string settings, string label = null )
 	{
-		Fade.Spawn( point, "control.fading_door", settings, Wiring() );
+		Fade.Spawn( point, "control.fading_door", settings, Wiring(), 1f, 0, label );
 	}
 
 	public override string Name
@@ -85,6 +91,7 @@ public sealed class CircuitDoorTool : ToolMode, ICustomSettingsSheet
 		var point = TraceSelect();
 		var door = Attached( point );
 		if ( !door.IsValid() ) return;
+		Fade.PlacementLabel = "";
 		Fade.Settings = new System.Text.Json.Nodes.JsonObject
 		{
 			["Activation"] = Json.ToNode( door.Activation ),
@@ -163,7 +170,7 @@ public sealed class CircuitDoorTool : ToolMode, ICustomSettingsSheet
 			if ( !door.IsValid() ) return;
 			UpdateFade( point, door, (int)door.Activation, door.Seconds, Fade.Settings ?? "{\"Activation\":0,\"Seconds\":3}" );
 		}
-		else if ( Fading ) AttachFade( point, Fade.Settings );
+		else if ( Fading ) AttachFade( point, Fade.Settings, Fade.PlacementLabel );
 		else
 		{
 			if ( !CircuitDoorMount.Available( Hardware, District ) )
@@ -171,18 +178,19 @@ public sealed class CircuitDoorTool : ToolMode, ICustomSettingsSheet
 				Notices.AddNotice( "block", CircuitLook.Invalid, CircuitSheetPhrase.Resolve( "#circuit.refuse.model_missing" ), 3 );
 				return;
 			}
-			Install( point, Hardware, District, TimedUnlock ? UnlockSeconds : 5 );
+			Install( point, Hardware, District, TimedUnlock ? UnlockSeconds : 5, PlacementLabel );
 		}
 		if ( IsValidState ) ShootEffects( point );
 	}
 
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	public void Install( ToolMode.SelectionPoint point, string id, int district, int unlockSeconds )
+	public void Install( ToolMode.SelectionPoint point, string id, int district, int unlockSeconds, string label = null )
 	{
 		if ( !FireToolAction( ToolInput.Primary ) ) return;
 		var caller = Rpc.Caller;
 		if ( caller is null ) return;
-		if ( !point.IsValid() || point.IsPlayer || !CircuitDoorInstall.Valid( id ) || !CircuitDistrict.Valid( district ) || !CircuitDoorInstall.ValidSeconds( unlockSeconds ) )
+		if ( !point.IsValid() || point.IsPlayer || !CircuitDoorInstall.Valid( id ) || !CircuitDistrict.Valid( district ) ||
+			!CircuitDoorInstall.ValidSeconds( unlockSeconds ) || (label is not null && label.Length > 256) )
 		{
 			CircuitFixedNotice.Send( caller, "circuit.refuse.door_fit" );
 			return;
@@ -204,7 +212,8 @@ public sealed class CircuitDoorTool : ToolMode, ICustomSettingsSheet
 		var apply = CircuitDoorInstall.Hooks().Apply;
 		var result = apply?.Invoke( new CircuitDoorRequest
 		{
-			Target = root, Caller = caller, Hardware = id, District = district, UnlockSeconds = id == "key" ? 5 : unlockSeconds
+			Target = root, Caller = caller, Hardware = id, District = district, UnlockSeconds = id == "key" ? 5 : unlockSeconds,
+			Label = label
 		} );
 		if ( result is null || !result.Ok || !result.Object.IsValid() || result.Object == root || result.Object == point.GameObject )
 		{

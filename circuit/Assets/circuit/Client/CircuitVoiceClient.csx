@@ -49,7 +49,12 @@ public sealed class CircuitVoiceClient
 		if ( m is null || m.Ticket == Guid.Empty ) return;
 		try
 		{
-			if ( m.Op == "Record" || m.Op == "Listen" || m.Op == "Play" ) { Offer( m ); return; }
+			if ( m.Op == "Record" || m.Op == "Listen" || m.Op == "Play" )
+			{
+				if ( CircuitVoice.Pending ) Send( m.Ticket, "Stop" );
+				else Offer( m );
+				return;
+			}
 			if ( m.Op == "Clear" && m.Ticket == clip ) { End( true ); return; }
 			if ( m.Ticket != ticket ) return;
 			if ( m.Op == "Clear" || m.Op == "Stop" ) { End( m.Op == "Clear" ); return; }

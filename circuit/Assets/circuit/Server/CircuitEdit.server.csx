@@ -13,6 +13,7 @@ public static class CircuitEdit
 		if ( !Networking.IsHost || !old.IsValid() || request.Caller is null || CircuitLimits.IsPendingTarget( old ) ||
 			!CircuitSystem.State().Live.Contains( old ) || !CircuitServerAdapter.CanBuild( request.Caller, old.GameObject ) )
 			return "circuit.refuse.not_yours";
+		if ( CircuitVoice.Disabled( request.Entry ) || CircuitVoice.Disabled( old.CatalogId ) ) return "circuit.voice.pending";
 		var entry = CircuitCatalog.Find( request.Entry );
 		var previous = CircuitCatalog.Find( old.CatalogId );
 		if ( entry is null || previous is null || !CircuitCatalog.Allowed( old ) || previous.IsGate != entry.IsGate ||
@@ -46,7 +47,10 @@ public static class CircuitEdit
 		}
 		catch { return "circuit.refuse.unknown_component"; }
 		if ( !CircuitMeterScreen.Accepts( entry.Id, request.Settings, old as CircuitMeterScreen ) ) return "circuit.refuse.meter_range";
-		var resize = !changed && CircuitTvSize.Screen( entry.Id ) && Math.Abs( CircuitTvSize.Read( old ) - CircuitTvSize.Clamp( request.Scale ) ) > 0.001f;
+		// Preserve a legacy 3x screen when editing in place. New sizes still use the placement limit.
+		var currentScale = !changed && CircuitTvSize.Screen( entry.Id ) ? CircuitTvSize.Read( old ) : 0f;
+		var resize = currentScale > 0 && request.Scale != currentScale &&
+			Math.Abs( currentScale - CircuitTvSize.Clamp( request.Scale ) ) > 0.001f;
 		string expected = null;
 		string relationship = null;
 		if ( changed )

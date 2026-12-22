@@ -181,7 +181,16 @@ public sealed class CircuitButton : CircuitComponent, Component.IPressable
 			holders.Add( caller.Id );
 			CircuitHost.Hooks().Thinking?.Invoke( this, true );
 		}
+		var before = IsOn;
 		Push( true );
+		if ( Active && before != IsOn ) Click();
+	}
+
+	[Rpc.Broadcast( NetFlags.HostOnly )]
+	void Click()
+	{
+		if ( Active && Scene.Camera.IsValid() && Scene.Camera.WorldPosition.Distance( WorldPosition ) < 320 )
+			global::Sandbox.Sound.Play( "circuit/sounds/button.sound", WorldPosition );
 	}
 
 	protected override void Think( float delta )

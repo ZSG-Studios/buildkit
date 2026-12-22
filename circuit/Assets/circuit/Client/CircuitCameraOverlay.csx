@@ -26,29 +26,36 @@ public sealed class CircuitCameraOverlay : Panel
 				.aim-strip {
 					position: absolute;
 					bottom: 6%;
+					max-width: 94%;
+					flex-wrap: wrap;
+					justify-content: center;
 					align-items: center;
 					background-color: rgba(6, 10, 14, 0.92);
-					padding-right: 14px;
-					height: 48px;
+					padding: 6px 8px;
+					border-radius: 6px;
 				}
-				.aim-caption { margin-left: 10px; color: white; font-size: 16px; }
-				.aim-bearing { width: 120px; }
-				.aim-glyph { height: 26px; margin-left: 14px; }
+				.aim-group { align-items: center; flex-shrink: 0; max-width: 100%; min-height: 36px; padding: 0 8px; }
+				.aim-caption { color: white; font-size: 16px; }
+				.aim-bearing { min-width: 136px; color: #9edcff; }
+				.aim-glyph { height: 26px; flex-shrink: 0; margin-right: 8px; }
 			}", true );
 		// The live render target is the only dynamic style, as on CircuitMonitorView.
 		Style.BackgroundImage = image;
 		AddChild<Label>( "aim-cross" ).Text = "+";
 		var strip = AddChild<Panel>( "aim-strip" );
-		bearing = Caption( strip );
+		// Keep each action and its bindings together when the strip wraps.
+		bearing = Caption( strip.AddChild<Panel>( "aim-group" ) );
 		bearing.AddClass( "aim-bearing" );
 		lastYaw = 361;
 		Compass( 0, 0 );
-		CircuitSheetPhrase.Set( Caption( strip ), "#circuit.camera.look" );
-		Glyph( strip, "attack1" );
-		CircuitSheetPhrase.Set( Caption( strip ), "#circuit.camera.set" );
-		Glyph( strip, "attack2" );
-		Glyph( strip, "reload" );
-		CircuitSheetPhrase.Set( Caption( strip ), "#circuit.camera.leave" );
+		CircuitSheetPhrase.Set( Caption( strip.AddChild<Panel>( "aim-group" ) ), "#circuit.camera.look" );
+		var apply = strip.AddChild<Panel>( "aim-group" );
+		Glyph( apply, "attack1" );
+		CircuitSheetPhrase.Set( Caption( apply ), "#circuit.camera.set" );
+		var leave = strip.AddChild<Panel>( "aim-group" );
+		Glyph( leave, "attack2" );
+		Glyph( leave, "reload" );
+		CircuitSheetPhrase.Set( Caption( leave ), "#circuit.camera.leave" );
 	}
 
 	Label Caption( Panel row )

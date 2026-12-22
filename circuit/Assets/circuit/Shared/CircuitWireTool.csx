@@ -7,7 +7,7 @@ using Sandbox.UI;
 /// cards out, <c>CircuitPortMarkers</c> draws them); ports that would take the other end of
 /// the wire being made glow green, the rest dim. Aiming at a wired port lists where its wires go
 /// (in the status line and the settings pane); right-click disconnects an idle port;
-/// reload cancels a wire being made. The host still validates every wire as before.
+/// reload cancels a wire being made or opens settings on an idle device. The host still validates every wire as before.
 /// </summary>
 [Title( "#circuit.tool.wire.name" )]
 [Icon( "cable" )]
@@ -413,6 +413,75 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		}
 	}
 
+	// Server scripts install the validator. Only the active tool can apply client-editable fields.
+	static readonly CircuitWireSettingsBridge bridge = new();
+	public static CircuitWireSettingsBridge SettingsHost() => bridge;
+
+	Guid settingsNonce;
+	double settingsStarted;
+	string settingsResult;
+	public bool Configuring => settingsNonce != Guid.Empty && RealTime.Now - settingsStarted < 5;
+	public string ConfigureResult => Configuring ? "#circuit.wire.updating" :
+		settingsNonce != Guid.Empty ? "#circuit.wire.stale" : settingsResult;
+
+	public bool Configure( CircuitComponent part, string settings )
+	{
+		if ( !Active || IsProxy || Configuring || !Available( part ) || part.Owner != Connection.Local ||
+			string.IsNullOrEmpty( settings ) || settings.Length > 8192 ) return false;
+		settingsStarted = RealTime.Now;
+		settingsNonce = Guid.NewGuid();
+		ConfigureOnHost( part, part.Id, part.CatalogId, settings, settingsNonce );
+		return true;
+	}
+
+	bool SettingsTarget( CircuitComponent part, Guid id, string entry, Connection caller )
+	{
+		if ( !Available( part ) || part.Id != id || part.CatalogId != entry || part.Owner != caller || !LabelOwner( part, caller ) ) return false;
+		return CircuitWireRegistry.State().Single.TryGetValue( part.GameObject.Id, out var current ) && current == part;
+	}
+
+	[Rpc.Host( NetFlags.OwnerOnly )]
+	public void ConfigureOnHost( Component component, Guid id, string entry, string settings, Guid nonce )
+	{
+		var caller = Rpc.Caller;
+		if ( caller is null || nonce == Guid.Empty || !Active ) return;
+		var part = component as CircuitComponent;
+		var result = "circuit.wire.stale";
+		if ( !string.IsNullOrEmpty( settings ) && settings.Length <= 8192 && bridge.Apply is not null &&
+			SettingsTarget( part, id, entry, caller ) && FireToolAction( ToolInput.Primary, true ) &&
+			SettingsTarget( part, id, entry, caller ) )
+		{
+			var applied = false;
+			var request = new CircuitEditRequest { Caller = caller, Target = part, Entry = entry, Settings = settings,
+				Hooks = new CircuitPlaceHooks { Apply = ( target, data ) =>
+				{
+					// The optional build veto can synchronously change the active tool or target.
+					if ( target != part || !SettingsTarget( part, id, entry, caller ) ) return;
+					ApplyConfiguration( target, data );
+					applied = true;
+				} } };
+			var reason = bridge.Apply( request );
+			if ( reason is not null ) result = reason;
+			else if ( applied )
+			{
+				FirePostToolAction( ToolInput.Primary );
+				result = "circuit.wire.updated";
+			}
+		}
+		if ( caller == Connection.Local ) SettingsReply( nonce, result );
+		else using ( Rpc.FilterInclude( caller ) ) ReceiveSettings( nonce, result );
+	}
+
+	[Rpc.Broadcast( NetFlags.HostOnly )]
+	public void ReceiveSettings( Guid nonce, string result ) => SettingsReply( nonce, result );
+
+	void SettingsReply( Guid nonce, string result )
+	{
+		if ( !Configuring || nonce != settingsNonce ) return;
+		settingsNonce = Guid.Empty;
+		settingsResult = "#" + result;
+	}
+
 	/// <summary>Queue an edit for precisely the device and prior label shown by the sheet.</summary>
 	public bool Rename( CircuitComponent part, string expected, string value )
 	{
@@ -429,9 +498,22 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		part.WireLabel == expected && CircuitWireRegistry.State().Single.TryGetValue( objectId, out var current ) &&
 		current == part;
 
+	static bool LabelAuthority( CircuitComponent part, Connection caller )
+	{
+		if ( caller is null ) return false;
+		if ( part is CircuitDoorDevice door && door.MapInstaller != Guid.Empty )
+			return door.MapInstaller == caller.Id && (!Networking.IsHost ||
+				(CircuitNativeDoor.Fitting( door.GameObject ) == door && CircuitNativeDoor.LocalMap( door.GameObject, caller )));
+		return part.Owner == caller;
+	}
+
 	bool LabelOwner( CircuitComponent part, Connection caller ) =>
 		Active && Player.IsValid() && Player.Active && Player.Network.Owner == caller &&
-		Connection.Find( caller.Id ) == caller && part.Owner == caller && Editable( part.GameObject );
+		Connection.Find( caller.Id ) == caller && LabelAuthority( part, caller ) &&
+		Player.Health > 0 && !Player.IsDriving && Player.GetComponent<PlayerCarry>()?.IsCarrying != true &&
+		Player.GetComponent<PlayerInventory>()?.ActiveWeapon is Toolgun held && held.IsValid() &&
+		held.Active && held.Owner == Player && held.GetCurrentMode() == this &&
+		Player.EyeTransform.Position.Distance( part.WorldPosition ) <= 1024f && Editable( part.GameObject );
 
 	[Rpc.Host( NetFlags.OwnerOnly )]
 	public void RenameDevice( Component target, Guid componentId, Guid objectId, string expected, string value )
@@ -663,13 +745,64 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		body.AddChild( new CircuitWireToolSheet( this ) );
 	}
 
+	CircuitWireToolSheet inspector;
+	CircuitComponent hintPart;
+	string hintEntry;
+	int hintRevision;
+	bool hintAvailable;
+	bool waitForRelease;
+
+	bool HasDraft => Connecting || Editing || Batch.Source is not null;
+
+	internal bool CanInspect( CircuitComponent part )
+	{
+		if ( !Active || IsProxy || Matching || HasDraft || !Available( part ) ||
+			!LabelAuthority( part, Connection.Local ) || !Player.IsValid() ||
+			!Player.IsLocalPlayer || Player.Health < 1 || Player.IsDriving || Game.IsMainMenuVisible ||
+			Player.EyeTransform.Position.Distance( part.WorldPosition ) > 1024f ) return false;
+		var gun = Player.GetComponent<PlayerInventory>()?.ActiveWeapon as Toolgun;
+		return gun.IsValid() && gun.Active && gun.GetCurrentMode() == this;
+	}
+
+	string ReloadCaption()
+	{
+		if ( HasDraft ) return CancelHint( true );
+		var part = SheetPart;
+		if ( Configuring || inspector.IsValid() || !CanInspect( part ) ) return null;
+		var revision = CircuitExtensions.Revision();
+		if ( hintPart != part || hintEntry != part.CatalogId || hintRevision != revision )
+		{
+			hintPart = part;
+			hintEntry = part.CatalogId;
+			hintRevision = revision;
+			hintAvailable = CircuitCatalogSheet.Configurable( part );
+		}
+		return hintAvailable ? actionCaptions.For( this, "#circuit.wire.configure" ) : null;
+	}
+
+	void ReloadWire()
+	{
+		if ( HasDraft ) { CancelWire(); return; }
+		if ( Configuring || Matching || inspector.IsValid() || waitForRelease || InspectCursor.IsOpen ||
+			Input.Down( "attack1" ) || Input.Down( "attack2" ) || !Input.Pressed( "reload" ) ) return;
+		var part = SheetPart;
+		if ( !CanInspect( part ) ) return;
+		inspector = CircuitWireToolSheet.Inspect( this, part );
+		if ( inspector.IsValid() ) waitForRelease = true;
+	}
+
+	internal void InspectorClosed( CircuitWireToolSheet view )
+	{
+		if ( inspector == view ) inspector = null;
+	}
+
 	protected override void OnStart()
 	{
 		base.OnStart();
 
 		RegisterAction( ToolInput.Primary, () => Editing ? (PickingEndpoint ? actionCaptions.For( this, PickHint( true ) ) : null) : Matching ? (!Batch.Source.IsValid() ? actionCaptions.For( this, "#circuit.batch.source" ) : Batch.Target.IsValid() ? actionCaptions.For( this, "#circuit.batch.review" ) : actionCaptions.For( this, "#circuit.batch.target" )) : actionCaptions.For( this, PickHint( Connecting ) ), OnPrimary );
 		RegisterAction( ToolInput.Secondary, () => Matching ? null : MovingBend >= 0 ? actionCaptions.For( this, "#circuit.route.move" ) : Connecting ? actionCaptions.For( this, "#circuit.hint.bend" ) : CanForget() ? actionCaptions.For( this, "#circuit.hint.forget_input" ) : MultipleWires ? "#circuit.refuse.multiple" : UnwireHint( UnwireReady ), OnUnwire );
-		RegisterAction( ToolInput.Reload, () => CancelHint( pendingPort is not null || Batch.Source.IsValid() ), CancelWire );
+		RegisterAction( ToolInput.Reload, ReloadCaption, ReloadWire );
 	}
 
 	/// <summary>
@@ -748,6 +881,16 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 			return;
 		}
 
+		// Keep modal clicks out of port picking, including the frame that closes the window.
+		if ( inspector.IsValid() || waitForRelease )
+		{
+			readout.Hide();
+			IsValidState = false;
+			if ( !inspector.IsValid() && !Input.Down( "attack1" ) && !Input.Down( "attack2" ) &&
+				!Input.Down( "reload" ) && !Input.Down( "ToolMenu" ) ) waitForRelease = false;
+			return;
+		}
+
 		// Use the public cursor and eye rays for floating markers. TraceSelect still
 		// handles the toolgun's surface selection, including snapped points.
 		var ray = !IsProxy && InspectCursor.IsOpen ? InspectCursor.Ray : player.EyeTransform.ForwardRay;
@@ -811,7 +954,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		}
 		else if ( !cycle ) base.OnControl();
 		// A disabled tool may be queried by a preview or test. Only an active tool owns cards.
-		if ( held && markerPart.IsValid() )
+		if ( held && !inspector.IsValid() && markerPart.IsValid() )
 		{
 			PaintMarkers();
 			readout.Draw( markers, PortNames, pickedMarker?.Port, layout );
@@ -1420,6 +1563,12 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 
 	protected override void OnDisabled()
 	{
+		if ( inspector.IsValid() ) inspector.Dismiss();
+		inspector = null;
+		hintPart = null;
+		waitForRelease = false;
+		settingsNonce = Guid.Empty;
+		settingsResult = null;
 		actionCaptions.Release();
 		ReleaseWatch();
 		Unpin();
@@ -1430,4 +1579,9 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 
 		base.OnDisabled();
 	}
+}
+
+public sealed class CircuitWireSettingsBridge
+{
+	public Func<CircuitEditRequest, string> Apply { get; set; }
 }

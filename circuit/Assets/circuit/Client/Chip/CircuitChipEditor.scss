@@ -7,7 +7,7 @@
 		flex-direction: column;
 		width: 100%;
 		flex-shrink: 0;
-		gap: 5px;
+		gap: 6px;
 		font-size: $ui-settings-font;
 		color: $ui-text;
 
@@ -15,14 +15,19 @@
 		{
 			flex-direction: row;
 			flex-wrap: wrap;
+			width: 100%;
+			min-width: 0;
+			flex-shrink: 0;
 			align-items: center;
-			gap: 5px;
+			gap: 6px;
 		}
 
 		.row > .check, .row > .save, .row > .new, .row > .delete
 		{
 			flex-grow: 1;
-			min-width: 40%;
+			flex-basis: 44%;
+			min-width: 120px;
+			max-width: 100%;
 			justify-content: center;
 		}
 
@@ -30,12 +35,21 @@
 		{
 			flex-direction: column;
 			flex-shrink: 0;
-			gap: 5px;
+			gap: 6px;
 			padding: 8px;
 			background-color: $ui-blue-soft;
 			border-radius: $ui-menu-radius;
 			.layout-warning { white-space: normal; color: $ui-text-strong; }
-			.layout-cancel { min-height: 32px; justify-content: center; }
+			.layout-cancel { width: 100%; justify-content: center; }
+		}
+
+		.row > UIButton.button, .chip-layout-review > UIButton.layout-cancel
+		{
+			height: auto;
+			min-height: 34px;
+			padding: 6px 10px;
+			.button-right-column, .button-text { min-width: 0; flex-shrink: 1; }
+			.button-text { white-space: normal; text-align: center; }
 		}
 
 		.row > .check { @include ui-selected( $ui-catalog-selected-bg ); }
@@ -47,11 +61,19 @@
 		}
 
 		.position, .status { color: $ui-text-muted; }
+		.position { flex-shrink: 0; }
+		.heading, .status, .layout-warning
+		{
+			min-width: 0;
+			max-width: 100%;
+			white-space: normal;
+		}
 
 		.name, .source
 		{
 			@include ui-text-entry;
 			min-height: 34px;
+			min-width: 0;
 			width: 100%;
 		}
 
@@ -97,7 +119,11 @@
 		{
 			background-color: $ui-blue-soft;
 			color: $ui-text-strong;
-			padding: $hud-radius-sm;
+			max-width: 100%;
+			min-width: 0;
+			white-space: normal;
+			overflow: hidden;
+			padding: 6px 8px;
 			border-radius: $ui-menu-radius;
 			cursor: pointer;
 			pointer-events: all;
@@ -107,6 +133,8 @@
 		.list, .problems
 		{
 			flex-direction: column;
+			width: 100%;
+			min-width: 0;
 			max-height: 256px;
 			overflow-y: scroll;
 			scrollbar-width: auto;
@@ -123,23 +151,39 @@
 			flex-direction: row;
 			align-items: center;
 			flex-shrink: 0;
-			gap: 5px;
-			padding: 0 $hud-radius-sm;
+			gap: 6px;
+			width: 100%;
+			min-width: 0;
+			padding: 6px 8px;
 			min-height: $ui-menu-control-height;
 			border: 1px solid transparent;
 			border-radius: $ui-menu-radius;
-			cursor: pointer;
 			pointer-events: all;
 
-			.text { flex-grow: 1; flex-shrink: 1; min-width: 0; white-space: normal; }
+			.icon, .check { flex-shrink: 0; }
+			.text { flex-grow: 1; flex-shrink: 1; min-width: 0; white-space: normal; overflow: hidden; }
+		}
+
+		.entry, .problem.jump
+		{
+			cursor: pointer;
 			&:hover { background-color: $ui-hover-fill; }
 		}
 
-		.entry .check { opacity: 0; }
+		.entry.voice-pending, .completion.voice-pending
+		{
+			color: $ui-text-muted;
+			opacity: 0.65;
+			cursor: default;
+			background-color: transparent;
+			&:hover { background-color: transparent; color: $ui-text-muted; }
+		}
+
+		.entry .check { display: none; }
 		.entry.selected
 		{
 			border-color: $color-accent;
-			.check { opacity: 1; color: $ui-sidebar-heading-text; }
+			.check { display: flex; color: $ui-sidebar-heading-text; }
 		}
 		.problem .icon { color: $ui-danger; }
 	}

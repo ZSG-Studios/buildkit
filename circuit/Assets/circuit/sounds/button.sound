@@ -1,0 +1,14 @@
+{
+  "UI": false,
+  "Volume": "0.48",
+  "Pitch": "1",
+  "Sounds": [
+    "circuit/sounds/button.vsnd"
+  ],
+  "ReverbEnabled": false,
+  "Doppler": false,
+  "DistanceAttenuation": true,
+  "Distance": 320,
+  "MinDistance": 64,
+  "__version": 1
+}

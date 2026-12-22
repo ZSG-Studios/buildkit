@@ -75,7 +75,7 @@ public sealed class CircuitVoiceHost
 
 	public void Request( CircuitComponent device, string op )
 	{
-		if ( !Networking.IsHost || checking || !device.IsValid() || !device.Active ) return;
+		if ( CircuitVoice.Pending || !Networking.IsHost || checking || !device.IsValid() || !device.Active ) return;
 		var caller = device.Owner;
 		if ( caller is null || caller.Id == Guid.Empty || Connection.Find( caller.Id ) != caller ) return;
 		var mic = device is CircuitVoiceSpeaker speaker ? speaker.Source : device as CircuitMicrophone;
@@ -121,7 +121,7 @@ public sealed class CircuitVoiceHost
 
 	public void Submit( Connection caller, CircuitVoiceMessage m )
 	{
-		if ( !Networking.IsHost || checking || caller is null || m is null || m.Ticket == Guid.Empty ||
+		if ( CircuitVoice.Pending || !Networking.IsHost || checking || caller is null || m is null || m.Ticket == Guid.Empty ||
 			!sessions.TryGetValue( caller.Id, out var s ) || caller != s.Caller ) return;
 		if ( m.Ticket == s.ClipTicket && (m.Op == "Revoke" || m.Op == "Clear") ) { End( s, true ); return; }
 		if ( s.Ticket != m.Ticket ) return;
@@ -174,7 +174,9 @@ public sealed class CircuitVoiceHost
 
 	public void Sweep()
 	{
-		if ( sessions.Count == 0 || checking || RealTime.Now < sweepAt ) return;
+		if ( sessions.Count == 0 || checking ) return;
+		if ( CircuitVoice.Pending ) { Reset(); return; }
+		if ( RealTime.Now < sweepAt ) return;
 		var now = RealTime.Now;
 		sweepAt = now + 0.05;
 		foreach ( var s in sessions.Values.ToArray() )

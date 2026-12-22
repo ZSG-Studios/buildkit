@@ -48,7 +48,8 @@ public sealed class CircuitPlacer
 		var part = valid && select.IsValid() && !select.IsPlayer
 			? select.GameObject.GetComponentInParent<CircuitComponent>() : null;
 		ExtensionMismatch = part.IsValid() && DifferentExtension( part.CatalogId, Entry );
-		if ( ExtensionMismatch ) { Preview.Clear(); return false; }
+		if ( ExtensionMismatch || CircuitVoice.Disabled( Entry ) ||
+			(part.IsValid() && CircuitVoice.Disabled( part.CatalogId )) ) { Preview.Clear(); return false; }
 		if ( !Preview.Update( part, Entry, Settings, TvScale ) ) return false;
 		var current = CircuitLooks.Find( part.CatalogId, CircuitDistrict.Read( part.GameObject ) );
 		var next = CircuitLooks.Find( Entry, CircuitDistrict.Read( part.GameObject ) );
@@ -126,6 +127,7 @@ public sealed class CircuitPlacer
 		if ( caller is null || !point.IsValid() || point.IsPlayer || !hooks.CanTarget( point ) || !Offers( entry ) ) return null;
 		var part = point.GameObject.GetComponentInParent<CircuitComponent>();
 		if ( !part.IsValid() || part.Id != target ) { CircuitRefuse.Send( caller, "circuit.refuse.no_target" ); return null; }
+		if ( CircuitVoice.Disabled( part.CatalogId ) ) { CircuitRefuse.Send( caller, "circuit.voice.pending" ); return null; }
 		var multi = part is CircuitMagnet magnet && magnet.Multiple;
 		var confirmed = validNonce && part == confirmPart && confirmFrom == part.CatalogId && confirmMultiple == multi &&
 			confirmEntry == entry && confirmSettings == settings && confirmOwner == caller.Id && confirmEnds == part.WireEnds &&
@@ -186,6 +188,12 @@ public sealed class CircuitPlacer
 
 	string missingCaption;
 	public int District { get; set; }
+	string placementLabel = "";
+	public string PlacementLabel
+	{
+		get => placementLabel;
+		set => placementLabel = CircuitComponent.CleanLabel( value );
+	}
 	public bool ModelMissing { get; private set; }
 	public string MissingCaption => missingCaption ??= CircuitSheetPhrase.Resolve( "#circuit.refuse.model_missing" );
 
@@ -236,6 +244,7 @@ public sealed class CircuitPlacer
 		set
 		{
 			if ( selected == value ) { RefreshRegistration(); return; }
+			PlacementLabel = "";
 			Preview.Clear();
 			heldAppearance = null;
 			selected = value;
@@ -301,6 +310,8 @@ public sealed class CircuitPlacer
 	/// </summary>
 	public bool Offers( string id )
 	{
+		// Keep pending rows in Choices, but never use them for copy, placement or edits.
+		if ( CircuitVoice.Disabled( id ) ) return false;
 		var entry = CircuitCatalog.Find( id );
 		return entry is not null && entry.IsGate == gatesOnly;
 	}
@@ -366,15 +377,16 @@ public sealed class CircuitPlacer
 	}
 
 	/// <summary>
-	/// The reload hint: Reset settings while settings copied with secondary fire apply, else none.
+	/// Reload clears copied settings and the next placement's optional name.
 	/// </summary>
-	public string ResetHint => Settings is null && heldAppearance is null ? null : "#circuit.hint.reset_settings";
+	public string ResetHint => Settings is null && heldAppearance is null && PlacementLabel.Length == 0 ? null : "#circuit.hint.reset_settings";
 
 	/// <summary>
 	/// Drops copied settings, so the next placement uses the entry's defaults.
 	/// </summary>
 	public void ResetSettings()
 	{
+		PlacementLabel = "";
 		heldAppearance = null;
 		Settings = null;
 		TvScale = 1f;
@@ -426,7 +438,7 @@ public sealed class CircuitPlacer
 	/// </summary>
 	public void Ghost( ToolMode tool, ToolMode.SelectionPoint select, bool valid )
 	{
-		if ( !select.IsValid() ) return;
+		if ( !select.IsValid() || CircuitVoice.Disabled( Entry ) ) return;
 
 		// The existing prop is the door. Never show a catalogue model or box at the hit point.
 		if ( Entry == "control.fading_door" )
@@ -494,6 +506,7 @@ public sealed class CircuitPlacer
 		var component = select.IsValid() ? select.GameObject.GetComponentInParent<CircuitComponent>() : null;
 		if ( !component.IsValid() || !Offers( component.CatalogId ) ) return;
 
+		PlacementLabel = "";
 		heldAppearance = null;
 		Entry = component.CatalogId;
 		District = CircuitExtensions.Find( Entry ) is null ? CircuitDistrict.Read( component.GameObject ) : 0;
@@ -514,8 +527,9 @@ public sealed class CircuitPlacer
 		Spawn( point, entryId, settings, hooks, 1f );
 	}
 
-	public CircuitComponent Spawn( ToolMode.SelectionPoint point, string entryId, string settings, CircuitPlaceHooks hooks, float requestedScale, int district = 0 )
+	public CircuitComponent Spawn( ToolMode.SelectionPoint point, string entryId, string settings, CircuitPlaceHooks hooks, float requestedScale, int district = 0, string label = null )
 	{
+		if ( label is not null && label.Length > 256 ) return null;
 		if ( !hooks.FireToolAction( ToolInput.Primary ) ) return null;
 
 		var caller = Rpc.Caller;
@@ -545,7 +559,8 @@ public sealed class CircuitPlacer
 		var spawn = CircuitHost.Hooks().Spawn;
 		var result = spawn is null
 			? CircuitHostResult.Refuse( "circuit.refuse.unavailable" )
-			: spawn( new CircuitSpawnRequest { Caller = caller, Entry = entryId, District = district, TvScale = CircuitTvSize.ForEntry( entryId, requestedScale ), Surface = point.WorldTransform(), WeldTo = point.GameObject } );
+			: spawn( new CircuitSpawnRequest { Caller = caller, Entry = entryId, Label = CircuitComponent.CleanLabel( label ),
+				District = district, TvScale = CircuitTvSize.ForEntry( entryId, requestedScale ), Surface = point.WorldTransform(), WeldTo = point.GameObject } );
 		if ( !result.Ok )
 		{
 			CircuitFixedNotice.Send( caller, result.Reason );

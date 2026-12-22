@@ -8,14 +8,14 @@
 		flex-direction: column;
 		width: 100%;
 		flex-shrink: 0;
-		gap: $hud-radius-sm;
+		gap: 8px;
 		font-size: $ui-settings-font;
 		color: $ui-text;
 
 		.circuit-search
 		{
 			@include ui-text-entry;
-			min-height: 36px;
+			min-height: $ui-menu-control-height;
 			flex-shrink: 0;
 			width: 100%;
 		}
@@ -26,7 +26,7 @@
 			&.active { display: flex; }
 			align-items: center;
 			flex-shrink: 0;
-			gap: $hud-radius-sm;
+			gap: 8px;
 			width: 100%;
 
 			.tv-caption { flex-shrink: 0; }
@@ -41,7 +41,7 @@
 			.tv-size
 			{
 				@include ui-text-entry;
-				width: 76px;
+				width: 22%;
 				flex-shrink: 0;
 				height: $ui-menu-control-height;
 				text-align: center;
@@ -90,7 +90,7 @@
 			.part-forget
 			{
 				align-items: center;
-				gap: $hud-radius-sm;
+				gap: 8px;
 				padding: 6px;
 				flex-shrink: 0;
 				cursor: pointer;
@@ -107,21 +107,76 @@
 			}
 		}
 
+		.filter-picker, .filter-rows {
+			flex-direction: column;
+			width: 100%;
+			min-width: 0;
+			flex-shrink: 0;
+			gap: 8px;
+		}
+		.filter-picker {
+			padding-bottom: 8px;
+			.circuit-search { width: 100%; min-height: $ui-menu-control-height; flex-shrink: 0; }
+			.mode-choices { align-items: center; }
+			.part-note { padding: 2px 0; }
+		}
+		.filter-player {
+			width: 100%;
+			min-width: 0;
+			flex-wrap: wrap;
+			align-items: center;
+			background-color: $ui-well;
+			border-radius: $ui-menu-radius;
+			gap: 8px;
+			padding: 8px;
+			flex-shrink: 0;
+			.filter-pick {
+				min-width: 116px; flex-shrink: 0;
+				flex-grow: 1;
+				align-items: center;
+				gap: 8px;
+				pointer-events: all;
+				cursor: pointer;
+				&:hover { background-color: $ui-hover-fill; }
+			}
+			.filter-avatar { width: $ui-menu-control-height; height: $ui-menu-control-height; flex-shrink: 0; border-radius: $hud-radius-sm; }
+			.filter-name { min-width: 0; flex-shrink: 1; color: $ui-text; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+			.filter-actions {
+				flex-shrink: 0;
+				max-width: 100%;
+				flex-wrap: wrap;
+				gap: 8px;
+			}
+			.filter-action {
+				min-width: 64px;
+				min-height: $ui-menu-control-height;
+				text-align: center;
+				padding: 6px 8px;
+				flex-shrink: 0;
+				background-color: $ui-control-bg;
+				border-radius: $ui-menu-radius;
+				color: $ui-text;
+				pointer-events: all;
+				cursor: pointer;
+				&:hover { background-color: $ui-hover-fill; }
+				&.selected { @include ui-selected( $ui-catalog-selected-bg ); }
+			}
+		}
 		.circuit-part-settings
 		{
 			flex-direction: column;
 			flex-shrink: 0;
 			width: 100%;
-			gap: $hud-radius-sm;
+			gap: 8px;
 			&:empty { display: none; }
-			.part-fields { width: 100%; flex-shrink: 0; }
-			.part-note { white-space: normal; }
+			.part-fields { width: 100%; min-width: 0; flex-shrink: 0; .sheet-row { padding: 6px 0; > .label { white-space: normal; } } }
+			.part-note { width: 100%; min-width: 0; flex-shrink: 0; white-space: normal; color: $ui-text; }
 			.part-reset
 			{
 				align-self: flex-end;
 				align-items: center;
-				gap: $hud-radius-sm;
-				padding: 4px 8px;
+				gap: 8px;
+				min-height: $ui-menu-control-height; padding: 6px 8px;
 				border-radius: $ui-menu-radius;
 				color: $ui-sidebar-heading-text;
 				cursor: pointer;
@@ -133,7 +188,7 @@
 		.circuit-list
 		{
 			flex-direction: column;
-			gap: $hud-radius-sm;
+			gap: 8px;
 			max-height: 624px;
 			overflow-y: scroll;
 			scrollbar-width: auto;
@@ -145,11 +200,11 @@
 		.mode-choices
 		{
 			flex-wrap: wrap;
-			gap: $hud-radius-sm;
+			gap: 8px;
 			flex-shrink: 0;
 			.mode-option
 			{
-				padding: 5px 9px;
+				min-height: $ui-menu-control-height; padding: 6px 9px;
 				border-radius: $ui-menu-radius;
 				background-color: $ui-well;
 				color: $ui-text;
@@ -166,11 +221,22 @@
 			flex-shrink: 0;
 		}
 
+		.circuit-row.voice-pending, .mode-choices .mode-option.voice-pending
+		{
+			&, &:hover
+			{
+				cursor: default;
+				background-color: transparent;
+				color: $ui-text-label;
+				opacity: 0.55;
+			}
+		}
+
 		.circuit-row
 		{
 			flex-direction: row;
 			align-items: center;
-			gap: $hud-radius-sm;
+			gap: 8px;
 			padding: 0px 8px;
 			min-height: 34px;
 			flex-shrink: 0;

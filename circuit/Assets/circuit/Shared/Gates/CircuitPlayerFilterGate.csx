@@ -20,6 +20,47 @@ public sealed class CircuitPlayerFilterGate : CircuitComponent
 	protected override SignalOutput NativeOutput( string id ) =>
 		id == "Allowed" ? Allowed : id == "Blocked" ? Blocked : null;
 
+	// One host-applied setting keeps a move between lists atomic. Only Steam IDs are saved.
+	public const int MaxPlayers = 128;
+	string players = "";
+	readonly HashSet<long> allowedPlayers = new();
+	readonly HashSet<long> blockedPlayers = new();
+	bool invalidPlayers;
+
+	[Property, ClientEditable, Title( "#circuit.filter.players" )]
+	public string Players
+	{
+		get => players;
+		set
+		{
+			var next = value ?? "";
+			if ( next == players ) return;
+			allowedPlayers.Clear();
+			blockedPlayers.Clear();
+			invalidPlayers = !ParsePlayers( next, allowedPlayers, blockedPlayers );
+			players = invalidPlayers ? "!" : next;
+			Refresh();
+		}
+	}
+
+	public static bool ParsePlayers( string value, HashSet<long> allow, HashSet<long> block )
+	{
+		if ( string.IsNullOrEmpty( value ) ) return true;
+		if ( value.Length > MaxPlayers * 19 - 1 ) return false;
+		foreach ( var token in value.Split( ',' ) )
+		{
+			if ( token.Length != 18 || (token[0] != '+' && token[0] != '-') ||
+				!ReadId( token, 1, 17, out var id ) || allow.Contains( id ) || block.Contains( id ) ) return false;
+			if ( token[0] == '+' ) allow.Add( id );
+			else block.Add( id );
+		}
+		return true;
+	}
+
+	public static bool PlayerId( string text )
+		=> text is not null && ReadId( text, 0, text.Length, out var id );
+
+
 	public override bool Thinks => true;
 	Connection previous;
 	bool hadAllowWire;
@@ -73,10 +114,13 @@ public sealed class CircuitPlayerFilterGate : CircuitComponent
 	{
 		var text = caller.SteamId.ToString();
 		if ( !ReadId( text, 0, text.Length, out var id ) ) return false;
+		if ( invalidPlayers || blockedPlayers.Contains( id ) ) return false;
 		var block = Match( Text( "BlockList" ), id );
 		if ( block < 0 || block == 2 ) return false;
 		var allow = Match( Text( "AllowList" ), id );
-		return allow == 2 || (allow == 0 && !allowWired && block == 1);
+		if ( allow < 0 || (allowWired || allow != 0) && allow != 2 ) return false;
+		if ( allowedPlayers.Count != 0 ) return allowedPlayers.Contains( id );
+		return allow == 2 || block == 1 || blockedPlayers.Count != 0;
 	}
 
 	protected override void Evaluate()

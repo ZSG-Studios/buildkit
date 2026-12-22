@@ -9,6 +9,23 @@ public sealed class StackSettingsSheet : Panel
 		Style.Width = Length.Percent( 100 );
 		Style.FlexDirection = FlexDirection.Column;
 		Style.FlexShrink = 0;
+		StyleSheet.Parse( @"
+			.stack-sheet {
+				// On narrow sheets the control wraps below the label.
+				UISheet.stack-settings .sheet-row {
+					flex-wrap: wrap;
+					padding: 2px 0;
+					gap: 4px;
+					> .label {
+						width: 32%;
+						min-width: 104px;
+						padding-right: 0;
+						white-space: normal;
+						text-overflow: clip;
+					}
+					> .control { flex-basis: 140px; }
+				}
+			}", true );
 		StyleSheet.Load( "/stack/Client/StackOffsetPanel.scss" );
 		AddChild<StackOffsetPanel>().Bind( tool );
 		var settings = AddChild<UISheet>( "stack-settings" );

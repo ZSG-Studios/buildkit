@@ -393,12 +393,15 @@ public sealed class AccessPadScreen
 public sealed class AccessDisplay : Panel
 {
 	readonly Label label;
+	readonly Label percent;
+	readonly Label cancel;
+	readonly InputHint key;
 	readonly Panel track;
 	readonly Panel fill;
 	public bool MeterVisible() => track.Style.Display == DisplayMode.Flex;
 	int shown = -2;
+	bool hacking;
 	string caption;
-	string cancel;
 	public bool Retired { get; private set; }
 
 	public static string Phrase( string key, string fallback )
@@ -417,25 +420,45 @@ public sealed class AccessDisplay : Panel
 	{
 		StyleSheet.Parse( @"
 			AccessDisplay { position: absolute; left: 0; right: 0; bottom: 23%; flex-direction: column; align-items: center; pointer-events: none; }
-			AccessDisplay label { padding: 6px 12px; background-color: #14202bee; color: white; font-size: 17px; font-weight: 600; border-radius: 5px; }
-			AccessDisplay .signal-track { width: 224px; height: 12px; padding: 2px; margin-top: 3px; background-color: #101923; border-radius: 3px; }
+			AccessDisplay .instrument { width: 320px; max-width: 90%; padding: 10px 14px; background-color: #10212af5; border-radius: 6px; flex-direction: column; font-family: Poppins; font-weight: 600; color: #f0f8fa; }
+			AccessDisplay .readout { width: 100%; align-items: center; justify-content: center; }
+			AccessDisplay .action-key { height: 22px; max-width: 32%; margin-right: 8px; flex-shrink: 0; }
+			AccessDisplay .operation { font-size: 16px; min-width: 0; flex-shrink: 1; white-space: normal; text-align: center; }
+			AccessDisplay .percent { flex-shrink: 0; min-width: 40px; margin-left: 8px; text-align: right; color: #86eada; font-size: 17px; }
+			AccessDisplay .signal-track { width: 100%; height: 10px; padding: 2px; margin-top: 7px; background-color: #071117; border-radius: 3px; }
 			AccessDisplay .signal-fill { height: 100%; background-color: #58f5db; border-radius: 2px; }
+			AccessDisplay .cancel-hint { width: 100%; margin-top: 8px; white-space: normal; font-size: 14px; color: #dae7ec; text-align: center; }
 		" );
-		label = AddChild<Label>();
-		track = AddChild<Panel>( "signal-track" );
+		var instrument = AddChild<Panel>( "instrument" );
+		var row = instrument.AddChild<Panel>( "readout" );
+		key = row.AddChild<InputHint>( "action-key" );
+		key.Action = "attack1";
+		label = row.AddChild<Label>( "operation" );
+		percent = row.AddChild<Label>( "percent" );
+		track = instrument.AddChild<Panel>( "signal-track" );
 		fill = track.AddChild<Panel>( "signal-fill" );
+		cancel = instrument.AddChild<Label>( "cancel-hint" );
+		cancel.Text = Phrase( "#access.access.cancel", "Release to cancel" );
 		track.Style.Display = DisplayMode.None;
+		percent.Style.Display = DisplayMode.None;
+		cancel.Style.Display = DisplayMode.None;
 	}
 
 	public void ShowProgress( bool electronic, int value )
 	{
-		if ( Retired || shown == value ) return;
+		if ( Retired || (shown == value && hacking == electronic) ) return;
+		if ( caption == null || hacking != electronic )
+			caption = electronic ? Phrase( "#access.access.hack", "Hold to hack" ) : Phrase( "#access.access.pick", "Hold to pick" );
+		hacking = electronic;
 		shown = value;
+		var active = value >= 0 && value < 100;
 		track.Style.Display = value >= 0 ? DisplayMode.Flex : DisplayMode.None;
+		percent.Style.Display = active ? DisplayMode.Flex : DisplayMode.None;
+		cancel.Style.Display = active ? DisplayMode.Flex : DisplayMode.None;
+		key.Style.Display = value == 100 ? DisplayMode.None : DisplayMode.Flex;
 		if ( value >= 0 ) fill.Style.Width = Length.Percent( Math.Clamp( value, 0, 100 ) );
-		caption ??= Phrase( electronic ? "#access.access.hack" : "#access.access.pick", electronic ? "Hold to hack" : "Hold to pick" );
-		cancel ??= Phrase( "#access.access.cancel", "Cancel" );
-		label.Text = value == 100 ? "100%" : value < 0 ? caption : $"{caption}   {value}%   ·   {cancel}";
+		label.Text = value == 100 ? Phrase( "#access.access.unlocked", "Door unlocked" ) : caption;
+		percent.Text = active ? $"{value}%" : "";
 	}
 
 	public override void OnDeleted()

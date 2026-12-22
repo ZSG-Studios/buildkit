@@ -95,6 +95,13 @@ public sealed class CircuitDoorAdapterHost
 	}
 
 	public bool Act( GameObject root, Connection caller, string action )
+		=> Perform( root, caller, action, null );
+
+	// Receipt release and rollback must never switch to a game handler or queue a future lock.
+	internal bool SetFittingLock( CircuitDoorDevice device, Connection caller, bool locked )
+		=> device.IsValid() && Perform( device.GameObject, caller, locked ? "lock" : "unlock", device );
+
+	bool Perform( GameObject root, Connection caller, string action, CircuitDoorDevice expected )
 	{
 		if ( busy || !Networking.IsHost || !CircuitDoorApi.ValidRoot( root ) || caller is null ||
 			caller.Id == Guid.Empty || action == "install" ) return false;
@@ -102,7 +109,11 @@ public sealed class CircuitDoorAdapterHost
 		try
 		{
 			var game = External( root );
+			if ( expected is not null && game == CircuitDoorApi.Hooks() ) return false;
 			if ( !Permit( root, caller, action, game ) ) return false;
+			if ( expected is not null && (!LocalFitting( expected ) || Controller( expected ) != caller ||
+				Open( root ) || External( root ) != game || (action == "unlock" && !expected.HoldsLock( caller ))) )
+				return false;
 			if ( action == "lock" && (game is null || game == CircuitNativeDoor.Adapter()) && Open( root ) )
 			{
 				var fitting = CircuitNativeDoor.Fitting( root );
@@ -272,7 +283,7 @@ public sealed class CircuitDoorAdapterHost
 				device.UnlockUntil = 0;
 				device.ManualLockPending = false;
 				device.RelockPending = false;
-				device.AutomaticLock = false;
+				device.RecordLock( motion.Secured ? caller : null, motion.Secured ? motion : null, null );
 			}
 		}
 		else

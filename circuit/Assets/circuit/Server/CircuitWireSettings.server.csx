@@ -1,0 +1,136 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+CircuitWireTool.SettingsHost().Apply = request => CircuitWireSettings.Apply( request );
+
+/// <summary>Only same-device settings from the live Wire sheet. Never confirm a structural edit.</summary>
+public static class CircuitWireSettings
+{
+	const string Stale = "circuit.wire.stale";
+
+	public static string Apply( CircuitEditRequest request )
+	{
+		var part = request?.Target;
+		if ( !Networking.IsHost || !part.IsValid() || !part.Active || part.GameObject.IsDestroyed ||
+			request.Caller is null || Connection.Find( request.Caller.Id ) != request.Caller || part.Owner != request.Caller ||
+			request.Hooks?.Apply is null || request.Confirmed || request.Entry != part.CatalogId ||
+			CircuitCatalog.Find( request.Entry )?.IsExtension != false || CircuitVoice.Disabled( request.Entry ) ||
+			!Accepts( part, request.Settings ) ) return Stale;
+		request.Scale = CircuitTvSize.Read( part );
+		return CircuitEdit.Apply( request );
+	}
+
+	// Schema only. Keep authority and edit charges in Apply.
+	public static bool Accepts( CircuitComponent part, string settings )
+	{
+		if ( !part.IsValid() || string.IsNullOrEmpty( settings ) || settings.Length > 8192 ) return false;
+		// Stock ApplyConfiguration applies properties one by one. Check the entire patch first.
+		try
+		{
+			if ( JsonNode.Parse( settings ) is not JsonObject patch || patch.Count == 0 || patch.Count > 16 ) return false;
+			foreach ( var field in patch )
+				if ( field.Value is null || !Valid( part, field.Key, field.Value ) ) return false;
+			return true;
+		}
+		catch { return false; }
+	}
+
+	static bool Number( JsonNode node ) => node.GetValueKind() == JsonValueKind.Number && float.IsFinite( Json.FromNode<float>( node ) );
+	static bool Integer( JsonNode node ) => node is JsonValue value && value.TryGetValue<int>( out var number );
+	static bool Boolean( JsonNode node ) => node.GetValueKind() == JsonValueKind.True || node.GetValueKind() == JsonValueKind.False;
+
+	static bool Tint( JsonNode node ) => node.GetValueKind() == JsonValueKind.String &&
+		Color.TryParse( Json.FromNode<string>( node ), out var colour ) && float.IsFinite( colour.r ) &&
+		float.IsFinite( colour.g ) && float.IsFinite( colour.b ) && float.IsFinite( colour.a );
+
+	// Reject composite enum strings even when their combined numeric value looks valid.
+	static bool Choice( JsonNode node, string name, int index )
+	{
+		if ( node.GetValueKind() == JsonValueKind.String )
+			return string.Equals( Json.FromNode<string>( node ), name, StringComparison.OrdinalIgnoreCase );
+		return node is JsonValue value && value.TryGetValue<int>( out var number ) && number == index;
+	}
+
+	static bool Face( JsonNode node )
+	{
+		var face = Json.FromNode<CircuitMotionFace>( node );
+		if ( face == CircuitMotionFace.Position ) return Choice( node, "Position", 0 );
+		if ( face == CircuitMotionFace.Rotation ) return Choice( node, "Rotation", 1 );
+		return face == CircuitMotionFace.Speed && Choice( node, "Speed", 2 );
+	}
+
+	static bool Binding( JsonNode node )
+	{
+		if ( node is not JsonObject fields || fields.Count == 0 ) return false;
+		foreach ( var pair in fields )
+		{
+			if ( pair.Key == "Source" && pair.Value is not null )
+			{
+				if ( !Choice( pair.Value, "Creator", (int)InputSource.Creator ) &&
+					!Choice( pair.Value, "Driver", (int)InputSource.Driver ) ) return false;
+				continue;
+			}
+			if ( pair.Key != "Key" && pair.Key != "Action" ) return false;
+			if ( pair.Value is not null && pair.Value.GetValueKind() != JsonValueKind.String ) return false;
+		}
+		var key = Json.FromNode<ClientInput>( node );
+		return key.Source == InputSource.Creator || key.Source == InputSource.Driver;
+	}
+
+	// Match both the key and the concrete recipient. Magnet.Multiple changes wiring.
+	static bool Valid( CircuitComponent part, string key, JsonNode node )
+	{
+		var kind = node.GetValueKind();
+		switch ( key )
+		{
+			case "Players":
+				if ( part is CircuitTargetFinder ) return Boolean( node );
+				return part is CircuitPlayerFilterGate && kind == JsonValueKind.String &&
+					CircuitPlayerFilterGate.ParsePlayers( Json.FromNode<string>( node ), new HashSet<long>(), new HashSet<long>() );
+			case "Toggle": return (part is CircuitButton || part is CircuitNumpadInput) && Boolean( node );
+			case "OnValue": return (part is CircuitButton || part is CircuitIndicator || part is CircuitLamp || part is CircuitNumpadInput) && Number( node );
+			case "OffValue": return (part is CircuitButton || part is CircuitIndicator || part is CircuitLamp) && Number( node );
+			case "Lines": return part is CircuitConsoleScreen && Integer( node );
+			case "Value": return part is CircuitConstant && Number( node );
+			case "Message": return part is CircuitConstant && kind == JsonValueKind.String;
+			case "Range": return (part is CircuitDataSocket || part is CircuitMagnet || part is CircuitRanger || part is CircuitTargetFinder || part is CircuitWeldLatch) && Number( node );
+			case "Weld": return part is CircuitDataSocket && Boolean( node );
+			case "Resolution": return part is CircuitDigitalScreen && Integer( node );
+			case "Width": return part is CircuitDigitalScreen && Number( node );
+			case "Relative": return (part is CircuitFeedCamera || part is CircuitGps || part is CircuitSpeedometer || part is CircuitVectorThruster) && Boolean( node );
+			case "Fov": return part is CircuitFeedCamera && Number( node );
+			case "Length": return part is CircuitForcer && Number( node );
+			case "ReadoutMode": return part is CircuitGps && Face( node );
+			case "Strength": return (part is CircuitHoverball || part is CircuitMagnet) && Number( node );
+			case "OffColor": return (part is CircuitIndicator || part is CircuitLamp) && Tint( node );
+			case "OnColor": return (part is CircuitIndicator || part is CircuitLamp) && Tint( node );
+			case "CastLight": return part is CircuitLamp && Boolean( node );
+			case "Colour": return (part is CircuitLamp || part is CircuitScreen) && Tint( node );
+			case "Radius": return part is CircuitLamp && Number( node );
+			case "Brightness": return part is CircuitLamp && Number( node );
+			case "Limit": return part is CircuitMagnet && Integer( node );
+			case "Minimum": return part is CircuitMeterScreen && Number( node );
+			case "Maximum": return part is CircuitMeterScreen && Number( node );
+			case "Units": return part is CircuitMeterScreen && kind == JsonValueKind.String;
+			case "Key": return part is CircuitNumpadInput && Binding( node );
+			case "Pad": return (part is CircuitNumpadInput || part is CircuitNumpadOutput) && Integer( node );
+			case "TextSize": return part is CircuitScreen && Number( node );
+			case "Speed": return part is CircuitServo && Number( node );
+			case "Torque": return part is CircuitServo && Number( node );
+			case "Loop": return part is CircuitSoundEmitter && Boolean( node );
+			case "Sound": return part is CircuitSoundEmitter && kind == JsonValueKind.String && CircuitSoundEmitter.Allowed( Json.FromNode<string>( node ) );
+			case "Volume": return part is CircuitSoundEmitter && Number( node );
+			case "Pitch": return part is CircuitSoundEmitter && Number( node );
+			case "ThroughWalls": return part is CircuitTargetFinder && Boolean( node );
+			case "Props": return part is CircuitTargetFinder && Boolean( node );
+			case "BaseMass": return part is CircuitWeight && Number( node );
+			case "Channel": return part is CircuitWirelessRadio && Integer( node );
+			case "Shared": return part is CircuitWirelessRadio && Boolean( node );
+			case "Step": return part is CircuitCounterGate && Number( node );
+			case "Seconds": return part is CircuitDelayGate && Number( node );
+			case "Decimals": return part is CircuitNumberToStringGate && Integer( node );
+			case "Interval": return part is CircuitPulseGate && Number( node );
+		}
+		return false;
+	}
+}

@@ -6,10 +6,18 @@
 	{
 		.ct-rail { @include ui-sidebar; }
 		.ct-pane { background-color: $ui-menu-body; color: $ui-text; }
-		.ct-heading { @include ui-menu-window-header; background-color: transparent; }
+		.ct-heading {
+			@include ui-menu-window-header;
+			background-color: transparent;
+			height: auto;
+			min-height: $ui-menu-title-height;
+			padding: 8px $spawn-menu-content-inset;
+			white-space: normal;
+		}
+		.ct-note { width: 100%; padding: 6px 8px; white-space: normal; flex-shrink: 0; }
 		.ct-body { padding: $hud-radius $spawn-menu-content-inset; }
 		&.ct-narrow .ct-rail { border-right: 0; border-bottom: 1px solid $ui-separator; }
-		&.ct-narrow .ct-body { padding: $hud-radius-sm; }
+		&.ct-narrow .ct-body { padding: $hud-radius $hud-radius-sm; }
 		.ct-section {
 			@include ui-sidebar-heading;
 			flex-shrink: 0;
@@ -20,12 +28,19 @@
 		.ct-row {
 			@include ui-sidebar-row;
 			align-items: center;
-			min-height: $ui-menu-control-height;
-			gap: $hud-radius-sm;
-			padding: $hud-radius-sm $hud-radius;
+			min-height: 36px;
+			gap: $hud-radius;
+			padding: 6px $hud-radius;
 			.ct-icon { flex-shrink: 0; }
-			.ct-names { min-width: 0; flex-basis: 0; }
+			.ct-names { min-width: 0; flex-basis: 0; gap: 3px; }
+			.ct-name, .ct-match { width: 100%; white-space: normal; flex-shrink: 0; }
 			.ct-match { color: $color-accent; }
+			&.voice-pending, &.voice-pending:hover {
+				cursor: default;
+				background-color: transparent;
+				opacity: 0.55;
+				.ct-icon, .ct-name { color: $ui-text-label; }
+			}
 			&.selected {
 				@include ui-selected( $ui-catalog-selected-bg );
 				.ct-name, .ct-icon, .ct-match { color: $ui-selected-text; }

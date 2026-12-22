@@ -2,10 +2,16 @@
 
 ## Current Workshop build
 
+- Set device labels before placement, preview starting ports and press Reload with Wire idle to configure a device directly.
+- Rename or clear labels directly in the Wire inspector, including on devices without other settings. UUIDs remain read-only.
+- Wire can configure a placed device while its connections remain live. Player Filter lists, sound selection and advanced controls use the same settings as the placement tools.
+- Added field hints, improved spacing on narrow panels and made long entries wrap.
+- Remover and Undo can release a manual lock that the same fitting applied, after verifying the installer and the original door leaves.
 - Door mounts a compact lock and lever on both sides of a bare door. Public Sandbox map doors stay unowned, and the first installer controls the fitting until removal, undo or disconnect. Choose Key lock, Keypad or Smart lock and one of the four Circuit finishes.
 - Smart and Keypad access leaves the door closed until you use the lever. Set a 1–60 second unlock window. An open door stays open. A requested lock waits for both leaves to shut.
 - Use Remover on your fitted Sandbox map door to remove the hardware while keeping the door. Unlock a deliberate lock first.
-- Microphone, Speaker voice mode, the Voice Command gate and Expression controls require the game to include Circuit’s voice adapter for audio and recognition. Stock Sandbox Workshop scripts cannot capture audio alone.
+- Buttons click on a physical press. Keypad taps and confirmation tones stay local to the person using the pad. Smart readers also confirm or deny a scan privately.
+- Microphone, Speaker voice mode, Voice Command and the Voice Controls sample are temporarily disabled pending Sandbox voice API support. Existing wiring is preserved.
 - Owners and players with the Safeguard Keypad permission can press OK on an empty keypad to use it without typing the PIN.
 - Wire port labels stay visible when part of the panel overlaps a solid object.
 - Occupied door inputs now offer **Any** and **All** directly. Wire warns before replacing a single connection and keeps your draft when the selected mode conflicts.

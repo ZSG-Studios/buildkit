@@ -18,6 +18,8 @@ public static class CircuitSpawner
 	public static CircuitHostResult Spawn( CircuitSpawnRequest request )
 	{
 		if ( request?.Caller is null ) return CircuitHostResult.Refuse( "circuit.refuse.unavailable" );
+		if ( request.Label is not null && request.Label.Length > 256 ) return CircuitHostResult.Refuse( "circuit.refuse.unknown_component" );
+		if ( CircuitVoice.Disabled( request.Entry ) ) return CircuitHostResult.Refuse( "circuit.voice.pending" );
 
 		var entry = CircuitCatalog.Find( request.Entry );
 		var transform = request.Surface;
@@ -57,6 +59,7 @@ public static class CircuitSpawner
 			return CircuitHostResult.Refuse( "circuit.refuse.unknown_component" );
 		}
 		if ( !entry.IsExtension ) component.CatalogId = entry.Id;
+		component.WireLabel = request.Label;
 		if ( component is CircuitDigitalScreen grid ) grid.Width = 17.2f;
 
 		// Extension creation can change the selected support. Check it immediately before welding.

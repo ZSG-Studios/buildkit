@@ -3,6 +3,8 @@ using Sandbox.UI;
 /// <summary>One tool-local readout with no cursor, focus, collision or replicated objects.</summary>
 public sealed class CircuitPortMarkers
 {
+	// More layout pixels inside the same world-space pick rectangle.
+	public const float Density = 2f;
 	public static readonly Color Glow = "#7ce38b";
 	public static readonly Color Dimmed = Color.White.WithAlpha( 0.35f );
 
@@ -45,6 +47,8 @@ public sealed class CircuitPortMarkers
 		panel.RenderOptions.Game = false;
 		panel.RenderOptions.Overlay = true;
 		panel.LookAtCamera = false;
+		// WorldPanel renders two physical pixels per layout pixel.
+		panel.RenderScale = 0.5f;
 		panel.InteractionRange = 0f;
 		surface.Enabled = true;
 		body = panel.GetPanel().AddChild<Panel>( "wire-float" );
@@ -58,7 +62,7 @@ public sealed class CircuitPortMarkers
 		body.SetClass( "wire-motion", layout.Motion );
 		cards.Clear();
 		signals.Clear();
-		panel.PanelSize = new Vector2( layout.Columns * CircuitPortCardLayout.CellWidth, layout.Rows * CircuitPortCardLayout.CellHeight );
+		panel.PanelSize = new Vector2( layout.Columns * CircuitPortCardLayout.CellWidth * Density, layout.Rows * CircuitPortCardLayout.CellHeight * Density );
 		var columns = new List<Panel>();
 		for ( var i = 0; i < layout.Columns; i++ )
 			columns.Add( body.AddChild<Panel>( "wire-column" ) );
@@ -80,8 +84,14 @@ public sealed class CircuitPortMarkers
 			signals.Add( card.AddChild<Panel>( "wire-signal" ) );
 			CircuitSheetPhrase.Set( card.AddChild<Label>( "wire-direction" ), input ? "#circuit.wire.in" : "#circuit.wire.out" );
 			var name = card.AddChild<Label>( "wire-port-id" );
+			name.Tokenize = false;
+			name.Style.WhiteSpace = WhiteSpace.Normal;
+			name.Style.WordBreak = WordBreak.BreakAll;
+			name.Style.TextOverflow = TextOverflow.None;
 			name.Text = marker.Port.Id;
-			name.SetClass( "long-id", marker.Port.Id.Length > 9 );
+			// Reserve room for four wrapped lines at the 64-character Chip limit.
+			var count = marker.Port.Id.Length;
+			name.Style.FontSize = Length.Pixels( count > 40 ? 12 : count > 20 ? 15 : count > 12 ? 18 : 21 );
 			card.AddChild<IconPanel>( "wire-linked" ).Text = "link";
 		}
 		first = markers[0];
@@ -99,7 +109,7 @@ public sealed class CircuitPortMarkers
 			Close();
 			Open();
 		}
-		surface.WorldTransform = new Transform( layout.Centre, Rotation.LookAt( -layout.View.Forward, layout.View.Up ), layout.Unit * 20f );
+		surface.WorldTransform = new Transform( layout.Centre, Rotation.LookAt( -layout.View.Forward, layout.View.Up ), layout.Unit * (20f / Density) );
 		if ( first != markers[0] || cards.Count != markers.Count ) Build( markers, layout );
 		body.SetClass( "compact", !names );
 		for ( var i = 0; i < markers.Count; i++ )

@@ -39,6 +39,8 @@ public sealed class AlignOffsetPanel : Panel
 					gap: $hud-radius-sm;
 				}
 				.offset-bar, .axes { width: 100%; }
+				.offset-bar { flex-wrap: wrap; }
+				.offset-bar > .button { padding: 0 8px; gap: $hud-radius-sm; }
 				.grid-lock, .offset-title { flex-grow: 1; min-width: 0; }
 				.grid-lock.grid-locked { @include ui-selected( $ui-selected-bg ); }
 				.offset-title { @include ui-section-header; }
@@ -68,13 +70,15 @@ public sealed class AlignOffsetPanel : Panel
 			tool.GridLock = !tool.GridLock;
 			Apply();
 		} );
-		Button( bar, "zero", "#align.axis.reset", "restart_alt", () =>
+		toggle.Tooltip = "#align.tip.lock";
+		var reset = Button( bar, "zero", "#align.axis.reset", "restart_alt", () =>
 		{
 			tool.OffsetPosition = Vector3.Zero;
 			tool.OffsetAngles = new Angles( 0, 0, 0 );
 			Apply();
 		} );
 
+		reset.Tooltip = "#align.tip.reset";
 		moveSize = Group( "#align.setting.offset_position", "move-grid", false );
 		var move = AddChild<Panel>( "axes" );
 		Axis( move, 0, "x" );
@@ -175,6 +179,7 @@ public sealed class AlignOffsetPanel : Panel
 		Phrase( cell.AddChild<Label>( "axis-name" ), "#align.axis." + name );
 		var input = cell.AddChild<TextEntry>( "axis-value" );
 		input.Style.Width = Length.Percent( 100 );
+		input.Tooltip = i < 3 ? "#align.tip.move" : "#align.tip.turn";
 		inputs[i] = input;
 		input.AddEventListener( "onsubmit", () => { Commit( i ); input.Blur(); } );
 		input.AddEventListener( "onblur", () => Commit( i ) );
@@ -185,6 +190,7 @@ public sealed class AlignOffsetPanel : Panel
 		} );
 		var slider = cell.AddChild<SliderControl>( "axis-slider" );
 		slider.Style.Width = Length.Percent( 100 );
+		slider.Tooltip = input.Tooltip;
 		sliders[i] = slider;
 		slider.ShowTextEntry = false;
 		slider.ShowRange = false;

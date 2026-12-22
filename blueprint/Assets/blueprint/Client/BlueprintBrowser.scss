@@ -6,16 +6,20 @@
 {
 	flex-direction: column;
 	width: 100%;
+	min-width: 0;
 	flex-shrink: 0;
-	gap: 5px;
+	gap: 8px;
 	font-size: $ui-settings-font;
 	color: $ui-text;
 
 	.row
 	{
+		width: 100%;
+		min-width: 0;
+		flex-shrink: 0;
 		flex-direction: row;
 		align-items: center;
-		gap: 5px;
+		gap: 8px;
 	}
 
 	.holding
@@ -28,11 +32,11 @@
 	.entry .text
 	{
 		flex-grow: 1;
+		flex-basis: 0;
 		min-width: 0;
 		white-space: normal;
-
 		flex-shrink: 1;
-		padding: 4px 0;
+		padding: 6px 0;
 	}
 
 	&.in-folder .crumbs { display: flex; }
@@ -54,6 +58,7 @@
 		cursor: pointer;
 		pointer-events: all;
 		max-width: 100%;
+		white-space: normal;
 		padding: 4px 0;
 		&:hover { color: $ui-text-strong; }
 		&.current { color: $ui-text-strong; cursor: default; }
@@ -61,8 +66,26 @@
 
 	.separator { color: $ui-text-muted; }
 	.file-actions { flex-wrap: wrap; }
-	.file-actions > .button { flex-grow: 1; justify-content: center; }
-	.import-hint { white-space: normal; }
+	.file-actions > .library-action
+	{
+		flex-grow: 1;
+		flex-shrink: 0;
+		min-width: 100px;
+		max-width: 100%;
+		height: auto;
+		min-height: $ui-menu-control-height;
+		padding: 6px 8px;
+		gap: 6px;
+		justify-content: center;
+	}
+	.import-hint
+	{
+		width: 100%;
+		min-width: 0;
+		flex-shrink: 0;
+		white-space: normal;
+		padding: 6px 8px;
+	}
 
 	.picker, .import-hint,
 	&.moving .edit-row,
@@ -80,12 +103,15 @@
 	{
 		@include ui-text-entry;
 		min-height: 34px;
-		flex-grow: 1;
+		width: 100%;
+		flex-shrink: 0;
 		min-width: 0;
 	}
 
 	.list
 	{
+		width: 100%;
+		min-width: 0;
 		flex-direction: column;
 		min-height: 152px;
 		max-height: 304px;
@@ -107,9 +133,11 @@
 
 	.entry
 	{
+		width: 100%;
+		min-width: 0;
 		flex-direction: row;
 		align-items: center;
-		gap: 5px;
+		gap: 8px;
 		padding: 0px $hud-radius-sm;
 		min-height: $ui-menu-control-height;
 		flex-shrink: 0;
@@ -117,6 +145,8 @@
 		border-radius: $ui-menu-radius;
 		cursor: pointer;
 		pointer-events: all;
+
+		.icon, .check { flex-shrink: 0; }
 
 		// The check takes its space even when hidden, so selecting never moves anything.
 		.check

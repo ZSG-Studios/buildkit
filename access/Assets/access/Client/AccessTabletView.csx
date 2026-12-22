@@ -60,7 +60,7 @@ public sealed class AccessTabletView : Component
 		body.StyleSheet.Load( "/access/Client/AccessTabletView.scss" );
 		cameraText = AccessDisplay.Phrase( "#access.tablet.camera", "Camera" );
 		pageText = AccessDisplay.Phrase( "#access.tablet.page", "Page" );
-		zoomText = AccessDisplay.Phrase( "#access.tablet.zoom", "Hold to view" );
+		zoomText = AccessDisplay.Phrase( "#access.tablet.zoom", "Hold to view cameras" );
 		var header = body.AddChild<Panel>( "at-header" );
 		header.AddChild<IconPanel>( "at-icon" ).Text = "videocam";
 		header.AddChild<Label>( "at-title" ).Text = AccessDisplay.Phrase( "#access.tablet.feeds", "Camera feeds" );
@@ -134,10 +134,10 @@ public sealed class AccessTabletView : Component
 			{
 				lastPage = page;
 				lastCount = count;
-				empty.Text = AccessDisplay.Phrase( "#access.tablet.empty", "No cameras placed" );
+				empty.Text = AccessDisplay.Phrase( "#access.tablet.empty", "No feeds available. Check your cameras and camera provider." );
 				body.SetClass( "at-single", visible == 1 );
 				empty.Style.Display = count == 0 ? DisplayMode.Flex : DisplayMode.None;
-				heading.Text = count == 0 ? "" : $"{pageText}   {page + 1} / {Pages( count )}";
+				heading.Text = count == 0 ? "" : $"{pageText} {page + 1} / {Pages( count )}";
 				hint.Text = AccessDisplay.Phrase( "#access.tablet.lower", "Release to lower" );
 				nextHint.Style.Display = count > PageSize ? DisplayMode.Flex : DisplayMode.None;
 				for ( int index = 0; index < channels.Count; index++ )

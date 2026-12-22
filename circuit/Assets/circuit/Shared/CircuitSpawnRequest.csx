@@ -13,6 +13,7 @@ public sealed class CircuitSpawnRequest
 	/// The catalogue id of what to place.
 	/// </summary>
 	public string Entry { get; set; }
+	public string Label { get; set; }
 	public int District { get; set; }
 
 	/// <summary>Requested monitor size. The host clamps it when placing.</summary>

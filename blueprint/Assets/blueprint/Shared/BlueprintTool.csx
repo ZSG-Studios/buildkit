@@ -21,12 +21,14 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	/// Copy everything in a box around the aim point instead of the aimed object and what's connected to it.
 	/// </summary>
 	[Property, Group( "#blueprint.group.copy" ), Title( "#blueprint.setting.area_select" ), Order( 0 )]
+	[Description( "#blueprint.setting.area_select_tip" )]
 	public bool AreaSelect { get; set; }
 
 	/// <summary>
 	/// The edge length of the area selection box.
 	/// </summary>
 	[Property, Group( "#blueprint.group.copy" ), Title( "#blueprint.setting.area_size" ), Range( 32, 4096 ), Step( 16 ), Order( 1 )]
+	[Description( "#blueprint.setting.area_size_tip" )]
 	public float AreaSize
 	{
 		get => areaEdge;
@@ -42,24 +44,28 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	/// An area copy also takes everything connected to what's in the box.
 	/// </summary>
 	[Property, Group( "#blueprint.group.copy" ), Title( "#blueprint.setting.area_connected" ), Order( 2 )]
+	[Description( "#blueprint.setting.area_connected_tip" )]
 	public bool AreaConnected { get; set; } = true;
 
 	/// <summary>
 	/// Pasted bodies start frozen.
 	/// </summary>
 	[Property, Group( "#blueprint.group.paste" ), Title( "#blueprint.setting.frozen" ), Order( 10 )]
+	[Description( "#blueprint.setting.frozen_tip" )]
 	public bool PasteFrozen { get; set; } = true;
 
 	/// <summary>
 	/// Paste exactly where the blueprint was copied.
 	/// </summary>
 	[Property, Group( "#blueprint.group.paste" ), Title( "#blueprint.setting.original" ), Order( 11 )]
+	[Description( "#blueprint.setting.original_tip" )]
 	public bool PasteAtOriginal { get; set; }
 
 	/// <summary>
 	/// Keep welds, ropes and other constraints when pasting. Wires are always kept.
 	/// </summary>
 	[Property, Group( "#blueprint.group.paste" ), Title( "#blueprint.setting.constraints" ), Order( 12 )]
+	[Description( "#blueprint.setting.constraints_tip" )]
 	public bool KeepConstraints { get; set; } = true;
 
 	/// <summary>

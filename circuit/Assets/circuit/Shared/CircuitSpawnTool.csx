@@ -140,14 +140,14 @@ public sealed class CircuitSpawnTool : ToolMode, ICustomSettingsSheet
 	// Only a completed camera placement can issue a grant. Never accept a
 	// client-selected target on commit, even if the player owns another feed.
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	public void PlaceCamera( SelectionPoint point, string settings, int district, Guid nonce )
+	public void PlaceCamera( SelectionPoint point, string settings, int district, Guid nonce, string label = null )
 	{
 		var caller = Rpc.Caller;
 		if ( !Active || caller is null || nonce == Guid.Empty ) return;
 		grant = Guid.Empty;
 		granted = null;
 		recipient = null;
-		var feed = place.Spawn( point, "display.camera", settings, Wiring(), 1f, district ) as CircuitFeedCamera;
+		var feed = place.Spawn( point, "display.camera", settings, Wiring(), 1f, district, label ) as CircuitFeedCamera;
 		if ( Active && feed.IsValid() && feed.Active && !feed.GameObject.IsDestroyed && feed.Owner == caller )
 		{
 			granted = feed;
@@ -397,18 +397,18 @@ public sealed class CircuitSpawnTool : ToolMode, ICustomSettingsSheet
 		{
 			requestCamera = Guid.NewGuid();
 			waitUntil = Time.NowDouble + 5;
-			PlaceCamera( select, Settings, place.District, requestCamera );
+			PlaceCamera( select, Settings, place.District, requestCamera, place.PlacementLabel );
 		}
-		else if ( CircuitTvSize.Screen( Entry ) ) SpawnScreen( select, Entry, Settings, TvScale, place.District );
-		else Spawn( select, Entry, Settings, place.District );
+		else if ( CircuitTvSize.Screen( Entry ) ) SpawnScreen( select, Entry, Settings, TvScale, place.District, place.PlacementLabel );
+		else Spawn( select, Entry, Settings, place.District, place.PlacementLabel );
 		ShootEffects( select );
 	}
 
 	/// <summary>Send the preview multiplier with this placement, including on a remote owner.</summary>
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	public void SpawnScreen( SelectionPoint point, string id, string settings, float scale, int district = 0 )
+	public void SpawnScreen( SelectionPoint point, string id, string settings, float scale, int district = 0, string label = null )
 	{
-		if ( CircuitTvSize.Screen( id ) ) place.Spawn( point, id, settings, Wiring(), scale, district );
+		if ( CircuitTvSize.Screen( id ) ) place.Spawn( point, id, settings, Wiring(), scale, district, label );
 	}
 
 	/// <summary>
@@ -421,9 +421,9 @@ public sealed class CircuitSpawnTool : ToolMode, ICustomSettingsSheet
 	/// <paramref name="settings"/> (only the component's player-editable ones are applied).
 	/// </summary>
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	public void Spawn( ToolMode.SelectionPoint point, string entryId, string settings, int district = 0 )
+	public void Spawn( ToolMode.SelectionPoint point, string entryId, string settings, int district = 0, string label = null )
 	{
-		place.Spawn( point, entryId, settings, Wiring(), 1f, district );
+		place.Spawn( point, entryId, settings, Wiring(), 1f, district, label );
 	}
 
 	/// <summary>

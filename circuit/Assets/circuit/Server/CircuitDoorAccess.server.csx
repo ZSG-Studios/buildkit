@@ -46,7 +46,10 @@ public sealed class CircuitDoorAccessServer
 			var authorized = door.MapInstaller != Guid.Empty
 				? !claimed && door.MapInstaller == caller.Id && door.Owner is null
 				: door.Owner == caller;
-			door.Report( authorized && Grant( door, caller, claimed ) );
+			var accepted = authorized && Grant( door, caller, claimed );
+			if ( !door.IsValid() || !door.Active ) return;
+			door.Report( accepted );
+			door.Reply( caller, accepted ? 1 : -1 );
 			return;
 		}
 		if ( door.Hardware == "keypad" )

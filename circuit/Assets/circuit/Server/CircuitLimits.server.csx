@@ -152,6 +152,7 @@ public static class CircuitLimits
 	/// </summary>
 	public static CircuitHostResult Spawn( CircuitSpawnRequest request )
 	{
+		if ( CircuitVoice.Disabled( request?.Entry ) ) return CircuitHostResult.Refuse( "circuit.voice.pending" );
 		if ( IsPendingRoot( request?.WeldTo ) ) return CircuitHostResult.Refuse( "circuit.refuse.no_target" );
 
 		if ( request?.Caller is not null && CircuitCatalog.IsExcluded( request.Entry ) )

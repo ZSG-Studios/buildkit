@@ -19,6 +19,20 @@ public static class CircuitChipEditorDiagnosticsTests
 			var tool = holder.AddComponent<CircuitChipTool>( false );
 			var diagnostic = CircuitChipDiagnostic.At( "", 2, 7, "Unknown function nope" );
 			var errors = CircuitChipDiagnostic.Pack( new List<CircuitChipDiagnostic> { diagnostic } );
+			var draft = CircuitChipSamples.Voice + "\nMic:voice";
+			tool.Source = draft;
+			panel = new CircuitChipEditor( tool );
+			var source = panel.Descendants.OfType<CircuitChipSource>().Single();
+			source.CaretPosition = draft.Length;
+			panel.Tick();
+			var samples = panel.Descendants.Where( x => x.HasClass( "entry" ) ).ToList();
+			check.True( samples.Any( x => x.UserData as string == "Voice Controls" && x.HasClass( "voice-pending" ) == CircuitVoice.Pending ) &&
+				samples.Any( x => x.UserData as string == "Counter" && !x.HasClass( "voice-pending" ) ), "only the voice sample is pending" );
+			var options = panel.Descendants.Where( x => x.HasClass( "completion" ) ).ToList();
+			check.True( options.Count == 2 && options.All( x => x.HasClass( "voice-pending" ) == CircuitVoice.Pending ),
+				"both voice methods stay visible and reflect availability" );
+			check.Equal( draft, source.Text, "existing voice program is retained" );
+			panel.Delete( true );
 			tool.Source = Bad;
 			panel = new CircuitChipEditor( tool );
 			panel.Tick();

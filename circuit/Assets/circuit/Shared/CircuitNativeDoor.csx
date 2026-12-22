@@ -213,7 +213,7 @@ public static class CircuitNativeDoor
 		var root = device.GameObject;
 		if ( !root.IsValid() || root.IsDestroyed || root.GetComponent<CircuitDoorDevice>( true ) != device ) return;
 		if ( device.MapLockHeld && Available( root ) && !root.GetComponent<Ownable>( true ).IsValid() &&
-			Fitting( root ) == device && CheckLinks( root ) )
+			Fitting( root ) == device && CheckLinks( root ) && device.HoldsMapLock() )
 		{
 			var door = root.GetComponent<Sandbox.Mapping.Door>();
 			door.IsLocked = false;
@@ -324,8 +324,8 @@ public static class CircuitNativeDoor
 			}
 			if ( device.IsValid() )
 			{
-				if ( device.MapInstaller == caller.Id ) device.MapLockHeld = locked;
-				device.AutomaticLock = false;
+				var fittedLeaf = device.GameObject == root ? door : other;
+				device.RecordLock( locked ? caller : null, null, locked ? fittedLeaf : null );
 				device.UnlockUntil = 0;
 				device.ManualLockPending = false;
 				device.RelockPending = false;

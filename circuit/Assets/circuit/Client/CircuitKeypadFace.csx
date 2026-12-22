@@ -22,9 +22,12 @@ public sealed class CircuitKeypadFace
 
 	public static void Press( Component pad, int key )
 	{
+		if ( !pad.IsValid() || !pad.Active || key < 0 || key >= CircuitKeypadLayout.Display ) return;
+		// One local tap, independent of face detail, with no digit-specific cues.
+		if ( key <= 10 ) global::Sandbox.Sound.Play( "circuit/sounds/keytap.sound" );
 		foreach ( var face in visible )
 		{
-			if ( face.owner != pad || key < 0 || key >= CircuitKeypadLayout.Display ) continue;
+			if ( face.owner != pad ) continue;
 			face.pressed = key;
 			face.started = Time.NowDouble;
 			face.dimensions = Vector3.Zero;

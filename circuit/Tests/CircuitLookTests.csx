@@ -217,6 +217,12 @@ public static class CircuitLookTests
 			if ( look is null ) continue; // Table reports the missing mount.
 			var spawned = CircuitSpawner.Spawn( new CircuitSpawnRequest { Caller = Connection.Local, Entry = id, Surface = surface, TvScale = 1.5f } );
 			var go = rig.Keep( spawned.Object );
+			if ( CircuitVoice.Disabled( id ) )
+			{
+				check.True( !spawned.Ok && !go.IsValid() && spawned.Reason == "circuit.voice.pending",
+					$"{id} retains its model but refuses placement while pending" );
+				continue;
+			}
 			check.True( spawned.Ok && go.IsValid(), $"{id} spawns: {spawned.Reason}" );
 			if ( !go.IsValid() ) continue;
 

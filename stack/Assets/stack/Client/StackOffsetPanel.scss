@@ -25,6 +25,9 @@
 		gap: $hud-radius-sm;
 	}
 
+	.offset-bar { flex-wrap: wrap; }
+	.offset-bar > .button { padding: 0 8px; gap: $hud-radius-sm; }
+
 	.grid-lock, .offset-title
 	{
 		flex-grow: 1;

@@ -52,7 +52,9 @@ foreach ( var addon in addons )
 		.Select( file => System.IO.Path.GetFileNameWithoutExtension( file ) )
 		.Where( name => (filter.Length == 0 || name.Contains( filter )) && (scale || !name.StartsWith( "BuildkitScale" )) );
 	var results = new Dictionary<string, object>();
-	foreach ( var test in tests.OrderBy( t => t ) )
+	// The inspector needs a stationary local player through several real input frames.
+	// Run it on the fresh spawn before physics fixtures can throw the pawn out of reach.
+	foreach ( var test in tests.OrderBy( t => t == "CircuitWireInspectorTests" ? 0 : 1 ).ThenBy( t => t ) )
 	{
 		// Never begin two fixtures on one frame. Keep timing gates inside the fixture.
 		if ( results.Count > 0 && !test.StartsWith( "BuildkitScale" ) )
@@ -119,9 +121,17 @@ foreach ( var addon in addons )
 
 			string failures;
 			var budgetFixture = test == "CircuitBudgetTests";
-			if ( budgetFixture || test == "AccessMappedDoorTests" || test == "CircuitWirePanelClickTests" || test == "CircuitSelectorUiTests" )
+			var inspectorFixture = test == "CircuitWireInspectorTests";
+			var spacingFixture = test == "CircuitSpacingTests" || test == "CircuitWireHoverTests";
+			// Both fixtures send real requests. Start outside prior tests' one-second spawn/edit window.
+			if ( inspectorFixture || test == "CircuitPlacementIdentityTests" )
 			{
-				var action = budgetFixture || test == "CircuitSelectorUiTests" ? "Advance" : "Run";
+				await System.Threading.Tasks.Task.Delay( 1050, cancellationToken );
+				await NextPlayFrame();
+			}
+			if ( spacingFixture || inspectorFixture || budgetFixture || test == "AccessMappedDoorTests" || test == "CircuitWirePanelClickTests" || test == "CircuitSelectorUiTests" )
+			{
+				var action = spacingFixture || inspectorFixture || budgetFixture || test == "CircuitSelectorUiTests" ? "Advance" : "Run";
 				var setup = test == "CircuitSelectorUiTests" ? Measure( $"return {test}.Run();" ) : "";
 				if ( !string.IsNullOrEmpty( setup ) )
 				{
@@ -132,7 +142,8 @@ foreach ( var addon in addons )
 				try
 				{
 					var frames = budgetFixture ? 1UL : 2UL;
-					for ( var attempt = 0; attempt < 100; attempt++ )
+					var attempts = inspectorFixture ? 600 : 100;
+					for ( var attempt = 0; attempt < attempts; attempt++ )
 					{
 						failures = Measure( $"return {test}.{action}();" );
 						if ( failures != "WAIT" ) break;
@@ -142,7 +153,7 @@ foreach ( var addon in addons )
 						if ( Sandbox.Application.FrameCount - frame < frames )
 							throw new Exception( $"{test} stalled between frames." );
 					}
-					if ( failures == "WAIT" ) failures = $"{test} exceeded 100 attempts.";
+					if ( failures == "WAIT" ) failures = $"{test} exceeded {attempts} attempts.";
 				}
 				finally
 				{

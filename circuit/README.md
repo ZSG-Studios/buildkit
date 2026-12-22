@@ -13,6 +13,18 @@ Open **Q → Circuit** and select a device or gate directly. Its settings appear
 
 Use **Wire** to connect ports, edit wires and watch live values. Use **Door** to fit hardware or turn an owned barrier into a **Fading Door**. Use **Expression Chip** for programmable logic.
 
+### Name a device before placement
+
+Enter a **Device label** before placing a component, gate, chip or door fitting. You can reuse a name for a group of devices. For example, name two buttons **Garage**. Each gets its own UUID when placed. Aim Wire at a device to copy that ID or change its name. A label is limited to 48 characters. Changing an existing device’s settings does not rename it.
+
+For components and gates, expand **Inputs and outputs** to preview the starting ports and signal types. Live values and connections appear in Wire after placement.
+
+### Edit a placed device
+
+Aim Wire at a device you own or pin it, then press **Reload** (R by default) to open its settings. Enter a tag and press **Enter** or **Save label**. Use **Clear label** to remove it. Even devices with no other settings can be named. The UUID stays fixed. You can also click **Configure device** at the top of Wire. If you have no configurable target, pick one of your nearby devices by label and UUID prefix. The panel stays with that device while you move the cursor. Open **Advanced** for additional settings where available. Wait for **Changes applied** before choosing **Back to Wire**. Connections stay in place.
+
+For **Player Filter**, choose **Allow** or **Block** beside a player. Click the selected choice again to clear it. **Selected** includes saved rules for offline players. For changes that replace hardware or rearrange ports, use the placement tool and review the affected wires first.
+
 ## Tools
 In the default catalog, search **component** to list the 23 device families or **gate** to list all 67 gates. You can also search by name, such as **Delay** or **XOR**. Search **inspect** or **pin** to find **Wire**.
 
@@ -61,7 +73,7 @@ Choose **Edit** beside a connected input. For an output with several connections
 |---|---|---|
 | Left click | Finish on a compatible port | Select the first port |
 | Right click | Add a bend on a surface | Disconnect a port with exactly one connection. For several, use **Disconnect** in Wire settings. |
-| Reload | Cancel the pending wire | Leave existing wires alone |
+| Reload | Cancel the pending wire | Open settings for the displayed device if you own it and it supports live edits |
 
 By default, wires appear while you hold Wire. Right-click a surface during a connection to add a bend. Bends follow their supports. Enable **Snap bends to 90°** for square corners. Turn on **Show cable during play** and choose **Cable thickness** for a visible cable. Use the eye beside a wired input to change visibility without disconnecting it. Click the starting port again to cancel a draft. Undo removes the last connection.
 
@@ -88,7 +100,9 @@ Choose the combining mode before adding a second source. Keep the same mode for 
 
 ### Filter a player signal
 
-Search for **Player Filter** under **Q → Circuit**. Wire a seat controller’s **Driver** or a Ranger’s **Entity** to **Player**. Enter the exact 17-digit SteamID64 values in a Constant’s **Text** setting, separated by spaces or commas. Connect **Text** to **AllowList** to let only those players through. Use another Constant on **BlockList** to exclude specific players. A block wins if a player appears on both lists.
+Open **Q → Circuit → Player Filter**. Choose a player by avatar or name in **Online** to allow them, or click **Block**. Click the checked option again to remove it. **Selected** shows everyone on your lists, including players who disconnected. Search by name or paste a 17-digit SteamID64 for an offline player. Place the gate with primary fire. To change an existing gate, right-click it to copy its list, change the choices, enable **Advanced → Edit**, then left-click that gate.
+
+Wire a seat controller's **Driver** or a Ranger's **Entity** to **Player**. A saved allowlist admits only the players you selected. With only blocks, everyone else passes. Blocks win. Existing **AllowList** and **BlockList** text wires can further restrict the saved list. Each wired ID must be a SteamID64, separated by spaces or commas.
 
 Connect **Allowed** to the device you want to trigger, or use **Blocked** for an indicator. With no player, both outputs are off. A nonempty blocklist alone allows other players. Empty lists and malformed IDs cannot grant access. Wire carries the lists as ordinary text. This gate filters a signal and grants no editing rights. It does not change normal use of doors, buttons or other controls.
 
@@ -128,7 +142,7 @@ To build your first circuit, place **Button** and **Light**. Select **Wire** and
 | Group | Devices |
 | --- | --- |
 | Controls | Button, Keypad, Numpad, Seat Controller, Constant, Microphone |
-| Media | Camera, Screen, Light, Speaker (Sound or Voice) |
+| Media | Camera, Screen, Light, Speaker (Sound, Voice pending) |
 | Sensors | Motion Sensor, Range Sensor, Target Finder |
 | Physics | Force Beam, Vector Thruster, Hoverball, Hydraulic Controller, Adjustable Weight, Weld Latch, Servo, Magnet |
 | Connections | Radio, Data Connector |
@@ -139,7 +153,7 @@ To build your first circuit, place **Button** and **Light**. Select **Wire** and
 
 Motion Sensor reports position, rotation and velocity simultaneously. Numpad has Listen and Send modes. Data Connector has Plug and Socket modes. Light can illuminate a room or act as a status indicator.
 
-Choose **Speaker → Sound** for a preset or **Speaker → Voice** for a recorded message. Existing speakers stay in Sound mode with their settings and wiring. If you switch modes on a connected speaker, review which wires will be removed before confirming. In Sound mode, choose one of ten sounds, such as **Vehicle horn** or **Engine stop**. Use the speaker icon to audition the selection locally for up to three seconds. Click again to stop. Wire **Play** to start the sound when the signal turns on and stop it when the signal turns off. Enable **Loop** to repeat while powered. Wired **Volume** and **Pitch** override the settings. A wired volume of zero is silent.
+Choose **Speaker → Sound** for a preset. Voice mode is temporarily disabled. In Sound mode, choose one of ten sounds, such as **Vehicle horn** or **Engine stop**. Use the speaker icon to audition the selection locally for up to three seconds. Click again to stop. Wire **Play** to start the sound when the signal turns on and stop it when the signal turns off. Enable **Loop** to repeat while powered. Wired **Volume** and **Pitch** override the settings. A wired volume of zero is silent.
 
 On **Light**, a Circuit wire connected to **Level** takes priority over a Sandbox signal on the same input. Disconnect all Circuit wires from **Level** to use the Sandbox signal. A connected zero shows the low end of the gradient. **Color** overrides the gradient, including black. **On** controls room lighting when **Cast Light** is enabled.
 
@@ -152,11 +166,11 @@ The face of a component is the side facing away from the surface it was placed o
 3. Timed activation opens the passage for the configured delay. Hold keeps the passage open while powered, including when power returns before an obstruction clears. Toggle changes state on each rising edge. Close takes priority in every mode. After Close, release Open and activate it again to reopen. The prop waits for the opening to clear before becoming solid again.
 4. Undo the Fading Door action to remove the behaviour and keep the original prop. Undo any later wiring actions first.
 
-### Use voice commands and recorded messages
+### Voice features are temporarily disabled
 
-**Microphone requires game support.** A Workshop subscription gives you the parts and Wire controls. Recording, voice playback and spoken commands require the game to include [Circuit’s voice adapter](Docs/Architecture.md#voice-integration) on every participating client. Stock Sandbox cannot load this code from an addon. If you see “Voice unavailable,” the request stops without recording.
+Microphone, Voice Command, Speaker voice mode and the Voice Controls sample are grayed out while we wait for Sandbox voice API support. Saved devices keep their ports and wiring. Recording, listening and voice playback requests are disabled, even in games with the [voice adapter](Docs/Architecture.md#voice-integration).
 
-In a supported game, connect **Microphone** to **Speaker → Voice** for playback or the **Voice Command** gate for spoken controls.
+For reference when reading existing builds, connect **Microphone** to **Speaker → Voice** for playback or the **Voice Command** gate for spoken controls.
 
 - **Voice command** — Set **Voice commands** to up to eight comma-separated phrases, for example `lights on, lights off`. Use up to 32 characters per phrase. Wire its **Source** to **Mic** on a Voice Command gate. Wire a Constant with one of those phrases into **Phrase** and hold **Enable** high. Request **Listen** and approve it locally. Say the phrase to pulse **Matched**. Try a Light first. Speech can be misheard, so keep permissions and lock checks separate.
 - **Recorded message** — Choose **Speaker → Voice** and connect the Microphone’s **Source** to the Speaker’s **Source**. Request **Record** and approve it locally. Hold push-to-talk and speak during the recording window of just under five seconds. Other players may hear normal voice chat while you record. The host receives the clip and holds it in memory for up to 60 seconds. Wait for **Ready**, then pulse **Play** and approve playback. Only you hear the replay from your speaker. Use **Stop** to end playback and **Clear** on the Microphone to discard the recording.

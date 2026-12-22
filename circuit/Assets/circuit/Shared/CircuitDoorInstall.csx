@@ -4,6 +4,7 @@ public sealed class CircuitDoorRequest
 	public GameObject Target { get; set; }
 	public Connection Caller { get; set; }
 	public string Hardware { get; set; }
+	public string Label { get; set; }
 	public int District { get; set; }
 	public int UnlockSeconds { get; set; } = 5;
 }

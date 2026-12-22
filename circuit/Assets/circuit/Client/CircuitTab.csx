@@ -38,17 +38,25 @@ public sealed class CircuitTab : Panel, IUtilityTab
 						min-width: 0;
 						min-height: 0;
 					}
-					.ct-rail, .ct-entries, .ct-body { gap: $hud-radius-sm; }
+					.ct-rail, .ct-body { gap: $hud-radius; }
+					.ct-entries { gap: $hud-radius-sm; }
 					.ct-pane, .ct-list, .ct-body { flex-basis: 0; }
 					.ct-list, .ct-body { scrollbar-width: auto; scrollbar-gutter: stable; scrollbar-color: $color-accent $ui-well; }
-					.ct-filter { @include ui-text-entry; min-height: $ui-menu-tab-height + $hud-radius-sm; }
-					.ct-note, .ct-name, .ct-match { white-space: normal; flex-shrink: 0; }
+					.ct-filter { @include ui-text-entry; min-height: $ui-menu-tab-height + $hud-radius-sm; min-width: 0; }
 					.ct-rail { @include ui-sidebar; }
 					.ct-pane { background-color: $ui-menu-body; color: $ui-text; }
-					.ct-heading { @include ui-menu-window-header; background-color: transparent; }
+					.ct-heading {
+						@include ui-menu-window-header;
+						background-color: transparent;
+						height: auto;
+						min-height: $ui-menu-title-height;
+						padding: 8px $spawn-menu-content-inset;
+						white-space: normal;
+					}
+					.ct-note { width: 100%; padding: 6px 8px; white-space: normal; flex-shrink: 0; }
 					.ct-body { padding: $hud-radius $spawn-menu-content-inset; }
 					&.ct-narrow .ct-rail { border-right: 0; border-bottom: 1px solid $ui-separator; }
-					&.ct-narrow .ct-body { padding: $hud-radius-sm; }
+					&.ct-narrow .ct-body { padding: $hud-radius $hud-radius-sm; }
 					.ct-section {
 						@include ui-sidebar-heading;
 						flex-shrink: 0;
@@ -59,12 +67,19 @@ public sealed class CircuitTab : Panel, IUtilityTab
 					.ct-row {
 						@include ui-sidebar-row;
 						align-items: center;
-						min-height: $ui-menu-control-height;
-						gap: $hud-radius-sm;
-						padding: $hud-radius-sm $hud-radius;
+						min-height: 36px;
+						gap: $hud-radius;
+						padding: 6px $hud-radius;
 						.ct-icon { flex-shrink: 0; }
-						.ct-names { min-width: 0; flex-basis: 0; }
+						.ct-names { min-width: 0; flex-basis: 0; gap: 3px; }
+						.ct-name, .ct-match { width: 100%; white-space: normal; flex-shrink: 0; }
 						.ct-match { color: $color-accent; }
+						&.voice-pending, &.voice-pending:hover {
+							cursor: default;
+							background-color: transparent;
+							opacity: 0.55;
+							.ct-icon, .ct-name { color: $ui-text-label; }
+						}
 						&.selected {
 							@include ui-selected( $ui-catalog-selected-bg );
 							.ct-name, .ct-icon, .ct-match { color: $ui-selected-text; }
@@ -86,6 +101,7 @@ public sealed class CircuitTab : Panel, IUtilityTab
 		filter.Style.Width = Length.Percent( 100 );
 		filter.Style.FlexShrink = 0;
 		filter.Placeholder = CircuitSheetPhrase.Resolve( "#circuit.tab.search" );
+		filter.Tooltip = CircuitSheetPhrase.Resolve( "#circuit.tab.tip_search" );
 		list = Scroller( rail, "ct-list" );
 		// A single, non-shrinking column gives the scroll view a stable first child.
 		entries = list.AddChild<Panel>( "ct-entries" );
@@ -149,7 +165,7 @@ public sealed class CircuitTab : Panel, IUtilityTab
 	void SetSelected( string key, bool active )
 	{
 		if ( key is not null && rows.TryGetValue( CircuitMenu.Family( key ), out var row ) )
-			row.SetClass( "selected", active );
+			row.SetClass( "selected", active && !row.HasClass( "voice-pending" ) );
 	}
 
 	void AddEntries( bool gates, string search )
@@ -159,7 +175,7 @@ public sealed class CircuitTab : Panel, IUtilityTab
 		string section = null;
 		foreach ( var part in CircuitCatalog.All() )
 		{
-			if ( part.IsGate != gates || !CircuitMenu.Visible( part.Id ) || !part.Matches( search ) ) continue;
+			if ( part.IsGate != gates || !CircuitCatalogSheet.Listed( part, search ) ) continue;
 			if ( part.Category != section )
 			{
 				section = part.Category;
@@ -201,6 +217,14 @@ public sealed class CircuitTab : Panel, IUtilityTab
 		names.Style.FlexGrow = 1;
 		CircuitCatalogSheet.Caption( names.AddChild<Label>( "ct-name" ), title );
 		if ( hint is not null ) CircuitSheetPhrase.Set( names.AddChild<Label>( "ct-match" ), hint );
+		if ( CircuitCatalogSheet.MarkPending( row, entry ) ) return;
+		row.Tooltip = id switch
+		{
+			"circuit_wire" => CircuitSheetPhrase.Resolve( "#circuit.tool.wire.description" ),
+			"circuit_chip" => CircuitSheetPhrase.Resolve( "#circuit.chip.tool.description" ),
+			"circuit_door" when entry != "control.fading_door" => CircuitSheetPhrase.Resolve( "#circuit.door.snap_hint" ),
+			_ => CircuitSheetPhrase.Resolve( "#circuit.tab.choose" )
+		};
 		row.AddEventListener( "onclick", e =>
 		{
 			e.StopPropagation();
@@ -267,7 +291,7 @@ public sealed class CircuitTab : Panel, IUtilityTab
 			}
 			else if ( place is not null && place.Offers( pending ) )
 			{
-				if ( CircuitMenu.Family( place.Entry ) != pending ) place.Choose( pending );
+				if ( CircuitMenu.Family( place.Entry ) != pending || CircuitVoice.Disabled( place.Entry ) ) place.Choose( pending );
 				pending = null;
 			}
 		}

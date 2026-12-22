@@ -63,9 +63,10 @@ public sealed class BlueprintBrowser : Panel
 		holding = holdingRow.AddChild<Label>( "holding" );
 		holdingCount = holdingRow.AddChild<Label>( "holding" );
 
-		var nameRow = AddChild<Panel>( "row edit-row" );
-		nameEntry = nameRow.AddChild<TextEntry>( "name" );
+		nameEntry = AddChild<TextEntry>( "name edit-row" );
 		nameEntry.Placeholder = "#blueprint.browser.name";
+		nameEntry.Tooltip = "#blueprint.browser.name_tip";
+		var nameRow = AddChild<Panel>( "row edit-row file-actions" );
 		AddButton( nameRow, "save", "blueprint.browser.save", Save );
 		AddButton( nameRow, "create_new_folder", "blueprint.browser.new_folder", NewFolder );
 
@@ -86,7 +87,7 @@ public sealed class BlueprintBrowser : Panel
 		AddButton( actions, "content_copy", "blueprint.browser.export", Export );
 		deleteButton = AddButton( actions, "delete", "blueprint.browser.delete", Delete );
 
-		var picker = AddChild<Panel>( "row picker" );
+		var picker = AddChild<Panel>( "row picker file-actions" );
 		AddButton( picker, "drive_file_move", "blueprint.browser.move_here", MoveHere ).AddClass( "move-here" );
 		AddButton( picker, "close", "blueprint.browser.cancel", CancelPicker );
 
@@ -105,8 +106,10 @@ public sealed class BlueprintBrowser : Panel
 	static UIButton AddButton( Panel row, string icon, string phrase, System.Action action )
 	{
 		var button = row.AddChild<UIButton>();
+		button.AddClass( "library-action" );
 		button.Text = "#" + phrase;
 		button.Icon = icon;
+		button.Tooltip = "#" + phrase + "_tip";
 		button.AddEventListener( "onclick", ( PanelEvent e ) =>
 		{
 			action();
@@ -351,6 +354,7 @@ public sealed class BlueprintBrowser : Panel
 	{
 		if ( deleteButton is null ) return;
 		deleteButton.Text = confirm ? "#blueprint.browser.confirm_delete" : "#blueprint.browser.delete";
+		deleteButton.Tooltip = confirm ? "#blueprint.browser.confirm_delete_tip" : "#blueprint.browser.delete_tip";
 	}
 
 	// The selected blueprint's text goes to the system clipboard, to share outside the game.

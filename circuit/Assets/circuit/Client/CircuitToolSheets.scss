@@ -8,7 +8,7 @@
 		flex-direction: column;
 		width: 100%;
 		flex-shrink: 0;
-		gap: $hud-radius-sm;
+		gap: 8px;
 		font-size: $ui-settings-font;
 		color: $ui-text;
 
@@ -57,8 +57,8 @@
 			flex-shrink: 0;
 			flex-wrap: wrap;
 			align-items: center;
-			gap: $hud-radius-sm;
-			padding: $hud-radius-sm;
+			gap: 8px;
+			padding: 6px 8px;
 			border-radius: $ui-menu-radius;
 			background-color: $ui-well;
 
@@ -75,7 +75,7 @@
 		{
 			flex-direction: row;
 			align-items: center;
-			gap: $hud-radius-sm;
+			gap: 8px;
 			width: 100%;
 			flex-shrink: 0;
 			justify-content: space-between;
@@ -86,7 +86,7 @@
 		.wire-swatch, .wire-names
 		{
 			align-items: center;
-			height: $ui-menu-control-height;
+			min-height: $ui-menu-control-height;
 			border-radius: $ui-menu-radius;
 			border: 1px solid transparent;
 			background-color: $ui-well;
@@ -98,11 +98,12 @@
 
 		.wire-swatch
 		{
+			height: $ui-menu-control-height;
 			flex-grow: 1;
 			flex-basis: 0;
 			min-width: 0;
 			justify-content: center;
-			padding: $hud-radius-sm;
+			padding: 6px 8px;
 			.wire-check
 			{
 				position: absolute;
@@ -119,7 +120,7 @@
 		{
 			justify-content: flex-start;
 			padding: 0 $hud-radius-sm;
-			.wire-toggle { color: $ui-sidebar-heading-text; }
+			.wire-toggle { min-width: 0; white-space: normal; color: $ui-sidebar-heading-text; }
 		}
 
 		.wire-pigment
@@ -135,8 +136,8 @@
 		{
 			flex-direction: row;
 			align-items: center;
-			gap: $hud-radius-sm;
-			padding: 0px $hud-radius-sm;
+			gap: 8px;
+			padding: 6px 8px;
 			min-height: $ui-menu-control-height;
 			border: 1px solid transparent;
 			border-radius: $ui-menu-radius;
@@ -171,8 +172,8 @@
 		{
 			flex-direction: row;
 			align-items: center;
-			gap: $hud-radius-sm;
-			padding: 0px $hud-radius-sm;
+			gap: 8px;
+			padding: 6px 8px;
 			min-height: $ui-menu-control-height;
 			border: 1px solid transparent;
 			border-radius: $ui-menu-radius;
@@ -246,7 +247,7 @@
 		.wire-cell
 		{
 			width: 100%;
-			padding: 1%;
+			padding: 3px;
 			flex-shrink: 0;
 		}
 
@@ -256,8 +257,8 @@
 			height: 100%;
 			flex-direction: row;
 			align-items: center;
-			gap: $hud-radius-sm;
-			padding: 0 $hud-radius-sm;
+			gap: 6px;
+			padding: 0 6px;
 			border-radius: $ui-menu-radius;
 			background-color: $ui-well;
 			border: 1px solid $ui-text-muted;
@@ -273,7 +274,7 @@
 
 			.wire-signal
 			{
-				width: 4%;
+				width: 8px;
 				height: 55%;
 				flex-shrink: 0;
 				border-radius: $hud-radius-sm;
@@ -283,7 +284,9 @@
 			{
 				flex-shrink: 0;
 				color: $ui-text-muted;
-				font-size: 0.78em;
+				font-size: 15px;
+				width: 36px;
+				white-space: nowrap;
 				font-weight: 700;
 			}
 			&.hot .wire-direction, &.hot .wire-linked { color: $ui-selected-text; }
@@ -291,12 +294,14 @@
 			{
 				flex-grow: 1;
 				min-width: 0;
-				white-space: nowrap;
-				text-overflow: ellipsis;
-				&.long-id { font-size: 0.82em; }
+				flex-basis: 0;
+				white-space: normal;
+				word-break: break-all;
 			}
 			.wire-linked
 			{
+				width: 20px;
+				font-size: 19px;
 				opacity: 0;
 				color: $ui-sidebar-heading-text;
 				flex-shrink: 0;
@@ -326,7 +331,7 @@
 			border: 1px solid $ui-well;
 			border-radius: $ui-menu-radius;
 		}
-		.batch-title { flex-grow: 1; min-width: 0; color: $ui-text-strong; }
+		.batch-title { white-space: normal; flex-grow: 1; min-width: 0; color: $ui-text-strong; }
 		.batch-count, .batch-index { color: $ui-sidebar-heading-text; font-weight: 700; }
 		.batch-remove
 		{

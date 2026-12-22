@@ -1,0 +1,18 @@
+{
+  "UI": true,
+  "Volume": "0.32",
+  "Pitch": "1",
+  "Sounds": [
+    "circuit/sounds/keytap.vsnd"
+  ],
+  "ReverbEnabled": false,
+  "Doppler": false,
+  "DistanceAttenuation": false,
+  "Distance": 320,
+  "MinDistance": 64,
+  "__version": 1,
+  "DefaultMixer": {
+    "Name": "ui",
+    "Id": "662dc30e-b6a8-4c23-a2e0-56d53334c07c"
+  }
+}

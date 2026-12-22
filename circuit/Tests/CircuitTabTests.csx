@@ -45,7 +45,8 @@ public static class CircuitTabTests
 			foreach ( var entry in CircuitCatalog.All() )
 			{
 				var edit = new CircuitPlacer( entry.IsGate );
-				edit.Choose( entry.Id );
+				if ( CircuitVoice.Disabled( entry.Id ) ) edit.Entry = entry.Id;
+				else edit.Choose( entry.Id );
 				var fields = CircuitPartSettings.For( edit );
 				if ( fields is null ) continue;
 				count++;
@@ -129,7 +130,21 @@ public static class CircuitTabTests
 		CheckSearch( check, tab, filter, "inspect", "#circuit.tool.wire.name" );
 		CheckSearch( check, tab, filter, "pin", "#circuit.tool.wire.name" );
 		CheckSearch( check, tab, filter, "XOR", CircuitCatalog.Find( "gate.xor" ).Title );
-		CheckSearch( check, tab, filter, "Voice Speaker", "#circuit.component.sound_emitter" );
+		if ( CircuitVoice.Pending )
+		{
+			foreach ( var id in new[] { "input.microphone", "output.voice_speaker", "gate.voice_command" } )
+			{
+				var title = CircuitCatalog.Find( id ).Title;
+				var caption = CircuitSheetPhrase.Resolve( title );
+				CheckSearch( check, tab, filter, caption, title );
+				check.True( tab.Descendants.Any( row => row.HasClass( "voice-pending" ) &&
+					row.Tooltip == CircuitSheetPhrase.Resolve( "#circuit.voice.pending" ) &&
+					row.Descendants.OfType<Label>().Any( text => text.Text == caption ) ), "pending search result " + id );
+			}
+			CheckSearch( check, tab, filter, "sound", "#circuit.component.sound_emitter" );
+			check.True( !tab.Descendants.Any( row => row.HasClass( "voice-pending" ) ), "Sound remains available" );
+		}
+		else CheckSearch( check, tab, filter, "Voice Speaker", "#circuit.component.sound_emitter" );
 		CheckSearch( check, tab, filter, "player filter", CircuitCatalog.Find( "gate.player_filter" )?.Title ?? "#circuit.gate.player_filter" );
 		CheckSearch( check, tab, filter, "delay", CircuitCatalog.Find( "gate.delay" ).Title );
 		CheckSearch( check, tab, filter, "arithmetic", CircuitCatalog.Find( "gate.add" ).Title );

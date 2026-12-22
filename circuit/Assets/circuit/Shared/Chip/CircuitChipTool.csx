@@ -159,7 +159,9 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	/// The editor.
 	/// </summary>
 	public int District { get; set; }
+	public string PlacementLabel { get; set; } = "";
 	int uploadDistrict;
+	string uploadLabel = "";
 
 	public void BuildSettingsSheet( Panel body )
 	{
@@ -366,7 +368,7 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 		var action = afterOutbox;
 		afterOutbox = 0;
 		if ( action == 1 ) Check( outboxRequest );
-		else if ( action == 2 ) Upload( afterPoint, outboxRequest, outboxReview, uploadDistrict );
+		else if ( action == 2 ) Upload( afterPoint, outboxRequest, outboxReview, uploadDistrict, uploadLabel );
 		return sent;
 	}
 
@@ -389,6 +391,7 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 
 		afterPoint = fresh ? CircuitPlacement.Face( select, Player.EyeTransform.Rotation ) : select;
 		uploadDistrict = District;
+		uploadLabel = fresh ? CircuitComponent.CleanLabel( PlacementLabel ) : "";
 		SendProgram( 2 );
 		ShootEffects( select );
 	}
@@ -483,7 +486,7 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	/// running it there.
 	/// </summary>
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	public void Upload( SelectionPoint point, int requestId = 0, int reviewId = 0, int district = 0 )
+	public void Upload( SelectionPoint point, int requestId = 0, int reviewId = 0, int district = 0, string label = "" )
 	{
 		var review = pendingLayout;
 		pendingLayout = null;
@@ -503,7 +506,7 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 			return;
 		}
 
-		if ( packed is null )
+		if ( packed is null || (label?.Length ?? 0) > 256 )
 		{
 			Refuse( caller, "circuit.chip.refuse.bad_upload", "", requestId );
 			return;
@@ -534,6 +537,8 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 		var go = result.Object;
 		if ( go.IsValid() )
 		{
+			if ( target is null && go.Components.Get<CircuitChipComponent>( FindMode.EverythingInSelf ) is { } chip )
+				chip.WireLabel = label; // The host setter sanitizes before replication.
 			SetOwner( go );
 			go.NetworkSpawn( true, null );
 			Track( go );

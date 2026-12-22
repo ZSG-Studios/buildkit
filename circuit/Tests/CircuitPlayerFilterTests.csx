@@ -27,6 +27,44 @@ public static class CircuitPlayerFilterTests
 			Expect( check, gate, false, false, "no player" );
 			rig.Feed( gate, "Player", CircuitValue.Of( player.GameObject ) );
 			Expect( check, gate, false, true, "empty lists deny" );
+			var place = new CircuitPlacer( true );
+			place.Choose( "gate.player_filter" );
+			var sheet = new CircuitCatalogSheet( place, true );
+			try
+			{
+				var picker = sheet.Descendants.OfType<CircuitPlayerPicker>().FirstOrDefault();
+				check.True( picker is not null && picker.Descendants.Any( x => x.HasClass( "filter-avatar" ) ) &&
+					picker.Descendants.Any( x => x.HasClass( "filter-selected" ) ) && picker.Descendants.Any( x => x.HasClass( "filter-allow" ) ) &&
+					picker.Descendants.Any( x => x.HasClass( "filter-block" ) ), "connected player shown with both choices" );
+				if ( picker is not null )
+				{
+					var values = new CircuitDraftValues( place );
+					picker.ChoosePlayer( id, "+" );
+					gate.Players = Json.FromNode<string>( values.Read( "Players" ) );
+					gate.RunEvaluate();
+					Expect( check, gate, true, false, "chosen without a Constant" );
+					picker.ChoosePlayer( id, "-" );
+					gate.Players = Json.FromNode<string>( values.Read( "Players" ) );
+					gate.RunEvaluate();
+					Expect( check, gate, false, true, "move to blocked" );
+					picker.ChoosePlayer( other, "+" );
+					picker.ChoosePlayer( id, "" );
+					check.Equal( "+" + other, Json.FromNode<string>( values.Read( "Players" ) ), "remove keeps offline player" );
+					place.Choose( "gate.add" );
+					picker.ChoosePlayer( id, "+" );
+					check.True( place.Settings is null, "old picker cannot change another gate" );
+				}
+			}
+			finally { sheet.Delete( true ); }
+			gate.Players = "-" + other;
+			gate.RunEvaluate();
+			Expect( check, gate, true, false, "block only permits others" );
+			gate.Players = "+" + id + ",-" + id;
+			gate.RunEvaluate();
+			Expect( check, gate, false, true, "conflicting saved IDs deny" );
+			gate.Players = "";
+			gate.RunEvaluate();
+
 			rig.Feed( gate, "BlockList", other );
 			Expect( check, gate, true, false, "block only permits unlisted player" );
 			check.Equal( null, rig.Wire( constant, "Text", gate, "AllowList" ), "wire empty Constant.Text" );
@@ -53,6 +91,14 @@ public static class CircuitPlayerFilterTests
 			constant.Message = id;
 			rig.Run( 2, 0.02f );
 			Expect( check, gate, true, false, "valid again" );
+			gate.Players = "-" + id;
+			gate.RunEvaluate();
+			Expect( check, gate, false, true, "saved block overrides wired allowance" );
+			gate.Players = "+" + other;
+			gate.RunEvaluate();
+			Expect( check, gate, false, true, "wired allowance cannot bypass saved list" );
+			gate.Players = "";
+			gate.RunEvaluate();
 			var prop = rig.Object( id );
 			Ownable.Set( prop, caller );
 			prop.Tags.Add( "player" );

@@ -93,6 +93,120 @@ voice.playing
 voice.waiting
 voice.saved
 voice.unavailable
+filter.all
+filter.selected
+filter.unselected
+filter.players
+filter.search
+filter.allow
+filter.block
+filter.remove
+filter.prev
+filter.next
+filter.only
+filter.except
+filter.empty
+filter.none
+filter.full
+filter.invalid
+wire.configure
+wire.back
+wire.updating
+wire.updated
+wire.live_hint
+wire.stale
+wire.advanced_hint
+setting.advanced_hint
+chip.editor.tip.name
+chip.editor.tip.check
+chip.editor.tip.save
+chip.editor.tip.new
+chip.editor.tip.delete
+chip.editor.tip.cancel
+chip.editor.tip.position
+chip.editor.tip.complete
+chip.editor.tip.sample
+chip.editor.tip.file
+chip.editor.tip.jump
+chip.editor.tip.include
+filter.tip.allow
+filter.tip.block
+filter.tip.selected
+filter.tip.all
+setting.reset_hint
+setting.edit_hint
+tip.activation
+tip.brightness
+tip.cast_light
+tip.channel
+tip.color
+tip.decimals
+tip.fov
+tip.interval
+tip.key
+tip.length
+tip.lines
+tip.local
+tip.loop
+tip.mass
+tip.maximum
+tip.minimum
+tip.motion_face
+tip.multiple
+tip.off_color
+tip.off_value
+tip.on_color
+tip.on_value
+tip.pad
+tip.pickup_limit
+tip.pitch
+tip.players
+tip.props
+tip.public
+tip.radius
+tip.range
+tip.resolution
+tip.seconds
+tip.speed
+tip.step
+tip.strength
+tip.text
+tip.text_size
+tip.through_walls
+tip.toggle
+tip.torque
+tip.units
+tip.value
+tip.volume
+tip.weld
+tip.width
+door.tip_fading
+door.tip_edit_fading
+door.tip_key
+door.tip_keypad
+door.tip_smart
+setting.tip_model
+setting.tip_sound
+setting.tip_sound_preview
+tab.tip_search
+chip.tool.description
+placement.uuid
+placement.identity_hint
+placement.ports
+placement.ports_hint
+placement.inputs
+placement.outputs
+wire.configure_device
+wire.configure_help
+wire.configure_busy
+wire.choose_device
+wire.no_devices
+wire.more_devices
+wire.scan
+wire.label_only
+wire.label_help
+wire.uuid_help
+voice.pending
 mode.sound_mode
 mode.voice
 camera.look
@@ -285,6 +399,17 @@ foreach ($id in $ids) {
     $lines.Add('            case "#' + $id + '": label.Text = "' + $literal + '"; return;')
 }
 $lines.AddRange([string[]]@('            default: label.Text = key; return;','        }','    }','}'))
+# UISheet hands scripts a resolved caption. Match only authored property labels.
+$lines.RemoveAt($lines.Count - 1)
+$lines.AddRange([string[]]@('','    public static string FieldHint( string caption )','    {','        switch ( caption )','        {'))
+foreach ($id in $ids) {
+    if (!$id.StartsWith('circuit.tip.')) { continue }
+    $key = 'setting.' + $id.Substring('circuit.tip.'.Length)
+    $caption = $source.PSObject.Properties[$key].Value.en
+    if ([string]::IsNullOrWhiteSpace($caption) -or $caption -match '[\p{Cc}]') { throw "Missing field name $key" }
+    $lines.Add('            case "' + $caption.Replace('\','\\').Replace('"','\"') + '": return Resolve( "#' + $id + '" );')
+}
+$lines.AddRange([string[]]@('            default: return null;','        }','    }','}'))
 $out = Join-Path $assets 'Client/CircuitSheetPhrase.csx'
 $text = [string]::Join([char]10,$lines) + [char]10
 $bytes = [Text.UTF8Encoding]::new($false).GetBytes($text)

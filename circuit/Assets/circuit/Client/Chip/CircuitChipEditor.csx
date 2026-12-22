@@ -51,13 +51,16 @@ public sealed class CircuitChipEditor : Panel
 		var cancel = layoutReview.AddChild<UIButton>();
 		cancel.AddClass( "layout-cancel" );
 		cancel.Icon = "close";
+		cancel.Tooltip = Tip( "cancel" );
 		cancel.Text = CircuitSheetPhrase.Resolve( "#circuit.edit.cancel" );
 		cancel.AddEventListener( "onclick", ( PanelEvent e ) => CancelReview() );
 		UpdateReview();
 
+		CircuitPlacementIdentity.Add( this, () => tool.PlacementLabel, value => tool.PlacementLabel = value );
 		CircuitDistrictPicker.Add( this, () => tool.District, value => tool.District = value, style => CircuitField.PathFor( "chip", style ) );
 		nameEntry = AddChild<TextEntry>( "name" );
 		nameEntry.Placeholder = "#circuit.chip.editor.name";
+		nameEntry.Tooltip = Tip( "name" );
 		shownName = tool.FileName ?? "";
 		nameEntry.Text = shownName;
 		var actions = AddChild<Panel>( "row" );
@@ -69,6 +72,7 @@ public sealed class CircuitChipEditor : Panel
 		var heading = AddChild<Panel>( "row" );
 		heading.AddChild<Label>( "heading" ).Text = "#circuit.chip.editor.program";
 		position = heading.AddChild<Label>( "position" );
+		position.Tooltip = Tip( "position" );
 		source = new CircuitChipSource();
 		AddChild( source );
 		source.Text = tool.Source ?? "";
@@ -81,12 +85,15 @@ public sealed class CircuitChipEditor : Panel
 		RefreshFiles();
 	}
 
+	static string Tip( string key ) => CircuitSheetPhrase.Resolve( "#circuit.chip.editor.tip." + key );
+
 	static void AddButton( Panel row, string icon, string action, System.Action<PanelEvent> click )
 	{
 		var button = row.AddChild<UIButton>();
 		button.AddClass( action );
 		button.Text = "#circuit.chip.editor." + action;
 		button.Icon = icon;
+		button.Tooltip = Tip( action );
 		button.AddEventListener( "onclick", click );
 	}
 
@@ -168,19 +175,26 @@ public sealed class CircuitChipEditor : Panel
 		position.Text = $"{line} : {shownCaret - start + 1}";
 		suggestions.DeleteChildren( true );
 		prefix = CircuitChipSuggestions.Prefix( analysed, shownCaret, lexed );
+		string hint = null;
 		foreach ( var word in CircuitChipSuggestions.Matches( prefix, lexed ) )
 		{
 			var option = suggestions.AddChild<Label>( "completion" );
 			option.Tokenize = false;
 			option.Text = word;
-			option.AddEventListener( "onclick", Complete );
+			if ( CircuitChipSuggestions.Disabled( word ) ) MarkPending( option );
+			else
+			{
+				option.Tooltip = hint ??= Tip( "complete" );
+				option.AddEventListener( "onclick", Complete );
+			}
 		}
 	}
 
 	void Complete( PanelEvent e )
 	{
 		e.StopPropagation();
-		if ( e.Target is not Label item || source.Text != analysed || source.HasRange() ||
+		if ( e.Target is not Label item || CircuitChipSuggestions.Disabled( item.Text ) ||
+			source.Text != analysed || source.HasRange() ||
 			source.CaretPosition != shownCaret || string.IsNullOrEmpty( prefix ) ||
 			!item.Text.StartsWith( prefix, StringComparison.Ordinal ) ) return;
 		var tail = item.Text.Substring( prefix.Length );
@@ -287,17 +301,18 @@ public sealed class CircuitChipEditor : Panel
 	void RefreshFiles()
 	{
 		fileList.DeleteChildren( true );
+		var sampleHint = Tip( "sample" );
 
 		foreach ( var name in CircuitChipSamples.Names )
 		{
-			var sample = name;
-			AddEntry( "auto_awesome", sample, false, OpenSample );
+			AddEntry( "auto_awesome", name, false, OpenSample, sampleHint, CircuitChipSamples.Disabled( name ) );
 		}
 
+		var fileHint = Tip( "file" );
 		foreach ( var path in files.List() )
 		{
 			var file = path;
-			AddEntry( "description", file, file == tool.FileName, OpenFile );
+			AddEntry( "description", file, file == tool.FileName, OpenFile, fileHint );
 		}
 	}
 
@@ -312,7 +327,7 @@ public sealed class CircuitChipEditor : Panel
 	void OpenSample( PanelEvent e )
 	{
 		var sample = EntryName( e );
-		if ( sample is not null ) Open( "", CircuitChipSamples.Find( sample ) );
+		if ( sample is not null && !CircuitChipSamples.Disabled( sample ) ) Open( "", CircuitChipSamples.Find( sample ) );
 	}
 
 	void OpenFile( PanelEvent e )
@@ -321,7 +336,13 @@ public sealed class CircuitChipEditor : Panel
 		if ( file is not null ) Open( file, files.Load( file ) );
 	}
 
-	void AddEntry( string icon, string text, bool isSelected, System.Action<PanelEvent> action )
+	static void MarkPending( Panel option )
+	{
+		option.AddClass( "voice-pending" );
+		option.Tooltip = CircuitSheetPhrase.Resolve( "#circuit.voice.pending" );
+	}
+
+	void AddEntry( string icon, string text, bool isSelected, System.Action<PanelEvent> action, string hint, bool disabled = false )
 	{
 		var entry = fileList.AddChild<Panel>( "entry" );
 		entry.SetClass( "selected", isSelected );
@@ -329,7 +350,9 @@ public sealed class CircuitChipEditor : Panel
 		entry.AddChild<Label>( "text" ).Text = text;
 		entry.AddChild<IconPanel>( "check" ).Text = "check";
 		entry.UserData = text;
-		entry.AddEventListener( "onclick", action );
+		entry.Tooltip = hint;
+		if ( disabled ) MarkPending( entry );
+		else entry.AddEventListener( "onclick", action );
 	}
 
 	void RefreshProblems()
@@ -354,7 +377,13 @@ public sealed class CircuitChipEditor : Panel
 			row.AddChild<IconPanel>( "icon" ).Text = "error";
 			row.AddChild<Label>( "text" ).Text = found.ToString();
 			row.UserData = found;
-			row.AddEventListener( "onclick", JumpTo );
+			if ( found.File.Length == 0 && found.Line > 0 )
+			{
+				row.AddClass( "jump" );
+				row.Tooltip = Tip( "jump" );
+				row.AddEventListener( "onclick", JumpTo );
+			}
+			else if ( found.File.Length > 0 ) row.Tooltip = Tip( "include" );
 		}
 	}
 

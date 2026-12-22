@@ -4,6 +4,111 @@
 {
 	.circuit-sheet-help
 	{
+		.wire-names {
+			min-width: 0;
+			padding: 6px 8px;
+			gap: 8px;
+			label { min-width: 0; white-space: normal; }
+		}
+		.wire-widths.wire-thickness {
+			flex-wrap: wrap;
+			gap: 8px;
+			.wire-choice { flex-basis: 52px; white-space: nowrap; }
+		}
+		.wire-link-actions {
+			gap: 8px;
+			.wire-choice { flex-basis: 128px; min-width: 0; max-width: 100%; }
+		}
+		.wire-config-title { height: auto; flex-shrink: 0; }
+		.wire-choice.wire-configure, .wire-choice.wire-back, .wire-choice.wire-device {
+			width: 100%;
+			min-width: 0;
+			padding: 8px 10px;
+			gap: 8px;
+			color: $ui-text-strong;
+		}
+		.wire-configure, .wire-back { justify-content: center; }
+		.wire-device label, .wire-config-title {
+			min-width: 0;
+			max-width: 100%;
+			white-space: normal;
+			word-break: break-all;
+		}
+		.wire-config-hint, .wire-config-status {
+			width: 100%;
+			min-width: 0;
+			flex-shrink: 0;
+			white-space: normal;
+			color: $ui-text-label;
+		}
+		.wire-config-hint {
+			padding: 8px 10px;
+			background-color: $ui-well;
+			border-radius: $ui-menu-radius;
+		}
+		.wire-config-status {
+			color: $color-accent;
+			font-weight: 600;
+			&.wire-config-error { color: $ui-text-strong; }
+		}
+		.wire-identity {
+			width: 100%;
+			min-width: 0;
+			flex-direction: column;
+			flex-shrink: 0;
+			gap: 8px;
+			.wire-caption { color: $ui-text-label; white-space: normal; }
+			.wire-label {
+				@include ui-text-entry;
+				min-width: 0;
+				width: 100%;
+				min-height: $ui-menu-control-height;
+				flex-shrink: 0;
+				pointer-events: all;
+			}
+			.wire-label-actions {
+				width: 100%;
+				min-width: 0;
+				flex-shrink: 0;
+				flex-wrap: wrap;
+				gap: 8px;
+				.wire-choice {
+					min-width: 0;
+					max-width: 100%;
+					flex-basis: 128px;
+					flex-grow: 1;
+					flex-shrink: 1;
+					flex-wrap: nowrap;
+					justify-content: center;
+					padding: 8px;
+					gap: 6px;
+					label { min-width: 0; white-space: normal; }
+				}
+			}
+			.wire-uuid-copy {
+				width: 100%;
+				min-height: $ui-menu-control-height;
+				flex-shrink: 0;
+				padding: 6px 8px;
+				gap: 8px;
+				align-items: center;
+				justify-content: space-between;
+				color: $ui-text-label;
+				cursor: pointer;
+				pointer-events: all;
+				&:hover { color: $ui-text-strong; }
+			}
+			.wire-uuid {
+				width: 100%;
+				min-width: 0;
+				flex-shrink: 0;
+				font-size: 12px;
+				white-space: normal;
+				word-break: break-all;
+				pointer-events: all;
+				cursor: text;
+			}
+		}
 		.wire-mode { margin-left: auto; color: $ui-sidebar-heading-text; font-weight: 600; }
 		.wire-modes, .wire-link-actions
 		{
@@ -33,47 +138,6 @@
 			white-space: normal;
 		}
 
-		.wire-identity
-		{
-			width: 100%;
-			min-width: 0;
-			flex-direction: column;
-			flex-shrink: 0;
-			gap: $hud-radius-sm;
-			.wire-caption { color: $ui-text-label; }
-			.wire-label
-			{
-				@include ui-text-entry;
-				min-width: 0;
-				width: 100%;
-				min-height: $ui-menu-control-height;
-				pointer-events: all;
-			}
-			.wire-label-actions
-			{
-				flex-wrap: wrap;
-				gap: $hud-radius-sm;
-				.wire-choice { flex-grow: 1; justify-content: center; }
-			}
-			.wire-uuid-copy
-			{
-				align-items: center;
-				justify-content: space-between;
-				color: $ui-text-label;
-				cursor: pointer;
-				pointer-events: all;
-				&:hover { color: $ui-text-strong; }
-			}
-			.wire-uuid
-			{
-				width: 100%;
-				min-width: 0;
-				font-size: 12px;
-				white-space: normal;
-				pointer-events: all;
-				cursor: text;
-			}
-		}
 		.wire-choice, .wire-summary, .wire-widths
 		{
 			flex-direction: row;
@@ -111,6 +175,13 @@
 			justify-content: center;
 		}
 
+		.circuit-port-name, .circuit-end-part, .circuit-end-port, .wire-reading, .wire-edit-from, .wire-edit-to {
+			min-width: 0;
+			max-width: 100%;
+			white-space: normal;
+			word-break: break-all;
+			pointer-events: all;
+		}
 		.wire-reading
 		{
 			color: $ui-sidebar-heading-text;

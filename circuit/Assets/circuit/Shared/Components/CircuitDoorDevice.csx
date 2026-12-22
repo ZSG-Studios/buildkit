@@ -13,6 +13,38 @@ public sealed class CircuitDoorDevice : CircuitComponent, Component.IPressable
 	public bool RelockPending { get; set; }
 	public bool ManualLockPending { get; set; }
 	public bool AutomaticLock { get; set; }
+	// Host-only, never saved or copied. A locked bit alone is not authority to release it.
+	Connection lockWriter;
+	CircuitDoorMotion lockedMotion;
+	Sandbox.Mapping.Door lockedLeaf;
+	Sandbox.Mapping.Door lockedPeer;
+
+	internal void RecordLock( Connection writer, CircuitDoorMotion motion, Sandbox.Mapping.Door native )
+	{
+		lockWriter = writer;
+		lockedMotion = motion;
+		lockedLeaf = native;
+		lockedPeer = native.IsValid() ? native.LinkedDoor : null;
+		MapLockHeld = writer is not null && MapInstaller == writer.Id;
+		AutomaticLock = false;
+	}
+
+	internal bool HoldsLock( Connection caller )
+	{
+		if ( caller is null || caller != lockWriter || !Active || GameObject.IsDestroyed ) return false;
+		if ( lockedMotion is not null )
+			return lockedMotion.IsValid() && lockedMotion.Active && lockedMotion.Secured && lockedMotion.Turn == 0 &&
+				lockedMotion.GameObject == GameObject && !CircuitNativeDoor.Has( GameObject ) &&
+				GameObject.GetComponent<CircuitDoorMotion>( true ) == lockedMotion;
+		return lockedLeaf.IsValid() && lockedLeaf.Active && lockedLeaf.GameObject == GameObject &&
+			GameObject.GetComponent<Sandbox.Mapping.Door>( true ) == lockedLeaf && lockedLeaf.IsLocked &&
+			lockedLeaf.LinkedDoor == lockedPeer && (lockedPeer is null ? PairedLeaf is null :
+				lockedPeer.IsValid() && lockedPeer.Active && lockedPeer.IsLocked && lockedPeer.LinkedDoor == lockedLeaf &&
+				lockedPeer.GameObject == PairedLeaf && PairedLeaf.GetComponent<Sandbox.Mapping.Door>( true ) == lockedPeer);
+	}
+
+	internal bool HoldsMapLock() => MapLockHeld && lockWriter is not null && lockWriter.Id == MapInstaller &&
+		HoldsLock( lockWriter );
 	public bool BackDetailed { get; private set; }
 
 	readonly CircuitKeypadInput digits = new();
@@ -36,7 +68,7 @@ public sealed class CircuitDoorDevice : CircuitComponent, Component.IPressable
 		UnlockSeconds = hardware == "key" ? 5 : unlockSeconds;
 		UnlockUntil = 0;
 		RelockPending = ManualLockPending = false;
-		AutomaticLock = false;
+		RecordLock( null, null, null );
 		previousOwner = Owner;
 		previous = Hardware;
 		digits.Clear();
@@ -158,12 +190,13 @@ public sealed class CircuitDoorDevice : CircuitComponent, Component.IPressable
 			CircuitNativeDoor.RetireClaim( this );
 			return;
 		}
+		if ( lockWriter is not null && !HoldsLock( lockWriter ) ) RecordLock( null, null, null );
 		if ( previousOwner != Owner || previous != Hardware )
 		{
 			CircuitDoorAccess.Hooks().Forget?.Invoke( this );
 			UnlockUntil = 0;
 			RelockPending = ManualLockPending = false;
-			AutomaticLock = false;
+			RecordLock( null, null, null );
 			previousOwner = Owner;
 			previous = Hardware;
 		}
@@ -358,12 +391,12 @@ public sealed class CircuitDoorDevice : CircuitComponent, Component.IPressable
 	public void Reply( Connection viewer, int result )
 	{
 		if ( !Networking.IsHost || viewer is null ) return;
-		if ( viewer == Connection.Local ) digits.Feedback( result, Time.NowDouble );
+		if ( viewer == Connection.Local ) CircuitKeypadInput.Confirm( Hardware == "keypad" ? digits : null, result );
 		else using ( Rpc.FilterInclude( viewer ) ) ShowResult( result );
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
-	void ShowResult( int result ) => digits.Feedback( result, Time.NowDouble );
+	void ShowResult( int result ) => CircuitKeypadInput.Confirm( Hardware == "keypad" ? digits : null, result );
 
 	protected override void OnEnabled()
 	{

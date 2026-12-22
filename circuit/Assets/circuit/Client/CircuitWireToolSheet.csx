@@ -1,4 +1,5 @@
 using Sandbox.UI;
+using System.Text.Json.Nodes;
 
 /// <summary>
 /// Live ports for the followed or pinned part, with a separate edit action per connection.
@@ -37,7 +38,7 @@ public sealed class CircuitWireToolSheet : Panel
 	/// <summary>
 	/// Makes the pane for <paramref name="tool"/>.
 	/// </summary>
-	public CircuitWireToolSheet( CircuitWireTool tool )
+	public CircuitWireToolSheet( CircuitWireTool tool, bool direct = false )
 	{
 		this.tool = tool;
 		AddClass( "circuit-sheet-help" );
@@ -55,6 +56,111 @@ public sealed class CircuitWireToolSheet : Panel
 					gap: $hud-radius-sm;
 					color: $ui-text;
 					font-size: $ui-settings-font;
+					.wire-names {
+						min-width: 0;
+						padding: 6px 8px;
+						gap: 8px;
+						label { min-width: 0; white-space: normal; }
+					}
+					.wire-widths.wire-thickness {
+						flex-wrap: wrap;
+						gap: 8px;
+						.wire-choice { flex-basis: 52px; white-space: nowrap; }
+					}
+					.wire-link-actions {
+						gap: 8px;
+						.wire-choice { flex-basis: 128px; min-width: 0; max-width: 100%; }
+					}
+					.wire-config-title { height: auto; flex-shrink: 0; }
+					.wire-choice.wire-configure, .wire-choice.wire-back, .wire-choice.wire-device {
+						width: 100%;
+						min-width: 0;
+						padding: 8px 10px;
+						gap: 8px;
+						color: $ui-text-strong;
+					}
+					.wire-configure, .wire-back { justify-content: center; }
+					.wire-device label, .wire-config-title {
+						min-width: 0;
+						max-width: 100%;
+						white-space: normal;
+						word-break: break-all;
+					}
+					.wire-config-hint, .wire-config-status {
+						width: 100%;
+						min-width: 0;
+						flex-shrink: 0;
+						white-space: normal;
+						color: $ui-text-label;
+					}
+					.wire-config-hint {
+						padding: 8px 10px;
+						background-color: $ui-well;
+						border-radius: $ui-menu-radius;
+					}
+					.wire-config-status {
+						color: $color-accent;
+						font-weight: 600;
+						&.wire-config-error { color: $ui-text-strong; }
+					}
+					.wire-identity {
+						width: 100%;
+						min-width: 0;
+						flex-direction: column;
+						flex-shrink: 0;
+						gap: 8px;
+						.wire-caption { color: $ui-text-label; white-space: normal; }
+						.wire-label {
+							@include ui-text-entry;
+							min-width: 0;
+							width: 100%;
+							min-height: $ui-menu-control-height;
+							flex-shrink: 0;
+							pointer-events: all;
+						}
+						.wire-label-actions {
+							width: 100%;
+							min-width: 0;
+							flex-shrink: 0;
+							flex-wrap: wrap;
+							gap: 8px;
+							.wire-choice {
+								min-width: 0;
+								max-width: 100%;
+								flex-basis: 128px;
+								flex-grow: 1;
+								flex-shrink: 1;
+								flex-wrap: nowrap;
+								justify-content: center;
+								padding: 8px;
+								gap: 6px;
+								label { min-width: 0; white-space: normal; }
+							}
+						}
+						.wire-uuid-copy {
+							width: 100%;
+							min-height: $ui-menu-control-height;
+							flex-shrink: 0;
+							padding: 6px 8px;
+							gap: 8px;
+							align-items: center;
+							justify-content: space-between;
+							color: $ui-text-label;
+							cursor: pointer;
+							pointer-events: all;
+							&:hover { color: $ui-text-strong; }
+						}
+						.wire-uuid {
+							width: 100%;
+							min-width: 0;
+							flex-shrink: 0;
+							font-size: 12px;
+							white-space: normal;
+							word-break: break-all;
+							pointer-events: all;
+							cursor: text;
+						}
+					}
 					.wire-editing, .wire-pick-hint, .wire-endpoint, .wire-choice, .wire-summary, .wire-widths, .circuit-port-row {
 						min-width: 0;
 						max-width: 100%;
@@ -104,6 +210,13 @@ public sealed class CircuitWireToolSheet : Panel
 						&.wire-compatible .port-direction { color: $ui-sidebar-heading-text; }
 						&.wire-incompatible .port-direction { color: $ui-text-muted; }
 						.wire-compat { color: $ui-sidebar-heading-text; }
+					}
+					.circuit-port-name, .circuit-end-part, .circuit-end-port, .wire-reading, .wire-edit-from, .wire-edit-to {
+						min-width: 0;
+						max-width: 100%;
+						white-space: normal;
+						word-break: break-all;
+						pointer-events: all;
 					}
 					.wire-reading, .wire-pin-title { color: $ui-text-strong; font-weight: 600; }
 					.wire-pin-title { margin-left: auto; }
@@ -185,7 +298,7 @@ public sealed class CircuitWireToolSheet : Panel
 		", true );
 		StyleSheet.Load( "/circuit/Client/CircuitToolSheets.scss" );
 		StyleSheet.Load( "/circuit/Client/CircuitWireToolSheet.scss" );
-		Rebuild();
+		if ( !direct ) Rebuild();
 	}
 
 	/// <summary>
@@ -195,9 +308,359 @@ public sealed class CircuitWireToolSheet : Panel
 	{
 		base.Tick();
 
+		if ( pickingDevice ) { TickPicker(); return; }
+		if ( configured is not null ) { TickConfig(); return; }
 		var key = Key();
 		if ( key != shownKey || chipPort != FirstChipPort( tool.SheetPart ) || PeersChanged() ) Rebuild();
 		else UpdateReadings();
+	}
+
+	GameObject inspectorHost;
+
+	internal static CircuitWireToolSheet Inspect( CircuitWireTool tool, CircuitComponent part )
+	{
+		var draft = CircuitCatalogSheet.LiveDraft( part );
+		if ( draft is null || !Game.ActiveScene.Camera.IsValid() ) return null;
+		var go = new GameObject( false, "circuit_wire_inspector" );
+		go.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
+		go.NetworkMode = NetworkMode.Never;
+		try
+		{
+			var screen = go.AddComponent<ScreenPanel>();
+			screen.ZIndex = 100;
+			go.Enabled = true;
+			var shade = screen.GetPanel().AddChild<Panel>( "wire-inspector-shade" );
+			shade.StyleSheet.Parse( @"
+				@import ""/UI/Theme.scss"";
+				@mixin component-theme {
+					.wire-inspector-shade {
+						width: 100%; height: 100%; align-items: center; justify-content: center;
+						background-color: rgba(0,0,0,0.45);
+						pointer-events: all;
+						.wire-inspector-card {
+							flex-direction: column; width: 520px; min-width: 0; max-width: 92%; min-height: 0; max-height: 86%;
+							padding: 12px 14px; border-radius: $ui-menu-radius;
+							.circuit-sheet-help { gap: 8px; }
+							background-color: $ui-menu-body; color: $ui-text;
+							overflow-y: scroll; overflow-x: hidden; scrollbar-gutter: stable;
+							pointer-events: all;
+						}
+					}
+				}
+				@import ""/UI/Theme/Apply.scss"";", true );
+			var card = shade.AddChild<Panel>( "wire-inspector-card" );
+			var view = card.AddChild( new CircuitWireToolSheet( tool, true ) );
+			view.inspectorHost = go;
+			view.ShowConfig( part, draft );
+			view.AcceptsFocus = true;
+			shade.AddEventListener( "onescape", ( PanelEvent e ) => { e.StopPropagation(); view.Dismiss(); } );
+			view.Focus();
+			return view;
+		}
+		catch
+		{
+			go.Destroy();
+			throw;
+		}
+	}
+
+	public override bool WantsMouseInput() => inspectorHost.IsValid() || base.WantsMouseInput();
+
+	internal void Dismiss()
+	{
+		var go = inspectorHost;
+		if ( go is null ) return;
+		inspectorHost = null;
+		generation++;
+		configDraft = null;
+		submitted = null;
+		if ( tool.IsValid() ) tool.InspectorClosed( this );
+		if ( HasFocus ) Blur();
+		if ( go.IsValid() && !go.IsDestroyed ) go.Destroy();
+	}
+
+	public override void OnDeleted()
+	{
+		Dismiss();
+		base.OnDeleted();
+	}
+
+	CircuitComponent configured;
+	CircuitPlacer configDraft;
+	CircuitCatalogSheet configSheet;
+	Label configStatus;
+	Label configTitle;
+	bool hasFields;
+	Guid configId, configObject, configInstaller;
+	static Guid Installer( CircuitComponent part ) => part is CircuitDoorDevice door ? door.MapInstaller : Guid.Empty;
+	Connection configOwner;
+	string baseline, observed, submitted;
+	double due;
+
+	// Draft writes replace complete top-level properties, including lists of players.
+	// Never send an unchanged property copied from the device.
+	public static string Changes( string before, string after )
+	{
+		if ( before == after || string.IsNullOrEmpty( after ) ) return null;
+		try
+		{
+			if ( JsonNode.Parse( string.IsNullOrEmpty( before ) ? "{}" : before ) is not JsonObject previous ||
+				JsonNode.Parse( after ) is not JsonObject next ) return null;
+			var patch = new JsonObject();
+			foreach ( var pair in next )
+			{
+				var value = pair.Value?.ToJsonString();
+				if ( value == previous[pair.Key]?.ToJsonString() ) continue;
+				patch[pair.Key] = value is null ? null : JsonNode.Parse( value );
+			}
+			return patch.Count == 0 ? null : patch.ToJsonString();
+		}
+		catch { return null; }
+	}
+
+	bool pickingDevice;
+	int scanAt;
+	int pageEnd;
+	int listed;
+	Panel moreDevices;
+
+	bool Busy() => tool.Connecting || tool.Editing || tool.Matching || tool.Configuring;
+
+	void ConfigureButton()
+	{
+		var version = generation;
+		var displayed = tool.SheetPart;
+		var button = ActionRow( "tune", "#circuit.wire.configure_device", () =>
+		{
+			if ( version != generation || !tool.IsValid() || !tool.Active || tool.IsProxy || !ConfigVisible() || Busy() ) return;
+			var part = tool.SheetPart;
+			if ( part == displayed && tool.CanInspect( part ) && CircuitCatalogSheet.Configurable( part ) )
+			{
+				OpenConfig( version, part );
+				return;
+			}
+			PickDevice();
+		} );
+		button.AddClass( "wire-configure" );
+		button.SetClass( "wire-selected", !Busy() );
+		button.Tooltip = CircuitSheetPhrase.Resolve( Busy() ? "#circuit.wire.configure_busy" : "#circuit.wire.configure_help" );
+		if ( Busy() ) CircuitSheetPhrase.Set( AddChild<Label>( "wire-config-hint" ), "#circuit.wire.configure_busy" );
+	}
+
+	void PickDevice()
+	{
+		var version = ++generation;
+		DeleteChildren( true );
+		pickingDevice = true;
+		listed = scanAt = 0;
+		pageEnd = 12;
+		moreDevices = null;
+		ActionRow( "arrow_back", "#circuit.wire.back", () =>
+		{
+			if ( version == generation ) Rebuild();
+		} ).AddClass( "wire-back" );
+		CircuitSheetPhrase.Set( AddChild<Label>( "circuit-section" ), "#circuit.wire.choose_device" );
+		configStatus = AddChild<Label>( "wire-config-hint" );
+		CircuitSheetPhrase.Set( configStatus, "#circuit.wire.scan" );
+	}
+
+	// Visit a bounded slice only while the picker is open. Recheck every selection at click time.
+	void TickPicker()
+	{
+		if ( !tool.IsValid() || !tool.Active || tool.IsProxy || !ConfigVisible() || Busy() )
+		{
+			pickingDevice = false;
+			if ( tool.IsValid() ) Rebuild();
+			return;
+		}
+		if ( scanAt < 0 || moreDevices.IsValid() ) return;
+		var registry = CircuitWireRegistry.State();
+		var version = generation;
+		for ( int n = 0; n < 48 && scanAt < registry.Ids.Count && listed < pageEnd; n++ )
+		{
+			var id = registry.Ids[scanAt++];
+			if ( !registry.Single.TryGetValue( id, out var part ) || !tool.CanInspect( part ) ||
+				!CircuitCatalogSheet.Configurable( part ) ) continue;
+			AddDevice( version, part );
+			listed++;
+		}
+		if ( scanAt >= registry.Ids.Count )
+		{
+			scanAt = -1;
+			if ( listed == 0 ) CircuitSheetPhrase.Set( configStatus, "#circuit.wire.no_devices" );
+			else configStatus.Text = "";
+		}
+		else if ( listed == pageEnd )
+		{
+			configStatus.Text = "";
+			moreDevices = ActionRow( "expand_more", "#circuit.wire.more_devices", () =>
+			{
+				if ( version != generation || !moreDevices.IsValid() ) return;
+				moreDevices.Delete( true );
+				moreDevices = null;
+				pageEnd += 12;
+			} );
+			moreDevices.AddClass( "wire-more-devices" );
+		}
+	}
+
+	void AddDevice( int version, CircuitComponent part )
+	{
+		var row = AddChild<Panel>( "wire-choice" );
+		row.AddClass( "wire-device" );
+		row.Tooltip = part.WireUUID;
+		var title = row.AddChild<Label>();
+		title.Tokenize = false;
+		title.Text = PartTitle( part ) + " · " + part.WireUUID.Substring( 0, 8 );
+		row.AddEventListener( "onclick", () =>
+		{
+			if ( version != generation || !pickingDevice || !ConfigVisible() || !tool.IsValid() || Busy() ) return;
+			var draft = tool.CanInspect( part ) ? CircuitCatalogSheet.LiveDraft( part ) : null;
+			if ( draft is null ) { CircuitSheetPhrase.Set( configStatus, "#circuit.wire.stale" ); return; }
+			pickingDevice = false;
+			ShowConfig( part, draft );
+		} );
+	}
+
+	void OpenConfig( int version, CircuitComponent part )
+	{
+		if ( version != generation || tool.SheetPart != part || !part.IsValid() || tool.Configuring ||
+			tool.Connecting || tool.Editing || tool.Matching ) return;
+		var draft = CircuitCatalogSheet.LiveDraft( part );
+		if ( draft is null ) return;
+		ShowConfig( part, draft );
+	}
+
+	void ShowConfig( CircuitComponent part, CircuitPlacer draft )
+	{
+		configured = part;
+		configId = part.Id;
+		configObject = part.GameObject.Id;
+		configOwner = part.Owner;
+		configInstaller = Installer( part );
+		configDraft = draft;
+		baseline = observed = draft.Settings;
+		var session = ++generation;
+		labelPart = null;
+		labelEntry = null;
+		DeleteChildren( true );
+		SetClass( "motion-sheet", false );
+		ActionRow( "arrow_back", "#circuit.wire.back", () =>
+		{
+			if ( session == generation ) CloseConfig();
+		} ).AddClass( "wire-back" );
+		configTitle = AddChild<Label>( "circuit-section" );
+		configTitle.AddClass( "wire-config-title" );
+		configTitle.Tokenize = false;
+		configTitle.Text = PartTitle( part );
+		Identity( part, null );
+		hasFields = CircuitCatalogSheet.HasLiveFields( draft );
+		CircuitSheetPhrase.Set( AddChild<Label>( "wire-config-hint" ), hasFields ? "#circuit.wire.live_hint" : "#circuit.wire.label_only" );
+		configStatus = AddChild<Label>( "wire-config-status" );
+		configSheet = hasFields ? AddChild( new CircuitCatalogSheet( draft, true, true ) ) : null;
+		for ( var parent = Parent; parent is not null; parent = parent.Parent )
+			if ( parent.HasClass( "ct-body" ) ) { parent.ScrollOffset = Vector2.Zero; break; }
+	}
+
+	void CloseConfig()
+	{
+		if ( inspectorHost is not null ) { Dismiss(); return; }
+		configured = null;
+		configDraft = null;
+		configSheet = null;
+		configStatus = null;
+		configOwner = null;
+		baseline = observed = submitted = null;
+		if ( tool.IsValid() ) Rebuild();
+		else DeleteChildren( true );
+	}
+
+	bool ConfigVisible()
+	{
+		for ( Panel panel = this; panel != null; panel = panel.Parent )
+		{
+			if ( !panel.IsVisible ) return false;
+			if ( panel.HasClass( "menu-wrapper" ) && panel.Parent != null )
+				return panel.Parent.HasClass( "open" );
+		}
+		return true;
+	}
+
+	void ConfigFailure( string reason )
+	{
+		// A rejected field must never be retried as part of an unrelated change.
+		if ( configSheet.IsValid() ) configSheet.Delete( true );
+		if ( labelEntry.IsValid() ) labelEntry.Parent.Delete( true );
+		configSheet = null;
+		configDraft = null;
+		submitted = null;
+		CircuitSheetPhrase.Set( configStatus, reason ?? "#circuit.wire.stale" );
+		configStatus.AddClass( "wire-config-error" );
+	}
+
+	void TickConfig()
+	{
+		if ( !tool.IsValid() || !tool.Active || tool.IsProxy || !ConfigVisible() ||
+			tool.Connecting || tool.Editing || tool.Matching ) { CloseConfig(); return; }
+		if ( inspectorHost is not null && (!inspectorHost.IsValid() || inspectorHost.IsDestroyed ||
+			!tool.CanInspect( configured ) || configured.Id != configId || configured.GameObject.Id != configObject ||
+			configured.Owner != configOwner || Installer( configured ) != configInstaller || (configDraft is not null && configured.CatalogId != configDraft.Entry)) )
+		{
+			Dismiss();
+			return;
+		}
+		if ( configDraft is null ) return;
+		if ( !configured.IsValid() || !configured.Active || configured.GameObject.IsDestroyed ||
+			configured.Scene != tool.Scene || configured.Id != configId || configured.GameObject.Id != configObject ||
+			configured.Owner != configOwner || Installer( configured ) != configInstaller || configured.CatalogId != configDraft.Entry || (hasFields && !configSheet.IsValid()) )
+		{
+			ConfigFailure( "#circuit.wire.stale" );
+			return;
+		}
+
+		if ( configured.WireLabel != expectedLabel )
+		{
+			expectedLabel = configured.WireLabel;
+			labelEntry.Text = expectedLabel;
+			configTitle.Text = PartTitle( configured );
+		}
+		if ( !hasFields ) return;
+		if ( observed != configDraft.Settings )
+		{
+			observed = configDraft.Settings;
+			due = RealTime.Now + 0.25;
+			if ( observed == baseline && submitted is null ) configStatus.Text = "";
+			else CircuitSheetPhrase.Set( configStatus, "#circuit.wire.updating" );
+		}
+		if ( submitted is not null )
+		{
+			if ( tool.Configuring ) return;
+			if ( tool.ConfigureResult != "#circuit.wire.updated" )
+			{
+				ConfigFailure( tool.ConfigureResult );
+				return;
+			}
+			baseline = submitted;
+			submitted = null;
+			if ( baseline == observed ) CircuitSheetPhrase.Set( configStatus, "#circuit.wire.updated" );
+		}
+		if ( observed == baseline || RealTime.Now < due || tool.Configuring ) return;
+		var patch = Changes( baseline, observed );
+		if ( patch is null )
+		{
+			configStatus.Text = "";
+			baseline = observed;
+			return;
+		}
+		submitted = observed;
+		if ( !tool.Configure( configured, patch ) ) ConfigFailure( "#circuit.wire.stale" );
+	}
+
+	static void WireText( Label label, string value )
+	{
+		label.Tokenize = false;
+		label.Text = value;
+		label.Tooltip = value;
 	}
 
 	void UpdateReadings()
@@ -212,7 +675,7 @@ public sealed class CircuitWireToolSheet : Panel
 		{
 			// Until the first host sample use the local port. Never mix a partial reply with local data.
 			var value = string.IsNullOrEmpty( lastReading ) ? pair.Key.Value?.ToString() : ValueFor( lastReading, pair.Key, ports );
-			if ( pair.Value.Text != (value ?? "—") ) pair.Value.Text = value ?? "—";
+			if ( pair.Value.Text != (value ?? "—") ) WireText( pair.Value, value ?? "—" );
 		}
 	}
 
@@ -234,7 +697,7 @@ public sealed class CircuitWireToolSheet : Panel
 		}
 		var draft = tool.Editing ? $"{tool.EditFrom?.Id}:{tool.EditOutput}:{tool.EditTo?.Id}:{tool.EditInput}:{tool.PickingEndpoint}:{tool.PickingSource}" : "";
 		var layout = part is CircuitMultiGate gate ? gate.Slots : part is CircuitSelector selector ? selector.Binding : 0;
-		var watch = $"{tool.Active}:{layout}:{tool.FollowAim}:{tool.Pinned?.Id}:{tool.Aimed?.Id}:{part?.Id}:{part?.WireRevision}:{part?.WireEnds}:{part?.WireModes}:{part?.WiredInputs}";
+		var watch = $"{tool.Active}:{tool.Configuring}:{layout}:{tool.FollowAim}:{tool.Pinned?.Id}:{tool.Aimed?.Id}:{part?.Id}:{part?.WireRevision}:{part?.WireEnds}:{part?.WireModes}:{part?.WiredInputs}";
 		var pick = $"{tool.Connecting}:{tool.PendingPart?.Id}:{tool.PendingPart?.WireModes}:{tool.PendingPort?.Id}:{tool.PendingPort?.IsInput}:{tool.UnwireReady}:{tool.MultipleWires}";
 		return $"{watch}:{pick}:{draft}:{batch.Source.IsValid()}:{batch.Target.IsValid()}:{current}:{tool.Advanced}:{tool.Combine}:{tool.DraftPaint}:{tool.PortNames}:{tool.VisibleCable}:{tool.CableWidth}:{tool.SnapRoute}:{tool.Bends}:{tool.MovingBend}:{tool.Editing}:{tool.Matching}:{batch.Revision}";
 	}
@@ -242,6 +705,7 @@ public sealed class CircuitWireToolSheet : Panel
 	void Rebuild()
 	{
 		generation++;
+		pickingDevice = false;
 		shownKey = Key();
 		SetClass( "wire-batch", tool.Matching );
 		chipPort = FirstChipPort( tool.SheetPart );
@@ -260,6 +724,7 @@ public sealed class CircuitWireToolSheet : Panel
 		lastReading = null;
 		DeleteChildren( true );
 
+		ConfigureButton();
 		if ( tool.Editing ) EditControls();
 		else
 		{
@@ -450,8 +915,8 @@ public sealed class CircuitWireToolSheet : Panel
 	void EditControls()
 	{
 		var header = AddChild<Panel>( "wire-editing" );
-		header.AddChild<Label>( "wire-edit-from" ).Text = EndpointText( tool.EditFrom, tool.EditOutput );
-		header.AddChild<Label>( "wire-edit-to" ).Text = "→ " + EndpointText( tool.EditTo, tool.EditInput );
+		WireText( header.AddChild<Label>( "wire-edit-from" ), EndpointText( tool.EditFrom, tool.EditOutput ) );
+		WireText( header.AddChild<Label>( "wire-edit-to" ), "→ " + EndpointText( tool.EditTo, tool.EditInput ) );
 		var source = ActionRow( "logout", "#circuit.route.source", () => tool.PickEndpoint( true ) );
 		source.AddClass( "wire-edit-source" );
 		source.SetClass( "wire-selected", tool.PickingEndpoint && tool.PickingSource );
@@ -667,44 +1132,55 @@ public sealed class CircuitWireToolSheet : Panel
 	void Identity( CircuitComponent part, string draftLabel )
 	{
 		var version = generation;
-		var expected = part.WireLabel;
 		labelPart = part;
-		expectedLabel = expected;
+		expectedLabel = part.WireLabel;
 		var box = AddChild<Panel>( "wire-identity" );
 		CircuitSheetPhrase.Set( box.AddChild<Label>( "wire-caption" ), "#circuit.wire.label" );
 		var entry = box.AddChild<TextEntry>( "wire-label" );
 		labelEntry = entry;
 		entry.MaxLength = 48;
+		entry.Tooltip = CircuitSheetPhrase.Resolve( "#circuit.wire.label_help" );
 		entry.Placeholder = CircuitSheetPhrase.Resolve( "#circuit.wire.label_hint" );
-		entry.Text = draftLabel ?? expected ?? "";
+		entry.Text = draftLabel ?? expectedLabel ?? "";
 		var actions = box.AddChild<Panel>( "wire-label-actions" );
 		var save = actions.AddChild<Panel>( "wire-choice" );
+		save.AddClass( "wire-label-save" );
 		save.AddChild<IconPanel>().Text = "save";
 		CircuitSheetPhrase.Set( save.AddChild<Label>(), "#circuit.wire.rename" );
 		var clear = actions.AddChild<Panel>( "wire-choice" );
+		clear.AddClass( "wire-label-clear" );
 		clear.AddChild<IconPanel>().Text = "clear";
 		CircuitSheetPhrase.Set( clear.AddChild<Label>(), "#circuit.wire.clear_label" );
-		save.AddEventListener( "onclick", () => SubmitLabel( version, part, expected, entry, false ) );
-		clear.AddEventListener( "onclick", () => SubmitLabel( version, part, expected, entry, true ) );
-		entry.AddEventListener( "onsubmit", () => SubmitLabel( version, part, expected, entry, false ) );
-		entry.AddEventListener( "onescape", () => { entry.Text = expected ?? ""; entry.Blur(); } );
+		save.AddEventListener( "onclick", () => SubmitLabel( version, part, expectedLabel, entry, false ) );
+		clear.AddEventListener( "onclick", () => SubmitLabel( version, part, expectedLabel, entry, true ) );
+		entry.AddEventListener( "onsubmit", () => SubmitLabel( version, part, expectedLabel, entry, false ) );
+		entry.AddEventListener( "onescape", () => { entry.Text = expectedLabel ?? ""; entry.Blur(); } );
 
 		var copy = box.AddChild<Panel>( "wire-uuid-copy" );
 		CircuitSheetPhrase.Set( copy.AddChild<Label>(), "#circuit.wire.uuid" );
 		copy.AddChild<IconPanel>().Text = "content_copy";
+		copy.Tooltip = CircuitSheetPhrase.Resolve( "#circuit.wire.uuid_help" );
 		var id = box.AddChild<Label>( "wire-uuid" );
 		id.Selectable = true;
 		id.Text = part.WireUUID;
 		copy.AddEventListener( "onclick", () =>
 		{
-			if ( Live( version ) && part.IsValid() && tool.SheetPart == part && part.WireUUID == id.Text )
+			if ( IdentityCurrent( version, part ) && part.WireUUID == id.Text )
 				Clipboard.SetText( part.WireUUID );
 		} );
 	}
 
+	bool IdentityCurrent( int version, CircuitComponent part )
+	{
+		if ( version != generation || !part.IsValid() || part.GameObject.IsDestroyed || labelPart != part ) return false;
+		if ( configured is null ) return Live( version ) && tool.SheetPart == part;
+		return configured == part && configDraft is not null && part.Id == configId && part.GameObject.Id == configObject &&
+			part.Owner == configOwner && Installer( part ) == configInstaller && part.CatalogId == configDraft.Entry && tool.IsValid() && tool.CanInspect( part ) && ConfigVisible();
+	}
+
 	void SubmitLabel( int version, CircuitComponent part, string expected, TextEntry entry, bool clear )
 	{
-		if ( !Live( version ) || !part.IsValid() || part.GameObject.IsDestroyed || tool.SheetPart != part ) return;
+		if ( !IdentityCurrent( version, part ) || labelEntry != entry || expected != part.WireLabel ) return;
 		var value = clear ? "" : CircuitComponent.CleanLabel( entry.Text );
 		if ( value == (expected ?? "") || tool.Rename( part, expected, value ) )
 		{
@@ -726,13 +1202,12 @@ public sealed class CircuitWireToolSheet : Panel
 			BindPort( row, part, port );
 			row.SetClass( "output", !inputs );
 
-			row.AddChild<Label>( "circuit-port-name" ).Text = port.Id;
+			WireText( row.AddChild<Label>( "circuit-port-name" ), port.Id );
 			row.AddChild<Label>( "circuit-port-kind" ).Text = CircuitTypes.Phrase( port.Type );
 			if ( inputs ) ShowMode( row, part.InputMode( port.Id ) );
 			var reading = row.AddChild<Label>( "wire-reading" );
-			reading.Tokenize = false;
+			WireText( reading, "—" );
 			if ( motion && (port.Type == CircuitType.Vector || port.Type == CircuitType.Angle) ) reading.AddClass( "motion-reading" );
-			reading.Text = "—";
 			readings[port] = reading;
 			if ( inputs && !tool.Editing && part.IsWired( port.Id ) ) InputChoices( row, part, port );
 			WhereItGoes( row, port, inputs, part );
@@ -826,8 +1301,8 @@ public sealed class CircuitWireToolSheet : Panel
 			wired = true;
 			var line = part is null ? row : row.AddChild<Panel>( "wire-endpoint" );
 			line.AddChild<Label>( "circuit-port-arrow" ).Text = inputs ? "←" : "→";
-			line.AddChild<Label>( "circuit-end-part" ).Text = EndPartTitle( end.OtherId );
-			line.AddChild<Label>( "circuit-end-port" ).Text = "/" + end.OtherPort;
+			WireText( line.AddChild<Label>( "circuit-end-part" ), EndPartTitle( end.OtherId ) );
+			WireText( line.AddChild<Label>( "circuit-end-port" ), "/" + end.OtherPort );
 			if ( part is null || !Guid.TryParse( end.OtherId, out var guid ) ) continue;
 			var peer = Peer( guid );
 			peers[guid] = peer;

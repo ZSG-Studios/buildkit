@@ -1,7 +1,7 @@
 @import "/UI/Theme.scss";
 
 // The Align construct list. Colours, spacing and sizes come from Sandbox's theme (UI/Theme.scss);
-// the only literal lengths are the 1px hairline borders Sandbox's own controls use.
+// labelled buttons use the same side padding as the offset controls.
 // Theme.scss has no spacing variable, so small gaps reuse $hud-radius-sm (Sandbox's smallest size step).
 .align-sheet
 {
@@ -26,7 +26,7 @@
 			width: 100%;
 		}
 
-		.button { flex-grow: 1; padding: 0 $hud-radius-sm; }
+		.button { flex-grow: 1; padding: 0 8px; gap: $hud-radius-sm; }
 	}
 
 	.align-list
@@ -39,6 +39,10 @@
 	.align-empty
 	{
 		@include ui-subtitle;
+		width: 100%;
+		padding: $hud-radius-sm 8px;
+		flex-shrink: 0;
+		white-space: normal;
 	}
 
 	.align-row
@@ -93,8 +97,8 @@
 			flex-wrap: wrap;
 			gap: $hud-radius-sm;
 
-			.button { flex-grow: 1; }
-			.button.icon-only { flex-grow: 0; }
+			.button { flex-grow: 1; padding: 0 8px; gap: $hud-radius-sm; }
+			.button.icon-only { flex-grow: 0; padding: 0; }
 		}
 
 		.button.active

@@ -100,12 +100,12 @@ public sealed class CircuitKeypad : CircuitComponent, Component.IPressable
 	public void Reply( Connection viewer, int result )
 	{
 		if ( !Networking.IsHost || viewer is null ) return;
-		if ( viewer == Connection.Local ) input.Feedback( result, Time.NowDouble );
+		if ( viewer == Connection.Local ) CircuitKeypadInput.Confirm( input, result );
 		else using ( Rpc.FilterInclude( viewer ) ) ShowResult( result );
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
-	void ShowResult( int result ) => input.Feedback( result, Time.NowDouble );
+	void ShowResult( int result ) => CircuitKeypadInput.Confirm( input, result );
 
 	[Rpc.Host]
 	public void Submit( int action, int entry )
@@ -164,6 +164,14 @@ public sealed class CircuitKeypadInput
 	public string Mask { get; private set; } = "";
 	string feedback = "";
 	double until;
+
+	// Only the requesting player receives the result. Smart readers have no digit display.
+	public static void Confirm( CircuitKeypadInput pad, int result )
+	{
+		pad?.Feedback( result, Time.NowDouble );
+		if ( result == -1 ) global::Sandbox.Sound.Play( "circuit/sounds/denied.sound" );
+		else if ( result == 1 || result == 2 || result == 3 ) global::Sandbox.Sound.Play( "circuit/sounds/accepted.sound" );
+	}
 
 	public void Feedback( int result, double now )
 	{

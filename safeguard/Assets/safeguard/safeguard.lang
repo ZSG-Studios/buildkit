@@ -284,5 +284,155 @@
   },
   "rule.help22": {
     "en": "Over the limit, older pickups can disappear. Zero disables a limit or the area check."
+  },
+  "page.sharing_tip": {
+    "en": "Choose a builder, then grant individual permissions for one prop or all your eligible builds."
+  },
+  "page.server_tip": {
+    "en": "Manage server-wide sharing and physics rules. Changing a rule affects everyone in this session."
+  },
+  "page.refresh_tip": {
+    "en": "Aim at your own unpaid prop within 512 units. Refresh checks the target again and reloads current permissions and settings."
+  },
+  "page.grants_tip": {
+    "en": "Set how long permissions last and how many builders can hold them at once."
+  },
+  "page.motion_tip": {
+    "en": "Control when players can pass through props and prevent pushing, surfing and climbing."
+  },
+  "page.damage_tip": {
+    "en": "Choose which impacts hurt players and what happens to fast props when released."
+  },
+  "page.guards_tip": {
+    "en": "Protect fixtures, cap unfrozen props and choose how to respond to slow frames."
+  },
+  "page.pickups_tip": {
+    "en": "Control how registered pickups move, merge and expire. Set local and server limits here."
+  },
+  "page.builder_tip": {
+    "en": "Select this player to review their permissions. Selecting a name grants nothing."
+  },
+  "page.clear_tip": {
+    "en": "Review the option to revoke every permission you granted to every builder."
+  },
+  "page.confirm_tip": {
+    "en": "Immediately revoke all your individual prop grants and trusted builder permissions."
+  },
+  "page.cancel_tip": {
+    "en": "Keep all current permissions and close the confirmation."
+  },
+  "page.locks_tip": {
+    "en": "Allow changes to movement and rotation locks."
+  },
+  "page.collisions_tip": {
+    "en": "Allow changes to how props collide with other objects."
+  },
+  "page.keypad_tip": {
+    "en": "Allow automatic entry on supported keypads without showing the code."
+  },
+  "page.prop_tip": {
+    "en": "Only the aimed prop is affected. Keep aiming at it until the server responds."
+  },
+  "page.trust_tip": {
+    "en": "Covers all your eligible builds, including future ones."
+  },
+  "page.revoke_tip": {
+    "en": "Remove this grant. The other scope can still allow access."
+  },
+  "rule.seconds_tip": {
+    "en": "How long new or renewed grants last, in seconds. Existing deadlines stay unchanged."
+  },
+  "rule.limit_tip": {
+    "en": "Maximum builders per prop or trust list. Lowering this trims existing grants immediately. Zero clears them."
+  },
+  "rule.enabled_tip": {
+    "en": "Switch physics protection on or off, including damage rules, guards and pickup management."
+  },
+  "rule.ghosting_tip": {
+    "en": "Allow spawn and hold rules to make props temporarily passable. Movement protections work independently."
+  },
+  "rule.ghostonspawn_tip": {
+    "en": "Let players pass through newly spawned props that overlap them."
+  },
+  "rule.ghostheld_tip": {
+    "en": "Let players pass through held props near a player. Adjust the hold radius below."
+  },
+  "rule.ghostheldradius_tip": {
+    "en": "Distance in world units from a held prop to a nearby player. Zero applies at any distance."
+  },
+  "rule.antipush_tip": {
+    "en": "Make fast props pass through players during contact to prevent pushing."
+  },
+  "rule.pushspeed_tip": {
+    "en": "Speed in units per second above which push prevention activates. Lower values catch slower props."
+  },
+  "rule.antisurf_tip": {
+    "en": "Make moving props passable under standing players to prevent riding them."
+  },
+  "rule.surfspeed_tip": {
+    "en": "Speed in units per second above which a prop under a player becomes passable."
+  },
+  "rule.anticlimb_tip": {
+    "en": "Make held props passable under a player to prevent lifting them like a platform."
+  },
+  "rule.blockpropdamage_tip": {
+    "en": "Protect players from damage caused by prop impacts."
+  },
+  "rule.blockspawneddamage_tip": {
+    "en": "Block damage from player-spawned objects, including explosions."
+  },
+  "rule.allowvehicledamage_tip": {
+    "en": "Allow driven vehicle crashes to hurt drivers and pedestrians despite damage protection."
+  },
+  "rule.throwlimit_tip": {
+    "en": "Limit the speed of props as players release them. Very fast throws can be frozen instead."
+  },
+  "rule.maxthrowspeed_tip": {
+    "en": "Maximum release speed in units per second. Raise the freeze threshold first if needed."
+  },
+  "rule.freezethrowabove_tip": {
+    "en": "Freeze a released prop above this speed. Use zero for speed limiting alone or a value at least as high as the cap."
+  },
+  "rule.protectfixtures_tip": {
+    "en": "Protect tagged world fixtures from damage and physics gun grabs."
+  },
+  "rule.guards_tip": {
+    "en": "Enable unfrozen prop limits and the slow-frame response."
+  },
+  "rule.maxunfrozenperplayer_tip": {
+    "en": "Freeze excess unfrozen props owned by one player. Zero disables this individual limit."
+  },
+  "rule.maxunfrozentotal_tip": {
+    "en": "Freeze excess unfrozen props across the server. Zero disables the server limit."
+  },
+  "rule.lagframems_tip": {
+    "en": "Frame duration in milliseconds that counts as slow. Zero disables the slow-frame response."
+  },
+  "rule.lagframes_tip": {
+    "en": "Number of slow frames in a row required before the server acts. Raise it to tolerate brief spikes."
+  },
+  "rule.lagaction_tip": {
+    "en": "Freeze stops moving, unheld player props. Remove permanently deletes them after the slow-frame guard triggers."
+  },
+  "rule.pickups_tip": {
+    "en": "Apply lifetime, speed, merging and count rules to registered pickups."
+  },
+  "rule.pickuplifetime_tip": {
+    "en": "Seconds before a registered pickup expires. Zero disables automatic expiry."
+  },
+  "rule.pickupmaxspeed_tip": {
+    "en": "Maximum speed of a pickup in units per second. Zero disables the speed cap."
+  },
+  "rule.pickupmergeradius_tip": {
+    "en": "Matching pickups that come to rest within this distance can merge. Zero disables merging."
+  },
+  "rule.pickuparearadius_tip": {
+    "en": "Distance in world units used to count nearby pickups. Zero disables the area check."
+  },
+  "rule.pickupsperarea_tip": {
+    "en": "Maximum pickups within the area radius. Older pickups can disappear first. Zero disables this limit."
+  },
+  "rule.maxpickupstotal_tip": {
+    "en": "Maximum registered pickups across the server. Older pickups can disappear first. Zero disables this limit."
   }
 }

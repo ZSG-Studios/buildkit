@@ -11,6 +11,9 @@ public static class CircuitChipSuggestions
 		"vec()", "ang()", "holoCreate()", "holoPos()", "holoAng()", "voiceCommand()", "voiceMatched()"
 	};
 
+	public static bool Disabled( string option ) => CircuitVoice.Pending &&
+		(option == "voiceCommand()" || option == "voiceMatched()");
+
 	public static string Prefix( string text, int caret, CircuitChipLexResult lexed )
 	{
 		if ( lexed is null || caret < 1 || caret > text.Length ) return "";

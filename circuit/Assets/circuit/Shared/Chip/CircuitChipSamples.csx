@@ -96,6 +96,9 @@ Matched = Pulse & Mic:voiceMatched(1)
 	/// </summary>
 	public static readonly string[] Names = { "Counter", "Hologram Spinner", "Chat Command", "Voice Controls" };
 
+	// Keep the sample source available to existing programs and compiler tests.
+	public static bool Disabled( string name ) => CircuitVoice.Pending && name == "Voice Controls";
+
 	/// <summary>
 	/// The source of sample <paramref name="name"/>, or null.
 	/// </summary>

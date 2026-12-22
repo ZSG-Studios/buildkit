@@ -66,6 +66,7 @@ public static class CircuitDoorAttach
 	{
 		if ( !Networking.IsHost || request?.Caller is null ) return CircuitHostResult.Refuse( "circuit.refuse.unavailable" );
 		if ( CircuitCatalog.IsExcluded( "control.fading_door" ) ) return CircuitHostResult.Refuse( "circuit.refuse.unknown_component" );
+		if ( request.Label is not null && request.Label.Length > 256 ) return CircuitHostResult.Refuse( "circuit.refuse.door_fit" );
 		var root = CircuitDoorTarget.Find( request.WeldTo, request.Caller );
 		if ( !root.IsValid() ) return CircuitHostResult.Refuse( "circuit.refuse.no_target" );
 
@@ -78,6 +79,7 @@ public static class CircuitDoorAttach
 		try
 		{
 			door.CatalogId = "control.fading_door";
+			door.WireLabel = request.Label;
 			door.Enabled = true;
 			if ( !CircuitSystem.State().Live.Contains( door ) )
 			{

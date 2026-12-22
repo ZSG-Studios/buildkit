@@ -56,7 +56,7 @@ public sealed class CircuitChoicePicker : Panel
 					color: $ui-text;
 					font-size: $ui-settings-font;
 					.choice-heading { @include ui-section-header; }
-					.choice-line { flex-direction: row; gap: $hud-radius-sm; }
+					.choice-line { flex-direction: row; width: 100%; min-width: 0; flex-shrink: 0; gap: $hud-radius-sm; }
 					.choice-toggle, .choice-option, .sound-preview {
 						@include ui-sidebar-row;
 						background-color: $ui-input-bg;
@@ -73,7 +73,12 @@ public sealed class CircuitChoicePicker : Panel
 						&.selected { @include ui-selected( $ui-catalog-selected-bg ); }
 					}
 					.choice-toggle { flex-grow: 1; flex-basis: 0; }
-					.sound-preview { min-width: $ui-menu-control-height; justify-content: center; }
+					.sound-preview {
+						width: $ui-menu-control-height;
+						min-width: $ui-menu-control-height;
+						padding: 0;
+						justify-content: center;
+					}
 					.choice-current, .choice-name { flex-grow: 1; min-width: 0; white-space: normal; }
 					.choice-options {
 						flex-direction: column;
@@ -83,7 +88,7 @@ public sealed class CircuitChoicePicker : Panel
 					.choice-thumb { width: 36px; height: 36px; flex-shrink: 0; }
 					.choice-check { opacity: 0; }
 					.selected .choice-check { opacity: 1; }
-					.choice-icon, .choice-check { flex-shrink: 0; }
+					.choice-icon, .choice-check { flex-shrink: 0; pointer-events: none; }
 				}
 			}
 			@import ""/UI/Theme/Apply.scss"";", true );
@@ -99,6 +104,9 @@ public sealed class CircuitChoicePicker : Panel
 		CircuitSheetPhrase.Set( AddChild<Label>( "choice-heading" ), title );
 		var line = AddChild<Panel>( "choice-line" );
 		var toggle = line.AddChild<Panel>( "choice-toggle" );
+		toggle.Tooltip = speaker is null
+			? CircuitSheetPhrase.Resolve( "#circuit.setting.tip_model" )
+			: CircuitSheetPhrase.Resolve( "#circuit.setting.tip_sound" );
 		current = toggle.AddChild<Label>( "choice-current" );
 		arrow = toggle.AddChild<IconPanel>( "choice-icon" );
 		toggle.AddEventListener( "onclick", e =>
@@ -110,6 +118,7 @@ public sealed class CircuitChoicePicker : Panel
 		if ( speaker is not null )
 		{
 			var preview = line.AddChild<Panel>( "sound-preview" );
+			preview.Tooltip = CircuitSheetPhrase.Resolve( "#circuit.setting.tip_sound_preview" );
 			listen = preview.AddChild<IconPanel>( "choice-icon" );
 			listen.Text = "volume_up";
 			preview.AddEventListener( "onclick", e => { e.StopPropagation(); Preview(); } );

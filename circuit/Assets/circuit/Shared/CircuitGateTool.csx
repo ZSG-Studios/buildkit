@@ -186,7 +186,7 @@ public sealed class CircuitGateTool : ToolMode, ICustomSettingsSheet
 		}
 		if ( !select.IsValid() ) return;
 
-		Spawn( select, Entry, Settings, place.District );
+		Spawn( select, Entry, Settings, place.District, place.PlacementLabel );
 		ShootEffects( select );
 	}
 
@@ -200,9 +200,9 @@ public sealed class CircuitGateTool : ToolMode, ICustomSettingsSheet
 	/// <paramref name="settings"/> (only the component's player-editable ones are applied).
 	/// </summary>
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	public void Spawn( ToolMode.SelectionPoint point, string entryId, string settings, int district = 0 )
+	public void Spawn( ToolMode.SelectionPoint point, string entryId, string settings, int district = 0, string label = null )
 	{
-		place.Spawn( point, entryId, settings, Wiring(), 1f, district );
+		place.Spawn( point, entryId, settings, Wiring(), 1f, district, label );
 	}
 
 	/// <summary>

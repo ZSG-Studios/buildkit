@@ -39,29 +39,36 @@ public sealed class AlignConstructSheet : Panel
 				.align-header, .align-list, .align-row { flex-shrink: 0; }
 				.align-header, .align-row, .align-actions { flex-wrap: wrap; }
 				.align-title, .align-actions { width: 100%; }
-				.align-header .button { flex-grow: 1; padding: 0 $hud-radius-sm; }
+				.align-header .button { flex-grow: 1; padding: 0 8px; gap: $hud-radius-sm; }
 				.align-actions { flex-direction: row; gap: $hud-radius-sm; }
-				.align-actions .button { flex-grow: 1; }
-				.align-actions .button.icon-only { flex-grow: 0; }
-				.align-row .align-source { white-space: normal; }
-				// Keep the native 32% column and room for two lines within the standard row.
-				UISheet.align-settings .sheet-row > .label {
-					width: 31%;
-					padding-right: 0;
-					margin-right: 1%;
-					min-width: 0;
-					min-height: $ui-menu-control-height;
-					justify-content: center;
-					white-space: normal;
-					text-overflow: clip;
+				.align-actions .button { flex-grow: 1; padding: 0 8px; gap: $hud-radius-sm; }
+				.align-actions .button.icon-only { flex-grow: 0; padding: 0; }
+				.align-row .align-source, .align-empty { white-space: normal; min-width: 0; }
+				.align-list { flex-direction: column; gap: $hud-radius-sm; margin-bottom: $ui-section-gap; }
+				.align-empty { width: 100%; padding: $hud-radius-sm 8px; flex-shrink: 0; }
+				.align-row { padding: $hud-radius-sm; gap: $hud-radius-sm; }
+				.align-header { gap: $hud-radius-sm; margin-bottom: $hud-radius-sm; }
+				// On narrow sheets the control wraps below the label.
+				UISheet.align-settings .sheet-row {
+					flex-wrap: wrap;
+					padding: 2px 0;
+					gap: 4px;
+					> .label {
+						width: 32%;
+						min-width: 104px;
+						padding-right: 0;
+						white-space: normal;
+						text-overflow: clip;
+					}
+					> .control { flex-basis: 140px; }
 				}
 			}", true );
 		StyleSheet.Load( "/align/Client/AlignConstructSheet.scss" );
 
 		var header = AddChild<Panel>( "align-header" );
 		header.AddChild<Label>( "align-title" ).Text = "#align.sheet.constructs";
-		AddButton( header, "#align.sheet.average", "functions", () => tool.AverageConstructs() );
-		AddButton( header, "#align.sheet.clear", "delete_sweep", () => tool.ClearConstructs() );
+		AddButton( header, "#align.sheet.average", "functions", () => tool.AverageConstructs() ).Tooltip = "#align.tip.average";
+		AddButton( header, "#align.sheet.clear", "delete_sweep", () => tool.ClearConstructs() ).Tooltip = "#align.tip.clear";
 
 		list = AddChild<Panel>( "align-list" );
 
@@ -207,6 +214,8 @@ public sealed class AlignConstructSheet : Panel
 	{
 		var button = parent.AddChild<UIButton>();
 		button.Text = text;
+		if ( text == "#align.sheet.use_source" ) button.Tooltip = "#align.tip.from";
+		if ( text == "#align.sheet.use_target" ) button.Tooltip = "#align.tip.to";
 		button.Icon = icon;
 		button.AddEventListener( "onclick", ( PanelEvent e ) =>
 		{

@@ -42,13 +42,36 @@ public sealed class CircuitSelectorUiTests
 			var modes = settings.Descendants.OfType<Label>().Where( p => p.HasClass( "mode-option" ) ).ToList();
 			check.True( modes.Count == 2 && modes[0].Text == "Sound" && modes[0].HasClass( "selected" )
 				&& modes[1].Text == "Voice", "one Speaker selector defaults to Sound" );
-			model.Choose( "output.voice_speaker" );
-			settings.Tick();
-			CheckClosed( check, settings, "circuit-district", districts[1] );
-			check.True( settings.Descendants.OfType<Label>().Any( p => p.HasClass( "mode-option" )
-				&& p.HasClass( "selected" ) && p.Text == "Voice" ), "Voice selected" );
-			check.True( model.Settings is null && Find( settings, "circuit-sound" ) is null
-				&& Find( settings, "part-fields" ) is null, "Voice does not inherit Sound settings" );
+			if ( CircuitVoice.Pending )
+			{
+				check.True( modes.Count == 2 && !modes[0].HasClass( "voice-pending" ) &&
+					modes[1].HasClass( "voice-pending" ) && modes[1].Tooltip == CircuitSheetPhrase.Resolve( "#circuit.voice.pending" ),
+					"only Voice is pending in Speaker modes" );
+				model.Choose( "output.voice_speaker" );
+				check.Equal( "display.sound_emitter", model.Entry, "pending mode cannot replace Sound" );
+				check.Equal( legacy, draft.Sound, "pending mode preserves custom Sound" );
+				var catalog = panel.AddChild( new CircuitCatalogSheet( new CircuitPlacer( false ) ) );
+				var search = Find( catalog, "circuit-search" ) as TextEntry;
+				if ( search is null ) return "missing catalog search";
+				search.Text = "Voice Speaker";
+				catalog.Tick();
+				check.True( catalog.Descendants.Any( row => row.HasClass( "circuit-row" ) && row.HasClass( "voice-pending" ) &&
+					row.Tooltip == CircuitSheetPhrase.Resolve( "#circuit.voice.pending" ) ), "Voice Speaker search is pending" );
+				model.Entry = "output.voice_speaker";
+				settings.Tick();
+				check.True( Find( settings, "circuit-sound" ) is null && Find( settings, "part-fields" ) is null,
+					"legacy Voice selection exposes no editable controls" );
+			}
+			else
+			{
+				model.Choose( "output.voice_speaker" );
+				settings.Tick();
+				CheckClosed( check, settings, "circuit-district", districts[1] );
+				check.True( settings.Descendants.OfType<Label>().Any( p => p.HasClass( "mode-option" )
+					&& p.HasClass( "selected" ) && p.Text == "Voice" ), "Voice selected" );
+				check.True( model.Settings is null && Find( settings, "circuit-sound" ) is null
+					&& Find( settings, "part-fields" ) is null, "Voice does not inherit Sound settings" );
+			}
 			model.Choose( "display.sound_emitter" );
 			settings.Tick();
 			check.True( Find( settings, "circuit-sound" ) is not null, "returning to Sound restores the picker" );
@@ -175,9 +198,28 @@ public sealed class CircuitSelectorUiTests
 				if ( !DistrictOptions( reopened, 2 ) ) return "reopened District list lost the Commercial highlight";
 				return Click( reopened[3] );
 			case 10:
-				return place.District == 3 && draft.Sound == nextSoundPath &&
-					Closed( district, districts[3] ) && Closed( sound, nextSoundLabel )
-					? "" : "second District selection failed or changed the Speaker choice";
+			case 11:
+				if ( at == 10 && CircuitVoice.Pending ) return Click( Find( sheet, "voice-pending" ) );
+				if ( place.Entry != "display.sound_emitter" || place.District != 3 || draft.Sound != nextSoundPath ||
+					!Closed( district, districts[3] ) || !Closed( sound, nextSoundLabel ) )
+					return "second District selection failed or changed the Speaker choice";
+				var label = Find( sheet, "placement-label" ) as TextEntry;
+				if ( label is null ) return "device label field missing";
+				label.Text = "#Pump";
+				label.CreateEvent( new PanelEvent( "onchange", label ) );
+				phase = 12;
+				return "WAIT";
+			case 12:
+				if ( place.PlacementLabel != "Pump" ) return "label input did not update the sanitized draft";
+				return Click( Find( sheet, "placement-clear" ) );
+			case 13:
+				if ( place.PlacementLabel != "" || (Find( sheet, "placement-label" ) as TextEntry)?.Text != "" )
+					return "clear did not reset both label and draft";
+				return Click( Find( sheet, "placement-ports" ) );
+			case 14:
+				var summary = Find( sheet, "placement-summary" ) as Label;
+				if ( summary is null || !summary.Text.Contains( "Play" ) ) return "missing Speaker port preview";
+				return draft.Sound == nextSoundPath && place.District == 3 ? "" : "identity changes disturbed the Speaker draft";
 			default: return "selector interaction exceeded its phase limit";
 		}
 	}

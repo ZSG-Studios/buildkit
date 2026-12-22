@@ -14,47 +14,49 @@
 		position: absolute;
 		left: 0%;
 		width: 100%;
-		height: 15%;
+		height: 56px;
 		align-items: center;
 		background-color: #10212a;
-		padding: 0 10px;
+		padding: 0 16px;
+		overflow: hidden;
 	}
 	.at-header { top: 0%; border-bottom: 1px solid #28404b; }
-	.at-icon { font-size: 20px; color: #52e3ce; margin-right: 6px; }
-	.at-title { font-size: 16px; flex-grow: 1; }
-	.at-head { color: #86eada; font-size: 13px; }
+	.at-icon { font-size: 24px; color: #52e3ce; margin-right: 8px; flex-shrink: 0; }
+	.at-title { font-size: 20px; flex-grow: 1; min-width: 0; margin-right: 12px; }
+	.at-head { color: #86eada; font-size: 16px; max-width: 45%; flex-shrink: 0; }
 	.at-footer { bottom: 0%; justify-content: center; border-top: 1px solid #28404b; }
-	.at-hint { font-size: 12px; color: #dae7ec; white-space: nowrap; }
-	.at-key { height: 18px; margin-right: 4px; }
-	.at-next { align-items: center; margin-left: 20px; }
-	.at-empty { font-size: 19px; color: #b0c3cb; }
+	.at-title, .at-head, .at-caption { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+	.at-hint { min-width: 0; flex-shrink: 1; white-space: normal; font-size: 16px; color: #dae7ec; }
+	.at-key { height: 24px; margin-right: 8px; flex-shrink: 0; }
+	.at-next { align-items: center; margin-left: 20px; padding-left: 20px; border-left: 1px solid #365462; max-width: 48%; }
+	.at-empty { white-space: normal; font-size: 19px; color: #b0c3cb; max-width: 86%; text-align: center; }
 
 	.at-grid {
 		position: absolute;
-		left: 1.5%;
-		top: 19%;
-		width: 97%;
-		height: 62%;
+		left: 16px;
+		top: 95px;
+		width: 768px;
+		height: 260px;
 		justify-content: space-between;
 	}
 	.at-card {
-		width: 49%;
+		width: 376px;
 		height: 100%;
 		background-color: #192e38;
 		flex-direction: column;
 		border-radius: 4px;
 		overflow: hidden;
 	}
-	.at-frame { width: 100%; height: 76.66%; flex-shrink: 0; align-items: center; justify-content: center; background-color: #102028; }
+	.at-frame { width: 100%; height: 212px; flex-shrink: 0; align-items: center; justify-content: center; background-color: #102028; }
 	.at-image { width: 100%; height: 100%; background-size: 100% 100%; }
 	.at-offline { font-size: 16px; color: #ffbc80; }
-	.at-line { width: 100%; flex-grow: 1; align-items: center; padding: 0 6px; }
-	.at-channel { color: #06201d; background-color: #6de8d2; font-size: 11px; padding: 1px 4px; border-radius: 3px; flex-shrink: 0; }
+	.at-line { width: 100%; flex-grow: 1; align-items: center; padding: 0 12px; }
+	.at-channel { color: #06201d; background-color: #6de8d2; font-size: 14px; padding: 2px 6px; border-radius: 3px; flex-shrink: 0; }
 	.at-down .at-channel { background-color: #ffbc80; }
-	.at-caption { margin-left: 6px; font-size: 14px; flex-grow: 1; flex-shrink: 1; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+	.at-caption { min-width: 0; margin-left: 8px; font-size: 16px; flex-grow: 1; flex-shrink: 1; }
 	&.at-single {
-		.at-grid { left: 22%; top: 16%; width: 56%; height: 68%; }
+		.at-grid { left: 176px; top: 75px; width: 448px; height: 300px; }
 		.at-card { width: 100%; }
-		.at-frame { height: 82.35%; }
+		.at-frame { height: 252px; }
 	}
 }

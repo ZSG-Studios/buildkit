@@ -39,6 +39,8 @@ public sealed class StackOffsetPanel : Panel
 					gap: $hud-radius-sm;
 				}
 				.offset-bar, .axes { width: 100%; }
+				.offset-bar { flex-wrap: wrap; }
+				.offset-bar > .button { padding: 0 8px; gap: $hud-radius-sm; }
 				.grid-lock, .offset-title { flex-grow: 1; min-width: 0; }
 				.grid-lock.grid-locked { @include ui-selected( $ui-selected-bg ); }
 				.offset-title { @include ui-section-header; }
@@ -67,13 +69,15 @@ public sealed class StackOffsetPanel : Panel
 			tool.GridLock = !tool.GridLock;
 			Apply();
 		} );
-		Button( bar, "zero", "#stack.axis.reset", "restart_alt", () =>
+		toggle.Tooltip = "#stack.tip.lock";
+		var reset = Button( bar, "zero", "#stack.axis.reset", "restart_alt", () =>
 		{
 			tool.Offset = Vector3.Zero;
 			tool.Turn = new Angles( 0, 0, 0 );
 			Apply();
 		} );
 
+		reset.Tooltip = "#stack.tip.reset";
 		moveSize = Group( "#stack.setting.offset", "move-grid", false );
 		var move = AddChild<Panel>( "axes" );
 		Axis( move, 0, "x" );
@@ -174,6 +178,7 @@ public sealed class StackOffsetPanel : Panel
 		Phrase( cell.AddChild<Label>( "axis-name" ), "#stack.axis." + name );
 		var input = cell.AddChild<TextEntry>( "axis-value" );
 		input.Style.Width = Length.Percent( 100 );
+		input.Tooltip = i < 3 ? "#stack.tip.move" : "#stack.tip.turn";
 		inputs[i] = input;
 		input.AddEventListener( "onsubmit", () => { Commit( i ); input.Blur(); } );
 		input.AddEventListener( "onblur", () => Commit( i ) );
@@ -184,6 +189,7 @@ public sealed class StackOffsetPanel : Panel
 		} );
 		var slider = cell.AddChild<SliderControl>( "axis-slider" );
 		slider.Style.Width = Length.Percent( 100 );
+		slider.Tooltip = input.Tooltip;
 		sliders[i] = slider;
 		slider.ShowTextEntry = false;
 		slider.ShowRange = false;
