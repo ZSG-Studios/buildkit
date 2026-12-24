@@ -47,7 +47,7 @@ public sealed class CircuitPodController : CircuitComponent, IPlayerControllable
 
 	public void BeforeSave( string filename )
 	{
-		if ( Networking.IsHost ) NativeRestore().Handle?.Invoke( this, true );
+		if ( Networking.IsHost ) NativeRestore().Handle( this, true );
 	}
 
 	public static CircuitPodSaveHook NativeRestore() => nativeRestore;
@@ -59,7 +59,7 @@ public sealed class CircuitPodController : CircuitComponent, IPlayerControllable
 		if ( !Networking.IsHost ) return;
 		var reading = Output( "Driving" ).IsOn ? "DRIVING" : "VACANT";
 		if ( FieldText != reading ) FieldText = reading;
-		NativeRestore().Handle?.Invoke( this, false );
+		NativeRestore().Handle( this, false );
 	}
 
 	protected override void DefinePorts( CircuitPorts ports )
@@ -132,7 +132,13 @@ public sealed class CircuitPodController : CircuitComponent, IPlayerControllable
 	}
 }
 
+public class CircuitPodSaveApi
+{
+	public virtual void Handle( CircuitPodController pod, bool saving ) { }
+}
+
 public sealed class CircuitPodSaveHook
 {
-	public System.Action<CircuitPodController, bool> Handle { get; set; }
+	public CircuitPodSaveApi Host { get; set; }
+	public void Handle( CircuitPodController pod, bool saving ) => Host?.Handle( pod, saving );
 }

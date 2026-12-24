@@ -1,6 +1,7 @@
 new CircuitDoorKeys().Publish();
 
-/// <summary>The host weapon verifies the hit and reach. Only zero permits a non-Circuit fallback.</summary>
+/// <summary>The host weapon verifies the hit and reach. Only zero permits a non-Circuit fallback;
+/// 1 is done and 2 is already as asked.</summary>
 public sealed class CircuitDoorKeys
 {
 	bool busy;
@@ -71,7 +72,8 @@ public sealed class CircuitDoorKeys
 			var owner = door.Owner;
 			var installer = door.MapInstaller;
 			var hardware = door.Hardware;
-			if ( !CircuitDoorInstall.Valid( hardware ) || !CircuitDoorApi.Supported( root ) ) return -1;
+			// A plain handle has no lock: refused like any door Keys cannot turn, with no native fallback.
+			if ( hardware == "handle" || !CircuitDoorInstall.Valid( hardware ) || !CircuitDoorApi.Supported( root ) ) return -1;
 			var game = CircuitDoorApi.Hooks();
 			var supports = game.Supported;
 			var authority = game.Allowed;
@@ -81,13 +83,16 @@ public sealed class CircuitDoorKeys
 			var native = root.GetComponent<Sandbox.Mapping.Door>( true );
 			var stamp = CircuitDoorExtension.Stamp( root );
 			var action = locked ? "lock" : "unlock";
+			// Explicit unlock can cancel a temporary release even while the leaf is open.
+			var already = CircuitDoorApi.Locked( root ) == locked && (locked || claimed || !door.RelockPending);
+			// Allowed refuses an action the lock is already in, so permission is then asked for the way back.
+			var ask = already ? (locked ? "unlock" : "lock") : action;
 			if ( stamp is null || !Current( hit, door, root, caller, player, owner, installer, hardware, claimed ) ||
-				!CircuitDoorApi.Allowed( root, caller, action ) ||
-				// Explicit unlock can cancel a temporary release even while the leaf is open.
-				(CircuitDoorApi.Locked( root ) == locked && (locked || claimed || !door.RelockPending)) ||
+				!CircuitDoorApi.Allowed( root, caller, ask ) ||
 				CircuitDoorExtension.Stamp( root ) != stamp ||
 				!Current( hit, door, root, caller, player, owner, installer, hardware, claimed ) ||
 				(claimed && (game.Supported != supports || game.Allowed != authority || game.Act != execute)) ) return -1;
+			if ( already ) return 2;
 
 			// A first lock can create the local motion component, changing the stamp.
 			if ( !CircuitDoorApi.Act( root, caller, action ) || !CircuitDoorApi.Supported( root ) ||

@@ -31,7 +31,7 @@ public static class CircuitMenu
 		}
 	}
 
-	public static bool Visible( string id ) => !CircuitCatalog.IsExcluded( id ) && id != "chip" && id != "control.fading_door" && id == Family( id );
+	public static bool Visible( string id ) => !CircuitCatalog.IsExcluded( id ) && !CircuitVoice.Disabled( id ) && id != "chip" && id != "control.fading_door" && id == Family( id );
 
 	public static string Mode( string id )
 	{

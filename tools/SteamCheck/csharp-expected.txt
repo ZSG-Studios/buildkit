@@ -1,0 +1,12 @@
+# C# compiler lines the script engine accepts; the same on master (2026-12-24). Format: file code message.
+blueprint/server/blueprintblocklist.server.csx CS0103 The name 'MoviePlayer' does not exist in the current context
+blueprint/server/blueprintblocklist.server.csx CS0104 'WorldInput' is an ambiguous reference between 'Sandbox.WorldInput' and 'Sandbox.UI.WorldInput'
+blueprint/server/blueprintblocklist.server.csx CS0122 'PlayerObserver' is inaccessible due to its protection level
+blueprint/server/blueprintblocklist.server.csx CS0122 'PlayerStats' is inaccessible due to its protection level
+circuit/shared/circuitinteract.csx CS0246 The type or namespace name 'IPressable' could not be found (are you missing a using directive or an assembly reference?)
+circuit/shared/circuitlooks.csx CS0119 'CircuitLooks.Model(string)' is a method, which is not valid in the given context
+circuit/shared/components/circuitdataplug.csx CS1061 'CircuitComponent' does not contain a definition for 'Release' and no accessible extension method 'Release' accepting a first argument of type 'CircuitComponent' could be found (are you missing a using directive or an assembly reference?)
+circuit/shared/components/circuitdoordevice.csx CS0119 'CircuitComponent.Input(string)' is a method, which is not valid in the given context
+safeguard/client/safeguardutilitypage.csx CS0119 'SafeguardUtilityPage.Permissions(string)' is a method, which is not valid in the given context
+stack/server/stacksandboxlimits.server.csx CS0122 'LimitsSystem' is inaccessible due to its protection level
+stack/server/stacksandboxlimits.server.csx CS0122 'LimitsSystem.TrackNow(Connection, List<GameObject>)' is inaccessible due to its protection level

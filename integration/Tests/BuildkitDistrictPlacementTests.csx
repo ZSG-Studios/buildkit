@@ -7,7 +7,7 @@ public static class BuildkitDistrictPlacementTests
 		var rig = new BuildkitRig( 4 );
 		try
 		{
-			if ( CircuitHost.Hooks().Edit is null ) return "Circuit host edit hook unavailable";
+			if ( CircuitHost.Hooks().Host is null ) return "Circuit host edit hook unavailable";
 			var suffixes = new[] { "", "_residential", "_commercial", "_underground" };
 			for ( int district = 0; district < suffixes.Length; district++ )
 			{

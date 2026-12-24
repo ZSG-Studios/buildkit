@@ -1,8 +1,14 @@
 # Stack
 
-[Workshop release](https://steamcommunity.com/sharedfiles/filedetails/?id=3858907174) · [Workshop DEV](https://steamcommunity.com/sharedfiles/filedetails/?id=3860469287) · [API guide](Docs/Architecture.md) · [Host permissions](Docs/Architecture.md#host-permission-hook) · [Changes](CHANGELOG.md)
+**Needs the [Sandbox Extender](https://steamcommunity.com/sharedfiles/filedetails/?id=3862534806). It no longer loads in normal Sandbox.**
 
-Enable one version per session. Use DEV to test upcoming changes on a separate save.
+[Workshop release](https://steamcommunity.com/sharedfiles/filedetails/?id=3858907174) · [Workshop DEV](https://steamcommunity.com/sharedfiles/filedetails/?id=3860469287) · [Release collection](https://steamcommunity.com/sharedfiles/filedetails/?id=3862535585) · [DEV collection](https://steamcommunity.com/sharedfiles/filedetails/?id=3862535472) · [API guide](Docs/Architecture.md) · [Host permissions](Docs/Architecture.md#host-permission-hook) · [Changes](CHANGELOG.md)
+
+Subscribe to the Sandbox Extender and this addon, then start the Sandbox Extender instead of Sandbox. Tool settings and presets you
+saved in normal Sandbox stay on your PC but don't show up there.
+
+Playing with friends? Use the same edition on the host and clients, and disable the DEV version of this addon before
+enabling Release. Use DEV to test upcoming changes on a separate save.
 
 Place copies of a prop in a row, in any direction, with offsets, rotation and welds.
 
@@ -25,14 +31,17 @@ The secondary hint names the current direction ("Change direction (now up)"). Wh
 - **Direction**: up, down, forward, back, left or right.
 - **Relative to**: *Prop* uses the prop's own axes, so a tilted prop stacks along its tilt; *World* always uses the world's axes.
 - **Offset**: extra distance between copies (x forward, y left, z up), in the same axes.
+- **Grid Lock**: snaps offset and rotation to a move step (up to 32 units) and a turn step (up to 90 degrees). The editor has step buttons and a button that zeroes all six values.
 - **Rotation**: pitch, yaw and roll for each copy, about its centre.
 - **Add rotation per copy**: copy 1 is turned once, copy 2 twice, and so on. In prop space the stack follows the turn, so a yaw while stacking forward makes an arc or a ring.
 
 **Options**
 - **Freeze**: copies don't move.
 - **Weld**: *Chain* welds each copy to the one before it (the first to the original); *To original* welds every copy to the original.
-- **No-collide neighbours**: each copy ignores the one before it (and the first ignores the original). With a chain weld the weld itself does this (no separate no-collide object), so removing that weld also lets the pair collide again.
-- **Copy material / colour / physics material**: take the original's material override, tint and physics surface.
+- **Disable adjacent collisions**: each copy ignores the one before it (and the first ignores the original). With a chain weld the weld itself does this (no separate no-collide object), so removing that weld also lets the pair collide again.
+- **Copy material / colour / physics material**: take the original's material override, tint and physics surface. *Copy material* also takes a [Surface](../surface) look, including the surface Surface set.
+
+Stack copies the prop only. Things welded to it, such as Sign screens, are separate objects and are not copied.
 
 ## Game exclusions
 

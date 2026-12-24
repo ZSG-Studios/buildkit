@@ -50,7 +50,12 @@ Directives go at the top of the chip's own source, one per line.
 | `@strict` | Plain globals keep their values between runs too |
 | `@model`, `@autoupdate` | Accepted and ignored (Expression 2 compatibility) |
 
-Port types: `number`, `string`, `vector`, `angle`, `entity`, `array`, `table` (also `normal`
+Separate names with spaces or commas. Port names ignore case, so `Ab` and `AB` are one name. A
+chip can have 64 inputs and 64 outputs. The editor lists the ports of your program under **Ports**,
+and **Add input** / **Add output** write them into these lines for you. While holding the chip tool,
+the HUD shows the ports of the chip you aim at.
+
+Port types: `number`, `bool`, `string`, `vector`, `angle`, `entity`, `array`, `table` (also `normal`
 for number). Number inputs and outputs also appear as native Sandbox signals (`In1`..`In8`,
 `Out1`..`Out8`, in declaration order), so a chip can drive and read Sandbox's own wiring.
 
@@ -176,8 +181,8 @@ Every limit is a field of `CircuitChipPolicy` on the host (defaults shown). The 
 | --- | --- | --- |
 | `OpsPerTick` | 1200 ops (was 4000) | Ops in one tick (every run together); the chip halts with "Tick quota exceeded" |
 | `SoftOpsPerTick` / `OpsBurst` | 500 / 20000 | Ops over the soft average build a debt; past the burst the chip halts |
-| `TimePerRunMs` | 5 ms (was 12) | Wall-clock time of one run (main body or one event); the chip halts with "Run time quota exceeded". A backstop with headroom, so a busy host doesn't halt normal chips; it is also the most the one run the chip lane always admits can add, so a step's chip time is at most `ServerTimePerTickMs` plus this |
-| `SoftTimePerTickMs` / `TimeBurstMs` | 8 / 1000 ms | Like the soft ops quota, for CPU time |
+| `TimePerRunMs` | 5 ms (was 12) | Wall-clock time of one run (main body or one event); the chip halts with "Run time quota exceeded". A stall of the host counts too, so a run that is over only because of one long stretch between two time checks goes on; the third such run halts the chip, and one is forgiven after 500 ticks (about 10 s) without another. It also bounds the one run the chip lane always admits: a step's chip time is at most `ServerTimePerTickMs` plus this plus one such stretch |
+| `SoftTimePerTickMs` / `TimeBurstMs` | 8 / 1000 ms | Like the soft ops quota, for the time runs take; one stretch between two time checks adds at most 100 ms |
 | `OwnerTimePerTickMs` | 1 ms (was 8) | CPU time all of one player's chips may use for tick work, input runs, chat runs and starts in one tick (applied as set: a larger `SoftTimePerTickMs` doesn't raise it). Past it their other chips wait for a later tick: timers and intervals run late, not lost, and an input change or the latest chat line is handled on the chip's next turn |
 | `ServerTimePerTickMs` | 2.5 ms (was 12) | The same for every chip on the server (applied as set); turns go one chip per player round a ring of owners that starts each step with the owner after the last one served, so no player's chips always go first, and within a player the chips that waited longest go first, so each busy chip runs about every (chips / turns per tick) ticks |
 | `RemovedEventMsPerTick` | 2 ms | Time every chip's `removed` event may use in one step. When many chips go at once (a cleanup, an undo, a player leaving) the rest of that step's chips are removed without running their event; a chip removed on its own always runs it |
@@ -190,7 +195,7 @@ Every limit is a field of `CircuitChipPolicy` on the host (defaults shown). The 
 | `ChunksPerSecond` | 24 | Upload chunks and copies (secondary fire) per player per second; more spoil the upload, or refuse the copy |
 | `MaxIncludes` | 16 | Compile error |
 | `MaxStringLength` | 16384 | The chip halts |
-| `MaxCollectionItems` | 4096 | Arrays and tables stop growing (the chip halts) |
+| `MaxCollectionItems` | 4096 | Arrays and tables stop growing; extra items are dropped without an error |
 | `MaxChipMemoryCells` | 131072 | Data the chip keeps between runs (globals, `$X` and `changed()` values): one cell per array or table entry, one per string plus one per 16 characters (an array or table stored many times counts once; a string counts each time it is stored, because scripts can't tell one string object from an equal copy). Over it the chip halts with "Memory quota exceeded" |
 | `MaxTimers` | 32 | The chip halts |
 | `MaxChipsPerPlayer` | 32 | Upload refused; pasted chips over it don't start |
@@ -226,7 +231,8 @@ shows a chip's ops and CPU time for its last tick at the start of its readout.
 
 ## Samples
 
-The editor's sample list has three programs (also used by the tests):
+The editor's sample list has three programs (also used by the tests), plus **Voice Controls** on a
+server with the voice adapter. The three:
 
 - **Counter** - `Up`, `Down` and `Reset` inputs, a `Count` output. Wire buttons to it.
 - **Hologram Spinner** - a hologram above the chip spinning at `Speed` degrees per second.
@@ -332,13 +338,13 @@ world only affect things the chip's owner may change.
 
 | Function | What it does |
 | --- | --- |
-| `number string:length()` | Number of characters (strings) / length (vectors) |
+| `number string:length()` | Number of characters |
 | `string string:upper()` | Upper case |
 | `string string:lower()` | Lower case |
 | `string string:sub(number)` | Characters Start..End (1-based, inclusive; negative counts from the end) |
 | `string string:sub(number, number)` | Characters Start..End (1-based, inclusive; negative counts from the end) |
 | `string string:left(number)` | The first N characters |
-| `string string:right(number)` | Right direction |
+| `string string:right(number)` | The last N characters |
 | `string string:index(number)` | The character at a position ("" outside) |
 | `number string:find(string)` | Position of the first match (from Start), 0 when none |
 | `number string:find(string, number)` | Position of the first match (from Start), 0 when none |
@@ -374,7 +380,7 @@ world only affect things the chip's owner may change.
 | `vector vector:setX(number)` | Copy with X changed |
 | `vector vector:setY(number)` | Copy with Y changed |
 | `vector vector:setZ(number)` | Copy with Z changed |
-| `number vector:length()` | Number of characters (strings) / length (vectors) |
+| `number vector:length()` | Length of the vector |
 | `number vector:length2()` | Squared length |
 | `number vector:distance(vector)` | Distance to another vector |
 | `number vector:distance2(vector)` | Squared distance |
@@ -443,7 +449,7 @@ world only affect things the chip's owner may change.
 | `angle array:removeAngle(number)` | Remove the item at an index or key |
 | `void array:pushEntity(entity)` | Add to the end (pushNumber, pushString, ...) |
 | `entity array:popEntity()` | Remove and return the last item (popNumber, ...) |
-| `entity array:entity(number)` | The chip itself |
+| `entity array:entity(number)` | Read the item at an index or key as that type (the default when it holds another type) |
 | `void array:setEntity(number, entity)` | Set the item at an index, growing the array (setNumber, ...) |
 | `void array:insertEntity(number, entity)` | Insert at an index (insertNumber, ...) |
 | `entity array:removeEntity(number)` | Remove the item at an index or key |
@@ -457,8 +463,8 @@ world only affect things the chip's owner may change.
 | `string array:concat()` | Items joined as text (with an optional separator) |
 | `string array:concat(string)` | Items joined as text (with an optional separator) |
 | `number array:sum()` | Sum of the number items |
-| `number array:min()` | The smaller of two or three |
-| `number array:max()` | The larger of two or three |
+| `number array:min()` | The smallest number item (0 when there are none) |
+| `number array:max()` | The largest number item (0 when there are none) |
 
 ### table
 
@@ -481,17 +487,17 @@ world only affect things the chip's owner may change.
 | `void table:setAngle(string, angle)` | Set the item at an index, growing the array (setNumber, ...) |
 | `angle table:angle(number)` | Read the item at an index or key as that type (the default when it holds another type) |
 | `void table:setAngle(number, angle)` | Set the item at an index, growing the array (setNumber, ...) |
-| `entity table:entity(string)` | The chip itself |
+| `entity table:entity(string)` | Read the item at an index or key as that type (the default when it holds another type) |
 | `void table:setEntity(string, entity)` | Set the item at an index, growing the array (setNumber, ...) |
-| `entity table:entity(number)` | The chip itself |
+| `entity table:entity(number)` | Read the item at an index or key as that type (the default when it holds another type) |
 | `void table:setEntity(number, entity)` | Set the item at an index, growing the array (setNumber, ...) |
-| `array table:array(string)` | A new array of the given values |
+| `array table:array(string)` | Read the item at an index or key as that type (the default when it holds another type) |
 | `void table:setArray(string, array)` | Set the item at an index, growing the array (setNumber, ...) |
-| `array table:array(number)` | A new array of the given values |
+| `array table:array(number)` | Read the item at an index or key as that type (the default when it holds another type) |
 | `void table:setArray(number, array)` | Set the item at an index, growing the array (setNumber, ...) |
-| `table table:table(string)` | A new empty table |
+| `table table:table(string)` | Read the item at an index or key as that type (the default when it holds another type) |
 | `void table:setTable(string, table)` | Set the item at an index, growing the array (setNumber, ...) |
-| `table table:table(number)` | A new empty table |
+| `table table:table(number)` | Read the item at an index or key as that type (the default when it holds another type) |
 | `void table:setTable(number, table)` | Set the item at an index, growing the array (setNumber, ...) |
 | `number table:count()` | Number of items |
 | `void table:clear()` | Remove every item |
@@ -529,7 +535,7 @@ world only affect things the chip's owner may change.
 | `entity noentity()` | No entity |
 | `number entity:isValid()` | 1 when the entity exists |
 | `vector entity:pos()` | World position |
-| `angle entity:ang()` | An angle: ang(), ang(N), ang(Pitch, Yaw, Roll), ang(Vector) (copies x, y, z) |
+| `angle entity:ang()` | World rotation |
 | `vector entity:forward()` | Forward direction |
 | `vector entity:right()` | Right direction |
 | `vector entity:up()` | Up direction |
@@ -538,6 +544,9 @@ world only affect things the chip's owner may change.
 | `number entity:mass()` | Mass in kg |
 | `string entity:name()` | Object name |
 | `string entity:wireName()` | Wire label on this entity’s Circuit device, or `""` if unset or missing. Independent of the object name and Chip `@name`. |
+| `number entity:voiceCommand()` | The command number a Circuit Microphone on the entity last matched, during its match pulse (0 otherwise). Microphones need the voice adapter |
+| `number entity:voiceMatched()` | 1 while that Microphone reports a matched command |
+| `number entity:voiceMatched(number)` | 1 when the matched command is that number |
 | `string entity:wireUUID()` | UUID of this Circuit device’s game object, or `""` for a missing entity or ordinary prop. Renaming a device keeps its UUID. |
 | `number entity:isPlayer()` | 1 for players |
 | `entity entity:owner()` | The owner's player |
@@ -547,6 +556,11 @@ world only affect things the chip's owner may change.
 | `void entity:applyForce(vector)` | Push (needs access; capped at MaxAcceleration x mass) |
 | `void entity:applyOffsetForce(vector, vector)` | Push at a world position (same caps) |
 | `void entity:applyTorque(vector)` | Twist (same caps) |
+| `entity chassis()` | The prop the chip is welded to, else the chip |
+| `vector entity:velL()` | Velocity in the object's own directions (forward, left, up) |
+| `vector entity:angVelL()` | Angular velocity in its own directions |
+| `vector entity:dirToWorld(vector)` | Turns a direction of the object's into the world's |
+| `vector entity:dirToLocal(vector)` | Turns a world direction into the object's |
 
 ### chat
 
@@ -605,6 +619,30 @@ world only affect things the chip's owner may change.
 | `number soundPlay(string, number)` | Play a .sound file at the chip (optionally with a volume 0..1); 1 when it played |
 | `number soundCanPlay()` | 1 when a sound is allowed now (limited per second) |
 
+### web (Sandbox Extender only)
+
+In Sandbox Extender a chip can read web pages. The server owner chooses the sites, by typing
+`extender_web_allow "circuit example.com"` in the server console; with nothing allowed every request fails and
+`httpError()` says what to type. By default only a chip that the host owns and whose program the host uploaded may
+ask; `extender_set "circuit.web_anyone 1"` lets every player's chips ask. Without the Extender these functions do not exist and a chip using them does not compile.
+
+| Function | What it does |
+| --- | --- |
+| `number httpRequest(string)` | Ask for a page; 1 when the request was sent. One at a time per chip, 6 a minute per player, 30 a minute for all chips |
+| `number httpCanRequest()` | 1 when this chip may send one now |
+| `number httpPending()` | 1 while the answer is on its way |
+| `number httpStatus()` | The answer's status code, 0 when refused or failed |
+| `string httpBody()` | The answer's text, cut to the longest string a chip may hold |
+| `string httpError()` | Why it failed, empty otherwise |
+
+When the answer arrives the chip runs with `clk("http")`:
+
+```
+@persist Text:string
+if (first()) { httpRequest("https://example.com/") }
+if (clk("http")) { Text = httpBody() }
+```
+
 ## Differences from Expression 2
 
 - Only the libraries above exist; there are no `owner():...` player-input functions, no
@@ -616,3 +654,13 @@ world only affect things the chip's owner may change.
 - Holograms are plain objects with a cube, sphere or plane model (or any `.vmdl` the server
   allows); there are no clip planes, bones or materials.
 - `print` goes to the owner's chat only; `hint` shows a notice.
+
+## Script reloads
+
+A game can reload its scripts while chips run, for example when a scripted Workshop item arrives. Running chips
+are then compiled again from their saved source, one a tick and within the owner's compile rate, with no action
+from the player. Variables including `@persist`, timers, holograms, wires and the owner are kept. A chip waits
+while it is queued: ticks and chat lines in that time are skipped, and input changes are handled once it resumes.
+If the reload changed the compiler so that the program's variables no longer line up, the chip starts again and
+keeps only `@persist` values with the same name and type. A program that no longer compiles stops and shows the
+compile error.

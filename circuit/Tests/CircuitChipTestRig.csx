@@ -166,7 +166,7 @@ public sealed class CircuitChipTestRig
 				else if ( runtime is not null && runtime.Holograms.Count > 0 )
 					// An earlier explicit Destroy can leave a machine awaiting OnDisabled.
 					// The normal hook forgets it, so later teardown cannot fire it twice.
-					CircuitChipHost.Hooks().Removed?.Invoke( chip );
+					CircuitChipHost.Hooks().Removed( chip );
 
 				if ( runtime is not null ) retained += runtime.Holograms.Count;
 			}

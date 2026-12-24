@@ -118,9 +118,11 @@ public static class BlueprintCircuitFormat
 		["physics.magnet"] = "CircuitMagnet",
 		["physics.weight"] = "CircuitWeight",
 		["physics.latch"] = "CircuitWeldLatch",
+		["physics.wheel"] = "CircuitWheel",
 		["comms.radio"] = "CircuitWirelessRadio",
 		["comms.plug"] = "CircuitDataPlug",
 		["comms.socket"] = "CircuitDataSocket",
+		["comms.notifier"] = "CircuitNotifier",
 		["chip"] = "CircuitChipComponent",
 	};
 

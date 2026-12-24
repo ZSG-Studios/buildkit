@@ -19,8 +19,7 @@ public static class BuildkitExtensionTests
 		var caller = Connection.Local;
 		var player = Player.FindLocalPlayer();
 		var hooks = CircuitHost.Hooks();
-		if ( caller is null || !caller.IsHost || !player.IsValid() || hooks.Spawn is null ||
-			hooks.Edit is null || hooks.Link is null )
+		if ( caller is null || !caller.IsHost || !player.IsValid() || hooks.Host is null )
 			return "Extension test requires a local host and installed Circuit hooks.";
 		var undo = CircuitSystem.State().UndoTokens;
 		if ( undo.TokenFor( caller.Id, InputGroup ).IsValid() || undo.TokenFor( caller.Id, OutputGroup ).IsValid() ||
@@ -280,7 +279,7 @@ public static class BuildkitExtensionTests
 					}
 				}
 			};
-			var edit = CircuitHost.Hooks().Edit;
+			System.Func<CircuitEditRequest, string> edit = request => CircuitHost.Hooks().Edit( request );
 			check.Equal( "circuit.refuse.not_yours", edit( body ), scenario + " edit without caller is refused" );
 			check.True( applyCalls == 0 && proofCalls == expectedProofs && laterProofCalls == 0,
 				scenario + " unauthorized edit runs neither matcher nor settings callback" );

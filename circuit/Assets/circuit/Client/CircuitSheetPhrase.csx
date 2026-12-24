@@ -92,19 +92,22 @@ public static class CircuitSheetPhrase
             case "#circuit.component.vector_thruster": label.Text = "Vector Thruster"; return;
             case "#circuit.component.voice_speaker": label.Text = "Voice Speaker"; return;
             case "#circuit.component.weight": label.Text = "Adjustable Weight"; return;
+            case "#circuit.component.wheel": label.Text = "Wheel"; return;
             case "#circuit.discover.connected": label.Text = "Connected ports"; return;
             case "#circuit.discover.fade": label.Text = "Door → Fading Door"; return;
             case "#circuit.discover.movement": label.Text = "Movement"; return;
             case "#circuit.discover.position": label.Text = "Position"; return;
             case "#circuit.discover.rotation": label.Text = "Rotation"; return;
             case "#circuit.door.hardware": label.Text = "Hardware"; return;
+            case "#circuit.door.handle": label.Text = "Door handle"; return;
             case "#circuit.door.install": label.Text = "Install hardware"; return;
             case "#circuit.door.key": label.Text = "Key lock"; return;
             case "#circuit.door.keypad": label.Text = "Keypad"; return;
             case "#circuit.door.smart": label.Text = "Smart lock"; return;
-            case "#circuit.door.snap_hint": label.Text = "Aim at a bare door to fit the handle and lock automatically."; return;
+            case "#circuit.door.snap_hint": label.Text = "Aim at a bare door to fit a handle. A lock arms itself when fitted."; return;
             case "#circuit.door.tip_edit_fading": label.Text = "Change the settings on a placed Fading Door without replacing its prop."; return;
             case "#circuit.door.tip_fading": label.Text = "Make an owned prop or blockout passable while its circuit opens it."; return;
+            case "#circuit.door.tip_handle": label.Text = "Fit a plain handle. It opens and closes the door and has no lock."; return;
             case "#circuit.door.tip_key": label.Text = "Fit a mechanical lock. Use Keys to lock or unlock the handle."; return;
             case "#circuit.door.tip_keypad": label.Text = "Fit a PIN keypad. An accepted PIN unlocks the door briefly. Use the handle to open it."; return;
             case "#circuit.door.tip_smart": label.Text = "Fit a smart reader. The owner can unlock briefly at the reader, then open with the handle."; return;
@@ -144,6 +147,8 @@ public static class CircuitSheetPhrase
             case "#circuit.filter.unselected": label.Text = "No selected players match."; return;
             case "#circuit.gate.player_filter": label.Text = "Player Filter"; return;
             case "#circuit.gate.voice_command": label.Text = "Voice Command"; return;
+            case "#circuit.help.full_guide": label.Text = "Full guide"; return;
+            case "#circuit.help.hint": label.Text = "Guide"; return;
             case "#circuit.hint.bend": label.Text = "Add routing point"; return;
             case "#circuit.hint.edit": label.Text = "Edit placed device"; return;
             case "#circuit.hint.forget_input": label.Text = "Remove unused input"; return;
@@ -211,12 +216,15 @@ public static class CircuitSheetPhrase
             case "#circuit.setting.activation": label.Text = "Activation"; return;
             case "#circuit.setting.advanced": label.Text = "Advanced"; return;
             case "#circuit.setting.advanced_hint": label.Text = "Show extra settings, edit a placed device or reset the draft."; return;
+            case "#circuit.setting.brake_torque": label.Text = "Brake torque"; return;
             case "#circuit.setting.cast_light": label.Text = "Cast Light"; return;
             case "#circuit.setting.choose": label.Text = "Choose an option"; return;
             case "#circuit.setting.commands": label.Text = "Voice commands"; return;
             case "#circuit.setting.edit_hint": label.Text = "Aim at a placed device and apply this draft. Review any connections that would be removed."; return;
             case "#circuit.setting.follow": label.Text = "Follow aim"; return;
+            case "#circuit.setting.grip": label.Text = "Grip"; return;
             case "#circuit.setting.loop": label.Text = "Loop"; return;
+            case "#circuit.setting.max_steer": label.Text = "Steering angle"; return;
             case "#circuit.setting.maximum": label.Text = "Maximum"; return;
             case "#circuit.setting.minimum": label.Text = "Minimum"; return;
             case "#circuit.setting.model_style": label.Text = "Model"; return;
@@ -225,14 +233,21 @@ public static class CircuitSheetPhrase
             case "#circuit.setting.pickup_limit": label.Text = "Pickup limit"; return;
             case "#circuit.setting.port_names": label.Text = "Show port names"; return;
             case "#circuit.setting.reset_hint": label.Text = "Restore the placement defaults for this part. Existing devices stay unchanged."; return;
+            case "#circuit.setting.reversed": label.Text = "Reversed"; return;
             case "#circuit.setting.snap_route": label.Text = "Snap bends to 90°"; return;
             case "#circuit.setting.sound_file": label.Text = "Sound"; return;
             case "#circuit.setting.speed": label.Text = "Speed (degrees/s)"; return;
+            case "#circuit.setting.stiffness": label.Text = "Suspension stiffness"; return;
+            case "#circuit.setting.suspension": label.Text = "Suspension travel"; return;
+            case "#circuit.setting.tag_color": label.Text = "Label tag colour"; return;
             case "#circuit.setting.through_walls": label.Text = "Through walls (server permission required)"; return;
             case "#circuit.setting.tip_model": label.Text = "Choose the housing for the part you place."; return;
             case "#circuit.setting.tip_sound": label.Text = "Choose the preset the Speaker plays when its Play input turns on."; return;
             case "#circuit.setting.tip_sound_preview": label.Text = "Play this preset locally for up to three seconds. Click again to stop."; return;
+            case "#circuit.setting.top_speed": label.Text = "Top speed"; return;
             case "#circuit.setting.torque": label.Text = "Torque limit"; return;
+            case "#circuit.setting.wheel_torque": label.Text = "Torque limit (0 = automatic)"; return;
+            case "#circuit.setting.trace_only": label.Text = "Trace straight ahead only"; return;
             case "#circuit.setting.tv_scale": label.Text = "Screen size (×)"; return;
             case "#circuit.setting.units": label.Text = "Units"; return;
             case "#circuit.setting.visible_cable": label.Text = "Show cable during play"; return;
@@ -295,7 +310,7 @@ public static class CircuitSheetPhrase
             case "#circuit.tip.volume": label.Text = "Adjust playback loudness without changing the selected sound."; return;
             case "#circuit.tip.weld": label.Text = "Hold a connected plug in place with a weld."; return;
             case "#circuit.tip.width": label.Text = "Set the width of the pixel display without changing its resolution."; return;
-            case "#circuit.tool.door.description": label.Text = "Fit a handle and lock to a bare door, or choose Fading Door for a prop or Build Tool blockout you own."; return;
+            case "#circuit.tool.door.description": label.Text = "Fit a handle, plain or with a lock, to a bare door, or choose Fading Door for a prop or Build Tool blockout you own."; return;
             case "#circuit.tool.door.name": label.Text = "Door"; return;
             case "#circuit.tool.spawn.description": label.Text = "Choose a component, adjust its settings, then left-click a surface to place it."; return;
             case "#circuit.tool.wire.description": label.Text = "Connect ports, edit wires and watch live values."; return;
@@ -304,7 +319,7 @@ public static class CircuitSheetPhrase
             case "#circuit.voice.deny": label.Text = "Decline"; return;
             case "#circuit.voice.listen": label.Text = "Use your microphone for one of these commands? Only the matched number goes to the host and wires."; return;
             case "#circuit.voice.listening": label.Text = "LISTENING"; return;
-            case "#circuit.voice.pending": label.Text = "Waiting for Sandbox voice API support"; return;
+            case "#circuit.voice.pending": label.Text = "Voice is not available on this server"; return;
             case "#circuit.voice.play": label.Text = "Play your clip at this speaker? Only you will hear it."; return;
             case "#circuit.voice.playing": label.Text = "PLAYING"; return;
             case "#circuit.voice.record": label.Text = "Record up to 5 seconds of push-to-talk? Other players may hear you live. The host keeps the clip in memory for up to 60 seconds. Only you can replay it."; return;
@@ -329,6 +344,7 @@ public static class CircuitSheetPhrase
             case "#circuit.wire.configure_busy": label.Text = "Finish or cancel the current wire or batch before configuring a device."; return;
             case "#circuit.wire.configure_device": label.Text = "Configure device"; return;
             case "#circuit.wire.configure_help": label.Text = "Open settings for the displayed device or pick one of your nearby devices. You can also press Reload while aiming with Wire idle."; return;
+            case "#circuit.wire.copy_hint": label.Text = "Press Ctrl+C to copy"; return;
             case "#circuit.wire.disconnect": label.Text = "Disconnect"; return;
             case "#circuit.wire.in": label.Text = "IN"; return;
             case "#circuit.wire.label": label.Text = "Device label"; return;
@@ -356,7 +372,7 @@ public static class CircuitSheetPhrase
             case "#circuit.wire.updated": label.Text = "Changes applied"; return;
             case "#circuit.wire.updating": label.Text = "Applying changes…"; return;
             case "#circuit.wire.uuid": label.Text = "UUID"; return;
-            case "#circuit.wire.uuid_help": label.Text = "Copy this device’s permanent ID. Renaming the device does not change it."; return;
+            case "#circuit.wire.uuid_help": label.Text = "Select this device’s permanent ID, ready to copy. Renaming the device does not change it."; return;
             default: label.Text = key; return;
         }
     }

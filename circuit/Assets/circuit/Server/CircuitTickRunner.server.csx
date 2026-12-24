@@ -5,7 +5,7 @@
 /// <summary>
 /// Runs <see cref="CircuitSystem.TickIfDue"/> once per fixed update from one hidden, unsaved,
 /// unnetworked object, instead of every Circuit component asking each fixed update. Also hears
-/// chat once for every chip (<see cref="CircuitSystemState.Chat"/>), so a chat line costs one
+/// chat once for every chip (<see cref="CircuitSystemState.Chips"/>), so a chat line costs one
 /// call per listening chip rather than one per chip, and hears Sandbox's undos once for every
 /// wire-undo token in the scene (<see cref="CircuitWireUndo"/>), so an undo costs one lookup per
 /// removed object instead of work inside each token. Created on demand by <see cref="Ensure"/>.
@@ -30,11 +30,20 @@ public sealed class CircuitTickRunner : Component, IChatEvent, Global.IUndoEvent
 	}
 
 	public readonly CircuitFixedPressure Pressure = new();
+	double publishReachAt;
+	double publishDoorsAt;
 
 	protected override void OnEnabled()
 	{
 		base.OnEnabled();
 		Pressure.Attach( Scene );
+	}
+
+	protected override void OnStart()
+	{
+		base.OnStart();
+		// Before the first tick, so chips compile with the Extender's functions.
+		CircuitExtenderLoader.Load();
 	}
 
 	protected override void OnDisabled()
@@ -48,6 +57,14 @@ public sealed class CircuitTickRunner : Component, IChatEvent, Global.IUndoEvent
 	{
 		if ( !Networking.IsHost ) return;
 
+		// A script reload, as when an Extender part loads, leaves the door services published before it behind.
+		if ( Time.NowDouble >= publishDoorsAt )
+		{
+			publishDoorsAt = Time.NowDouble + 1;
+			new CircuitDoorKeys().Publish();
+			new CircuitDoorService().Publish();
+		}
+
 		// The meter times Circuit's whole step and spots catch-up steps (the engine running a second
 		// step in the same frame), on which the removal lane skips work.
 		var catchUp = CircuitTickMeter.BeginTick( Time.Delta * 1000 );
@@ -56,6 +73,11 @@ public sealed class CircuitTickRunner : Component, IChatEvent, Global.IUndoEvent
 		{
 			CircuitVoiceHost.Current().Sweep();
 			CircuitSystem.TickIfDue( defer, Pressure );
+			if ( !defer && Time.NowDouble >= publishReachAt )
+			{
+				publishReachAt = Time.NowDouble + 0.25;
+				CircuitRangeSync.Publish();
+			}
 		}
 		finally
 		{
@@ -70,8 +92,8 @@ public sealed class CircuitTickRunner : Component, IChatEvent, Global.IUndoEvent
 	{
 		if ( !Networking.IsHost || e is null ) return;
 
-		var chat = CircuitSystem.State().Chat;
-		if ( chat is not null && chat( e.Sender, e.Message ) ) e.Suppress = true;
+		var chips = CircuitSystem.State().Chips;
+		if ( chips is not null && chips.ChatAll( e.Sender, e.Message ) ) e.Suppress = true;
 	}
 
 	/// <summary>

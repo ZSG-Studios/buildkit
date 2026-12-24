@@ -1,7 +1,7 @@
 using Sandbox.UI;
 
 [Title( "#circuit.tab.title" ), Icon( "cable" ), Order( -90 )]
-public sealed class CircuitTab : Panel, IUtilityTab
+public sealed class CircuitTab : CircuitClickPanel, IUtilityTab
 {
 	readonly Panel rail;
 	readonly Panel list;
@@ -74,12 +74,6 @@ public sealed class CircuitTab : Panel, IUtilityTab
 						.ct-names { min-width: 0; flex-basis: 0; gap: 3px; }
 						.ct-name, .ct-match { width: 100%; white-space: normal; flex-shrink: 0; }
 						.ct-match { color: $color-accent; }
-						&.voice-pending, &.voice-pending:hover {
-							cursor: default;
-							background-color: transparent;
-							opacity: 0.55;
-							.ct-icon, .ct-name { color: $ui-text-label; }
-						}
 						&.selected {
 							@include ui-selected( $ui-catalog-selected-bg );
 							.ct-name, .ct-icon, .ct-match { color: $ui-selected-text; }
@@ -165,7 +159,7 @@ public sealed class CircuitTab : Panel, IUtilityTab
 	void SetSelected( string key, bool active )
 	{
 		if ( key is not null && rows.TryGetValue( CircuitMenu.Family( key ), out var row ) )
-			row.SetClass( "selected", active && !row.HasClass( "voice-pending" ) );
+			row.SetClass( "selected", active );
 	}
 
 	void AddEntries( bool gates, string search )
@@ -217,7 +211,6 @@ public sealed class CircuitTab : Panel, IUtilityTab
 		names.Style.FlexGrow = 1;
 		CircuitCatalogSheet.Caption( names.AddChild<Label>( "ct-name" ), title );
 		if ( hint is not null ) CircuitSheetPhrase.Set( names.AddChild<Label>( "ct-match" ), hint );
-		if ( CircuitCatalogSheet.MarkPending( row, entry ) ) return;
 		row.Tooltip = id switch
 		{
 			"circuit_wire" => CircuitSheetPhrase.Resolve( "#circuit.tool.wire.description" ),
@@ -225,11 +218,12 @@ public sealed class CircuitTab : Panel, IUtilityTab
 			"circuit_door" when entry != "control.fading_door" => CircuitSheetPhrase.Resolve( "#circuit.door.snap_hint" ),
 			_ => CircuitSheetPhrase.Resolve( "#circuit.tab.choose" )
 		};
-		row.AddEventListener( "onclick", e =>
-		{
-			e.StopPropagation();
-			if ( revision == CircuitExtensions.Revision() ) Equip( id, entry );
-		} );
+		On( row, new CircuitClick { Act = "equip", Stop = true, Index = revision, Name = id, Value = entry } );
+	}
+
+	protected override void Run( CircuitClick click )
+	{
+		if ( click.Act == "equip" && click.Index == CircuitExtensions.Revision() ) Equip( click.Name, click.Value );
 	}
 
 	void Equip( string id, string entry )
@@ -328,6 +322,7 @@ public sealed class CircuitTab : Panel, IUtilityTab
 		if ( place is not null && place.Chosen is not null && CircuitMenu.Visible( CircuitMenu.Family( place.Entry ) ) )
 		{
 			CircuitCatalogSheet.Caption( heading, CircuitCatalog.Find( CircuitMenu.Family( place.Entry ) ).Title );
+			CircuitHelpPanel.AddButton( body, place );
 			body.AddChild( new CircuitCatalogSheet( place, true ) );
 		}
 		else if ( title is not null && mode is ICustomSettingsSheet sheet )

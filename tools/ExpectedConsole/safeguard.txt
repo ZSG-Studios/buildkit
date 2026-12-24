@@ -1,0 +1,2 @@
+# SafeguardExtensionTests installs a permission hook that throws, to see that Can refuses.
+^\[Generic\] Warn: Safeguard: a permission check failed, so it refused\.$

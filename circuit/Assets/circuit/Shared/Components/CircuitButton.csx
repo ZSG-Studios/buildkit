@@ -26,7 +26,7 @@ public sealed class CircuitButton : CircuitComponent, Component.IPressable
 			toggle = value;
 			// IsOn can deserialize before Toggle. Only a subsequent host edit resets a latch.
 			if ( !Networking.IsHost || !initialized ) return;
-			if ( holders.Count > 0 ) CircuitHost.Hooks().Thinking?.Invoke( this, false );
+			if ( holders.Count > 0 ) CircuitHost.Hooks().Thinking( this, false );
 			holders.Clear();
 			IsOn = false;
 			Refresh();
@@ -135,7 +135,7 @@ public sealed class CircuitButton : CircuitComponent, Component.IPressable
 			if ( !Toggle ) IsOn = false;
 		}
 		base.OnEnabled();
-		if ( Networking.IsHost ) CircuitHost.Hooks().Thinking?.Invoke( this, false );
+		if ( Networking.IsHost ) CircuitHost.Hooks().Thinking( this, false );
 	}
 
 	protected override void OnDisabled()
@@ -147,6 +147,8 @@ public sealed class CircuitButton : CircuitComponent, Component.IPressable
 	}
 
 	public bool CanPress( IPressable.Event e ) => true;
+
+	public IPressable.Tooltip? GetTooltip( IPressable.Event e ) => CircuitInteract.Button( this );
 
 	public bool Press( IPressable.Event e )
 	{
@@ -174,12 +176,12 @@ public sealed class CircuitButton : CircuitComponent, Component.IPressable
 			return;
 		}
 		var press = CircuitHost.Hooks().Press;
-		if ( press is null || !press( this, caller ) ) return;
+		if ( CircuitHost.Hooks().Host is null || !press( this, caller ) ) return;
 		if ( !Toggle )
 		{
 			if ( holders.Contains( caller.Id ) ) return;
 			holders.Add( caller.Id );
-			CircuitHost.Hooks().Thinking?.Invoke( this, true );
+			CircuitHost.Hooks().Thinking( this, true );
 		}
 		var before = IsOn;
 		Push( true );
@@ -202,7 +204,7 @@ public sealed class CircuitButton : CircuitComponent, Component.IPressable
 
 	void EndHold()
 	{
-		CircuitHost.Hooks().Thinking?.Invoke( this, false );
+		CircuitHost.Hooks().Thinking( this, false );
 		if ( !Toggle && IsOn ) Push( false );
 	}
 }

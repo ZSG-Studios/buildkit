@@ -4,7 +4,7 @@ public static class CircuitConnectorPairTests
 	public static string Run()
 	{
 		var caller = Connection.Local;
-		if ( !Networking.IsHost || caller is null || CircuitHost.Hooks().Edit is null )
+		if ( !Networking.IsHost || caller is null || CircuitHost.Hooks().Host is null )
 			return "local host edit hook required";
 		var check = new CircuitCheck();
 		var rig = new CircuitTestRig();

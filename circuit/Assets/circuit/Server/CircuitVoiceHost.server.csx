@@ -1,7 +1,5 @@
-var voiceHost = CircuitVoiceHost.Current();
-CircuitVoice.Hooks().Request = voiceHost.Request;
-CircuitVoice.Hooks().Forget = voiceHost.Forget;
-CircuitVoiceTransport.Hooks().Submit = voiceHost.Submit;
+CircuitVoice.Hooks().Host = new CircuitVoiceServer();
+CircuitVoiceTransport.Hooks().Host = new CircuitVoiceServerLink();
 
 /// <summary>Single-use owner receipts. Only the requesting owner may hear the clip.</summary>
 public sealed class CircuitVoiceHost
@@ -75,7 +73,7 @@ public sealed class CircuitVoiceHost
 
 	public void Request( CircuitComponent device, string op )
 	{
-		if ( CircuitVoice.Pending || !Networking.IsHost || checking || !device.IsValid() || !device.Active ) return;
+		if ( !CircuitVoice.Available() || !Networking.IsHost || checking || !device.IsValid() || !device.Active ) return;
 		var caller = device.Owner;
 		if ( caller is null || caller.Id == Guid.Empty || Connection.Find( caller.Id ) != caller ) return;
 		var mic = device is CircuitVoiceSpeaker speaker ? speaker.Source : device as CircuitMicrophone;
@@ -121,7 +119,7 @@ public sealed class CircuitVoiceHost
 
 	public void Submit( Connection caller, CircuitVoiceMessage m )
 	{
-		if ( CircuitVoice.Pending || !Networking.IsHost || checking || caller is null || m is null || m.Ticket == Guid.Empty ||
+		if ( !CircuitVoice.Available() || !Networking.IsHost || checking || caller is null || m is null || m.Ticket == Guid.Empty ||
 			!sessions.TryGetValue( caller.Id, out var s ) || caller != s.Caller ) return;
 		if ( m.Ticket == s.ClipTicket && (m.Op == "Revoke" || m.Op == "Clear") ) { End( s, true ); return; }
 		if ( s.Ticket != m.Ticket ) return;
@@ -175,7 +173,7 @@ public sealed class CircuitVoiceHost
 	public void Sweep()
 	{
 		if ( sessions.Count == 0 || checking ) return;
-		if ( CircuitVoice.Pending ) { Reset(); return; }
+		if ( !CircuitVoice.Available() ) { Reset(); return; }
 		if ( RealTime.Now < sweepAt ) return;
 		var now = RealTime.Now;
 		sweepAt = now + 0.05;
@@ -204,4 +202,15 @@ public sealed class CircuitVoiceHost
 			}
 		}
 	}
+}
+
+public sealed class CircuitVoiceServer : CircuitVoiceApi
+{
+	public override void Request( CircuitComponent device, string op ) => CircuitVoiceHost.Current().Request( device, op );
+	public override void Forget( CircuitComponent device ) => CircuitVoiceHost.Current().Forget( device );
+}
+
+public sealed class CircuitVoiceServerLink : CircuitVoiceHostLink
+{
+	public override void Submit( Connection caller, CircuitVoiceMessage m ) => CircuitVoiceHost.Current().Submit( caller, m );
 }

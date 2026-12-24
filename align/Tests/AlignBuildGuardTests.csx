@@ -4,6 +4,8 @@ public static class AlignBuildGuardTests
 	{
 		var check = new AlignCheck();
 		var saved = AlignBuildGuard.Current();
+		var rule = AlignBuildGuard.Rule();
+		AlignBuildGuard.Use( null );
 		var scene = new AlignTestScene();
 		try
 		{
@@ -32,6 +34,7 @@ public static class AlignBuildGuardTests
 		finally
 		{
 			AlignBuildGuard.Install( saved );
+			AlignBuildGuard.Use( rule );
 			scene.Clean();
 		}
 		return check.Result();

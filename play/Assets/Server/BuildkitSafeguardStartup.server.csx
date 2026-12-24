@@ -4,7 +4,13 @@ public sealed class BuildkitSafeguardStartup : GameObjectSystem
 	SafeguardHost host;
 	bool retired;
 
-	public BuildkitSafeguardStartup( Scene scene ) : base( scene ) { }
+	// The guards and the Access bridge hold delegates, which a script reload kills for good. Install them again for every new scene.
+	public BuildkitSafeguardStartup( Scene scene ) : base( scene )
+	{
+		if ( scene.IsEditor ) return;
+		BuildkitSafeguardBridge.Install();
+		BuildkitAccessBridge.Install();
+	}
 
 	public SafeguardHost Current()
 	{

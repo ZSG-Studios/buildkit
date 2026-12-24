@@ -110,7 +110,7 @@ public sealed class CircuitIndicator : CircuitComponent
 	void Offer( float level )
 	{
 		pending = level == Level ? -1 : level;
-		if ( !Send( Time.NowDouble ) && pending >= 0 ) CircuitHost.Hooks().Thinking?.Invoke( this, true );
+		if ( !Send( Time.NowDouble ) && pending >= 0 ) CircuitHost.Hooks().Thinking( this, true );
 	}
 
 	/// <summary>
@@ -121,7 +121,7 @@ public sealed class CircuitIndicator : CircuitComponent
 	{
 		if ( pending < 0 || !Networking.IsHost ) return false;
 		if ( !sends.Take( now, CircuitHost.Limits().IndicatorUpdatesPerSecond ) ) return false;
-		if ( !(CircuitHost.Hooks().Display?.Invoke( this, 4 ) ?? true) ) return false;
+		if ( !CircuitHost.Hooks().Display( this, 4 ) ) return false;
 
 		Level = pending;
 		pending = -1;
@@ -133,7 +133,7 @@ public sealed class CircuitIndicator : CircuitComponent
 	protected override void Think( float delta )
 	{
 		Send( Time.NowDouble );
-		if ( pending < 0 ) CircuitHost.Hooks().Thinking?.Invoke( this, false );
+		if ( pending < 0 ) CircuitHost.Hooks().Thinking( this, false );
 	}
 
 	protected override void OnUpdate() => Show();

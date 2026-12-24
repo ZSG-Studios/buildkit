@@ -1,32 +1,30 @@
 var doorAccess = new CircuitDoorAccessServer();
-CircuitDoorAccess.Hooks().Submit = doorAccess.Submit;
-CircuitDoorAccess.Hooks().Tick = doorAccess.Tick;
-CircuitDoorAccess.Hooks().Forget = doorAccess.Forget;
+CircuitDoorAccess.Hooks().Host = doorAccess;
 
 /// <summary>Only the host keeps a PIN. The door API still authorizes every action.</summary>
-public sealed class CircuitDoorAccessServer
+public sealed class CircuitDoorAccessServer : CircuitDoorAccessApi
 {
 	readonly Dictionary<Component, CircuitKeypadSession> sessions = new();
 
-	public void Forget( Component device ) => sessions.Remove( device );
+	public override void Forget( Component device ) => sessions.Remove( device );
 
 	bool Current( CircuitDoorDevice door, CircuitKeypadSession session )
 		=> sessions.TryGetValue( door, out var current ) && current == session;
 
-	public void Tick( CircuitDoorDevice door )
+	public override void Tick( CircuitDoorDevice door )
 	{
 		if ( !Networking.IsHost || !door.IsValid() || !door.Active || !door.RelockPending ||
 			door.GameObject.IsDestroyed || door.CatalogId != "control.door" ) return;
 		CircuitDoorAdapterHost.State().Relock( door );
 	}
 
-	public void Submit( CircuitDoorPress request )
+	public override void Submit( CircuitDoorPress request )
 	{
 		if ( !Networking.IsHost || request?.Device is not CircuitDoorDevice door || !door.IsValid() ||
 			!door.Active || door.CatalogId != "control.door" || door.GameObject.IsDestroyed ) return;
 		var caller = request.Caller;
 		var press = CircuitHost.Hooks().Press;
-		if ( caller is null || caller.Id == Guid.Empty || press is null || !press( door, caller ) ) return;
+		if ( caller is null || caller.Id == Guid.Empty || CircuitHost.Hooks().Host is null || !press( door, caller ) ) return;
 		var pawn = CircuitChipSystem.PlayerObject( caller );
 		if ( !pawn.IsValid() || (request.Key < -1 && request.Key != -3) || door.Aim( pawn.GetComponent<Player>() ) != request.Key ) return;
 		var root = door.GameObject;

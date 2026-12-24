@@ -10,7 +10,7 @@ public static class CircuitEditClearanceTests
 		var rig = new CircuitTestRig();
 		var caller = Connection.Local;
 		var edit = CircuitHost.Hooks().Edit;
-		if ( !Networking.IsHost || caller is null || edit is null ) return "The local host edit hook is required";
+		if ( !Networking.IsHost || caller is null || CircuitHost.Hooks().Host is null ) return "The local host edit hook is required";
 
 		// Six host calls in one rate window: three previews and three confirmations.
 		var rate = CircuitPolicy.Current().SpawnsPerSecond;

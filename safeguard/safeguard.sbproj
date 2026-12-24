@@ -16,7 +16,7 @@
     "EnableMcpCommunication": true
   },
   "Metadata": {
-    "ParentPackage": "facepunch.sandbox",
+    "ParentPackage": "zsg.sandbox_extender",
     "WorkshopId": 3860503892
   }
 }

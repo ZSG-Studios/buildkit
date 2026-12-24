@@ -12,7 +12,7 @@ public static class CircuitNativeDoorTests
 		var map = Game.ActiveScene.GetAllComponents<MapInstance>().FirstOrDefault( x => x.Active && x.IsLoaded );
 		if ( !map.IsValid() ) return "requires loaded MapInstance";
 		var apply = CircuitDoorInstall.Hooks().Apply;
-		if ( apply is null ) return "requires host installation hook";
+		if ( CircuitDoorInstall.Hooks().Host is null ) return "requires host installation hook";
 		var a = Player.FindForConnection( host ).EyeTransform.Position;
 		var b = Player.FindForConnection( guest ).EyeTransform.Position;
 		var center = (a + b) * 0.5f + Vector3.Up * 160f;
@@ -150,6 +150,37 @@ public static class CircuitNativeDoorTests
 	}
 
 	// Exercise the map loader hierarchy using disposable children of a real loaded map.
+
+	// Run in a fresh solo Sandbox session loading the Flatgrass map scene directly,
+	// without the editor MapInstance wrapper. Only the temporary negative control is changed.
+	public static string RunDirectMap()
+	{
+		var scene = Game.ActiveScene;
+		var caller = Connection.Local;
+		if ( !Networking.IsHost || caller is null || Connection.All.Count() != 1 ||
+			scene.Source is not SceneFile file || file.ResourcePath != "maps/flatgrass/flatgrass.scene" ||
+			scene.GetAllComponents<MapInstance>().Any() ) return "requires direct solo Flatgrass";
+		var doors = scene.GetAllComponents<Sandbox.Mapping.Door>().ToArray();
+		if ( doors.Length != 2 ) return "expected two active Flatgrass doors";
+		var check = new CircuitCheck();
+		foreach ( var door in doors )
+		{
+			var leaf = door.GameObject;
+			check.True( CircuitNativeDoor.LocalMap( leaf, caller ) && CircuitDoorApi.CanInstall( leaf ) &&
+				CircuitDoorApi.Allowed( leaf, caller, "install" ), "direct scene door " + leaf.Name );
+			check.True( !CircuitNativeDoor.LocalMap( leaf.Parent, caller ), "no group authority" );
+			var copy = new GameObject( leaf.Parent, true, leaf.Name );
+			try
+			{
+				copy.AddComponent<Sandbox.Mapping.Door>().IsUsable = true;
+				check.True( CircuitNativeDoor.Supported( copy ) && !CircuitNativeDoor.LocalMap( copy, caller ) &&
+					!CircuitDoorApi.CanInstall( copy ), "same-name runtime sibling is not a map door" );
+			}
+			finally { copy.DestroyImmediate(); }
+		}
+		return check.Result();
+	}
+
 	public static string RunMap()
 	{
 		var caller = Connection.Local;
@@ -279,7 +310,7 @@ public static class CircuitNativeDoorTests
 				if ( CircuitNativeDoor.Partner( a ) != b || CircuitNativeDoor.Partner( b ) != a )
 					return "reciprocal link does not resolve both ways";
 				var apply = CircuitDoorInstall.Hooks().Apply;
-				if ( apply is null ) return "missing door install hook";
+				if ( CircuitDoorInstall.Hooks().Host is null ) return "missing door install hook";
 				right.IsLocked = true;
 				var prelocked = apply( new CircuitDoorRequest { Target = a, Caller = owner, Hardware = "keypad" } );
 				CircuitNativeDoorTests.KeepMarker( markers, prelocked );
@@ -479,6 +510,10 @@ public static class CircuitNativeDoorTests
 			var other = sibling.AddComponent<Sandbox.Mapping.Door>();
 			var adapter = CircuitNativeDoor.Adapter();
 			check.Equal( leaf, CircuitNativeDoor.Resolve( hit ), "collider resolves to exact leaf" );
+			check.Equal( leaf, CircuitDoorTool.DoorHit( map, hit ), "shared physics body resolves the hit door" );
+			check.Equal( sibling, CircuitDoorTool.DoorHit( map, sibling ), "second collider selects its own leaf" );
+			check.Equal( sibling, CircuitDoorTool.DoorHit( sibling, hit ), "never replace another door" );
+			check.Equal( map, CircuitDoorTool.DoorHit( map, map ), "scenery cannot select a door" );
 			check.Equal( sibling, CircuitNativeDoor.Resolve( sibling ), "independent sibling" );
 			check.Equal( null, CircuitNativeDoor.Resolve( map ), "map cannot stand in for a leaf" );
 			check.True( CircuitNativeDoor.Supported( leaf ), "structurally eligible for a game claim" );

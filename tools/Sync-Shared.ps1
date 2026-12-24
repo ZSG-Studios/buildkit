@@ -30,6 +30,8 @@ $addons = @(
 	@{ Folder = 'stack';     Prefix = 'Stack';     Addon = 'Stack';     Skip = @() }
 	# Align removes nothing in bulk and serves one request at a time, so it has no removal queue or owner ring.
 	@{ Folder = 'align';     Prefix = 'Align';     Addon = 'Align';     Skip = @( 'Removal.server.csx.tmpl', 'RemovalQueue.server.csx.tmpl', 'OwnerRing.server.csx.tmpl', 'RemovalTests.csx.tmpl', 'OwnerRingTests.csx.tmpl' ) }
+	@{ Folder = 'sign';   Prefix = 'Sign';   Addon = 'Sign';   Skip = @() }
+	@{ Folder = 'surface';    Prefix = 'Surface';    Addon = 'Surface';    Skip = @() }
 	@{ Folder = 'access'; Prefix = 'Access'; Addon = 'Access'; ItemsOnly = $true; Skip = @() }
 	@{ Folder = 'safeguard'; Prefix = 'Safeguard'; Addon = 'Safeguard'; TestsOnly = $true; Skip = @() }
 	# Not an addon: cross-addon tests, which get the test helpers only.

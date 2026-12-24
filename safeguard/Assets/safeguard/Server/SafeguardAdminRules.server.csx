@@ -31,6 +31,8 @@ internal static class SafeguardAdminRules
 		if ( key == "LagFrameMs" && value >= 0 && value <= 10000 ) { r.LagFrameMs = value; return true; }
 		if ( key == "LagFrames" && value >= 1 && value <= 600 ) { r.LagFrames = value; return true; }
 		if ( key == "LagAction" && value >= 0 && value <= 1 ) { r.LagAction = (SafeguardLagAction)value; return true; }
+		if ( key == "CollisionSpam" && value >= 0 && value <= 1 ) { r.CollisionSpam = value == 1; return true; }
+		if ( key == "CollisionSpamPerSecond" && value >= 0 && value <= 100000 ) { r.CollisionSpamPerSecond = value; return true; }
 		if ( key == "Pickups" && value >= 0 && value <= 1 ) { r.Pickups = value == 1; return true; }
 		if ( key == "PickupLifetime" && value >= 0 && value <= 86400 ) { r.PickupLifetime = value; return true; }
 		if ( key == "PickupMergeRadius" && value >= 0 && value <= 2000 ) { r.PickupMergeRadius = value; return true; }
@@ -69,6 +71,8 @@ internal static class SafeguardAdminRules
 		lines.Add( "LagFrameMs=" + r.LagFrameMs );
 		lines.Add( "LagFrames=" + r.LagFrames );
 		lines.Add( "LagAction=" + (int)r.LagAction );
+		lines.Add( "CollisionSpam=" + (r.CollisionSpam ? 1 : 0) );
+		lines.Add( "CollisionSpamPerSecond=" + r.CollisionSpamPerSecond );
 		lines.Add( "Pickups=" + (r.Pickups ? 1 : 0) );
 		lines.Add( "PickupLifetime=" + r.PickupLifetime );
 		lines.Add( "PickupMergeRadius=" + r.PickupMergeRadius );

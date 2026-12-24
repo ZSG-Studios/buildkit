@@ -15,7 +15,7 @@ public sealed class CircuitChipHandler
 	/// <summary>
 	/// The compiled body.
 	/// </summary>
-	public System.Func<CircuitChipFrame, int> Body { get; set; }
+	[SkipHotload] public System.Func<CircuitChipFrame, int> Body { get; set; }
 
 	/// <summary>
 	/// How many local slots a run needs.

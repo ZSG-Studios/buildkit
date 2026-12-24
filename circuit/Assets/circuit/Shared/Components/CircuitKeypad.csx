@@ -21,6 +21,13 @@ public sealed class CircuitKeypad : CircuitComponent, Component.IPressable
 	}
 
 	public bool CanPress( IPressable.Event e ) => true;
+
+	public IPressable.Tooltip? GetTooltip( IPressable.Event e )
+	{
+		var owner = GameObject.Root.GetComponent<Ownable>()?.Owner;
+		return CircuitInteract.Keypad( HoverKey, owner is not null && owner == Connection.Local );
+	}
+
 	public bool Press( IPressable.Event e )
 	{
 		var player = Player.FindLocalPlayer();
@@ -92,8 +99,8 @@ public sealed class CircuitKeypad : CircuitComponent, Component.IPressable
 			idleKeys.NetworkMode = NetworkMode.Never;
 			idleKeys.AddComponent<ModelRenderer>().Model = model;
 		}
-		// key_idle uses the housing pivot. Position it before revealing it, including after a move.
-		idleKeys.WorldTransform = WorldTransform;
+		// key_idle is centred on the housing pivot. Lower it below the name tag before revealing it, including after a move.
+		idleKeys.WorldTransform = new Transform( WorldTransform.PointToWorld( Vector3.Down * CircuitKeypadLayout.Drop ), WorldRotation, WorldScale );
 		if ( !idleKeys.Enabled ) idleKeys.Enabled = true;
 	}
 
@@ -110,7 +117,7 @@ public sealed class CircuitKeypad : CircuitComponent, Component.IPressable
 	[Rpc.Host]
 	public void Submit( int action, int entry )
 	{
-		CircuitKeypadHost.Hooks().Submit?.Invoke( new CircuitKeypadRequest { Pad = this, Caller = Rpc.Caller, FromWorld = true, Action = action, Entry = entry } );
+		CircuitKeypadHost.Hooks().Submit( new CircuitKeypadRequest { Pad = this, Caller = Rpc.Caller, FromWorld = true, Action = action, Entry = entry } );
 	}
 
 	// Only called by the host adapter. Idle keypads stay out of the thinker ring.
@@ -121,7 +128,7 @@ public sealed class CircuitKeypad : CircuitComponent, Component.IPressable
 		pulseOwner = owner;
 		Set( "Grant", result == 1 );
 		Set( "Deny", result == -1 );
-		CircuitHost.Hooks().Thinking?.Invoke( this, remaining > 0 );
+		CircuitHost.Hooks().Thinking( this, remaining > 0 );
 	}
 
 	protected override void Think( float delta )
@@ -147,7 +154,7 @@ public sealed class CircuitKeypad : CircuitComponent, Component.IPressable
 		idleKeys = null;
 		if ( Networking.IsHost )
 		{
-			CircuitKeypadHost.Hooks().Forget?.Invoke( this );
+			CircuitKeypadHost.Hooks().Forget( this );
 			Pulse( 0, Guid.Empty );
 		}
 		base.OnDisabled();

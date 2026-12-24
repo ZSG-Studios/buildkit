@@ -159,6 +159,8 @@ def lever(depth):
     cap(0,0,depth+.24,1.085,.09,14)
     cap(0,0,depth+.31,.89,.13,13)
     cap(0,0,depth+.41,.73,2.64-depth,4)
+
+def grip():
     box(-1.95,0,2.49,5.36,1.26,.82,4,.24)
     box(-2.98,0,2.43,3.64,1.36,.96,6,.21)
     box(-1.29,0,2.421,.16,1.375,.975,13,.06)
@@ -174,9 +176,10 @@ def cylinder():
     cap(0,0,.972,.94,.219,13)
     cap(0,0,1.18,.683,.075,1)
     cap(0,0,1.24,.632,.056,13)
-    cap(0,.168,1.293,.203,.007,1)
-    box(0,-.158,1.292,.153,.528,.007,1)
-    box(.087,-.201,1.292,.118,.098,.006,1)
+    # The keyhole's three pieces overlap, so each face sits at its own depth.
+    cap(0,.168,1.293,.203,.010,1)
+    box(0,-.158,1.292,.153,.528,.016,1)
+    box(.087,-.201,1.292,.118,.098,.021,1)
     text('KEY',0,1.824,.546,.35)
     for k in range(5):
         box((k-2)*.328,-1.89,.536,.122,.444,.055,1)
@@ -226,12 +229,16 @@ def export(name, dims, style, suffix, reverse):
                 normals.append((n.x,-n.z,n.y))
                 uv.append(((idx%4+.5+.37*math.sin(p.x*.81+p.z*.43))/4,
                            (idx//4+.5+.37*math.sin(p.y*.8-p.z*.69))/4))
-    if name=='door_keypad':
+    if name in ('door_keypad','door_keypad_base'):
         keypad(pts,tris,uv,normals,suffix)
+    split = name.endswith('_base') or name=='door_grip'
     name += ('_reverse' if reverse else '') + suffix
     w,top,d=dims
     left,right = (-w/2,4.8) if reverse else (-4.8,w/2)
     for coords,lo,hi in zip(zip(*pts),(left,-3.4,-1.8),(right,.6,top)):
+        if split:
+            assert min(coords)>=lo-.0001 and max(coords)<=hi+.0001
+            continue
         assert max(abs(min(coords)-lo),abs(max(coords)-hi))<.0001,(name,min(coords),max(coords))
     mesh=bpy.data.meshes.new(name)
     mesh.from_pydata(pts,[],tris)
@@ -259,6 +266,10 @@ def export(name, dims, style, suffix, reverse):
 
 for style in ['enamel',*Districts.styles]:
     suffix = '' if style=='enamel' else '_'+style
+    grip()
+    export('door_grip',(3.6,6.3,.54),style,suffix,False)
+    for obj in parts: bpy.data.objects.remove(obj,do_unlink=True)
+    parts.clear()
     for name,dim in [('door_key',(3.6,6.3,.54)),('door_smart',(4.6,8,1.36)),('door_keypad',(4.76,8.55,1.4))]:
         if name!='door_keypad':
             if name=='door_key': cylinder()
@@ -274,8 +285,14 @@ for style in ['enamel',*Districts.styles]:
             shield(*dim,style)
         # Bridge the recess on inset leaf panels without moving the pivot.
         box(0,(dim[1]-1.8)/2,-.60,dim[0]-.7,dim[1]+1.1,.63,1,.19)
-        first = len(parts)
         lever(dim[2])
+        export(name+'_base',dim,style,suffix,False)
+        if '--moving-only' in sys.argv:
+            for obj in parts: bpy.data.objects.remove(obj,do_unlink=True)
+            parts.clear()
+            continue
+        first = len(parts)
+        grip()
         export(name,dim,style,suffix,False)
         # The grip is built from symmetric caps and blocks. Reflect only
         # their centres to keep the lock, keypad and legends unchanged.

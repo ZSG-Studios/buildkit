@@ -146,7 +146,7 @@ public static class CircuitPlacementIdentityTests
 		var parent = new Panel();
 		try
 		{
-			var panel = CircuitPlacementIdentity.Add( parent, () => draft.PlacementLabel, value => draft.PlacementLabel = value );
+			var panel = CircuitPlacementIdentity.Add( parent, new CircuitPlacerName { Place = draft, Entry = draft.Entry } );
 			var input = panel.Descendants.OfType<TextEntry>().SingleOrDefault();
 			var clear = panel.Descendants.FirstOrDefault( child => child.HasClass( "placement-clear" ) );
 			check.True( input is not null && input.HasClass( "placement-label" ) && clear is not null &&

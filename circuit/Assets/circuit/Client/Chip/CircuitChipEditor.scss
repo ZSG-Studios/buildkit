@@ -130,6 +130,42 @@
 			&:hover { @include ui-selected( $ui-catalog-selected-bg ); }
 		}
 
+		.ports-heading { @include ui-section-header; }
+		.port-hint, .port-none { color: $ui-text-muted; white-space: normal; max-width: 100%; flex-shrink: 0; }
+		.port-side { color: $ui-text-label; margin-top: 4px; }
+		.port-row { color: $ui-text-strong; padding-left: 8px; white-space: normal; max-width: 100%; }
+		.port-problem { color: $ui-danger; white-space: normal; max-width: 100%; }
+
+		.ports
+		{
+			flex-direction: column;
+			width: 100%;
+			max-height: 192px;
+			overflow-y: scroll;
+			scrollbar-width: auto;
+			scrollbar-color: $color-accent $ui-well;
+			flex-shrink: 0;
+			padding: 6px 8px;
+			background-color: $ui-well;
+			border-radius: $hud-radius-sm;
+			> * { flex-shrink: 0; }
+		}
+
+		.port-name { @include ui-text-entry; min-height: 34px; width: 100%; }
+
+		.port-types, .port-add
+		{
+			flex-direction: row;
+			flex-wrap: wrap;
+			width: 100%;
+			flex-shrink: 0;
+			gap: 6px;
+			> UIButton.button { height: auto; min-height: 30px; padding: 4px 8px; }
+		}
+		.port-types > UIButton.button { background-color: $ui-well; }
+		.port-types > UIButton.button.selected { @include ui-selected( $ui-catalog-selected-bg ); }
+		.port-add > UIButton.button { flex-grow: 1; flex-basis: 44%; justify-content: center; }
+
 		.list, .problems
 		{
 			flex-direction: column;
@@ -168,15 +204,6 @@
 		{
 			cursor: pointer;
 			&:hover { background-color: $ui-hover-fill; }
-		}
-
-		.entry.voice-pending, .completion.voice-pending
-		{
-			color: $ui-text-muted;
-			opacity: 0.65;
-			cursor: default;
-			background-color: transparent;
-			&:hover { background-color: transparent; color: $ui-text-muted; }
 		}
 
 		.entry .check { display: none; }

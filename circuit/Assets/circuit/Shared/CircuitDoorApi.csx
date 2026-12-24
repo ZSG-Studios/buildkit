@@ -1,12 +1,40 @@
+public class CircuitDoorHostApi
+{
+	/// <summary>Whatever a stand-in does not override goes here; tests put the real host in.</summary>
+	public CircuitDoorHostApi Next { get; set; }
+
+	public virtual bool Supported( GameObject root ) => Next is null ? false : Next.Supported( root );
+	public virtual bool Allowed( GameObject root, Connection caller, string action ) => Next is null ? false : Next.Allowed( root, caller, action );
+	public virtual bool Open( GameObject root ) => Next is null ? false : Next.Open( root );
+	public virtual bool Locked( GameObject root ) => Next is null ? true : Next.Locked( root );
+	public virtual bool Act( GameObject root, Connection caller, string action ) => Next is null ? false : Next.Act( root, caller, action );
+	/// <summary>Another player's lock, picked or hacked. Not an action name, so no wire or remote request reaches it.
+	/// Never passed to Next: a wrapper that predates this vetoes through Allowed and must not be gone round.</summary>
+	public virtual bool Pick( GameObject root, Connection caller, bool commit ) => false;
+	public virtual bool Detach( GameObject root ) => Next is null ? false : Next.Detach( root );
+}
+
+public sealed class CircuitDoorHostHooks
+{
+	public CircuitDoorHostApi Host { get; set; }
+	public bool Supported( GameObject root ) => Host is null ? false : Host.Supported( root );
+	public bool Allowed( GameObject root, Connection caller, string action ) => Host is null ? false : Host.Allowed( root, caller, action );
+	public bool Open( GameObject root ) => Host is null ? false : Host.Open( root );
+	public bool Locked( GameObject root ) => Host is null ? true : Host.Locked( root );
+	public bool Act( GameObject root, Connection caller, string action ) => Host is null ? false : Host.Act( root, caller, action );
+	public bool Detach( GameObject root ) => Host is null ? false : Host.Detach( root );
+	public bool Pick( GameObject root, Connection caller, bool commit ) => Host is null ? false : Host.Pick( root, caller, commit );
+}
+
 public static class CircuitDoorApi
 {
 	static readonly CircuitDoorAdapter game = new();
-	static readonly CircuitDoorAdapter host = new();
+	static readonly CircuitDoorHostHooks host = new();
 
 	// External games register these hooks on the host. Clients may supply a
 	// separate Supported preview but never authorize or dispatch an action.
 	public static CircuitDoorAdapter Hooks() => game;
-	public static CircuitDoorAdapter Host() => host;
+	public static CircuitDoorHostHooks Host() => host;
 
 	// A map can have many leaves below the same root. Never promote a hit on
 	// a native door to the map or to another leaf sharing that hierarchy.
@@ -75,7 +103,7 @@ public static class CircuitDoorApi
 	public static bool Supported( GameObject root )
 	{
 		if ( !ValidRoot( root ) ) return false;
-		if ( Networking.IsHost ) return host.Supported?.Invoke( root ) ?? false;
+		if ( Networking.IsHost ) return host.Supported( root );
 		if ( CircuitNativeDoor.Has( root ) )
 			return game.Supported?.Invoke( root ) == true ? CircuitNativeDoor.Supported( root ) :
 				CircuitNativeDoor.Adapter().Supported?.Invoke( root ) == true;
@@ -84,12 +112,12 @@ public static class CircuitDoorApi
 	}
 
 	public static bool Allowed( GameObject root, Connection caller, string action )
-		=> Networking.IsHost && (host.Allowed?.Invoke( root, caller, action ) ?? false);
+		=> Networking.IsHost && (host.Allowed( root, caller, action ));
 
 	public static bool Open( GameObject root )
 	{
 		if ( !ValidRoot( root ) ) return false;
-		if ( Networking.IsHost ) return host.Open?.Invoke( root ) ?? false;
+		if ( Networking.IsHost ) return host.Open( root );
 		if ( CircuitNativeDoor.Has( root ) ) return CircuitNativeDoor.Open( root );
 		return (root.GetComponent<CircuitDoorMotion>( true )?.Turn ?? 0) != 0;
 	}
@@ -97,14 +125,18 @@ public static class CircuitDoorApi
 	public static bool Locked( GameObject root )
 	{
 		if ( !ValidRoot( root ) ) return true;
-		if ( Networking.IsHost ) return host.Locked?.Invoke( root ) ?? true;
+		if ( Networking.IsHost ) return host.Locked( root );
 		if ( CircuitNativeDoor.Has( root ) ) return CircuitNativeDoor.Locked( root );
 		return Body( root ) is null || (root.GetComponent<CircuitDoorMotion>( true )?.Secured ?? false);
 	}
 
 	public static bool Act( GameObject root, Connection caller, string action )
-		=> Networking.IsHost && (host.Act?.Invoke( root, caller, action ) ?? false);
+		=> Networking.IsHost && (host.Act( root, caller, action ));
+
+	/// <summary>For the timed Lockpick and Hackpad only: the caller checks the item, aim, reach and hold.</summary>
+	public static bool Pick( GameObject root, Connection caller, bool commit )
+		=> Networking.IsHost && (host.Pick( root, caller, commit ));
 
 	public static bool Detach( GameObject root )
-		=> Networking.IsHost && (host.Detach?.Invoke( root ) ?? false);
+		=> Networking.IsHost && (host.Detach( root ));
 }

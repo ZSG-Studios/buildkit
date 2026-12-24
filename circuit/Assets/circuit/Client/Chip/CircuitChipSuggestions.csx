@@ -11,7 +11,7 @@ public static class CircuitChipSuggestions
 		"vec()", "ang()", "holoCreate()", "holoPos()", "holoAng()", "voiceCommand()", "voiceMatched()"
 	};
 
-	public static bool Disabled( string option ) => CircuitVoice.Pending &&
+	public static bool Disabled( string option ) => !CircuitVoice.Available() &&
 		(option == "voiceCommand()" || option == "voiceMatched()");
 
 	public static string Prefix( string text, int caret, CircuitChipLexResult lexed )
@@ -42,7 +42,7 @@ public static class CircuitChipSuggestions
 		if ( string.IsNullOrEmpty( prefix ) || lexed is null ) return found;
 		foreach ( var word in words )
 		{
-			if ( word != prefix && word.StartsWith( prefix, StringComparison.Ordinal ) ) found.Add( word );
+			if ( word != prefix && !Disabled( word ) && word.StartsWith( prefix, StringComparison.Ordinal ) ) found.Add( word );
 			if ( found.Count == 5 ) return found;
 		}
 		foreach ( var t in lexed.Tokens )

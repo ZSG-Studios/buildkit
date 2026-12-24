@@ -1,7 +1,22 @@
 # Blueprint changelog
 
-## Current Workshop build
+## 24 December 2026
 
+- This addon now needs [Sandbox Extender](https://steamcommunity.com/sharedfiles/filedetails/?id=3862534806). It no longer loads in normal Sandbox.
+- Fixed an error when copying a single target.
+- Game makers: check permissions with a rule object, `BlueprintBuildGuard.Use( rule )`. `Install( func )` still works.
+- Known limit, also in the earlier Workshop build: blueprints with Circuit parts saved before 21 December 2026 can't be pasted (the save has no format marker). Copy the build again.
+
+### Also in this build, not yet seen working in game
+
+- A notice that is still on screen is not shown again below itself.
+- Circuit's Wheel and Remote Notifier are on the list of parts a copy can carry.
+- Server owners can change limits from the console.
+- Changes so that copy, paste, the browser and server limits keep working after a script reload, and so that Blueprint pauses and says why if its permission check is lost.
+
+## Earlier Workshop build
+
+- Copy and paste run over several steps, with the progress in the tool's status. Players take turns, so a busy server stays responsive.
 - Blueprint recognizes Circuit’s Player Filter gate and reconnects its inputs and outputs on paste.
 - Games can [exclude Blueprint or individual Circuit parts](Docs/Architecture.md#game-item-exclusions). The host checks nested parts and rechecks queued work when rules change. Existing files stay intact.
 - Combined Circuit inputs keep their sources and modes through a paste. Blueprint rejects duplicate connections, conflicting modes and malformed wire endpoints before reading objects into the scene.
@@ -10,94 +25,3 @@
 
 - Queued pastes share time across builders. The host can defer work on busy steps. A paste has 120 seconds from the initial request, including queue time. Cleanup can continue afterward.
 - [Host permission API](Docs/Architecture.md#host-permission-hook) documents the optional Safeguard integration.
-
-## Earlier development notes
-
-- Frame-budget pass, part two (64 players; every new limit is a `BlueprintPolicy` field, reset by `Reset()`):
-  - Copies are no longer serialized in their RPC: the request checks, selects and answers "copying" (a new `BlueprintResult.Copying` state, the tool shows n/m and the hint reads Copying), and the copy is made in a third time lane, the Copy lane (`CopyMsPerTick` 1.0 ms, skipped on catch-up steps), one slice of `CopySliceRoots` (16) roots per copy per step. Several players' copies take turns; a copy whose player left is dropped. At the end the same checks run as before (MaxChars, room to hold it, content), the blueprint is held and its download starts. A second copy waits while one is being made (`downloading`).
-  - The copy is written from the per-slice JSON each step recorded (`BlueprintCopyMerge.WriteText`/`WriteNode`), so no step ever serializes the whole blueprint; the merged copy equals a copy written whole and pastes the same (`BlueprintCopyMergeTests`, `BlueprintCopySliceTests`).
-  - Reads are split by reference order: `BlueprintClusters` finds strongly connected components (iterative Tarjan, no recursion) instead of union-find groups, and the paste reads consecutive components packed into slices of at most `ReadSliceObjects` (8) objects, a referenced component always in an earlier slice, where the engine resolves the reference (`BlueprintSplitReadTests`). One welded chain is no longer one read: a 100-root weld chain reads 8 objects a tick.
-  - A component that can't be split and holds more than `MaxGroupObjects` (24) objects - a cycle of roots, or one root alone with more objects than the cap, found during the walk without walking its whole tree - refuses the copy and the paste with `blueprint.refuse.group_too_big`. Held blueprints copied earlier are refused at paste. 0 lifts the cap.
-  - The paste-loop budgets are reused across steps instead of reallocated per job per step, and the runner's hot loops use plain loops (no LINQ per turn).
-  - Tests: the sliced copy lane and its RPC (`BlueprintCopySliceTests`), the group cap at copy and paste (`BlueprintGroupCapTests`), components in reference order (`BlueprintReadSliceTests`), the copy progress in the status line (`BlueprintStatusTests`), a warm bound on the undo call (`BlueprintUndoSliceTests`), and the cost test now measures the 500-prop copy RPC and Copy lane apart.
-- Frame-budget pass, part one (64 players; every new limit is a `BlueprintPolicy` field, reset by `Reset()`):
-  - Two time lanes per fixed step on the shared tick budget: Paste (`PasteMsPerTick` 1.5 ms) and Removal (`RemovalMsPerTick` 0.5 ms), each spending at most its limit plus one item, both skipped on catch-up steps (`BlueprintTickMeter`). Blueprint's share of Buildkit's 8 ms per step is 2 ms.
-  - Pastes take turns by owner (`BlueprintOwnerRing`), one item per turn: a walk, a group read, a batch of roots, the constraint switch-on or a re-send batch. A player with many queued pastes gets one turn a round. An owner whose read didn't fit goes first next step.
-  - The paste request never reads: it checks and queues (Count 0 of Total). The post-action no longer lists created objects; host games see them through `ISpawnEvents`. The checks after reading (finite, reach, scale) use what was measured while reading, with no walk.
-  - `ServerPasteObjectsPerTick` 256 to 32 and `PrepareObjectsPerTick` 16 to 8.
-  - Undo, cancel and discard of more than `ImmediateRoots` (8) roots go through the removal queue: hidden and frozen at once, removed over the next steps within `RemoveObjectsPerTick` (64) objects, with "Removing n objects" from 32 roots. The undo-bundle sweep runs in what is left of the Removal lane, 16 at a time. A paste still coming in when undone never switches on a pending root and ends cancelled.
-  - Copies never select, index or follow roots on their way out (`BlueprintSelector.IsLeaving`: `NotSaved` or pending removal); a copy aimed at one is refused.
-  - Deferred-joint lookups no longer scan the read list per object.
-  - `BlueprintCopyMerge` joins copy slices; `BlueprintSplitReadTests` (references resolve across read batches) and `BlueprintCopyMergeTests` (merged slices equal one copy, and paste the same) hold, so split group reads and the sliced copy lane come next.
-  - Tests: lanes and fairness with a driven clock (`BlueprintBudgetTests`), the request reading nothing (`BlueprintPasteRequestTests`), sliced undo and undo mid-paste (`BlueprintUndoSliceTests`), selection skipping pending roots (`BlueprintSelectPendingTests`); the cost test splits the first (cold) step from warm steps.
-- Hostile-server pass (every new limit is a `BlueprintPolicy` field, reset by `Reset()`):
-  - Pastes are read a few objects per tick: roots that refer to each other are found once per held blueprint (`BlueprintClusters`, kept on the clip, walked within the read budget) and read as whole groups, each in its own batch, so references between them still resolve. Only a single group bigger than the budget is read at once. `PrepareObjectsPerTick` is now 16, and the paste request reads only the first budget: the 500-prop integration benchmark went from a 334-357 ms request to 40 ms, with paste ticks of 11 ms at most.
-  - `ReadObjectsPerMinute` (4000, per player; `cooldown`) and `ServerReadObjectsPerSecond` (400, saving up to `MaxTotalObjects`) bound how often anyone can make the host read, and `MaxTotalObjects` is now 2000. A player can no longer stall the host by pasting and undoing a huge blueprint every second.
-  - The read budget resets only at the runner's fixed tick, not whenever the frame time changes, so paste requests between two ticks share one budget and a second big request queues.
-  - `CopyObjectsPerSecondTotal` (1000; `server_busy`) counts the objects copies serialize server-wide, not just the copies, and a copy builds its data from the JSON it wrote instead of parsing its own text again. Connected copies share one joint index on the runner, rebuilt when the joint count changes or after a second, instead of each walking every joint in the scene.
-  - The scene-id snapshot holds `Guid`s, lives up to 2 seconds across ticks, re-walks at most once per tick only for an id it hasn't seen, and remembers ids found absent, so dangling references in uploaded blueprints no longer force a scene walk every tick. Reading ids from the JSON no longer allocates a string per value.
-  - One undo listener per scene (`BlueprintUndoListener`, on a hidden root) looks undone objects up in a bundle index, instead of every bundle hearing every undo.
-  - A scene change or `StopAll` cancels every paste, and a player's paste whose runner is gone is cancelled the next time they act, so nobody stays "busy" until they reconnect.
-  - A queued paste whose tool or player is gone when it is read is dropped ("Paste dropped: keep the toolgun out until it starts") instead of landing with no undo entry; `BlueprintPasteRequest.OnUndo` returns whether it added the entry.
-  - Roots linked to another root (Circuit wires and other `ManualLink` pairs) are re-sent once after the whole paste is in, so clients already connected see wires between roots sent on different ticks.
-  - The ghost and crosshair turn red while your paste runs, and at the original position when the server turned it off (`HostAllowsOriginal`).
-  - The browser's Delete takes two clicks ("Click again to delete", three seconds), and with no blueprint selected it deletes the open folder if it is empty.
-  - README: measured read costs (0.55-0.7 ms per object, the integration numbers), the worst stall per paste, and Known limits for groups read at once, the shared snapshot and joint index, and dropped queued pastes.
-  - Tests: sliced reads (groups, linked roots, ledger per tick, allowances, 500 props within a tick budget), safety (orphaned and stopped pastes, dropped undo, ghost state), copy rate and shared joint index, browser two-step delete, the undo index with 50 bundles, and the shared scene-id snapshot.
-- Scale pass (many players building at once; every new limit is a `BlueprintPolicy` field, reset by `Reset()`, listed in the README's new Performance and limits section):
-  - One paste runner per scene (`BlueprintPasteDriver`, in `OnFixedUpdate`) instead of one driver per paste. It steps running pastes round-robin from a rotating start: `PasteObjectsPerTick` (64, children counted) per paste and `ServerPasteObjectsPerTick` (256) for all, with the first paste visited always getting one root so nothing starves.
-  - `MaxRunningPastes` defaults to 8, and pastes beyond it wait in line ("Paste queued: n ahead of it") instead of being refused.
-  - Pastes are checked on the JSON transforms before anything is read (`BlueprintShape`, finite, reach, scale), and reading is budgeted server-wide: `PrepareObjectsPerTick` (100); the first read of a tick always goes ahead. A paste is still read in one batch, which the engine needs to resolve references between roots (Known limits).
-  - The job no longer deep-clones the whole blueprint: each root is copied and rewritten as it is read, and a held blueprint's ids are collected once.
-  - References to the rest of the scene are checked against one snapshot of the scene's ids per tick, shared by every paste and taken only when a paste refers outside itself (model and material ids skipped), instead of a walk over the whole scene per paste.
-  - A paste is one undo-history update: several roots go into a host-only `BlueprintUndoBundle` added once, instead of one update per root. Empty bundles are swept 64 per tick.
-  - Constraint release re-sends each networked root once, however many joints it holds, `ReleaseRootsPerTick` (8) per tick.
-  - Copy downloads are queued and paced by the runner: `TransferCharsPerSecond` (256k) per player and `ServerTransferCharsPerSecond` (4M) shared, one chunk per player per turn. A copy waits while the last one is still going out (`downloading`, "Your last copy is still arriving").
-  - Uploads are paced by the tool at the mirrored `TransferRate`; the host refuses faster chunks (`too_fast`) and allows `MaxConcurrentUploads` (16) at once (`server_busy`).
-  - `MaxHeldCharsTotal` (64M) caps the blueprint text the host keeps for everyone (`server_busy`); departed players' state is freed within a second by the runner.
-  - `CopiesPerSecondTotal` (8) caps copies server-wide. Connected copies index the scene's joints once and walk them breadth-first, and copies stop as soon as they pass `MaxObjects`.
-  - Tests: the paste schedule (shared budget, fairness, one root past the budget, read budget, release dedupe), transfers (pacer, download pacing and fairness, busy, too fast, upload and memory caps, copies per second), the selector cap and joint index, the scene-id snapshot, and measured costs (`BlueprintCostTests`).
-- Leftovers pass:
-  - Tests: the settings sheet's rows are rendered and checked in order (two groups, six rows by their phrases), and the Copy an area switch is shown to change the tool.
-  - README: the blueprint size limit is 8 million characters (not 8 MB), and Known limits says that loading twice within a second drops both uploads.
-- Finishing pass:
-  - The settings rows (Copy an area, Area size, Area takes connected, Paste frozen, Paste at original position, Keep constraints) show under the browser: Sandbox draws only the custom sheet for a tool that has one. They have an explicit order (copy 0-2, paste 10-12).
-  - The browser uses Sandbox's `UIButton` and `IconPanel`, theme spacing and section headings, the shared row radius and height, and an accent-coloured check.
-  - Wording matches the other Buildkit tools: "Slow down a little" for every rate refusal, "couldn't", "numbers", and a **New folder** button. The load notice uses the same check icon as the other success notices.
-  - The crosshair turns red on someone else's object for a connected copy, as the host refuses it.
-  - `BlueprintPolicy.UploadCooldown` (1 s, `upload_cooldown`): each accepted upload makes the host read a blueprint and start installing its packages, so uploads are rate limited like copies.
-  - `BlueprintPolicy.MaxRunningPastes` (0, no cap; `server_busy`): a host game can cap the pastes of all players running at once. `BlueprintPasteDriver.Running( scene )` counts them.
-  - README: Settings, Browser and Limits are top-level sections, and a new Known limits section lists the accepted trade-offs.
-  - Tests: the browser's settings sheet and buttons, the upload cooldown, the server-wide paste cap, and the new policy defaults.
-- Review fixes (Phase 3):
-  - Uploads carry an id. The host answers with the id of the upload it settled, so a late answer to an older upload holds that one (as the host does), never the newest, and an upload let go of with Reload can't come back.
-  - The owner's clipboard (held blueprint, waiting uploads, download, ghost) moved from `Client/` to `Shared/` and is a field of the tool (`BlueprintTool.Clipboard`), now that the harness unloads scripts in repeated passes.
-  - Connected copies refuse a NaN or infinite aim point too, not only area copies.
-  - `BlueprintPolicy.CopyCooldown` (0.5 s, `copy_cooldown`): a copy is a small request that makes the server serialize a whole contraption and send it back. `BlueprintPolicy.MaxPackages` (100, `too_many_packages`): an upload naming more cloud packages is refused before the server installs any. One content check (roots, total objects, packages) for copies, uploads and pastes.
-  - The status line, the browser sheet and local notices called `Game.Language.GetPhrase`, which scripts can't call at run time, so they threw: the status line now shows plain numbers (*40*, *50%*, *12/40*) and the Paste hint reads *Pasting* during a paste, browser labels are phrase tokens, and `BlueprintNotice` shows local notices from phrases.
-  - Tests: the refused-second-upload test uploads a different blueprint; upload ids and late answers; finite copy points and NaN yaw; copy cooldown, package limit and paste rechecks; the tool's undo grouping (one entry per paste, removed whole by one undo, also mid-paste); the status line in every state; the browser builds and its notices resolve their phrase.
-- Hardening after review:
-  - NaN and infinite numbers can't bypass the reach check: bounds or origins that aren't finite make a file unreadable (`bad_file`), objects whose transforms aren't finite refuse the paste (`bad_file`), a non-finite aim point or area centre is no target, and every distance check fails on NaN.
-  - `BlueprintPolicy.MaxScale` (100): a paste with any object scaled past it is refused (`too_large`).
-  - The paste driver cancels a paste between ticks once its player has left, without waiting for another action.
-  - A loaded blueprint is held by the owner (ghost, Paste hint) only after the host accepts the upload; a refused upload keeps the previous one.
-  - Architecture documents why uploads skip `FireToolAction`, why paste skips `CanTarget`, and what the area copy reach covers.
-  - Tests: non-finite bounds, origins, object, child and aim positions; scale limit; driver cancel on departure; held-only-after-accept uploads.
-- Host validation fixes:
-  - The blocklist now also refuses action graph components and the legacy gradient and cubemap fog, as the Duplicator does; pasted objects are read with scripts disabled.
-  - Reach is checked against every object a paste would make, not just the aim point, so a hand-made file can't place objects far away through object offsets, bounds or its original position. Original-position pastes need a player too.
-  - Area copies must be centred within `MaxCopyDistance` of the player.
-  - `MaxTotalObjects` limits every object in a blueprint, children included.
-  - Pastes are tracked, so tool action listeners see the created objects in `PostActionData.CreatedObjects`.
-  - Building block models are prewarmed before a paste brings objects in; a blueprint whose packages failed to install is refused (`packages`).
-  - Players who left lose their held blueprint and running paste on the next copy, upload or paste.
-  - Tests: Circuit-style component references in a wire list, Chip-style long source through a chunked upload, pasted owners, component id remapping, forged offsets/bounds/origins, area reach, total object limit, spawn-event, empty and package refusals, the tool's tracked post-action and departed players.
-- Phase 3: Blueprint on top of Sandbox's Duplicator.
-  - Copy by connected selection (welds, ropes, no-collides, links and wires) or area box selection, optionally with connected objects.
-  - Blueprint files are Duplicator dupes plus their copy origin; a file library with folders in `data/blueprint/` (save, load, rename, delete, folders), plus export to the clipboard and import from pasted text, in a browser sheet.
-  - Chunked client-to-host upload and host-to-client download with `BlueprintPolicy` size, chunk and object limits.
-  - Queued paste (N roots per tick, progress in the status line, a notice when done), frozen, at the original position, keep or strip constraints, tinted ghost preview, one undo entry per paste.
-  - The host re-checks every paste against the Duplicator's blocked components, gives pasted objects fresh ids and clears references outside the paste, and raises Sandbox's spawn events so its limits apply.
-  - `BlueprintPolicy`: object, size, chunk, per-tick, area, distance, cooldown and original-position limits plus an `Allow` rule.
-  - Play-mode tests for the round trip (transforms, ManualLink pair, weld, [Property] values and references), selection, transfer, paste options, queue, refusals, upload, sanitizing, blocklist, policy and library.
-- Project scaffold: tool, host contract, shared look, phrases.

@@ -127,7 +127,7 @@ public sealed class CircuitPlayerFilterGate : CircuitComponent
 	{
 		if ( !Networking.IsHost ) return;
 		var entity = Input( "Player" ).Entity;
-		CircuitHost.Hooks().Thinking?.Invoke( this, entity.IsValid() && !entity.IsDestroyed );
+		CircuitHost.Hooks().Thinking( this, entity.IsValid() && !entity.IsDestroyed );
 		UpdateResult( CurrentPlayer( entity ), IsWired( "AllowList" ) );
 	}
 
@@ -138,7 +138,7 @@ public sealed class CircuitPlayerFilterGate : CircuitComponent
 		var entity = Input( "Player" ).Entity;
 		var caller = CurrentPlayer( entity );
 		var wired = IsWired( "AllowList" );
-		if ( !entity.IsValid() || entity.IsDestroyed ) CircuitHost.Hooks().Thinking?.Invoke( this, false );
+		if ( !entity.IsValid() || entity.IsDestroyed ) CircuitHost.Hooks().Thinking( this, false );
 		if ( caller != previous || wired != hadAllowWire ) UpdateResult( caller, wired );
 	}
 

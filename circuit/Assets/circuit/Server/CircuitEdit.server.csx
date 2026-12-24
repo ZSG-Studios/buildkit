@@ -28,9 +28,13 @@ public static class CircuitEdit
 		{
 			if ( changed ) return "circuit.edit.same_extension";
 			if ( !old.MatchesExtension( entry ) ) return "circuit.refuse.unknown_component";
-			var body = CircuitLooks.Find( entry.Id, CircuitDistrict.Read( go ) );
-			if ( body is null || go.GetComponent<ModelRenderer>()?.Model != body.Model() )
-				return "circuit.refuse.model_missing";
+			// An add-on that builds its own root may give it another renderer, or none.
+			if ( CircuitExtensions.BodyOf( entry.Id ) is null )
+			{
+				var body = CircuitLooks.Find( entry.Id, CircuitDistrict.Read( go ) );
+				if ( body is null || go.GetComponent<ModelRenderer>()?.Model != body.Model() )
+					return "circuit.refuse.model_missing";
+			}
 		}
 		if ( request.Settings is not null && request.Settings.Length > 65536 ) return "circuit.refuse.unknown_component";
 		var emptySettings = string.IsNullOrEmpty( request.Settings );

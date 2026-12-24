@@ -59,6 +59,7 @@ public static class CircuitChipUploads
 				var error = CircuitNativeReset.Commit( chipTarget, request.Caller, request.NativeReview );
 				if ( error is not null ) return CircuitChipResult.Refuse( error );
 			}
+			chipTarget.CodeFromGuest = !request.Caller.IsHost;
 			CircuitChipSystem.Program( request.Target, bundle, code );
 			return CircuitChipResult.Done( null, Halt( request.Target ) );
 		}
@@ -70,6 +71,7 @@ public static class CircuitChipUploads
 		if ( !spawned.Ok ) return CircuitChipResult.Refuse( spawned.Reason );
 
 		var chip = spawned.Object.Components.Get<CircuitChipComponent>( FindMode.EverythingInSelf );
+		chip.CodeFromGuest = !request.Caller.IsHost;
 		chip.Source = bundle.Source;
 		chip.Includes = bundle.Includes.Select( x => new CircuitChipInclude { Path = x.Key, Source = x.Value } ).ToList();
 		chip.PortSpec = code.PortSpec;
@@ -124,7 +126,7 @@ public static class CircuitChipUploads
 		if ( request?.Caller is null ) return CircuitChipResult.Refuse( "circuit.refuse.unavailable" );
 
 		var policy = CircuitChipPolicy.Current();
-		var allow = policy.Allow?.Invoke( request.Caller );
+		var allow = policy.Refusal( request.Caller );
 		if ( allow is not null ) return CircuitChipResult.Refuse( allow );
 
 		var packed = request.Bundle ?? "";

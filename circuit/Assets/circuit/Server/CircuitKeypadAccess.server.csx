@@ -1,6 +1,21 @@
+/// <summary>A game's keypad approval. False refuses.</summary>
+public class CircuitKeypadGrant
+{
+	public virtual bool Grants( Connection caller, GameObject target ) => false;
+}
+
 /// <summary>Optional explicit keypad approval. Ordinary build access is insufficient.</summary>
 public sealed class CircuitKeypadAccess
 {
+	CircuitKeypadGrant rule;
+
+	/// <summary>The same approval as an object, which a script reload keeps. <see cref="Install"/> overrides it.</summary>
+	public static void Use( CircuitKeypadGrant rule )
+	{
+		state.revision++;
+		state.rule = rule;
+	}
+
 	static readonly CircuitKeypadAccess state = new();
 	System.Func<Connection, GameObject, bool> grant;
 	int revision;
@@ -29,6 +44,11 @@ public sealed class CircuitKeypadAccess
 		state.checking = true;
 		try
 		{
+			var rule = state.rule;
+			if ( state.grant is null && rule is not null )
+				return rule.Grants( caller, target ) && revision == state.revision && target.IsValid() &&
+					!target.IsDestroyed && target.Active && target.GetComponent<Ownable>()?.Owner == owner &&
+					Connection.Find( caller.Id ) == caller;
 			var grant = state.grant ?? Game.Scripting.Globals.Get<System.Func<Connection, GameObject, bool>>( "buildkit.safeguard.v1.keypad", null );
 			return grant is not null && grant( caller, target ) && revision == state.revision && target.IsValid() &&
 				!target.IsDestroyed && target.Active && target.GetComponent<Ownable>()?.Owner == owner &&

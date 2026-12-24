@@ -12,6 +12,10 @@ public sealed class CircuitTargetFinder : CircuitComponent
 	bool players = true;
 	[Property, ClientEditable, Title( "#circuit.setting.through_walls" )]
 	public bool ThroughWalls { get; set; }
+
+	/// <summary>Look along a beam out of its face, like a ranger, in place of all around.</summary>
+	[Property, ClientEditable, Title( "#circuit.setting.trace_only" )]
+	public bool TraceOnly { get; set; }
 	bool props = true;
 	double scannedAt = double.NegativeInfinity;
 	readonly HashSet<GameObject> seen = new();
@@ -140,12 +144,31 @@ public sealed class CircuitTargetFinder : CircuitComponent
 		}
 	}
 
+	// Only what the beam touches first counts, so walls always block it.
+	void SearchBeam( float reach )
+	{
+		var trace = CircuitPhysics.Beam( this, reach );
+		var root = trace.Hit ? trace.GameObject?.Root : null;
+		if ( !Wants( root ) ) root = null;
+
+		Set( "Found", root is not null );
+		Set( "Target", CircuitValue.Of( root ) );
+		Set( "Position", root?.WorldPosition ?? Vector3.Zero );
+		Set( "Distance", root is null ? 0.0 : (double)trace.Distance );
+		Set( "Count", root is null ? 0.0 : 1.0 );
+	}
+
 	/// <summary>
 	/// Looks for targets now and sets the outputs. Host only.
 	/// </summary>
 	public void Search()
 	{
 		var reach = Reach;
+		if ( TraceOnly )
+		{
+			SearchBeam( reach );
+			return;
+		}
 		var origin = WorldPosition;
 		GameObject nearest = null;
 		var best = float.MaxValue;

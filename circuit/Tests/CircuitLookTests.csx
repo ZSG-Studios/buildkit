@@ -60,8 +60,8 @@ public static class CircuitLookTests
 	// Every standalone part has a look, and every look uses an approved official asset.
 	static void Table( CircuitCheck check )
 	{
-		var all = CircuitCatalog.All();
-		check.Equal( 104, all.Count, "catalogue includes voice devices, gates and the prop attachment" );
+		var all = CircuitCatalog.All().Where( any => !any.IsExtension ).ToList();
+		check.Equal( 106, all.Count, "catalogue includes voice devices, gates and the prop attachment" );
 
 		foreach ( var entry in all )
 		{
@@ -164,7 +164,7 @@ public static class CircuitLookTests
 	static void DoorHardware( CircuitCheck check )
 	{
 		var pose = new Transform( new Vector3( 18, -24, 32 ), new Angles( 13, 56, 27 ).ToRotation() );
-		CheckDoorHardware( check, "handle", new Vector3( 2.6f, 6f, 6f ), pose );
+		CheckDoorHardware( check, "handle", new Vector3( 4f, 6.6f, 4.8f ), pose );
 		CheckDoorHardware( check, "key", new Vector3( 4f, 6.6f, 8.1f ), pose );
 		CheckDoorHardware( check, "smart", new Vector3( 4f, 7.1f, 9.8f ), pose );
 		var keypad = CircuitDoorMount.PartModel( "keypad", 0 );
@@ -194,7 +194,7 @@ public static class CircuitLookTests
 
 		var bounds = model.Bounds;
 		check.Near( size, bounds.Size, 0.01f, id + " native hardware dimensions" );
-		var rearCorner = id == "handle" ? new Vector3( 0, -3, -3 ) : new Vector3( -.6f, -4.8f, -1.8f );
+		var rearCorner = new Vector3( -.6f, -4.8f, -1.8f );
 		check.Near( rearCorner + size * .5f, bounds.Center, .01f, id + " authored pivot" );
 		var placed = CircuitDoorMount.PartPose( pose, id, model, 0 );
 		check.Near( pose.Position, placed.Position, 0.001f, id + " preserves mount origin" );
@@ -209,7 +209,7 @@ public static class CircuitLookTests
 	static void Families( CircuitCheck check, CircuitTestRig rig )
 	{
 		var surface = new Transform( new Vector3( -37, 23, 100 ), Rotation.From( 29, 51, -17 ) );
-		foreach ( var entry in CircuitCatalog.All() )
+		foreach ( var entry in CircuitCatalog.All().Where( any => !any.IsExtension ).ToList() )
 		{
 			var id = entry.Id;
 			if ( id == "control.fading_door" ) continue;

@@ -64,6 +64,8 @@ public static class CircuitChipPairedChargeTests
 			runtime.Policy = new CircuitChipPolicy { OpsPerTick = cap };
 			check.Equal( 5f, runtime.Policy.TimePerRunMs, label + " stock elapsed limit" );
 			check.Equal( 0, runtime.Quota.TickOps, label + " starts with no charged ops" );
+			// Two slow runs before this one, so the first check over the limit stops the chip.
+			runtime.Quota.SlowRuns = CircuitChipQuota.MaxSlowRuns - 1;
 			var priorOps = runtime.OpsSinceMeasure;
 			// Quota.Stop reads the clock before a successful event's memory check
 			// can consume the counter. Observe that charge without changing clock values.

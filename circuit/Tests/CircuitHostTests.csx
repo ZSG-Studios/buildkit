@@ -7,14 +7,7 @@ public static class CircuitHostTests
 	{
 		var check = new CircuitCheck();
 		var hooks = CircuitHost.Hooks();
-		check.True( hooks.Attach is not null, "Attach hook" );
-		check.True( hooks.Detach is not null, "Detach hook" );
-		check.True( hooks.OutputChanged is not null, "OutputChanged hook" );
-		check.True( hooks.InputChanged is not null, "InputChanged hook" );
-		check.True( hooks.Tick is not null, "Tick hook" );
-		check.True( hooks.Link is not null, "Link hook" );
-		check.True( hooks.Unlink is not null, "Unlink hook" );
-		check.True( hooks.Spawn is not null, "Spawn hook" );
+		check.True( hooks.Host is not null, "the host is installed" );
 
 		var rig = new CircuitTestRig();
 		try

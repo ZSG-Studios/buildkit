@@ -15,6 +15,9 @@ public sealed class AlignConstructSheet : Panel
 	readonly List<int> liveAnchors = new();
 	readonly List<UIButton> choices = new();
 	readonly List<AlignActionMode> modes = new();
+	readonly List<UIButton> removeButtons = new();
+	UIButton averageButton;
+	UIButton clearButton;
 	int shownVersion;
 	int sourceSlot;
 	int targetSlot;
@@ -67,8 +70,10 @@ public sealed class AlignConstructSheet : Panel
 
 		var header = AddChild<Panel>( "align-header" );
 		header.AddChild<Label>( "align-title" ).Text = "#align.sheet.constructs";
-		AddButton( header, "#align.sheet.average", "functions", () => tool.AverageConstructs() ).Tooltip = "#align.tip.average";
-		AddButton( header, "#align.sheet.clear", "delete_sweep", () => tool.ClearConstructs() ).Tooltip = "#align.tip.clear";
+		averageButton = AddButton( header, "#align.sheet.average", "functions" );
+		averageButton.Tooltip = "#align.tip.average";
+		clearButton = AddButton( header, "#align.sheet.clear", "delete_sweep" );
+		clearButton.Tooltip = "#align.tip.clear";
 
 		list = AddChild<Panel>( "align-list" );
 
@@ -104,10 +109,7 @@ public sealed class AlignConstructSheet : Panel
 		if ( !AlignActionRequest.Permitted( mode ) ) return;
 		var key = mode == AlignActionMode.AlignLines ? "align" : AlignActionRequest.Item( mode );
 		modes.Add( mode );
-		var button = AddButton( options, "#align.action." + key, "", () =>
-		{
-			if ( AlignActionRequest.Permitted( mode ) ) tool.Action = mode;
-		} );
+		var button = AddButton( options, "#align.action." + key, "" );
 		button.AddClass( "align-choice" );
 		choices.Add( button );
 	}
@@ -171,6 +173,7 @@ public sealed class AlignConstructSheet : Panel
 		rows.Clear();
 		sourceButtons.Clear();
 		targetButtons.Clear();
+		removeButtons.Clear();
 		liveAnchors.Clear();
 		selectedSource = -1;
 		selectedTarget = -1;
@@ -198,9 +201,10 @@ public sealed class AlignConstructSheet : Panel
 		row.AddChild<Label>( "align-source" ).Text = AlignConstructNames.Pick( construct.Source );
 
 		var actions = row.AddChild<Panel>( "align-actions" );
-		sourceButtons.Add( AddButton( actions, "#align.sheet.use_source", "logout", () => tool.SourceSlot = slot ) );
-		targetButtons.Add( AddButton( actions, "#align.sheet.use_target", "login", () => tool.TargetSlot = slot ) );
-		var remove = AddButton( actions, "#align.sheet.remove", "close", () => tool.RemoveConstruct( index ) );
+		sourceButtons.Add( AddButton( actions, "#align.sheet.use_source", "logout" ) );
+		targetButtons.Add( AddButton( actions, "#align.sheet.use_target", "login" ) );
+		var remove = AddButton( actions, "#align.sheet.remove", "close" );
+		removeButtons.Add( remove );
 		remove.MakeIconOnly();
 
 		// MakeIconOnly copies the label's resolved text (without the phrase's '#'), so give the tooltip the phrase itself.
@@ -210,18 +214,49 @@ public sealed class AlignConstructSheet : Panel
 	/// <summary>
 	/// A Sandbox-themed button with a phrase and an icon.
 	/// </summary>
-	static UIButton AddButton( Panel parent, string text, string icon, System.Action action )
+	static UIButton AddButton( Panel parent, string text, string icon )
 	{
 		var button = parent.AddChild<UIButton>();
 		button.Text = text;
 		if ( text == "#align.sheet.use_source" ) button.Tooltip = "#align.tip.from";
 		if ( text == "#align.sheet.use_target" ) button.Tooltip = "#align.tip.to";
 		button.Icon = icon;
-		button.AddEventListener( "onclick", ( PanelEvent e ) =>
-		{
-			action();
-			e.StopPropagation();
-		} );
 		return button;
+	}
+
+	// An override, not listeners: the engine keeps no delegate of ours, so a script reload breaks nothing.
+	protected override void OnEvent( PanelEvent e )
+	{
+		if ( e.Is( "onclick" ) && Click( e.Target ) )
+		{
+			e.StopPropagation();
+			return;
+		}
+
+		base.OnEvent( e );
+	}
+
+	bool Click( Panel target )
+	{
+		for ( var panel = target; panel is not null && panel != this; panel = panel.Parent )
+		{
+			if ( panel is not UIButton button ) continue;
+
+			int i;
+			if ( button == averageButton ) tool.AverageConstructs();
+			else if ( button == clearButton ) tool.ClearConstructs();
+			else if ( (i = choices.IndexOf( button )) >= 0 )
+			{
+				if ( AlignActionRequest.Permitted( modes[i] ) ) tool.Action = modes[i];
+			}
+			else if ( (i = sourceButtons.IndexOf( button )) >= 0 ) tool.SourceSlot = i + 1;
+			else if ( (i = targetButtons.IndexOf( button )) >= 0 ) tool.TargetSlot = i + 1;
+			else if ( (i = removeButtons.IndexOf( button )) >= 0 ) tool.RemoveConstruct( i );
+			else return false;
+
+			return true;
+		}
+
+		return false;
 	}
 }

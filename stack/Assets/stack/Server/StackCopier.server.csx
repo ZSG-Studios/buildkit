@@ -10,9 +10,16 @@ public static class StackCopier
 	public const string NoPropCollisionsTag = "nocollide_props";
 
 	/// <summary>
+	/// Components of other addons that travel with "Copy material", matched by type name so Stack works
+	/// without them. SurfaceState is Surface's saved look.
+	/// </summary>
+	public static readonly string[] LookComponents = { "SurfaceState" };
+
+	/// <summary>
 	/// Spawns a copy of <paramref name="source"/> (a prop, see <see cref="StackSource.Find"/>) at
 	/// <paramref name="at"/>, owned by <paramref name="owner"/>. Model, skin and body groups are always
-	/// copied; material, colour and physics surface only when <paramref name="request"/> asks.
+	/// copied; material (with any <see cref="LookComponents"/>), colour and physics surface only when
+	/// <paramref name="request"/> asks.
 	/// </summary>
 	public static GameObject Spawn( GameObject source, Transform at, StackRequest request, Connection owner )
 	{
@@ -42,6 +49,9 @@ public static class StackCopier
 			go.AddComponent<Rigidbody>();
 		}
 
+		// Before the network spawn, so other players get the look with the object.
+		if ( request.CopyMaterial ) CopyLook( source, go );
+
 		go.NetworkSpawn( true, null );
 
 		if ( request.CopyMaterial ) CopyMaterial( source, go );
@@ -50,6 +60,29 @@ public static class StackCopier
 
 		if ( go.Network.Active ) go.Network.Refresh();
 		return go;
+	}
+
+	/// <summary>
+	/// Adds a copy of each of the source's <see cref="LookComponents"/> to the copy, with its saved properties.
+	/// </summary>
+	static void CopyLook( GameObject source, GameObject copy )
+	{
+		foreach ( var component in source.Components.GetAll() )
+		{
+			// The parts every prop has are never a look, so they aren't worth serializing.
+			if ( component is Prop or ModelRenderer or Collider or Rigidbody or Ownable ) continue;
+
+			if ( component.Serialize() is not System.Text.Json.Nodes.JsonObject saved ) continue;
+			var name = saved["__type"]?.ToString();
+			if ( !LookComponents.Contains( name ) ) continue;
+
+			var type = Game.TypeLibrary.GetType<Component>( name );
+			if ( type is null ) continue;
+
+			// The copy's component keeps its own id.
+			saved.Remove( "__guid" );
+			copy.Components.Create( type ).DeserializeImmediately( saved );
+		}
 	}
 
 	/// <summary>

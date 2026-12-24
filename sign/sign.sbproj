@@ -1,0 +1,22 @@
+{
+  "Title": "Buildkit | Sign",
+  "Type": "addon",
+  "Org": "local",
+  "OrgTitle": null,
+  "Ident": "sign",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": "sign/*\nsign/*/*\n*.csx\n*.lang\n*.sent\n*.scss",
+  "PublishUsedAssetsOnly": false,
+  "PackageReferences": [],
+  "EditorReferences": null,
+  "Mounts": null,
+  "IsStandaloneOnly": false,
+  "AI": {
+    "EnableMcpCommunication": true
+  },
+  "Metadata": {
+    "StartupScene": "scenes/testing_scene.scene",
+    "ParentPackage": "zsg.sandbox_extender"
+  }
+}

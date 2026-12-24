@@ -1,9 +1,8 @@
 var doorInstaller = new CircuitDoorInstaller();
-CircuitDoorInstall.Hooks().Apply = doorInstaller.Apply;
-CircuitDoorInstall.Hooks().EditFade = doorInstaller.EditFade;
+CircuitDoorInstall.Hooks().Host = doorInstaller;
 
 /// <summary>Install on the selected object. Only the separate marker belongs to Sandbox undo.</summary>
-public sealed class CircuitDoorInstaller
+public sealed class CircuitDoorInstaller : CircuitDoorInstallApi
 {
 	static bool InReach( GameObject root, Connection caller )
 	{
@@ -21,7 +20,7 @@ public sealed class CircuitDoorInstaller
 		return eye.Distance( nearest ) <= 1024f;
 	}
 
-	public string EditFade( CircuitFadeEdit request )
+	public override string EditFade( CircuitFadeEdit request )
 	{
 		if ( CircuitCatalog.IsExcluded( "control.fading_door" ) ) return "circuit.refuse.unknown_component";
 		var caller = request?.Caller;
@@ -57,7 +56,7 @@ public sealed class CircuitDoorInstaller
 		return null;
 	}
 
-	public CircuitHostResult Apply( CircuitDoorRequest request )
+	public override CircuitHostResult Apply( CircuitDoorRequest request )
 	{
 		var caller = request?.Caller;
 		if ( !Networking.IsHost || caller is null || caller.Id == Guid.Empty )
@@ -172,7 +171,7 @@ public sealed class CircuitHardwareUndo : Component
 }
 
 // The installer can remove their map fitting even after the undo history expires.
-public sealed class CircuitDoorReceipt
+public sealed class CircuitDoorReceipt : CircuitFittingRemover
 {
 	CircuitDoorDevice device;
 	Guid installer;
@@ -187,7 +186,7 @@ public sealed class CircuitDoorReceipt
 	public CircuitDoorReceipt( CircuitDoorDevice target, Guid caller )
 	{
 		device = target;
-		if ( target.MapInstaller != Guid.Empty ) target.RemoveFitting = Remove;
+		if ( target.MapInstaller != Guid.Empty ) target.Remover = this;
 		installer = caller;
 		session = Connection.Find( caller );
 		mapInstaller = target.MapInstaller;
@@ -218,7 +217,7 @@ public sealed class CircuitDoorReceipt
 			point.WorldPosition().Distance( tool.Player.EyeTransform.Position ) <= 1024f ? point : default;
 	}
 
-	void Remove( Connection caller, GameObject hit )
+	public override void Remove( Connection caller, GameObject hit )
 	{
 		if ( removing || !Networking.IsHost || caller is null || caller.Id != installer ||
 			!CircuitNativeDoor.LivePlayer( caller ) || CircuitLimits.CheckEdit( caller ) is not null ) return;

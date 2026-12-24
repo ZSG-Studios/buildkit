@@ -58,7 +58,7 @@ try
 			return !grants.Allows( who, (SafeguardAction)action, RealTime.Now, 1 );
 		return true;
 	};
-	host.Install( veto, null, null );
+	host.Install( new EdgePolicy { Veto = veto } );
 	if ( !host.Can( actor, child, locks ) || !host.Can( actor, child, collisions ) ||
 		host.Can( actor, root, SafeguardAction.Delete ) ) return "FAIL initial scoped rights";
 	restricted = true;
@@ -107,12 +107,12 @@ try
 	}
 
 	// Replace the policy inside an in-flight decision. Its stale affirmative result must be discarded.
-	host.Install( ( who, go, action ) =>
+	host.Install( new EdgePolicy { Veto = ( who, go, action ) =>
 	{
 		editApproved = false;
-		host.Install( veto, null, null );
+		host.Install( new EdgePolicy { Veto = veto } );
 		return false;
-	}, null, null );
+	} } );
 	if ( CircuitBuildGuard.Allows( actor, child, false ) || BlueprintBuildGuard.Allows( actor, root, false ) ||
 		StackBuildGuard.Allows( actor, child, false ) || AlignBuildGuard.Allows( actor, root, false ) ||
 		!host.Can( actor, control, edit ) || !host.Can( actor, child, copy ) )
@@ -140,3 +140,9 @@ if ( CircuitBuildGuard.Current() != circuit || BlueprintBuildGuard.Current() != 
 	StackBuildGuard.Current() != stack || AlignBuildGuard.Current() != align )
 	return "FAIL previous callbacks not restored";
 return outcome;
+
+public sealed class EdgePolicy : SafeguardHostPolicy
+{
+	public System.Func<Connection, GameObject, int, bool> Veto;
+	public override bool Deny( Connection caller, GameObject target, int action ) => Veto( caller, target, action );
+}

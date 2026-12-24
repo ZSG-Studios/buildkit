@@ -3,8 +3,8 @@ public static class CircuitModernMenuTests
 	public static string Run()
 	{
 		var check = new CircuitCheck();
-		var choices = CircuitCatalog.All().Where( item => !item.IsGate && CircuitMenu.Visible( item.Id ) ).ToList();
-		check.Equal( 23, choices.Count, "23 visible component families" );
+		var choices = CircuitCatalog.All().Where( any => !any.IsExtension ).ToList().Where( item => !item.IsGate && CircuitMenu.Visible( item.Id ) ).ToList();
+		check.Equal( CircuitVoice.Available() ? 25 : 24, choices.Count, "visible component families" );
 		const string sound = "display.sound_emitter";
 		const string voice = "output.voice_speaker";
 		check.Equal( sound, CircuitMenu.Family( voice ), "Speaker defaults to Sound" );
@@ -13,6 +13,8 @@ public static class CircuitModernMenuTests
 		check.Equal( "circuit/field/sound_emitter.vmdl", CircuitField.PathFor( voice ), "shared Speaker model" );
 		for ( int district = 0; district < 4; district++ )
 			check.Equal( CircuitField.PathFor( sound, district ), CircuitField.PathFor( voice, district ), "same Speaker finish " + district );
+		var installed = CircuitVoice.Available();
+		Game.Scripting.Globals.Set<bool>( CircuitVoice.Installed, true );
 		var restore = CircuitGameItems.Restrict( new[] { sound } );
 		try
 		{
@@ -26,9 +28,9 @@ public static class CircuitModernMenuTests
 			check.True( CircuitMenu.Visible( sound ) && !CircuitMenu.Visible( voice )
 				&& !CircuitCatalog.Find( sound ).Matches( "voice speaker" ), "Sound hides unavailable Voice search terms" );
 		}
-		finally { restore(); }
+		finally { restore(); Game.Scripting.Globals.Set<bool>( CircuitVoice.Installed, installed ); }
 		check.Equal( 67, CircuitCatalog.Gates().Count(), "67 gates separate" );
-		check.Equal( 7, CircuitCatalog.All().Count( item => CircuitTvSize.Screen( item.Id ) ), "seven screens" );
+		check.Equal( 7, CircuitCatalog.All().Where( any => !any.IsExtension ).ToList().Count( item => CircuitTvSize.Screen( item.Id ) ), "seven screens" );
 		check.True( choices.Any( item => item.Id == "sensor.gps" && item.Matches( "gps" ) && item.Matches( "speedometer" ) ), "motion aliases" );
 		check.True( !choices.Any( item => item.Id == "control.fading_door" || item.Id == "chip" ), "dedicated tools" );
 		var rig = new CircuitTestRig();

@@ -1,6 +1,6 @@
 using System.Text.Json.Nodes;
 
-/// <summary>Voice remains visible and loadable while host placement and runtime requests are disabled.</summary>
+/// <summary>Without an adapter Voice is offered nowhere, saved parts still load and the host refuses it.</summary>
 public static class CircuitVoicePendingTests
 {
 	public static string Run()
@@ -10,10 +10,15 @@ public static class CircuitVoicePendingTests
 			return "Voice pending tests require a disposable solo host.";
 
 		var check = new CircuitCheck();
+		var installed = CircuitVoice.Available();
 		var rig = new CircuitTestRig();
 		try
 		{
-			check.True( CircuitVoice.Pending, "Voice is pending" );
+			// An adapter brings every voice part back.
+			Game.Scripting.Globals.Set<bool>( CircuitVoice.Installed, true );
+			CheckOffered( check, true );
+			Game.Scripting.Globals.Set<bool>( CircuitVoice.Installed, false );
+			CheckOffered( check, false );
 			var surface = new Transform( new Vector3( 1400, 1700, 3000 ), Rotation.Identity );
 			foreach ( var id in new[] { "input.microphone", "output.voice_speaker", "gate.voice_command" } )
 			{
@@ -39,8 +44,21 @@ public static class CircuitVoicePendingTests
 			}
 			CheckSavedDevices( check, rig, caller );
 		}
-		finally { rig.Dispose(); }
+		finally { rig.Dispose(); Game.Scripting.Globals.Set<bool>( CircuitVoice.Installed, installed ); }
 		return check.Result();
+	}
+
+	static void CheckOffered( CircuitCheck check, bool offered )
+	{
+		var state = offered ? " with an adapter" : " without an adapter";
+		var help = CircuitHelpData.Items();
+		foreach ( var id in new[] { "input.microphone", "output.voice_speaker", "gate.voice_command" } )
+			check.True( help.Any( x => x.Id == id ) == offered, id + " in Help" + state );
+		foreach ( var id in new[] { "input.microphone", "gate.voice_command" } )
+			check.True( CircuitMenu.Visible( id ) == offered, id + " in menus" + state );
+		check.True( CircuitCatalog.Find( "display.sound_emitter" ).Matches( "voice speaker" ) == offered, "Voice speaker search" + state );
+		check.True( CircuitChipSamples.Disabled( "Voice Controls" ) != offered, "Voice Controls sample" + state );
+		check.True( CircuitChipSuggestions.Matches( "voice", CircuitChipLexer.Lex( "" ) ).Count == (offered ? 2 : 0), "voice completions" + state );
 	}
 
 	static void CheckRefusal( CircuitCheck check, CircuitTestRig rig, CircuitHostResult result, string label )
@@ -94,13 +112,13 @@ public static class CircuitVoicePendingTests
 		check.True( speaker.Source == mic, "speaker resolves the exact restored device" );
 
 		var transport = CircuitVoiceTransport.Hooks();
-		var receiver = transport.Receive;
+		var receiver = transport.Client;
 		var receipts = 0;
 		var host = CircuitVoiceHost.Current();
 		try
 		{
 			// Observe outbound authorization only. No reply can reach a capture or playback provider.
-			transport.Receive = message => receipts++;
+			transport.Client = new CircuitVoiceClientStand { ReceiveRule = message => receipts++ };
 			host.Request( mic, "Record" );
 			host.Request( mic, "Listen" );
 			host.Request( speaker, "Play" );
@@ -115,7 +133,7 @@ public static class CircuitVoicePendingTests
 		finally
 		{
 			try { host.Forget( mic ); }
-			finally { transport.Receive = receiver; }
+			finally { transport.Client = receiver; }
 		}
 	}
 }

@@ -4,7 +4,7 @@ public static class CircuitOfficialModelTests
 	public static string Run()
 	{
 		var check = new CircuitCheck();
-		foreach ( var entry in CircuitCatalog.All() )
+		foreach ( var entry in CircuitCatalog.All().Where( any => !any.IsExtension ).ToList() )
 		{
 			var path = CircuitField.PathFor( entry.Id );
 			if ( entry.Id == "control.fading_door" )
@@ -99,12 +99,14 @@ public static class CircuitOfficialModelTests
 		if ( id != "display.monitor" ) return;
 
 		var picture = CircuitMonitorView.Fit( root.WorldTransform, reference.Scale, look.Size, model.Bounds.Center );
-		check.Near( front + root.WorldRotation.Forward * (0.06f * factor), picture.Position, 0.01f, label + " picture clears the front and stays centred" );
-		check.Near( Vector3.One * (2.5f * factor), picture.Scale, 0.005f, label + " fitted screen scale" );
+		// The glass sits above the name tag and is 40 by 21.4, so the 16:9 picture is 21 high.
+		check.Near( front + root.WorldRotation.Forward * (0.06f * factor) + root.WorldRotation.Up * (CircuitTvSize.GlassUp * factor),
+			picture.Position, 0.01f, label + " picture clears the front and stays centred in the glass" );
+		check.Near( Vector3.One * (7f / 3f * factor), picture.Scale, 0.005f, label + " fitted screen scale" );
 		check.Near( root.WorldRotation.Forward, picture.Rotation.Forward, 0.001f, label + " picture follows the outward axis" );
 		check.Near( root.WorldRotation.Up, picture.Rotation.Up, 0.001f, label + " picture follows the housing roll" );
 		var visibleFace = new Vector3( 0, CircuitMonitorView.FeedWidth * picture.Scale.y / 20f,
 			CircuitMonitorView.FeedHeight * picture.Scale.z / 20f );
-		check.Near( new Vector3( 0, 40f, 22.5f ) * factor, visibleFace, 0.05f, label + " visible face retains its bezel margins" );
+		check.Near( new Vector3( 0, 112f / 3f, 21f ) * factor, visibleFace, 0.05f, label + " visible face fits inside the glass" );
 	}
 }

@@ -6,7 +6,7 @@ These follow the DarkRP Next rules, so the addons drop into it cleanly. `tools/C
 Buildkit extends Sandbox only through its public surface: `ToolMode`, `IToolActionEvents`, the Signals attributes, `DuplicationData`, undo, `Ownable`/`HasAccess`, `ICustomSettingsSheet`, `Notices` and the Theme. If something can't be done that way, write it down as an open item. Never copy or patch a Sandbox file.
 
 ## Layout
-- ✔ Each addon is an addon project whose parent is `facepunch.sandbox`, with no `Code/` folder.
+- ✔ Each addon is an addon project whose parent is the Sandbox Extender (`zsg.sandbox_extender`; `zsg.sandbox_extender_dev` for DEV copies), with no `Code/` folder. An addon ships no compiled host code of its own.
 - ✔ Scripts live in `Assets/<addon>/Shared/`, `Server/` or `Client/`:
   - **Shared**: components and tools that exist on every machine (anything with `[Sync]`, `[Rpc]` or `[Property]`).
   - **Server**: `*.server.csx` only. Rules, limits and every action that changes the world. These files run only on the host and are never sent to clients.
@@ -24,10 +24,15 @@ The script compiler accepts a subset of C#, and Sandbox's compiled code can do t
 - **Most of `TypeDescription` is blocked** (`Name`, `TargetType`, …). Don't find types by reflection; connect pieces explicitly.
 - **Shared code reaches the host through hooks.** `Shared/<Prefix>Host.csx` declares a `<Prefix>HostHooks` class of `Func<…>` properties. `Server/<Prefix>ServerHost.server.csx` assigns them in its startup statements. On clients the hooks stay null, so a tool calling one checks for null and refuses with `<addon>.refuse.unavailable`.
 - A compile error only shows as a console warning such as `circuit/shared/x.csx(5,1): …`. The editor's own `LastCompileSucceeded` covers compiled code only. `Check.ps1 -Compile` is the real check.
+- The editor does not see edits or new files behind the Play junctions, only files directly in `play/`. `Check.ps1 -Compile` and `Test.ps1` queue what changed for the engine to reload before starting Play (`tools/Refresh.cs`), so no restart is needed. A manual Play session shows the code as of the last such run. A script that fails to compile keeps its last good version loaded.
+- ✔ **No `GameObjectSystem` in a script.** It can stop the scene loading. Use a component. The check allows the two Safeguard startups and Play's `BuildkitSafeguardStartup`, which load today.
+- **Play lock.** Waiters are served in arrival order. Hold `play/.lock` only while driving the editor, never while reading or editing. A hand-made lock expires after 5 minutes.
 - **Declarations:** no `struct` (class and enum only), no generic methods (`void X<T>()`), and no custom attribute classes. Attribute arguments must be literals: `[Range( 0, 8 )]` works, `[Range( 0, MaxSlot )]` with a const doesn't.
 - **Properties:** `{ get; set; }` and `{ get; private set; }` auto-properties work (both are used in passing addon code). `{ get; }` fails; for read-only, use a backing field with an expression-bodied getter.
 - **Types:** `Func` with 5 or more type arguments, `Action` with 4 or more, value tuples in generics (`Queue<(double, double)>`) and `GameObjectSystem<ScriptType>` are unavailable. Wrap several arguments in a small request class.
-- **More blocked reflection:** `GetType()` on script types, `TypeDescription.Properties`, `ClassName` and attribute lookups.
+- **No tuple types, not even as a return type:** `(float, float) Size()` fails the whole script build, and the error names other files. The game may then disable other people's addons as well as yours. Use `out` parameters or a small class.
+- **More blocked reflection:** `GetType()` on script types, `TypeDescription.Properties`, `ClassName` and attribute lookups. For a component's exact type name use its `ToString()`: `Serialize()` returns null for one marked `NotSaved` or `NotCloned`.
+- **Declare the type of what goes into an `out` or `ref` call of your own:** with `var part = id?.Split( '#' )[0]`, a later `Number( "a." + part, out var x )` throws when the method first runs; `string part` works. The offline compile does not see it.
 - **Unavailable calls:** `Game.Language.GetPhrase`, `Language`, `object.ReferenceEquals`, `Vector3.IsValid()` and `go.HasAccess( caller )`.
   - Text: scripts can't translate text themselves, so put player text in phrases the engine resolves (titles, hints, notices). `ToolStatus` text isn't translated.
   - Instead of the others: use `==`, `float.IsFinite` on each axis, and `ToolMode.CanTarget` or `OwnableExtensions.HasAccess( go, caller )`.
@@ -57,7 +62,7 @@ The script compiler accepts a subset of C#, and Sandbox's compiled code can do t
 ## The host decides
 - Toolgun actions go owner → `[Rpc.Host( NetFlags.OwnerOnly )]` → `FireToolAction()` → `CanTarget()` → a `<Prefix>Host.Hooks()` hook → act → `SetOwner`, `Track`, `AddUndoObject` → `FirePostToolAction()`.
 - Put optional Safeguard bindings in the consuming host. Keep an addon usable when the binding is absent. An installed binding can veto an operation, never grant authority that Sandbox or the addon withheld.
-- Generate `<Prefix>BuildGuard` for Circuit, Blueprint, Stack and Align from `shared/server/BuildGuard.server.csx.tmpl`. The host installs `Install( System.Func<Connection, GameObject, bool, bool> check )`. In `Allows( caller, target, duplicate )`, pass `true` for a duplication source and `false` for an edit. Preserve stock rules for unrelated untracked roots and refuse stale tracked roots.
+- Generate `<Prefix>BuildGuard` for Circuit, Blueprint, Stack and Align from `shared/server/BuildGuard.server.csx.tmpl`. The host installs a rule object with `Use( <Prefix>BuildRule rule )`; `Install( System.Func<Connection, GameObject, bool, bool> check )` is the older delegate form and still works. In `Allows( caller, target, duplicate )`, pass `true` for a duplication source and `false` for an edit. Preserve stock rules for unrelated untracked roots and refuse stale tracked roots.
 - Resolve the authenticated caller and every affected existing target on the host. Include old endpoints that a replacement will disconnect. Recheck the full set before committing deferred work. A stale target, revoked authorization or failed callback must stop the affected operation before it writes.
 - Keep Safeguard ownership registration on trusted host creation paths. Client previews and pre-tool events alone cannot authorize a write.
 - Use `safeguard_*` for addon-owned physics tags. Keep native Sandbox tags unchanged. Map other game-specific tags in the consuming host and configure the same values on every peer before use. Safeguard physics and ghosting must work without the optional tool adapter. Keep the host authoritative and isolate any client presentation. Restore only state the feature owns. Keep roleplay configuration and UI in the consuming game.
@@ -123,14 +128,14 @@ The stamped host-only helpers in `Assets/<addon>/Server/` (from `shared/server/`
 
 ## Docs and commits
 - Each addon keeps `README.md` (player guide), `Docs/Architecture.md` (public API: name, side, signature, example) and `CHANGELOG.md` up to date.
-- Small commits, each one working. Run `tools/Check.ps1` before committing.
+- Small commits, each one compiling. `tools/Check.ps1` and the tests run once, when all changes of the batch are in, not before each commit.
 - "Done" means seen working in game, not just compiling.
 
 ## Tests
 - Every behaviour has a play-mode test in `<addon>/Tests/<Prefix><Thing>Tests.csx`: a `public static class` with `public static string Run()` that returns `""` when it passes, or the failures. Collect checks with `<Prefix>Check` (`True`, `Equal`, `Near`).
 - Tests run in the single main-branch Buildkit Play editor with all addons loaded, so they have a host, the local player and Sandbox's systems. Test the host logic directly: spawn objects, call the host hooks and server functions, and check the world afterwards. Clean up what a test spawns.
 - Tests normally finish in one `Run()` call. The Wire panel click test may return `WAIT` for queued UI events. The runner allows two engine frames between calls and always runs cleanup. Split tests that need to wait for physics into separate checks.
-- `tools/Test.ps1` must pass with zero failures before a change counts as done. Whatever needs real mouse or keyboard input is listed in the addon's README as "not automated" with how to check it by hand.
-- **Scale benchmarks are opt-in.** `Test.ps1` skips `integration/Tests/BuildkitScale*` by default. Use `-Scale` to include the benchmarks after hot-path changes. Use `-Crowd64` alone for the strict 64-owner run. It cannot be combined with `-Only`, `-Filter` or `-Scale`.
+- Build first, then test: all changes of the batch go in, then `tools/Test.ps1` runs once on the finished build and must pass with zero failures. After a failure, rerun only what the fix touches. Never run the full suite after a single fix. Whatever needs real mouse or keyboard input is listed in the addon's README as "not automated" with how to check it by hand.
+- **Scale benchmarks are opt-in.** `Test.ps1` skips `integration/Tests/BuildkitScale*` by default. Use `-Scale` in that one pass if the batch changed a hot path. Use `-Crowd64` alone for the strict 64-owner run. It cannot be combined with `-Only`, `-Filter` or `-Scale`.
 - **Warnings and errors fail the run.** `Check.ps1 -Compile` and `Test.ps1` read the editor console for the run's window and fail on every warning or error that isn't engine noise. Fix the cause; don't silence it. When a test drives a failure path on purpose, list the exact line it logs in `tools/ExpectedConsole/<addon>.txt` (one regex per line, with a `#` comment naming the test and saying why). A line that repeats is shown once with an ` (xN)` suffix; the expected-line check ignores that suffix.
 - Every `StyleSheet.Load( "/<addon>/…" )` path must exist under `Assets/`. `Check.ps1` checks this on disk. Missing stylesheets in Buildkit Play fail the runtime check.

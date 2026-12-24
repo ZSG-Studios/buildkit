@@ -29,6 +29,7 @@ public static class CircuitSpawner
 			return CircuitHostResult.Refuse( "circuit.refuse.no_surface" );
 
 		if ( entry.Id == "control.fading_door" ) return CircuitDoorAttach.Attach( request );
+		if ( entry.IsExtension && CircuitExtensions.BodyOf( entry.Id ) is { } make ) return SpawnBody( request, entry, make );
 
 		var look = CircuitLooks.Find( entry.Id, request.District );
 		var model = look?.Model();
@@ -83,6 +84,56 @@ public static class CircuitSpawner
 		else
 		{
 			body.MotionEnabled = false;
+		}
+
+		return CircuitHostResult.Done( go );
+	}
+
+	// An extension with its own object keeps its colliders and physics. Circuit only poses,
+	// owns and welds or freezes it.
+	static CircuitHostResult SpawnBody( CircuitSpawnRequest request, CircuitCatalogEntry entry, System.Func<GameObject> make )
+	{
+		GameObject go = null;
+		try { go = make(); }
+		catch ( Exception e ) { Log.Warning( $"Circuit body for {entry.Id} failed: {e.Message}" ); }
+		if ( !go.IsValid() ) return CircuitHostResult.Refuse( "circuit.refuse.model_missing" );
+		if ( go.Enabled || go.Root != go )
+		{
+			go.Destroy();
+			return CircuitHostResult.Refuse( "circuit.refuse.unknown_component" );
+		}
+		go.WorldTransform = CircuitExtensions.BodyPose( request.Surface );
+		go.Tags.Add( "removable" );
+
+		var component = CreateExtension( entry, go );
+		if ( !component.IsValid() || component.GameObject != go )
+		{
+			if ( go.IsValid() && !go.IsDestroyed ) go.Destroy();
+			return CircuitHostResult.Refuse( "circuit.refuse.unknown_component" );
+		}
+		component.WireLabel = request.Label;
+
+		var weldTo = request.WeldTo;
+		if ( weldTo is not null && (!weldTo.IsValid() || weldTo.IsDestroyed ||
+			(!ToolMode.IsWorldObject( weldTo ) && !CircuitServerAdapter.CanBuild( request.Caller, weldTo ))) )
+		{
+			go.Destroy();
+			return CircuitHostResult.Refuse( "circuit.refuse.not_yours" );
+		}
+		if ( weldTo.IsValid() && !ToolMode.IsWorldObject( weldTo ) )
+		{
+			var joint = go.AddComponent<FixedJoint>();
+			joint.Attachment = Joint.AttachmentMode.LocalFrames;
+			joint.LocalFrame1 = new Transform();
+			joint.LocalFrame2 = Joint.GetBodyLocalFrame( weldTo, go.WorldTransform );
+			joint.AngularFrequency = 0;
+			joint.LinearFrequency = 0;
+			joint.Body = weldTo;
+			joint.EnableCollision = false;
+		}
+		else if ( go.GetComponent<Rigidbody>( true ) is { } rigid )
+		{
+			rigid.MotionEnabled = false;
 		}
 
 		return CircuitHostResult.Done( go );

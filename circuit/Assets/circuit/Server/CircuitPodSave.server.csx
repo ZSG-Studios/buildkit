@@ -1,10 +1,10 @@
 var podSave = new CircuitPodSave();
-CircuitPodController.NativeRestore().Handle = podSave.Handle;
+CircuitPodController.NativeRestore().Host = podSave;
 
 /// <summary>Native seat restore is restricted to direct, unambiguous lights on a recognized graph.</summary>
-public sealed class CircuitPodSave
+public sealed class CircuitPodSave : CircuitPodSaveApi
 {
-	public void Handle( CircuitPodController pod, bool saving )
+	public override void Handle( CircuitPodController pod, bool saving )
 	{
 		if ( !Networking.IsHost || !pod.IsValid() || pod.Scene != Game.ActiveScene ) return;
 		CircuitPodGraph graph = null;

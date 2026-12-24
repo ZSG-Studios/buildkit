@@ -27,7 +27,7 @@ public static class CircuitMotionLinksTests
 		var rig = new CircuitTestRig();
 		var caller = Connection.Local;
 		var hooks = CircuitHost.Hooks();
-		if ( caller is null || hooks.Link is null || hooks.Edit is null ) return "local host hooks required";
+		if ( caller is null || hooks.Host is null ) return "local host hooks required";
 		try
 		{
 			var sensor = (CircuitGps)rig.Spawn( "sensor.gps", new Vector3( 128, 256, 384 ) );
@@ -67,7 +67,7 @@ public static class CircuitMotionLinksTests
 
 			var place = new CircuitPlacer( false );
 			place.Choose( "sensor.gps" );
-			var draft = CircuitPartSettings.For( place ) as CircuitSpeedometerDraft;
+			var draft = CircuitPartSettings.For( place ) as CircuitGpsDraft;
 			if ( draft is null ) return "missing Motion Sensor settings";
 			var request = new CircuitEditRequest { Caller = caller, Target = sensor, Entry = place.Entry, Scale = 1f,
 				Hooks = new CircuitPlaceHooks { Apply = ( part, data ) => CircuitMotionConfiguration.Configure( part, data ) } };

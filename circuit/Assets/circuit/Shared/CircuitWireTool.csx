@@ -15,6 +15,8 @@ using Sandbox.UI;
 [HiddenToolMode]
 public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 {
+	protected override IEnumerable<ToolHint> ExtraHints => CircuitHelpKey.Hints();
+
 	readonly CircuitActionCaptions actionCaptions = new();
 
 	// The world panel has no physics collider. Resolve its rectangle before the
@@ -24,13 +26,95 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 
 	public override string MenuAction => Aimed.IsValid() ? actionCaptions.For( this, "#circuit.hint.wire_cycle" ) : null;
 
-	bool KeepCards( CircuitComponent hit, Ray ray, float hitDepth )
+	// Cards draw over the world, so a ray on the open panel belongs to that panel whatever
+	// device sits behind or in front of it. A wall between the eyes and the device still ends it.
+	bool KeepCards( Player player, CircuitComponent hit, Ray ray )
 	{
 		if ( !Available( markerPart ) || hit == markerPart || !hit.IsValid() ) return false;
-		var depth = layout.CardDepth( ray );
-		if ( depth <= 0f || hitDepth < depth ) return false;
+		if ( layout.Reach( ray ) <= 0f || !CanSee( player, markerPart ) ) return false;
 		AimAtPorts( null, ray );
-		return markerPart.IsValid() && overCards;
+		return markerPart.IsValid();
+	}
+
+	static bool CanSee( Player player, CircuitComponent part )
+	{
+		var eye = player.EyeTransform.Position;
+		var centre = CircuitWireDrawer.Center( part.GameObject );
+		if ( eye.Distance( centre ) > 1024f ) return false;
+		var sight = Game.ActiveScene.Trace.Ray( eye, centre ).IgnoreGameObjectHierarchy( player.GameObject ).Run();
+		return !sight.Hit || sight.GameObject.IsValid() && sight.GameObject.GetComponentInParent<CircuitComponent>().IsValid();
+	}
+
+	/// <summary>The panel stays on its device wherever the player looks, until a panel key says otherwise.</summary>
+	public bool Locked { get; private set; }
+
+	CircuitComponent dismissed;
+	double holdUntil;
+	double typingUntil;
+
+	/// <summary>The sheet calls this while the player points at it or types in it.</summary>
+	public void HoldPanel( bool typing = false )
+	{
+		holdUntil = RealTime.NowDouble + 0.15;
+		if ( typing ) typingUntil = holdUntil;
+	}
+
+	public bool PanelHeld => RealTime.NowDouble < holdUntil;
+
+	/// <summary>One of the <see cref="CircuitWireKeys"/> actions, aimed along <paramref name="ray"/>.</summary>
+	public void PanelKey( string action, Player player, Ray ray )
+	{
+		if ( action == CircuitWireKeys.Close )
+		{
+			Locked = false;
+			var closing = markerPart;
+			Aim( default );
+			dismissed = closing;
+			return;
+		}
+		if ( action == CircuitWireKeys.Keep )
+		{
+			if ( dismissed.IsValid() ) { dismissed = null; AimVisibleBody( player, ray ); }
+			else Locked = !Locked && markerPart.IsValid();
+			return;
+		}
+		if ( action != CircuitWireKeys.Next ) return;
+		dismissed = null;
+		var trace = Scene.Trace.Ray( ray.Position, ray.Project( 1024f ) )
+			.IgnoreGameObjectHierarchy( player.GameObject ).Run();
+		var part = trace.Hit && trace.GameObject.IsValid() ? trace.GameObject.GetComponentInParent<CircuitComponent>() : null;
+		if ( Available( part ) && part != markerPart )
+		{
+			overlapFront = null;
+			SetAimed( part );
+			AimAtPorts( part, ray );
+		}
+		else if ( Available( part ) ) AimStack( player, ray, true );
+	}
+
+	void PanelKeys( Player player, Ray ray )
+	{
+		if ( RealTime.NowDouble < typingUntil ) return;
+		foreach ( var action in CircuitWireKeys.All )
+			if ( CircuitWireKeys.Current( action ).Length > 0 && Input.Keyboard.Pressed( CircuitWireKeys.Current( action ) ) ) PanelKey( action, player, ray );
+	}
+
+	/// <summary>
+	/// While the panel is kept (locked, or the player is using the sheet) only the port under the
+	/// ray changes. A wire in progress releases the lock so it can reach the other device.
+	/// </summary>
+	public bool KeepPanel( Player player, Ray ray )
+	{
+		if ( !(PanelHeld || Locked && !Connecting) ) return false;
+		if ( !Available( markerPart ) || player.EyeTransform.Position.Distance( markerPart.WorldPosition ) > 1024f )
+		{
+			Locked = false;
+			Aim( default );
+			return PanelHeld;
+		}
+		AimAtPorts( null, ray, true );
+		if ( PanelHeld ) pickedMarker = null;
+		return true;
 	}
 
 	// Middle mouse deliberately moves through the stack. Do not skip walls,
@@ -69,6 +153,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 	readonly List<CircuitPortMarker> markers = new();
 	readonly CircuitPortCardLayout layout = new();
 	readonly CircuitPortMarkers readout = new();
+	readonly CircuitCardWindow window = new();
 	int lastSlots;
 	string lastEnds;
 	readonly List<CircuitWireEnd> listingScratch = new();
@@ -78,7 +163,8 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 	CircuitPort pendingPort;
 	CircuitPortMarker pickedMarker;
 	bool directPort;
-	int undoGroup;
+	// A new tool (after a respawn) must not count into the groups an earlier one left behind.
+	int undoGroup = Game.Random.Int( 1, 1000000000 );
 	public bool Matching { get; set; }
 	public readonly CircuitBatch Batch = new();
 
@@ -213,7 +299,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 
 	void SubmitBatch( CircuitLinkRequest request )
 	{
-		var result = CircuitHost.Hooks().Batch?.Invoke( request );
+		var result = CircuitHost.Hooks().Batch( request );
 		if ( result is null || !result.Ok )
 		{
 			CircuitFixedNotice.Send( Rpc.Caller, result?.Reason ?? "circuit.refuse.unavailable" );
@@ -447,7 +533,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		if ( caller is null || nonce == Guid.Empty || !Active ) return;
 		var part = component as CircuitComponent;
 		var result = "circuit.wire.stale";
-		if ( !string.IsNullOrEmpty( settings ) && settings.Length <= 8192 && bridge.Apply is not null &&
+		if ( !string.IsNullOrEmpty( settings ) && settings.Length <= 8192 && bridge.Host is not null &&
 			SettingsTarget( part, id, entry, caller ) && FireToolAction( ToolInput.Primary, true ) &&
 			SettingsTarget( part, id, entry, caller ) )
 		{
@@ -539,7 +625,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 			CircuitFixedNotice.Send( caller, "circuit.refuse.stale_preview" );
 			return;
 		}
-		if ( !LabelOwner( part, caller ) || CircuitHost.Hooks().CanBuild?.Invoke( caller, part.GameObject ) != true )
+		if ( !LabelOwner( part, caller ) || CircuitHost.Hooks().CanBuild( caller, part.GameObject ) != true )
 		{
 			CircuitRefuse.Send( caller, "circuit.refuse.not_yours" );
 			return;
@@ -591,7 +677,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 			CircuitFixedNotice.Send( Rpc.Caller, "circuit.refuse.stale_preview" );
 			return;
 		}
-		var result = CircuitHost.Hooks().Rewire?.Invoke( new CircuitRewireRequest
+		var result = CircuitHost.Hooks().Rewire( new CircuitRewireRequest
 		{
 			Caller = Rpc.Caller, OriginalTarget = old, OriginalInput = receipt[0],
 			OriginalSource = wire.Source as CircuitComponent, OriginalOutput = wire.Output,
@@ -672,7 +758,8 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 	public int WirePaint { get => paint; set => paint = Math.Clamp( value, 0, 9 ); }
 
 	/// <summary>Show port names alongside the signal colours.</summary>
-	[Property, Hide, Title( "#circuit.setting.port_names" )]
+	// Sandbox's tool menus build a sheet only for a mode with a visible property; ours replaces its rows.
+	[Property, Title( "#circuit.setting.port_names" )]
 	public bool PortNames { get; set; } = true;
 
 	/// <summary>
@@ -796,13 +883,44 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		if ( inspector == view ) inspector = null;
 	}
 
+	// Overrides, not RegisterAction: the engine keeps no delegate of ours, so a script reload breaks nothing.
+	// Set where the actions would be registered, so nothing fires or shows before the tool has started.
+	bool actions;
+
+	public override string PrimaryAction => actions ? PrimaryHint() : null;
+	public override string SecondaryAction => actions ? SecondaryHint() : null;
+	public override string ReloadAction => actions ? ReloadCaption() : null;
+
+	void RunActions()
+	{
+		if ( !actions ) return;
+		if ( Input.Pressed( "attack1" ) ) OnPrimary();
+		if ( Input.Pressed( "attack2" ) ) OnUnwire();
+		if ( Input.Pressed( "reload" ) ) ReloadWire();
+	}
+
+	string PrimaryHint()
+	{
+		if ( Editing ) return PickingEndpoint ? actionCaptions.For( this, PickHint( true ) ) : null;
+		if ( !Matching ) return actionCaptions.For( this, PickHint( Connecting ) );
+		if ( !Batch.Source.IsValid() ) return actionCaptions.For( this, "#circuit.batch.source" );
+		return actionCaptions.For( this, Batch.Target.IsValid() ? "#circuit.batch.review" : "#circuit.batch.target" );
+	}
+
+	string SecondaryHint()
+	{
+		if ( Matching ) return null;
+		if ( MovingBend >= 0 ) return actionCaptions.For( this, "#circuit.route.move" );
+		if ( Connecting ) return actionCaptions.For( this, "#circuit.hint.bend" );
+		if ( CanForget() ) return actionCaptions.For( this, "#circuit.hint.forget_input" );
+		return MultipleWires ? "#circuit.refuse.multiple" : UnwireHint( UnwireReady );
+	}
+
 	protected override void OnStart()
 	{
 		base.OnStart();
 
-		RegisterAction( ToolInput.Primary, () => Editing ? (PickingEndpoint ? actionCaptions.For( this, PickHint( true ) ) : null) : Matching ? (!Batch.Source.IsValid() ? actionCaptions.For( this, "#circuit.batch.source" ) : Batch.Target.IsValid() ? actionCaptions.For( this, "#circuit.batch.review" ) : actionCaptions.For( this, "#circuit.batch.target" )) : actionCaptions.For( this, PickHint( Connecting ) ), OnPrimary );
-		RegisterAction( ToolInput.Secondary, () => Matching ? null : MovingBend >= 0 ? actionCaptions.For( this, "#circuit.route.move" ) : Connecting ? actionCaptions.For( this, "#circuit.hint.bend" ) : CanForget() ? actionCaptions.For( this, "#circuit.hint.forget_input" ) : MultipleWires ? "#circuit.refuse.multiple" : UnwireHint( UnwireReady ), OnUnwire );
-		RegisterAction( ToolInput.Reload, ReloadCaption, ReloadWire );
+		actions = !IsProxy;
 	}
 
 	/// <summary>
@@ -886,6 +1004,8 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		{
 			readout.Hide();
 			IsValidState = false;
+			if ( inspector.IsValid() && Active && !IsProxy && player.IsLocalPlayer )
+				CircuitRangeGuide.Draw( inspector.GuideTarget );
 			if ( !inspector.IsValid() && !Input.Down( "attack1" ) && !Input.Down( "attack2" ) &&
 				!Input.Down( "reload" ) && !Input.Down( "ToolMenu" ) ) waitForRelease = false;
 			return;
@@ -902,7 +1022,9 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		if ( Connecting ) DropLost();
 		var lostMove = moving && MovingBend < 0;
 		var cycle = Active && !IsProxy && player.IsLocalPlayer && Input.Pressed( "ToolMenu" );
+		if ( Active && !IsProxy && player.IsLocalPlayer ) PanelKeys( player, ray );
 		if ( cycle ) AimStack( player, ray, true );
+		else if ( !IsProxy && KeepPanel( player, ray ) ) { }
 		else if ( select.IsValid() )
 		{
 			if ( select.IsPlayer ) Aim( default );
@@ -910,19 +1032,26 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 			{
 				var part = select.GameObject.GetComponentInParent<CircuitComponent>();
 				// A selectable prop can be either the backing surface or a nearer blocker.
-				if ( !IsProxy && !part.IsValid() && markerPart.IsValid() ) AimVisibleBody( player, ray );
+				if ( !IsProxy && !part.IsValid() && markerPart.IsValid() ) AimVisibleBody( player, ray, InspectCursor.IsOpen );
 				else if ( overlapFront.IsValid() && part == overlapFront ) AimStack( player, ray, false );
-				else if ( !KeepCards( part, ray, select.WorldPosition().Distance( ray.Position ) ) ) AimAtPorts( part, ray );
+				else if ( !KeepCards( player, part, ray ) ) AimAtPorts( part, ray );
 			}
 		}
-		else if ( !IsProxy ) AimVisibleBody( player, ray );
+		else if ( !IsProxy ) AimVisibleBody( player, ray, InspectCursor.IsOpen );
 		else Aim( default );
 
 		var held = Active && !IsProxy && player.IsLocalPlayer && Connection.Local is not null;
 		if ( held )
 		{
 			CircuitWireRegistry.State().ToolUntil = Time.NowDouble + 0.08;
-			CircuitWireDrawer.DrawHeld( Scene );
+			// Ranges keep off the port cards, which show on the same terms as below.
+			var view = Scene.Camera;
+			var cover = !inspector.IsValid() && markerPart.IsValid() && !CircuitCardWindow.Covered() && view.IsValid() && layout.Rows > 0
+				? new CircuitDebugCover( view.WorldPosition, view.WorldRotation, layout.Centre, layout.View,
+					layout.Columns * CircuitPortCardLayout.CellWidth * layout.Unit, layout.Rows * CircuitPortCardLayout.CellHeight * layout.Unit ) : null;
+			CircuitWireDrawer.DrawHeld( Scene, cover );
+			CircuitRangeGuide.Draw( Shown, cover );
+			if ( Pinned != Shown ) CircuitRangeGuide.Draw( Pinned, cover );
 			if ( Pinned.IsValid() ) DebugOverlay.Sphere( new Sphere( Pinned.WorldPosition, 6 ), CircuitLook.Accent );
 			if ( Connecting )
 			{
@@ -949,12 +1078,20 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		if ( lostMove && !cycle )
 		{
 			lostMoveDuringDispatch = true;
-			try { base.OnControl(); }
+			try
+			{
+				base.OnControl();
+				RunActions();
+			}
 			finally { lostMoveDuringDispatch = false; }
 		}
-		else if ( !cycle ) base.OnControl();
+		else if ( !cycle )
+		{
+			base.OnControl();
+			RunActions();
+		}
 		// A disabled tool may be queried by a preview or test. Only an active tool owns cards.
-		if ( held && !inspector.IsValid() && markerPart.IsValid() )
+		if ( held && !inspector.IsValid() && markerPart.IsValid() && !CircuitCardWindow.Covered() )
 		{
 			PaintMarkers();
 			readout.Draw( markers, PortNames, pickedMarker?.Port, layout );
@@ -964,7 +1101,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 
 	// Some spawned bodies have a collider but no native selection point. Only the
 	// first physical hit counts. Never filter for Circuit objects through blockers.
-	public void AimVisibleBody( Player player, Ray ray )
+	public void AimVisibleBody( Player player, Ray ray, bool cursor = false )
 	{
 		var eye = player.EyeTransform.Position;
 		var trace = Scene.Trace.Ray( ray.Position, ray.Project( 1024f ) )
@@ -978,7 +1115,14 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 
 		var hit = body.IsValid() ? body.GetComponentInParent<CircuitComponent>() : null;
 		if ( overlapFront.IsValid() && hit == overlapFront ) AimStack( player, ray, false );
-		else if ( !KeepCards( hit, ray, trace.Distance ) ) AimAtPorts( hit, ray );
+		else if ( KeepCards( player, hit, ray ) ) return;
+		// The cursor crosses empty world on its way to the sheet: keep what the sheet shows.
+		else if ( cursor && !hit.IsValid() && Available( markerPart ) && layout.Reach( ray ) <= 0f && CanSee( player, markerPart ) )
+		{
+			AimAtPorts( null, ray, true );
+			return;
+		}
+		else AimAtPorts( hit, ray );
 		if ( !markerPart.IsValid() ) return;
 
 		// A floating port may be in front of a wall. Drop a remembered part if
@@ -1004,7 +1148,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 	/// Keep the part while the crosshair moves off its body to a floating port.
 	/// The caller resolves foreground cards before passing a direct hit.
 	/// </summary>
-	public void AimAtPorts( CircuitComponent hit, Ray ray )
+	public void AimAtPorts( CircuitComponent hit, Ray ray, bool keep = false )
 	{
 		overCards = false;
 		if ( hit.IsValid() || !markerPart.IsValid() ) SetAimed( hit );
@@ -1019,20 +1163,15 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		var centre = CircuitWireDrawer.Center( markerPart.GameObject );
 		var height = HalfExtent( markerPart );
 		var renderer = markerPart.GameObject.GetComponent<ModelRenderer>();
+		// Only the held tool shares the screen with its own title, readout and menu.
+		var area = Active && !IsProxy && Player is { IsLocalPlayer: true } ? window.Read( view, markerPart ) : null;
 		if ( view.IsValid() && renderer.IsValid() && renderer.Model is not null && !renderer.Model.IsError )
-			layout.PlaceProjected( markers, renderer.Model.Bounds, renderer.WorldTransform, view.WorldPosition, view.WorldRotation );
+			layout.PlaceProjected( markers, renderer.Model.Bounds, renderer.WorldTransform, view.WorldPosition, view.WorldRotation, area );
+		else if ( area is not null )
+			layout.PlaceProjected( markers, BBox.FromPositionAndSize( Vector3.Zero, height * 2f ), new Transform( centre ), view.WorldPosition, view.WorldRotation, area );
 		else
 			layout.Place( markers, centre, height, ray.Position, up );
-		if ( !hit.IsValid() && layout.Reach( ray ) <= 0f )
-		{
-			var offset = centre - ray.Position;
-			var along = Vector3.Dot( offset, ray.Forward );
-			var gap = offset - ray.Forward * along;
-			var radius = height + CircuitPortPick.RowLift + CircuitPortPick.RowHeight;
-			foreach ( var marker in markers ) radius = Math.Max( radius, marker.Position.Distance( centre ) );
-			if ( along <= 0 || gap.Length > radius + CircuitPortPick.MinTolerance + along * CircuitPortPick.ToleranceSlope )
-				SetAimed( null );
-		}
+		if ( !keep && !hit.IsValid() && layout.Lost( markers, centre, height, ray, area ) ) SetAimed( null );
 
 		pickedMarker = layout.Pick( markers, ray );
 		overCards = markerPart.IsValid() && layout.CardDepth( ray ) > 0f;
@@ -1244,6 +1383,9 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 	void SetAimed( CircuitComponent component )
 	{
 		var part = component.IsValid() ? component : null;
+		// A closed panel stays closed until the aim leaves that device.
+		if ( part != dismissed ) dismissed = null;
+		else part = null;
 		var slots = part is CircuitMultiGate gate ? gate.Slots : 0;
 		if ( part == markerPart && lastSlots == slots ) return;
 		lastSlots = slots;
@@ -1325,6 +1467,11 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 	{
 		if ( target is not CircuitMultiGate gate || !gate.IsValid() || !CanTarget( gate.GameObject ) ||
 			!FireToolAction( ToolInput.Secondary ) ) return;
+		if ( CircuitHost.Hooks().CanBuild( Rpc.Caller, gate.GameObject ) != true )
+		{
+			CircuitRefuse.Send( Rpc.Caller, "circuit.refuse.not_yours" );
+			return;
+		}
 		if ( gate.Forget( input ) ) FirePostToolAction( ToolInput.Secondary );
 	}
 
@@ -1373,9 +1520,47 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 				? Listing( markerPart.WireEnds ?? "", pickedMarker.Port.Id, pickedMarker.Port.IsInput, listingScratch )
 				: null;
 			if ( shown.IsValid() && !string.IsNullOrEmpty( shown.WireLabel ) )
-				return new ToolStatus( DeviceName( shown ), listing, shown.Readout );
-			return new ToolStatus( listing, null, shown.IsValid() ? shown.Readout : null );
+				return new ToolStatus( DeviceName( shown ), listing, Brief( shown.Readout ) );
+			return new ToolStatus( listing, null, shown.IsValid() ? Brief( shown.Readout ) : null );
 		}
+	}
+
+	// Two lines of the header's readout, and how many readings of a longer one are shown.
+	public const int BriefLength = 140;
+	public const int BriefReadings = 6;
+
+	/// <summary>
+	/// A readout for the header: one space around its commas and arrow, and only the first
+	/// readings when all of them would take more than two lines. The cards and the sheet list every port.
+	/// </summary>
+	public static string Brief( string readout )
+	{
+		if ( string.IsNullOrEmpty( readout ) ) return readout;
+		var text = "";
+		var word = "";
+		var cut = 0;
+		var count = 0;
+		var depth = 0;
+		var quoted = false;
+		foreach ( var letter in readout )
+		{
+			if ( letter == '"' ) quoted = !quoted;
+			else if ( !quoted && letter == '[' ) depth++;
+			else if ( !quoted && letter == ']' ) depth--;
+			if ( quoted || depth > 0 || letter != ',' && letter != '→' )
+			{
+				word += letter == '\n' || letter == '\r' ? ' ' : letter;
+				continue;
+			}
+			text += word.Trim();
+			word = "";
+			count++;
+			if ( count <= BriefReadings && text.Length <= BriefLength - 3 ) cut = text.Length;
+			text += letter == ',' ? ", " : text.Length == 0 ? "→ " : " → ";
+		}
+		text += word.Trim();
+		if ( text.Length <= BriefLength ) return text;
+		return text.Substring( 0, cut > 0 ? cut : BriefLength - 1 ) + (cut > 0 ? ", …" : "…");
 	}
 
 	/// <summary>
@@ -1399,7 +1584,12 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 	public void LinkPath( Component source, string output, Component target, string input, int group, int paint, bool visible, float width, GameObject[] objects, Vector3[] offsets, int combine = 0 )
 	{
 		var route = CheckedRoute( objects, offsets, visible, width, paint );
-		if ( route is null ) return;
+		if ( route is null )
+		{
+			// Most often a bend on a prop that isn't yours. The client already dropped the draft.
+			CircuitRefuse.Send( Rpc.Caller, "circuit.refuse.not_yours" );
+			return;
+		}
 		CommitLink( source, output, target, input, group, paint, route, combine );
 	}
 
@@ -1436,7 +1626,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		}
 
 		var link = CircuitHost.Hooks().Link;
-		var result = link is null ? CircuitHostResult.Refuse( "circuit.refuse.unavailable" ) : link( new CircuitLinkRequest { Caller = caller, Source = from, Output = output, Target = to, Input = input, Group = group, WirePaint = paint, Path = route, Combine = combine } );
+		var result = CircuitHost.Hooks().Host is null ? CircuitHostResult.Refuse( "circuit.refuse.unavailable" ) : link( new CircuitLinkRequest { Caller = caller, Source = from, Output = output, Target = to, Input = input, Group = group, WirePaint = paint, Path = route, Combine = combine } );
 		if ( !result.Ok )
 		{
 			CircuitFixedNotice.Send( caller, result.Reason );
@@ -1476,7 +1666,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 			return;
 		}
 		var unlink = CircuitHost.Hooks().UnlinkExact;
-		var reason = unlink is null ? "circuit.refuse.unavailable" : unlink( new CircuitRewireRequest
+		var reason = CircuitHost.Hooks().Host is null ? "circuit.refuse.unavailable" : unlink( new CircuitRewireRequest
 		{
 			Caller = caller, OriginalTarget = to, OriginalInput = input, Snapshot = snapshot,
 			OriginalSource = from, OriginalOutput = output
@@ -1507,7 +1697,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		}
 
 		var unlink = CircuitHost.Hooks().Unlink;
-		var reason = unlink is null ? "circuit.refuse.unavailable" : unlink( caller, to, input );
+		var reason = CircuitHost.Hooks().Host is null ? "circuit.refuse.unavailable" : unlink( caller, to, input );
 		if ( reason is not null )
 		{
 			CircuitFixedNotice.Send( caller, reason );
@@ -1539,7 +1729,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		}
 
 		var unwire = CircuitHost.Hooks().Unwire;
-		var reason = unwire is null ? "circuit.refuse.unavailable" : unwire( caller, from, output );
+		var reason = CircuitHost.Hooks().Host is null ? "circuit.refuse.unavailable" : unwire( caller, from, output );
 		if ( reason is not null )
 		{
 			CircuitFixedNotice.Send( caller, reason );
@@ -1556,7 +1746,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 	[Rpc.Host( NetFlags.OwnerOnly )]
 	public void Watch( Component target )
 	{
-		CircuitHost.Hooks().Watch?.Invoke( Rpc.Caller, target as CircuitComponent );
+		CircuitHost.Hooks().Watch( Rpc.Caller, target as CircuitComponent );
 	}
 
 	void ReleaseWatch()
@@ -1585,7 +1775,79 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 	}
 }
 
+public class CircuitWireSettingsApi
+{
+	public virtual string Apply( CircuitEditRequest request ) => "circuit.refuse.unavailable";
+}
+
 public sealed class CircuitWireSettingsBridge
 {
-	public Func<CircuitEditRequest, string> Apply { get; set; }
+	public CircuitWireSettingsApi Host { get; set; }
+	public string Apply( CircuitEditRequest request ) => Host is null ? "circuit.refuse.unavailable" : Host.Apply( request );
+}
+
+/// <summary>
+/// The Wire tool's panel keys: keep the panel on this device, move to the next device and close
+/// the panel. The player rebinds them from the tool's sheet; they are kept on their own machine,
+/// like the guide key.
+/// </summary>
+public sealed class CircuitWireKeys
+{
+	public const string Keep = "keep";
+	public const string Next = "next";
+	public const string Close = "close";
+	public static readonly string[] All = new[] { Keep, Next, Close };
+	public const string File = "circuit/wire_keys.txt";
+	// Script statics must be readonly, so the loaded keys and the change count live in one-item holders.
+	static readonly List<string[]> loaded = new();
+	static readonly int[] changes = new int[1];
+	static readonly string[] fallbacks = new[] { "k", "l", "j" };
+
+	/// <summary>Changes on a rebind and on the host game's keys, so open sheets redraw their key names.</summary>
+	public static string Version() => $"{changes[0]}:{Current( Keep )}:{Current( Next )}:{Current( Close )}";
+
+	// The player's own changed keys, empty where they have not changed one.
+	static string[] Own()
+	{
+		if ( loaded.Count > 0 ) return loaded[0];
+		var keys = new[] { "", "", "" };
+		var saved = FileSystem.Data.FileExists( File ) ? FileSystem.Data.ReadAllText( File )?.Split( '\n' ) : null;
+		for ( var i = 0; saved is not null && i < keys.Length && i < saved.Length; i++ )
+		{
+			var key = saved[i].Trim();
+			if ( Accepts( key ) && !string.Equals( key, fallbacks[i], StringComparison.OrdinalIgnoreCase ) ) keys[i] = key;
+		}
+		loaded.Add( keys );
+		return keys;
+	}
+
+	// Escape closes things and mouse buttons drive the tool: neither can be a panel key.
+	public static bool Accepts( string name ) => !string.IsNullOrWhiteSpace( name ) && name.Length <= 16 &&
+		!name.StartsWith( "mouse", StringComparison.OrdinalIgnoreCase ) &&
+		!name.StartsWith( "mwheel", StringComparison.OrdinalIgnoreCase ) &&
+		!string.Equals( name, "escape", StringComparison.OrdinalIgnoreCase );
+
+	/// <summary>The player's own changed key, then the host game's, then the default. Empty: off.</summary>
+	public static string Current( string action )
+	{
+		var at = Array.IndexOf( All, action );
+		var own = Own()[at];
+		return own.Length > 0 ? own : CircuitGameKeyHooks.State().Get( "wire_" + action ) ?? fallbacks[at];
+	}
+
+	public static string Name( string action ) => Current( action ).Length == 0 ? "-" : Current( action ).ToUpperInvariant();
+
+	/// <summary>A key already used by another panel action swaps places with it.</summary>
+	public static bool Rebind( string action, string name )
+	{
+		var at = Array.IndexOf( All, action );
+		if ( at < 0 || !Accepts( name ) ) return false;
+		var other = Array.FindIndex( All, x => x != action && string.Equals( Current( x ), name, StringComparison.OrdinalIgnoreCase ) );
+		if ( other >= 0 ) Own()[other] = Current( action );
+		Own()[at] = name;
+		changes[0]++;
+		FileSystem.Data.CreateDirectory( "circuit" );
+		FileSystem.Data.WriteAllText( File, string.Join( "\n", Own() ) );
+		return true;
+	}
 }

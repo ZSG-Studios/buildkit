@@ -1,0 +1,538 @@
+a AH
+about AH B AW1 T
+above AH B AH1 V
+access AE1 K S EH S
+activate AE1 K T IH V EY T
+activated AE1 K T IH V EY T IH D
+active AE1 K T IH V
+add AE1 D
+admin AE1 D M IH N
+after AE1 F T ER
+again AH G EH1 N
+against AH G EH1 N S T
+alarm AH L AA1 R M
+alert AH L ER1 T
+all AO1 L
+allow AH L AW1
+allowed AH L AW1 D
+almost AO1 L M OW S T
+alone AH L OW1 N
+already AO L R EH1 D IY
+also AO1 L S OW
+always AO1 L W EY Z
+am AE1 M
+an AE N
+and AE N D
+another AH N AH1 DH ER
+any EH1 N IY
+anyone EH1 N IY W AH N
+anything EH1 N IY TH IH NG
+are AA R
+area EH1 R IY AH
+around ER AW1 N D
+arrest ER EH1 S T
+arrived ER AY1 V D
+as AE Z
+ask AE1 S K
+at AE T
+attack AH T AE1 K
+attention AH T EH1 N SH AH N
+away AH W EY1
+back B AE1 K
+bad B AE1 D
+bank B AE1 NG K
+base B EY1 S
+be B IY
+because B IH K AH1 Z
+been B IH1 N
+before B IH F AO1 R
+begin B IH G IH1 N
+behind B IH HH AY1 N D
+being B IY1 IH NG
+below B IH L OW1
+best B EH1 S T
+better B EH1 T ER
+big B IH1 G
+blue B L UW1
+bomb B AA1 M
+both B OW1 TH
+bottom B AA1 T AH M
+box B AA1 K S
+break B R EY1 K
+bridge B R IH1 JH
+bring B R IH1 NG
+build B IH1 L D
+building B IH1 L D IH NG
+business B IH1 Z N AH S
+busy B IH1 Z IY
+but B AH T
+button B AH1 T AH N
+buy B AY1
+by B AY
+bye B AY1
+call K AO1 L
+camera K AE1 M ER AH
+can K AE N
+cannot K AE1 N AA T
+car K AA1 R
+careful K EH1 R F AH L
+cash K AE1 SH
+caught K AO1 T
+cell S EH1 L
+center S EH1 N T ER
+change CH EY1 N JH
+charge CH AA1 R JH
+check CH EH1 K
+city S IH1 T IY
+clear K L IH1 R
+close K L OW1 Z
+closed K L OW1 Z D
+closing K L OW1 Z IH NG
+code K OW1 D
+cold K OW1 L D
+come K AH1 M
+coming K AH1 M IH NG
+complete K AH M P L IY1 T
+computer K AH M P Y UW1 T ER
+connected K AH N EH1 K T IH D
+control K AH N T R OW1 L
+cool K UW1 L
+correct K ER EH1 K T
+could K UH D
+count K AW1 N T
+countdown K AW1 N T D AW N
+crime K R AY1 M
+danger D EY1 N JH ER
+dark D AA1 R K
+day D EY1
+dead D EH1 D
+deactivated D IY AE1 K T IH V EY T IH D
+deliver D IH L IH1 V ER
+denied D IH N AY1 D
+detected D IH T EH1 K T IH D
+device D IH V AY1 S
+did D IH1 D
+die D AY1
+disabled D IH S EY1 B AH L D
+do D UW
+does D AH Z
+done D AH1 N
+donate D OW1 N EY T
+door D AO1 R
+down D AW1 N
+drive D R AY1 V
+drop D R AA1 P
+drugs D R AH1 G Z
+each IY1 CH
+east IY1 S T
+eight EY1 T
+eighteen EY T IY1 N
+eighty EY1 T IY
+eleven IH L EH1 V AH N
+emergency IH M ER1 JH AH N S IY
+empty EH1 M P T IY
+enabled IH N EY1 B AH L D
+end EH1 N D
+enemy EH1 N AH M IY
+engine EH1 N JH AH N
+enjoy IH N JH OY1
+enough IH N AH1 F
+enter EH1 N T ER
+entrance EH1 N T R AH N S
+entry EH1 N T R IY
+error EH1 R ER
+evacuate IH V AE1 K Y UW EY T
+even IY1 V AH N
+ever EH1 V ER
+every EH1 V R IY
+everyone EH1 V R IY W AH N
+everything EH1 V R IY TH IH NG
+exit EH1 G Z IH T
+failed F EY1 L D
+fall F AO1 L
+far F AA1 R
+fast F AE1 S T
+feel F IY1 L
+few F Y UW1
+fifteen F IH F T IY1 N
+fifty F IH1 F T IY
+fight F AY1 T
+find F AY1 N D
+fine F AY1 N
+finish F IH1 N IH SH
+fire F AY1 ER
+first F ER1 S T
+five F AY1 V
+floor F L AO1 R
+food F UW1 D
+for F AO R
+forbidden F ER B IH1 D AH N
+forty F AO1 R T IY
+found F AW1 N D
+four F AO1 R
+fourteen F AO R T IY1 N
+free F R IY1
+freeze F R IY1 Z
+friend F R EH1 N D
+from F R AH M
+front F R AH1 N T
+full F UH1 L
+game G EY1 M
+gang G AE1 NG
+garage G ER AA1 ZH
+gate G EY1 T
+get G EH1 T
+give G IH1 V
+go G OW1
+goes G OW1 Z
+going G OW1 IH NG
+gold G OW1 L D
+gone G AO1 N
+good G UH1 D
+goodbye G UH D B AY1
+government G AH1 V ER M AH N T
+granted G R AE1 N T IH D
+great G R EY1 T
+green G R IY1 N
+ground G R AW1 N D
+guard G AA1 R D
+guest G EH1 S T
+gun G AH1 N
+had HH AE1 D
+half HH AE1 F
+hall HH AO1 L
+hands HH AE1 N D Z
+happy HH AE1 P IY
+has HH AE Z
+have HH AE V
+he HH IY
+head HH EH1 D
+health HH EH1 L TH
+hear HH IY1 R
+hello HH AH L OW1
+help HH EH1 L P
+her HH ER
+here HH IY1 R
+hey HH EY1
+hi HH AY1
+high HH AY1
+him HH IH M
+his HH IH Z
+hit HH IH1 T
+hold HH OW1 L D
+home HH OW1 M
+hot HH AA1 T
+hour AW1 ER
+house HH AW1 S
+how HH AW1
+hundred HH AH1 N D R AH D
+hurry HH ER1 IY
+i AY1
+if IH F
+illegal IH L IY1 G AH L
+in IH N
+incoming IH1 N K AH M IH NG
+inside IH N S AY1 D
+intruder IH N T R UW1 D ER
+is IH Z
+it IH T
+its IH T S
+item AY1 T AH M
+jail JH EY1 L
+job JH AA1 B
+join JH OY1 N
+jump JH AH1 M P
+just JH AH1 S T
+keep K IY1 P
+key K IY1
+keypad K IY1 P AE D
+kill K IH1 L
+know N OW1
+land L AE1 N D
+last L AE1 S T
+late L EY1 T
+law L AO1
+lead L IY1 D
+leave L IY1 V
+left L EH1 F T
+let L EH1 T
+level L EH1 V AH L
+license L AY1 S AH N S
+life L AY1 F
+lift L IH1 F T
+light L AY1 T
+lights L AY1 T S
+like L AY1 K
+line L AY1 N
+little L IH1 T AH L
+live L IH1 V
+loading L OW1 D IH NG
+lock L AA1 K
+lockdown L AA1 K D AW N
+locked L AA1 K T
+long L AO1 NG
+look L UH1 K
+lose L UW1 Z
+loud L AW1 D
+love L AH1 V
+low L OW1
+machine M AH SH IY1 N
+made M EY1 D
+make M EY1 K
+man M AE1 N
+many M EH1 N IY
+market M AA1 R K AH T
+may M EY
+maybe M EY1 B IY
+mayor M EY1 ER
+me M IY
+meeting M IY1 T IH NG
+message M EH1 S IH JH
+minute M IH1 N AH T
+minutes M IH1 N AH T S
+missing M IH1 S IH NG
+mode M OW1 D
+money M AH1 N IY
+more M AO1 R
+morning M AO1 R N IH NG
+most M OW1 S T
+motion M OW1 SH AH N
+move M UW1 V
+moving M UW1 V IH NG
+much M AH1 CH
+must M AH S T
+my M AY
+name N EY1 M
+near N IH1 R
+need N IY1 D
+never N EH1 V ER
+new N UW1
+next N EH1 K S T
+nice N AY1 S
+night N AY1 T
+nine N AY1 N
+nineteen N AY N T IY1 N
+ninety N AY1 N T IY
+no N OW1
+nobody N OW1 B AA D IY
+north N AO1 R TH
+not N AA1 T
+nothing N AH1 TH IH NG
+now N AW1
+number N AH1 M B ER
+of AH V
+off AO1 F
+office AO1 F AH S
+officer AO1 F AH S ER
+offline AO F L AY1 N
+okay OW K EY1
+old OW1 L D
+on AA1 N
+once W AH1 N S
+one W AH1 N
+online AA N L AY1 N
+only OW1 N L IY
+open OW1 P AH N
+opened OW1 P AH N D
+opening OW1 P AH N IH NG
+or AO R
+order AO1 R D ER
+other AH1 DH ER
+our AW ER
+out AW1 T
+outside AW T S AY1 D
+over OW1 V ER
+owner OW1 N ER
+own OW1 N
+pay P EY1
+payment P EY1 M AH N T
+people P IY1 P AH L
+percent P ER S EH1 N T
+player P L EY1 ER
+please P L IY1 Z
+point P OY1 N T
+police P AH L IY1 S
+power P AW1 ER
+press P R EH1 S
+price P R AY1 S
+print P R IH1 N T
+prison P R IH1 Z AH N
+private P R AY1 V AH T
+property P R AA1 P ER T IY
+push P UH1 SH
+put P UH1 T
+quick K W IH1 K
+quiet K W AY1 AH T
+raid R EY1 D
+reactor R IY AE1 K T ER
+ready R EH1 D IY
+really R IH1 L IY
+received R IH S IY1 V D
+red R EH1 D
+release R IH L IY1 S
+remain R IH M EY1 N
+report R IH P AO1 R T
+reset R IY S EH1 T
+restart R IY S T AA1 R T
+restricted R IH S T R IH1 K T IH D
+right R AY1 T
+ring R IH1 NG
+road R OW1 D
+robbery R AA1 B ER IY
+room R UW1 M
+rules R UW1 L Z
+run R AH1 N
+running R AH1 N IH NG
+safe S EY1 F
+said S EH1 D
+sale S EY1 L
+save S EY1 V
+say S EY1
+second S EH1 K AH N D
+seconds S EH1 K AH N D Z
+secret S IY1 K R AH T
+security S IH K Y UH1 R AH T IY
+see S IY1
+self S EH1 L F
+sell S EH1 L
+send S EH1 N D
+sensor S EH1 N S ER
+server S ER1 V ER
+set S EH1 T
+seven S EH1 V AH N
+seventeen S EH V AH N T IY1 N
+seventy S EH1 V AH N T IY
+she SH IY
+shield SH IY1 L D
+shoot SH UW1 T
+shop SH AA1 P
+should SH UH D
+show SH OW1
+shut SH AH1 T
+side S AY1 D
+sign S AY1 N
+signal S IH1 G N AH L
+silent S AY1 L AH N T
+sir S ER1
+six S IH1 K S
+sixteen S IH K S T IY1 N
+sixty S IH1 K S T IY
+sleep S L IY1 P
+slow S L OW1
+small S M AO1 L
+so S OW1
+some S AH M
+someone S AH1 M W AH N
+something S AH1 M TH IH NG
+soon S UW1 N
+sorry S AA1 R IY
+south S AW1 TH
+speaker S P IY1 K ER
+speed S P IY1 D
+stand S T AE1 N D
+start S T AA1 R T
+started S T AA1 R T IH D
+stay S T EY1
+steal S T IY1 L
+step S T EH1 P
+stop S T AA1 P
+stopped S T AA1 P T
+store S T AO1 R
+street S T R IY1 T
+switch S W IH1 CH
+system S IH1 S T AH M
+take T EY1 K
+talk T AO1 K
+target T AA1 R G AH T
+team T IY1 M
+tell T EH1 L
+ten T EH1 N
+test T EH1 S T
+than DH AE N
+thank TH AE1 NG K
+thanks TH AE1 NG K S
+that DH AE1 T
+the DH AH
+their DH EH R
+them DH EH M
+then DH EH1 N
+there DH EH1 R
+these DH IY1 Z
+they DH EY
+thing TH IH1 NG
+think TH IH1 NG K
+thirteen TH ER T IY1 N
+thirty TH ER1 T IY
+this DH IH1 S
+those DH OW1 Z
+thousand TH AW1 Z AH N D
+three TH R IY1
+through TH R UW1
+time T AY1 M
+timer T AY1 M ER
+to T UW
+today T AH D EY1
+together T AH G EH1 DH ER
+told T OW1 L D
+tonight T AH N AY1 T
+too T UW1
+top T AA1 P
+town T AW1 N
+trade T R EY1 D
+train T R EY1 N
+trap T R AE1 P
+true T R UW1
+try T R AY1
+turn T ER1 N
+turret T ER1 AH T
+twelve T W EH1 L V
+twenty T W EH1 N T IY
+two T UW1
+under AH1 N D ER
+unlock AH N L AA1 K
+unlocked AH N L AA1 K T
+until AH N T IH1 L
+up AH1 P
+us AH S
+use Y UW1 Z
+user Y UW1 Z ER
+very V EH1 R IY
+voice V OY1 S
+wait W EY1 T
+walk W AO1 K
+wall W AO1 L
+want W AA1 N T
+wanted W AA1 N T IH D
+warehouse W EH1 R HH AW S
+warning W AO1 R N IH NG
+was W AH Z
+watch W AA1 CH
+water W AO1 T ER
+way W EY1
+we W IY
+weapon W EH1 P AH N
+welcome W EH1 L K AH M
+well W EH1 L
+were W ER
+west W EH1 S T
+what W AH1 T
+when W EH1 N
+where W EH1 R
+which W IH1 CH
+white W AY1 T
+who HH UW1
+why W AY1
+will W IH L
+win W IH1 N
+with W IH DH
+without W IH DH AW1 T
+won W AH1 N
+work W ER1 K
+would W UH D
+wrong R AO1 NG
+yellow Y EH1 L OW
+yes Y EH1 S
+you Y UW
+your Y AO R
+zero Z IY1 R OW
+zone Z OW1 N

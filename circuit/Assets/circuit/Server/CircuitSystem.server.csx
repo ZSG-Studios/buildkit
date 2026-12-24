@@ -460,7 +460,7 @@ public static class CircuitSystem
 			Flush();
 
 			Think( delta );
-			state.AfterThink?.Invoke( delta );
+			state.Chips?.AfterThink( delta );
 			Flush();
 
 			EmitNative();
@@ -1296,6 +1296,11 @@ public static class CircuitSystem
 
 		// A new scene: removals queued in the old one are forgotten.
 		CircuitRemoval.Forget( component.Scene );
+		// Chip programs are built again, so a reload between two plays never leaves stale ones unnoticed.
+		var chips = CircuitChipSystem.State();
+		chips.LibraryForGeneration = null;
+		chips.Canary = null;
+		CircuitChipSystem.ClearCache();
 		state.Runner = CircuitTickRunner.Ensure( component.Scene );
 	}
 

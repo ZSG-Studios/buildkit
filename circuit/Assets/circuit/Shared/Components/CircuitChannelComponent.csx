@@ -51,8 +51,8 @@ public class CircuitChannelComponent : CircuitComponent
 
 		joined = name;
 		Retuned();
-		if ( name is null ) CircuitHost.Hooks().Leave?.Invoke( this );
-		else CircuitHost.Hooks().Join?.Invoke( this, name );
+		if ( name is null ) CircuitHost.Hooks().Leave( this );
+		else CircuitHost.Hooks().Join( this, name );
 	}
 
 	/// <summary>
@@ -69,7 +69,7 @@ public class CircuitChannelComponent : CircuitComponent
 		Tune();
 		if ( joined is null ) return;
 
-		CircuitHost.Hooks().Send?.Invoke( this, new CircuitMessage { Channel = joined, Slot = slot, Value = value } );
+		CircuitHost.Hooks().Send( this, new CircuitMessage { Channel = joined, Slot = slot, Value = value } );
 	}
 
 	protected override void Think( float delta ) => Tune();

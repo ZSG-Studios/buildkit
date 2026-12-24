@@ -1,5 +1,6 @@
 {
   "@prefix": "align",
+  "refuse.guard_lost": { "en": "Building is paused while the server's permission check reloads." },
   "tip.pick": { "en": "Choose what secondary fire creates. For a two-point line, pick the start before the end." },
   "tip.action": { "en": "Choose what primary fire does to the prop under your aim." },
   "tip.source": { "en": "Enter the From row number or use 0 for the first suitable construct." },

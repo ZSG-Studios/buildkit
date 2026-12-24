@@ -16,6 +16,16 @@ public sealed class AccessTabletHooks
 			Close = store.Get<System.Action<Component>>( "buildkit.feeds.v1.close", null )
 		};
 	}
+
+	/// <summary>Whether the functions may be called. A provider that stamps the time it published them, as Circuit's
+	/// cameras do every frame, has no camera left once the stamp is old, and a script reload may have ended them.</summary>
+	public bool Ready()
+	{
+		if ( Count == null || Picture == null || Caption == null || Close == null ) return false;
+		var at = Game.Scripting.Globals.Get<double>( "buildkit.feeds.v1.at", -1 );
+		return at < 0 || RealTime.Now - at < 0.5;
+	}
+
 	public System.Func<int> Count { get; set; }
 	public System.Func<Component, int, int, Texture> Picture { get; set; }
 	public System.Func<int, int, string> Caption { get; set; }

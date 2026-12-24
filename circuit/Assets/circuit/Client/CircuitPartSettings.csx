@@ -17,7 +17,7 @@ public class CircuitPartSettings
 			case "display.graph":
 			case "display.progress":
 				return Math.Min( count, 2 );
-			case "sensor.target_finder": return Math.Min( count, 3 );
+			case "sensor.target_finder": return Math.Min( count, 4 );
 			case "input.constant": return count;
 			default: return Math.Min( count, 1 );
 		}
@@ -48,6 +48,7 @@ public class CircuitPartSettings
 		switch ( place.Entry )
 		{
 			case "comms.radio": result = new CircuitWirelessRadioDraft(); break;
+			case "comms.notifier": result = new CircuitNotifierDraft(); break;
 			case "comms.socket": result = new CircuitDataSocketDraft(); break;
 			case "control.fading_door": result = new CircuitFadingDoorDraft(); break;
 			case "display.console_screen": result = new CircuitConsoleScreenDraft(); break;
@@ -76,8 +77,9 @@ public class CircuitPartSettings
 			case "physics.servo": result = new CircuitServoDraft(); break;
 			case "physics.magnet": result = new CircuitMagnetDraft(); break;
 			case "physics.weight": result = new CircuitWeightDraft(); break;
+			case "physics.wheel": result = new CircuitWheelDraft(); break;
 			case "sensor.ranger": result = new CircuitRangerDraft(); break;
-			case "sensor.gps":
+			case "sensor.gps": result = new CircuitGpsDraft(); break;
 			case "sensor.speedometer": result = new CircuitSpeedometerDraft(); break;
 			case "sensor.target_finder": result = new CircuitTargetFinderDraft(); break;
 			default: return ExtensionDraft( place );
@@ -86,6 +88,26 @@ public class CircuitPartSettings
 		return result;
 	}
 
+}
+
+/// <summary>Every part has a nameplate, so its tag colour has a row of its own.</summary>
+public sealed class CircuitTagDraft
+{
+	public CircuitDraftValues Values { get; set; }
+
+	// Unset shows the district's accent.
+	[Property, Title( "#circuit.setting.tag_color" )]
+	public Color TagColor
+	{
+		get => Values.Read( "TagColor" ) is { } node && Json.FromNode<Color>( node ) is var tag && tag.a > 0
+			? tag : CircuitLabelScreens.AccentColour( Values.District );
+		set
+		{
+			// A picker handing back the shown accent is not a choice: the part keeps following its district.
+			if ( value == TagColor ) return;
+			Values.Write( "TagColor", Json.ToNode( value ) );
+		}
+	}
 }
 
 public sealed class CircuitDraftValues
@@ -117,6 +139,8 @@ public sealed class CircuitDraftValues
 		catch { /* A malformed saved preset should still allow a fresh edit. */ }
 		return cached;
 	}
+
+	public int District => place.District;
 
 	bool Current() => place.Entry == entry && CircuitExtensions.Find( entry ) == extension;
 
@@ -327,6 +351,27 @@ public sealed class CircuitSoundEmitterDraft : CircuitPartSettings
 		get => Values.Read( "Pitch" ) is { } node ? Json.FromNode<float>( node ) : 1;
 		set => Values.Write( "Pitch", Json.ToNode( value ) );
 	}
+
+	[Property, Title( "#circuit.setting.speech_text" )]
+	public string Speech
+	{
+		get => Values.Read( "Speech" ) is { } node ? Json.FromNode<string>( node ) : "";
+		set => Values.Write( "Speech", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.speech_voice" ), Range( 0, 2 ), Step( 1 )]
+	public int Voice
+	{
+		get => Values.Read( "Voice" ) is { } node ? Json.FromNode<int>( node ) : 1;
+		set => Values.Write( "Voice", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.speech_rate" ), Range( 0.6f, 1.6f )]
+	public float SpeechRate
+	{
+		get => Values.Read( "SpeechRate" ) is { } node ? Json.FromNode<float>( node ) : 1;
+		set => Values.Write( "SpeechRate", Json.ToNode( value ) );
+	}
 }
 
 public class CircuitScreenDraft : CircuitPartSettings
@@ -503,6 +548,13 @@ public sealed class CircuitForcerDraft : CircuitPartSettings
 		get => Values.Read( "Length" ) is { } node ? Json.FromNode<float>( node ) : 100;
 		set => Values.Write( "Length", Json.ToNode( value ) );
 	}
+
+	[Property, Title( "#circuit.setting.strength" ), Range( 1, 10000 )]
+	public float Strength
+	{
+		get => Values.Read( "Strength" ) is { } node ? Json.FromNode<float>( node ) : 1000;
+		set => Values.Write( "Strength", Json.ToNode( value ) );
+	}
 }
 
 public sealed class CircuitHoverballDraft : CircuitPartSettings
@@ -533,6 +585,20 @@ public sealed class CircuitVectorThrusterDraft : CircuitPartSettings
 		get => Values.Read( "Relative" ) is { } node ? Json.FromNode<bool>( node ) : true;
 		set => Values.Write( "Relative", Json.ToNode( value ) );
 	}
+
+	[Property, Title( "#circuit.setting.thrust" ), Range( -10000, 10000 )]
+	public float Thrust
+	{
+		get => Values.Read( "Thrust" ) is { } node ? Json.FromNode<float>( node ) : 0;
+		set => Values.Write( "Thrust", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.at_mount" )]
+	public bool AtMount
+	{
+		get => Values.Read( "AtMount" ) is { } node && Json.FromNode<bool>( node );
+		set => Values.Write( "AtMount", Json.ToNode( value ) );
+	}
 }
 
 public sealed class CircuitWeightDraft : CircuitPartSettings
@@ -555,7 +621,7 @@ public sealed class CircuitRangerDraft : CircuitPartSettings
 	}
 }
 
-public sealed class CircuitSpeedometerDraft : CircuitPartSettings
+public sealed class CircuitGpsDraft : CircuitPartSettings
 {
 	[Property, Title( "#circuit.setting.motion_face" )]
 	public CircuitMotionFace ReadoutMode
@@ -563,6 +629,17 @@ public sealed class CircuitSpeedometerDraft : CircuitPartSettings
 		get => Values.Read( "ReadoutMode" ) is { } node ? Json.FromNode<CircuitMotionFace>( node ) : CircuitMotionFace.Position;
 		set => Values.Write( "ReadoutMode", Json.ToNode( value ) );
 	}
+
+	[Property, Title( "#circuit.setting.local" )]
+	public bool Relative
+	{
+		get => Values.Read( "Relative" ) is { } node ? Json.FromNode<bool>( node ) : false;
+		set => Values.Write( "Relative", Json.ToNode( value ) );
+	}
+}
+
+public sealed class CircuitSpeedometerDraft : CircuitPartSettings
+{
 	[Property, Title( "#circuit.setting.local" )]
 	public bool Relative
 	{
@@ -578,6 +655,13 @@ public sealed class CircuitTargetFinderDraft : CircuitPartSettings
 	{
 		get => Values.Read( "Range" ) is { } node ? Json.FromNode<float>( node ) : 512;
 		set => Values.Write( "Range", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.trace_only" )]
+	public bool TraceOnly
+	{
+		get => Values.Read( "TraceOnly" ) is { } node ? Json.FromNode<bool>( node ) : false;
+		set => Values.Write( "TraceOnly", Json.ToNode( value ) );
 	}
 
 	[Property, Title( "#circuit.setting.players" )]

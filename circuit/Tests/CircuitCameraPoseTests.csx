@@ -17,7 +17,7 @@ public static class CircuitCameraPoseTests
 			limits.MaxCameraDistance = 1f;
 			check.Near( 1f, feed.View().Position.Distance( feed.WorldPosition ), 0.01f, "lens respects a short distance cap" );
 			limits.MaxCameraDistance = 256f;
-			check.Near( feed.WorldPosition + feed.WorldRotation.Forward * 3.43f, feed.View().Position, 0.01f, "unwired physical lens" );
+			check.Near( feed.WorldPosition + feed.WorldRotation.Forward * 3.43f + feed.WorldRotation.Up * 0.4f, feed.View().Position, 0.01f, "unwired physical lens" );
 			feed.RunEvaluate();
 			check.True( rig.Wire( feed, "Camera", screen, "Camera" ) is null, "feed wired" );
 			// Allow the queued initial Entity delivery to reach the monitor.

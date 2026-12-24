@@ -1,6 +1,7 @@
 /// <summary>
 /// Physics: pushes whatever its beam (straight out of its face) touches, every tick (within the
-/// physics query budget; with Force 0 it doesn't trace and Hit reads off), along the beam: Force is the push as an acceleration in units per second squared (negative pulls). The
+/// physics query budget; with Force 0 it doesn't trace and Hit reads off), along the beam: the push is an
+/// acceleration of Force times Strength, in units per second squared (negative pulls). The
 /// Length input overrides its beam length while above 0. The push stays within the policy's
 /// MaxAcceleration and the beam within MaxRange. It leaves alone what its owner has no access to
 /// (another player's props, another player). Force and Hit are also Sandbox signal ports.
@@ -9,6 +10,7 @@
 public sealed class CircuitForcer : CircuitComponent
 {
 	float length = 100;
+	float strength = 1000;
 
 	/// <summary>
 	/// How far the beam reaches while the Length input is 0, in units.
@@ -18,6 +20,17 @@ public sealed class CircuitForcer : CircuitComponent
 	{
 		get => length;
 		set => length = Clean( value, 1, 4096, 100 );
+	}
+
+	/// <summary>
+	/// How hard a Force of 1 pushes, in units per second squared. A button or switch sends 1, and
+	/// gravity is 800.
+	/// </summary>
+	[Property, ClientEditable, Title( "#circuit.setting.strength" ), Range( 1, 10000 )]
+	public float Strength
+	{
+		get => strength;
+		set => strength = Clean( value, 1, 10000, 1000 );
 	}
 
 	/// <summary>
@@ -83,6 +96,6 @@ public sealed class CircuitForcer : CircuitComponent
 
 		Set( "Hit", body is not null );
 		LastTarget = body?.GameObject;
-		LastForce = body is null ? Vector3.Zero : CircuitPhysics.Push( body, WorldRotation.Forward * (float)Number( "Force" ) );
+		LastForce = body is null ? Vector3.Zero : CircuitPhysics.Push( body, WorldRotation.Forward * (float)Number( "Force" ) * Strength );
 	}
 }

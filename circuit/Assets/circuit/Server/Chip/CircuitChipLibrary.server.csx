@@ -2,6 +2,12 @@
 // Host only. The Chip function table.
 //
 
+/// <summary>A library added from outside this folder's fixed list. An object, so a script reload keeps it.</summary>
+public class CircuitChipExtension
+{
+	public virtual void Register( CircuitChipFunctions t ) { }
+}
+
 /// <summary>
 /// Every library function chips may call, built once per script generation (one file per area,
 /// each with a <c>Register</c> method). This table is the only way player code reaches the
@@ -9,6 +15,21 @@
 /// </summary>
 public static class CircuitChipLibrary
 {
+	static readonly Dictionary<string, CircuitChipExtension> extensions = new();
+
+	/// <summary>
+	/// Adds an optional library, such as the web functions of the Extender part. The same name replaces it.
+	/// A chip pasted or loaded as the first Circuit part compiles before the Extender part is there, so failed
+	/// chips get another try.
+	/// </summary>
+	public static void Extend( string library, CircuitChipExtension extension )
+	{
+		extensions[library] = extension;
+		CircuitChipSystem.State().LibraryForGeneration = null;
+		CircuitChipSystem.ClearCache();
+		CircuitChipSystem.RetryFailed();
+	}
+
 	/// <summary>
 	/// Check a side-effect-free capture before trusting either set of compiled callbacks.
 	/// Never probe or retry player code. Live machines keep their own state.
@@ -19,11 +40,13 @@ public static class CircuitChipLibrary
 		var current = state.LibraryForGeneration;
 		if ( current is not null )
 		{
-			try { return current(); }
-			catch ( Exception ex )
+			// The capture is harmless, so any failure means a reload made it stale. The engine words it several ways.
+			try
 			{
-				if ( !ex.Message.StartsWith( "The script closure is no longer current.", StringComparison.Ordinal ) ) throw;
+				var kept = current();
+				if ( kept is not null && kept.All.All( x => x.Run is not null ) ) return kept;
 			}
+			catch ( Exception ) { }
 		}
 
 		var table = Build();
@@ -64,6 +87,15 @@ public static class CircuitChipLibrary
 		CircuitChipSoundLib.Register( functions );
 		functions.Library = "voice";
 		CircuitChipVoiceLib.Register( functions );
+		functions.Library = "drone";
+		CircuitDroneLib.Register( functions );
+
+		foreach ( var extension in extensions )
+		{
+			functions.Library = extension.Key;
+			try { extension.Value.Register( functions ); }
+			catch ( Exception e ) { Log.Warning( $"Circuit: chip library {extension.Key} did not load. {e.Message}" ); }
+		}
 
 		return functions;
 	}

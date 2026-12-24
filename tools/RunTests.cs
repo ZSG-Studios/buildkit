@@ -48,9 +48,12 @@ foreach ( var addon in addons )
 	}
 
 	var path = System.IO.Path.Combine( root, addon, "Tests" );
-	var tests = System.IO.Directory.GetFiles( path, "*Tests.csx", System.IO.SearchOption.AllDirectories )
+	// A test that names server types is *Tests.server.csx, so a joining client is not sent it.
+	var tests = System.IO.Directory.GetFiles( path, "*.csx", System.IO.SearchOption.AllDirectories )
 		.Select( file => System.IO.Path.GetFileNameWithoutExtension( file ) )
-		.Where( name => (filter.Length == 0 || name.Contains( filter )) && (scale || !name.StartsWith( "BuildkitScale" )) );
+		.Select( name => name.EndsWith( ".server" ) ? name.Substring( 0, name.Length - ".server".Length ) : name )
+		.Where( name => name.EndsWith( "Tests" ) )
+		.Where( name => (filter.Length == 0 || filter.Split( ',' ).Any( part => name.Contains( part.Trim() ) )) && (scale || !name.StartsWith( "BuildkitScale" )) );
 	var results = new Dictionary<string, object>();
 	// The inspector needs a stationary local player through several real input frames.
 	// Run it on the fresh spawn before physics fixtures can throw the pawn out of reach.
@@ -121,7 +124,7 @@ foreach ( var addon in addons )
 
 			string failures;
 			var budgetFixture = test == "CircuitBudgetTests";
-			var inspectorFixture = test == "CircuitWireInspectorTests";
+			var inspectorFixture = test == "CircuitWireInspectorTests" || test == "BlueprintToolInputTests";
 			var spacingFixture = test == "CircuitSpacingTests" || test == "CircuitWireHoverTests";
 			// Both fixtures send real requests. Start outside prior tests' one-second spawn/edit window.
 			if ( inspectorFixture || test == "CircuitPlacementIdentityTests" )
@@ -129,7 +132,7 @@ foreach ( var addon in addons )
 				await System.Threading.Tasks.Task.Delay( 1050, cancellationToken );
 				await NextPlayFrame();
 			}
-			if ( spacingFixture || inspectorFixture || budgetFixture || test == "AccessMappedDoorTests" || test == "CircuitWirePanelClickTests" || test == "CircuitSelectorUiTests" )
+			if ( spacingFixture || inspectorFixture || budgetFixture || test == "AccessMappedDoorTests" || test == "CircuitWirePanelClickTests" || test == "CircuitChipPortEditTests" || test == "CircuitWheelTests" || test == "CircuitSelectorUiTests" || test == "SurfaceInputTests" || test == "StackToolInputTests" || test == "AlignToolInputTests" || test == "SignInputTests" || test == "BlueprintCopyTextTests" )
 			{
 				var action = spacingFixture || inspectorFixture || budgetFixture || test == "CircuitSelectorUiTests" ? "Advance" : "Run";
 				var setup = test == "CircuitSelectorUiTests" ? Measure( $"return {test}.Run();" ) : "";
@@ -168,7 +171,9 @@ foreach ( var addon in addons )
 		catch ( Exception e )
 		{
 			ConfirmPlayScene();
-			results[test] = "threw: " + e.Message;
+			// The first frames say where it threw, which the owner otherwise has to probe for.
+			var trace = e.ToString().Split( '\n' ).Select( x => x.Trim() ).Where( x => x.Length > 0 ).Take( 8 );
+			results[test] = "threw: " + e.Message + " || " + string.Join( " | ", trace );
 		}
 	}
 	report[addon] = results;

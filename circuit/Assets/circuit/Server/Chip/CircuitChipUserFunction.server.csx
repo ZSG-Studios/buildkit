@@ -41,7 +41,7 @@ public sealed class CircuitChipUserFunction
 	/// <summary>
 	/// The compiled body, or null until compiled.
 	/// </summary>
-	public System.Func<CircuitChipFrame, int> Body { get; set; }
+	[SkipHotload] public System.Func<CircuitChipFrame, int> Body { get; set; }
 
 	/// <summary>
 	/// How many local slots a call needs (parameters first).

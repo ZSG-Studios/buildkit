@@ -11,10 +11,11 @@ using Sandbox.UI;
 [HiddenToolMode]
 public sealed class CircuitGateTool : ToolMode, ICustomSettingsSheet
 {
+	protected override IEnumerable<ToolHint> ExtraHints => CircuitHelpKey.Hints();
+
 	readonly CircuitActionCaptions actionCaptions = new();
 
 	readonly CircuitPlacer place = new CircuitPlacer( true );
-	CircuitPlaceHooks hooks;
 
 	/// <summary>
 	/// The shared placing behaviour, for tests and the settings sheet.
@@ -24,7 +25,8 @@ public sealed class CircuitGateTool : ToolMode, ICustomSettingsSheet
 	/// <summary>
 	/// The catalogue id of what primary fire places.
 	/// </summary>
-	[Property, Hide, Title( "#circuit.setting.component" )]
+	// Not hidden: the spawn menu builds this sheet only for a mode with a visible property.
+	[Property, Title( "#circuit.setting.component" )]
 	public string Entry { get => place.Entry; set => place.Entry = value; }
 
 	/// <summary>
@@ -94,7 +96,7 @@ public sealed class CircuitGateTool : ToolMode, ICustomSettingsSheet
 		}
 	}
 
-	void ReloadAction()
+	void OnReload()
 	{
 		if ( !place.Editing ) { ResetSettings(); return; }
 		place.Editing = false;
@@ -119,13 +121,27 @@ public sealed class CircuitGateTool : ToolMode, ICustomSettingsSheet
 	void ForwardUndo( GameObject go, string title ) => AddUndoObject( go, title );
 	void ForwardPost( ToolInput input ) => FirePostToolAction( input );
 
+	// Overrides, not RegisterAction: the engine keeps no delegate of ours, so a script reload breaks nothing.
+	// Set where the actions would be registered, so nothing fires or shows before the tool has started.
+	bool actions;
+
+	public override string PrimaryAction => actions ? ReadPrimaryHint() : null;
+	public override string SecondaryAction => actions ? ReadSecondaryHint() : null;
+	public override string ReloadAction => actions ? ReadReloadHint() : null;
+
+	void RunActions()
+	{
+		if ( !actions ) return;
+		if ( Input.Pressed( "attack1" ) ) OnPlace();
+		if ( Input.Pressed( "attack2" ) ) OnCopy();
+		if ( Input.Pressed( "reload" ) ) OnReload();
+	}
+
 	protected override void OnStart()
 	{
 		base.OnStart();
 
-		RegisterAction( ToolInput.Primary, ReadPrimaryHint, OnPlace );
-		RegisterAction( ToolInput.Secondary, ReadSecondaryHint, OnCopy );
-		RegisterAction( ToolInput.Reload, ReadReloadHint, ReloadAction );
+		actions = !IsProxy;
 	}
 
 	/// <summary>
@@ -140,6 +156,7 @@ public sealed class CircuitGateTool : ToolMode, ICustomSettingsSheet
 		else place.Preview.Clear();
 
 		base.OnControl();
+		RunActions();
 
 		if ( !place.Editing ) place.Ghost( this, select, IsValidState );
 	}
@@ -167,7 +184,7 @@ public sealed class CircuitGateTool : ToolMode, ICustomSettingsSheet
 		if ( target is not CircuitMultiGate gate || !gate.IsValid() || !gate.Active || gate.Scene != Scene ||
 			Rpc.Caller is null || !CanTarget( gate.GameObject ) || !OwnableExtensions.HasAccess( gate.GameObject, Rpc.Caller ) ||
 			!gate.CanForget( input ) || !FireToolAction( ToolInput.Secondary ) ) return;
-		if ( CircuitHost.Hooks().CanBuild?.Invoke( Rpc.Caller, gate.GameObject ) != true ) return;
+		if ( CircuitHost.Hooks().CanBuild( Rpc.Caller, gate.GameObject ) != true ) return;
 		if ( gate.Forget( input ) ) FirePostToolAction( ToolInput.Secondary );
 	}
 
@@ -210,9 +227,9 @@ public sealed class CircuitGateTool : ToolMode, ICustomSettingsSheet
 	/// </summary>
 	CircuitPlaceHooks Wiring()
 	{
-		if ( hooks is not null ) return hooks;
+		// Made for each call: a script reload would leave cached callbacks dead.
 
-		hooks = new CircuitPlaceHooks();
+		var hooks = new CircuitPlaceHooks();
 		hooks.FireToolAction = ForwardFireToolAction;
 		hooks.CanTarget = ForwardCanTarget;
 		hooks.Apply = ForwardApply;

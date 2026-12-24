@@ -111,6 +111,7 @@ public sealed class CircuitSoundEmitter : CircuitComponent
 
 	protected override void OnUpdate()
 	{
+		voice.Update( WorldPosition );
 		CheckSession();
 		if ( localLoop != LoopPath )
 		{
@@ -130,10 +131,75 @@ public sealed class CircuitSoundEmitter : CircuitComponent
 
 	protected override void OnDisabled()
 	{
+		voice.Stop();
 		ReleaseSlot();
 		Release();
 		if ( Networking.IsHost ) { started = false; wasPlay = false; LoopPath = ""; }
 		base.OnDisabled();
+	}
+
+	readonly CircuitSpeechPlayer voice = new();
+	bool wasSay;
+	double nextSpeech;
+	string speech = "";
+	int speechVoice = 1;
+	float speechRate = 1;
+
+	/// <summary>What it says when Say turns on and the Text input is unwired.</summary>
+	[Property, ClientEditable, Title( "#circuit.setting.speech_text" )]
+	public string Speech
+	{
+		get => speech;
+		set => speech = CircuitSpeechPlan.Clean( value );
+	}
+
+	/// <summary>0 low, 1 normal, 2 high.</summary>
+	[Property, ClientEditable, Title( "#circuit.setting.speech_voice" ), Range( 0, 2 ), Step( 1 )]
+	public int Voice
+	{
+		get => speechVoice;
+		set => speechVoice = Math.Clamp( value, 0, 2 );
+	}
+
+	[Property, ClientEditable, Title( "#circuit.setting.speech_rate" ), Range( 0.6f, 1.6f )]
+	public float SpeechRate
+	{
+		get => speechRate;
+		set => speechRate = Clean( value, 0.6f, 1.6f, 1 );
+	}
+
+	/// <summary>How many lines the host has had it say.</summary>
+	public int Spoken { get; set; }
+
+	/// <summary>Clips this machine started for the last line.</summary>
+	public int SpeechClips => voice.Clips;
+	public bool Speaking => voice.Speaking;
+
+	/// <summary>
+	/// Says the line everywhere if this emitter is under its rates. A line at most every two seconds,
+	/// within the owner's sound rate. Host only.
+	/// </summary>
+	public bool Say( double now )
+	{
+		if ( !Networking.IsHost || !Active || now < nextSpeech ) return false;
+		var line = IsWired( "Text" ) ? CircuitSpeechPlan.Clean( Text( "Text" ) ) : Speech;
+		if ( line.Length == 0 ) return false;
+		var perOwner = CircuitHost.Hooks().Sound;
+		if ( CircuitHost.Hooks().Host is null || !perOwner( this, now ) ) return false;
+		nextSpeech = now + 2;
+		Spoken++;
+		SpeakEverywhere( line, Voice, SpeechRate, Level );
+		return true;
+	}
+
+	[Rpc.Broadcast( NetFlags.HostOnly )]
+	void SpeakEverywhere( string line, int tone, float speed, float volume )
+	{
+		if ( !Active ) return;
+		// Too far to hear: don't load or start anything.
+		var camera = Scene.Camera;
+		if ( camera.IsValid() && camera.WorldPosition.Distance( WorldPosition ) > 4000 ) return;
+		voice.Speak( line, tone, speed, volume );
 	}
 
 	readonly List<double> recent = new();
@@ -212,6 +278,8 @@ public sealed class CircuitSoundEmitter : CircuitComponent
 		ports.Input( "Play", CircuitType.Bool );
 		ports.Input( "Volume", CircuitType.Number );
 		ports.Input( "Pitch", CircuitType.Number );
+		ports.Input( "Say", CircuitType.Bool );
+		ports.Input( "Text", CircuitType.String );
 	}
 
 	protected override void Evaluate()
@@ -221,6 +289,9 @@ public sealed class CircuitSoundEmitter : CircuitComponent
 		if ( play && !wasPlay ) Start( Time.NowDouble );
 		else if ( !play && wasPlay ) Stop();
 		wasPlay = play;
+		var say = Bool( "Say" );
+		if ( say && !wasSay ) Say( Time.NowDouble );
+		wasSay = say;
 		if ( started ) UpdateLevels();
 	}
 
@@ -242,7 +313,7 @@ public sealed class CircuitSoundEmitter : CircuitComponent
 		if ( recent.Count >= limits.SoundsPerSecond ) return false;
 
 		var perOwner = CircuitHost.Hooks().Sound;
-		if ( perOwner is null || !perOwner( this, now ) ) return false;
+		if ( CircuitHost.Hooks().Host is null || !perOwner( this, now ) ) return false;
 
 		// Only commit a slot after both start-rate checks have succeeded.
 		if ( Loop )
@@ -311,6 +382,7 @@ public sealed class CircuitSoundEmitter : CircuitComponent
 
 	protected override void OnDestroy()
 	{
+		voice.Stop();
 		ReleaseSlot();
 		Release();
 		base.OnDestroy();

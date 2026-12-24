@@ -69,6 +69,7 @@ public sealed class BlueprintPasteDriver : Component
 	int budgetStamp;
 	System.IDisposable startHook;
 	System.IDisposable finishHook;
+	int stale;
 	double fixedStart = double.NaN;
 	double completedMs = double.NaN;
 	bool fixedOpen;
@@ -296,7 +297,8 @@ public sealed class BlueprintPasteDriver : Component
 		if ( jointLinks is null || RealTime.Now - jointLinksAt >= JointLinksMaxAge ||
 			Scene.GetAllComponents<Joint>().Count() != jointCount )
 		{
-			jointLinks = BlueprintSelector.BuildJointLinks( Scene, out var count );
+			int count = 0;
+			jointLinks = BlueprintSelector.BuildJointLinks( Scene, out count );
 			jointLinksAt = RealTime.Now;
 			jointCount = count;
 			JointLinkBuilds++;
@@ -432,6 +434,11 @@ public sealed class BlueprintPasteDriver : Component
 	protected override void OnEnabled()
 	{
 		base.OnEnabled();
+		HookSample();
+	}
+
+	void HookSample()
+	{
 		if ( !Networking.IsHost || startHook is not null ) return;
 		startHook = Scene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, -10000, StartFixed,
 			"BlueprintPasteDriver", "Start fixed sample" );
@@ -498,6 +505,15 @@ public sealed class BlueprintPasteDriver : Component
 		var meter = BlueprintTickMeter.State();
 		var catchUp = BlueprintTickMeter.BeginTick( Time.Delta * 1000.0 );
 		var fresh = fixedOpen && !sampled && meter.TickStart >= fixedStart;
+		// A scene hook is a delegate, which a script reload kills. This override survives one, so it hooks
+		// again when the sample stops arriving; without it every lane would skip for good.
+		if ( fresh ) stale = 0;
+		else if ( ++stale >= 3 )
+		{
+			StopSampling();
+			HookSample();
+			stale = 0;
+		}
 		BeforeDriverMs = fresh ? meter.TickStart - fixedStart : double.NaN;
 		sampled = true;
 		try
@@ -820,7 +836,7 @@ public sealed class BlueprintPasteDriver : Component
 				if ( refused is not null )
 				{
 					// Expire sends its own notice even when a job never reached the running list.
-					if ( refused != BlueprintPasteJob.TimeoutReason ) BlueprintRefuse.Send( job.Owner, refused );
+					if ( refused != BlueprintPasteJob.TimeoutReason ) BlueprintOnce.Refuse( job.Owner, refused );
 					finished = true;
 					return true;
 				}

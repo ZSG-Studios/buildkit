@@ -87,7 +87,8 @@ public static class CircuitFaceMarkTests
 			if ( !box.IsValid() ) return;
 			var surface = CircuitKeypadLayout.Surface( root );
 			check.Near( new Vector3( 1.81f, 7, 10 ), box.Scale * root.WorldScale, 0.001f, "keypad casting" );
-			check.Near( centre + rotation.Forward * 1.81f, surface.PointToWorld( Vector3.Forward ), 0.005f, "keypad cap plane" );
+			// The wall keypad's wells are modelled lower than the housing centre, to clear the name tag above them.
+			check.Near( centre + rotation.Forward * 1.81f - rotation.Up * CircuitKeypadLayout.Drop, surface.PointToWorld( Vector3.Forward ), 0.005f, "keypad cap plane" );
 			for ( var key = 0; key < 14; key++ )
 			{
 				var cap = surface.PointToWorld( CircuitKeypadLayout.Centre( key, true ) );

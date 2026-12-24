@@ -1,15 +1,14 @@
 var keypadServer = new CircuitKeypadServer();
-CircuitKeypadHost.Hooks().Submit = keypadServer.SubmitRequest;
-CircuitKeypadHost.Hooks().Forget = keypadServer.Forget;
+CircuitKeypadHost.Hooks().Host = keypadServer;
 
 /// <summary>One record per configured pad. No PIN on any component, save or network property.</summary>
-public sealed class CircuitKeypadServer
+public sealed class CircuitKeypadServer : CircuitKeypadHostApi
 {
 	readonly Dictionary<CircuitKeypad, CircuitKeypadSession> sessions = new();
 
-	public void Forget( CircuitKeypad pad ) => sessions.Remove( pad );
+	public override void Forget( CircuitKeypad pad ) => sessions.Remove( pad );
 
-	public void SubmitRequest( CircuitKeypadRequest req ) => Submit( req.Pad, req.Caller, req.Action, req.Entry, req.FromWorld );
+	public override void Submit( CircuitKeypadRequest req ) => Submit( req.Pad, req.Caller, req.Action, req.Entry, req.FromWorld );
 
 	public void Submit( CircuitKeypad pad, Connection caller, int action, int entry, bool fromWorld )
 	{
@@ -18,7 +17,7 @@ public sealed class CircuitKeypadServer
 		try
 		{
 			var press = CircuitHost.Hooks().Press;
-			if ( press is null || !press( pad, caller ) ) return;
+			if ( CircuitHost.Hooks().Host is null || !press( pad, caller ) ) return;
 			// The RPC always requires a physical press. Only trusted host calls lack a ray.
 			if ( fromWorld )
 			{

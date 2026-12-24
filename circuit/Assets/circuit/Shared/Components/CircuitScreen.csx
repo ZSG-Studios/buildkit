@@ -79,7 +79,7 @@ public class CircuitScreen : CircuitComponent
 	{
 		if ( pending is null || !Networking.IsHost ) return false;
 		if ( !RateDue( sentAt, now, CircuitHost.Limits().ScreenUpdatesPerSecond ) ) return false;
-		if ( !(CircuitHost.Hooks().Display?.Invoke( this, pending.Length ) ?? true) ) return false;
+		if ( !CircuitHost.Hooks().Display( this, pending.Length ) ) return false;
 
 		sentAt = now;
 		Shown = pending;

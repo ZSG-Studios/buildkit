@@ -41,6 +41,9 @@ public sealed class CircuitWireHoverTests
 
 	string Step()
 	{
+		if ( CircuitPortMarkers.NameAt( "Out", 3f ) != "Out" ) return "a short port name moved";
+		if ( CircuitPortMarkers.NameAt( "abcdefghijklmnopqrst", 0f ) != "abcdefghijklmn" ||
+			CircuitPortMarkers.NameAt( "abcdefghijklmnopqrst", 1f ) != "fghijklmnopqrs" ) return "a long port name did not scroll";
 		if ( phase == 0 )
 		{
 			var scene = Game.ActiveScene;
@@ -68,9 +71,10 @@ public sealed class CircuitWireHoverTests
 		var body = world.GetPanel().Descendants.FirstOrDefault( child => child.HasClass( "wire-float" ) );
 		var labels = body?.Descendants.OfType<Label>().Where( label => label.HasClass( "wire-port-id" ) ).ToList();
 		if ( labels is null || labels.Count != 2 ) return "WAIT";
-		var longName = labels.FirstOrDefault( label => label.Text == longId );
+		var longName = labels.FirstOrDefault( label => label.Text != "Out" );
 		var shortName = labels.FirstOrDefault( label => label.Text == "Out" );
-		if ( longName is null || shortName is null ) return "the rendered labels changed the exact port IDs";
+		if ( longName is null || shortName is null || longName.Text.Length != CircuitPortMarkers.NameWindow ||
+			longName.Text.Any( c => c != 'W' && c != ' ' ) ) return "the long port ID is not a scrolling window of itself";
 		if ( longName.Box.Rect.Width <= 0 || longName.Box.Rect.Height <= 0 || shortName.Box.Rect.Height <= 0 ) return "WAIT";
 		var card = longName.Parent;
 		var link = card.Descendants.OfType<IconPanel>().FirstOrDefault( icon => icon.HasClass( "wire-linked" ) );
@@ -80,10 +84,10 @@ public sealed class CircuitWireHoverTests
 		{
 			if ( !card.HasClass( "hot" ) || !card.HasClass( "linked" ) || link.Opacity <= 0 || longName.Opacity <= 0 ||
 				longName.ComputedStyle.TextOverflow == TextOverflow.Ellipsis || longName.ComputedStyle.TextOverflow == TextOverflow.Clip ||
-				longName.ComputedStyle.WordBreak != WordBreak.BreakAll ||
-				longName.Box.Rect.Height <= shortName.Box.Rect.Height + 1 || !Inside( longName.Box.Rect, card.Box.Rect ) ||
+				longName.ComputedStyle.WhiteSpace != WhiteSpace.NoWrap ||
+				longName.Box.Rect.Height > shortName.Box.Rect.Height + 4 || !Inside( longName.Box.Rect, card.Box.Rect ) ||
 				longName.Box.Rect.Right > link.Box.Rect.Left + 1 || Math.Abs( link.Box.Rect.Width / link.ScaleToScreen - 20f ) > 1f )
-				return "long hovered port did not wrap inside its linked card with the 20 px icon clear";
+				return "long hovered port did not scroll on one line inside its linked card with the 20 px icon clear";
 			overlay.Draw( markers, false, markers[0].Port, layout );
 			phase = 2;
 			return "WAIT";

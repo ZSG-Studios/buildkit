@@ -9,7 +9,8 @@ public static class CircuitSensorVisibilityTests
 		var players = limits.AllowHiddenPlayers;
 		var props = limits.AllowHiddenProps;
 		var hooks = CircuitHost.Hooks();
-		var query = hooks.Query;
+		var stand = new CircuitHostStand { Next = hooks.Host };
+		hooks.Host = stand;
 		try
 		{
 			Motion( rig, check );
@@ -37,17 +38,18 @@ public static class CircuitSensorVisibilityTests
 			}
 
 			limits.AllowHiddenPlayers = false;
-			hooks.Query = part => false;
+			stand.QueryRule = part => false;
 			Sample( finder, check, prop, 2, "unchecked player excluded, permitted props counted" );
 			limits.AllowHiddenProps = false;
 			Sample( finder, check, null, 0, "unverified targets excluded" );
-			hooks.Query = query;
+			stand.QueryRule = null;
 			player.Enabled = prop.Enabled = clear.Enabled = false;
 			Sample( finder, check, null, 0, "empty scan clears every output" );
 		}
 		finally
 		{
-			hooks.Query = query;
+			stand.QueryRule = null;
+			hooks.Host = stand.Next;
 			limits.AllowHiddenPlayers = players;
 			limits.AllowHiddenProps = props;
 			rig.Dispose();

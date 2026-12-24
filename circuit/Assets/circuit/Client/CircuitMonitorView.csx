@@ -24,10 +24,10 @@ public sealed class CircuitMonitorView
 	public const double DetailInterval = 1.0 / 24.0;
 	public const int FeedWidth = 320;
 	public const int FeedHeight = 180;
-	// At 1x the authored panel has a half-inch bezel around a 40 by 22.5 inch picture.
+	// At 1x the whole 16:9 picture is 37.33 by 21 inches, on the glass above the name tag.
 	// The WorldPanel uses 20 pixels per inch at unit scale.
-	public const float PictureWidth = 40f;
-	public const float PictureUp = 0f;
+	public const float PictureWidth = 112f / 3f;
+	public const float PictureUp = CircuitTvSize.GlassUp;
 	public const float PanelScale = PictureWidth * 20f / FeedWidth;
 	public const float Clearance = 0.06f;
 	static readonly List<CircuitMonitorView> active = new();

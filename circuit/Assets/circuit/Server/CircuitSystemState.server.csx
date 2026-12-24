@@ -184,13 +184,8 @@ public sealed class CircuitSystemState
 	/// <summary>
 	/// Run after the thinkers each tick: the chip pass (set by the chip host).
 	/// </summary>
-	public System.Action<float> AfterThink;
+	public CircuitChipTicks Chips;
 
-	/// <summary>
-	/// Hands one chat line (speaker, text) to the chips; true hides it. Set by the chip host,
-	/// called by the runner once per line.
-	/// </summary>
-	public System.Func<Connection, string, bool> Chat;
 
 	/// <summary>
 	/// The runner component driving <see cref="CircuitSystem.TickIfDue"/>, once one exists.
@@ -311,4 +306,11 @@ public sealed class CircuitSystemState
 	/// Whether the queue is being worked through right now (evaluations only enqueue then).
 	/// </summary>
 	public bool Flushing;
+}
+
+/// <summary>The chips' share of a tick and of chat. Server/Chip fills it in.</summary>
+public class CircuitChipTicks
+{
+	public virtual void AfterThink( float delta ) { }
+	public virtual bool ChatAll( Connection sender, string message ) => false;
 }

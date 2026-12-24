@@ -25,6 +25,8 @@ public static class SafeguardPhrase
             case "#safeguard.page.danger": return "Confirm removal";
             case "#safeguard.page.denied": return "Request declined. Refresh to check access.";
             case "#safeguard.page.freeze": return "Freeze";
+            case "#safeguard.page.frozen_collisions": return "Safeguard froze your prop: it was colliding too often.";
+            case "#safeguard.page.frozen_collisions_many": return "Safeguard froze {count} of your props: they were colliding too often.";
             case "#safeguard.page.grant": return "Grant";
             case "#safeguard.page.grants": return "Access";
             case "#safeguard.page.grants_tip": return "Set how long permissions last and how many builders can hold them at once.";
@@ -34,6 +36,7 @@ public static class SafeguardPhrase
             case "#safeguard.page.keypad_tip": return "Allow automatic entry on supported keypads without showing the code.";
             case "#safeguard.page.locks": return "Axis locks";
             case "#safeguard.page.locks_tip": return "Allow changes to movement and rotation locks.";
+            case "#safeguard.page.loose_body": return "Refused: a loose body with no owner was added to this build. Remove it to carry on.";
             case "#safeguard.page.missing": return "Aim at your prop and refresh.";
             case "#safeguard.page.motion": return "Movement";
             case "#safeguard.page.motion_tip": return "Control when players can pass through props and prevent pushing, surfing and climbing.";
@@ -74,6 +77,10 @@ public static class SafeguardPhrase
             case "#safeguard.rule.blockpropdamage_tip": return "Protect players from damage caused by prop impacts.";
             case "#safeguard.rule.blockspawneddamage": return "Block spawned damage";
             case "#safeguard.rule.blockspawneddamage_tip": return "Block damage from player-spawned objects, including explosions.";
+            case "#safeguard.rule.collisionspam": return "Collision spam guard";
+            case "#safeguard.rule.collisionspam_tip": return "Freeze a player-made prop that starts more collisions a second than the limit. Off by default.";
+            case "#safeguard.rule.collisionspampersecond": return "Collisions per second";
+            case "#safeguard.rule.collisionspampersecond_tip": return "The limit for one prop. Zero disables the check.";
             case "#safeguard.rule.enabled": return "All physics rules";
             case "#safeguard.rule.enabled_tip": return "Switch physics protection on or off, including damage rules, guards and pickup management.";
             case "#safeguard.rule.freezethrowabove": return "Freeze above (units/s)";

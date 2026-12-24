@@ -1,12 +1,35 @@
+/// <summary>A host game's policy for managed map doors. Override it and set AccessMapPolicy.State().Host. It is
+/// an object so a script reload moves it to the rebuilt code.</summary>
+public class AccessMapApi
+{
+	public virtual bool Supported( GameObject root ) => false;
+	public virtual bool Allowed( GameObject root, Connection caller, string action ) => false;
+	public virtual bool Act( GameObject root, Connection caller, string action ) => false;
+}
+
 /// <summary>Optional host game policy for native map leaves. Claims require explicit consent and dispatch.</summary>
 public sealed class AccessMapPolicy
 {
 	static readonly AccessMapPolicy instance = new();
 	public static AccessMapPolicy State() => instance;
+	/// <summary>The installed policy object, or null.</summary>
+	public AccessMapApi Host { get; set; }
+	/// <summary>Delegate form. While any of the three is set, they are used instead of Host.</summary>
 	public System.Func<GameObject, bool> Supported { get; set; }
 	public System.Func<GameObject, Connection, string, bool> Allowed { get; set; }
 	public System.Func<GameObject, Connection, string, bool> Act { get; set; }
-	public static bool Claimed( GameObject root ) => instance.Supported?.Invoke( root ) == true;
+	bool Delegates => Supported is not null || Allowed is not null || Act is not null;
+
+	public bool Supports( GameObject root ) =>
+		Delegates ? Supported?.Invoke( root ) == true : Host is not null && Host.Supported( root );
+	public bool Permits( GameObject root, Connection caller, string action ) =>
+		Delegates ? Allowed?.Invoke( root, caller, action ) == true : Host is not null && Host.Allowed( root, caller, action );
+	/// <summary>A claimed door needs something that can act on it.</summary>
+	public bool CanAct => Delegates ? Act is not null : Host is not null;
+	public bool Perform( GameObject root, Connection caller, string action ) =>
+		Delegates ? Act?.Invoke( root, caller, action ) == true : Host is not null && Host.Act( root, caller, action );
+
+	public static bool Claimed( GameObject root ) => instance.Supports( root );
 }
 
 /// <summary>Native map leaves only. A trace can hit a child collider under a shared map root.</summary>
@@ -71,10 +94,10 @@ public static class AccessMappedDoor
 		var claimed = false;
 		try
 		{
-			claimed = game.Supported?.Invoke( root ) == true;
+			claimed = game.Supports( root );
 			if ( claimed )
 			{
-				if ( game.Allowed?.Invoke( root, caller, "unlock" ) != true || game.Act is null ) return false;
+				if ( !game.Permits( root, caller, "unlock" ) || !game.CanAct ) return false;
 			}
 			else if ( !caller.IsHost || caller != Connection.Local ) return false;
 		}
@@ -92,7 +115,7 @@ public static class AccessMappedDoor
 			// A claim owns execution too. Never repair a failed or ineffective game action.
 			try
 			{
-				if ( game.Act?.Invoke( root, caller, "unlock" ) != true ) return false;
+				if ( !game.Perform( root, caller, "unlock" ) ) return false;
 			}
 			catch { return false; }
 		}

@@ -1,6 +1,8 @@
 # Buildkit
 
-Independent addons for s&box's Sandbox mode.
+Addons for the [Sandbox Extender](https://steamcommunity.com/sharedfiles/filedetails/?id=3862534806), the ZSG Studios · Buildkit game built on Facepunch's Sandbox. **They need the Extender and don't run in normal Sandbox:** subscribe, then start Sandbox Extender instead of Sandbox.
+
+Get everything at once: [Buildkit Collection](https://steamcommunity.com/sharedfiles/filedetails/?id=3862535585) or [[DEV] Buildkit Collection](https://steamcommunity.com/sharedfiles/filedetails/?id=3862535472).
 
 **New to scripting?** [Learn Expression Chip](circuit/Docs/LearnExpression.md) by wiring a button to a counter, editing it in place and controlling a light from chat. See the [language and function reference](circuit/Docs/Chip.md) for syntax and examples.
 
@@ -12,10 +14,14 @@ Independent addons for s&box's Sandbox mode.
 | **Align** | Move, rotate and mirror props precisely using points, lines and planes | [align/](align) |
 | **Access** | Lock and unlock doors with Keys, use a Lockpick or Hackpad on supported locks and view your cameras on a handheld tablet. | [access/](access) |
 | **Safeguard** | Manage prop physics, ownership and limited sharing through a host API | [safeguard/](safeguard) |
+| **Sign** | Put text screens in the world: styled lines, placeholders and wire inputs | [sign/](sign) |
+| **Surface** | Change how a prop's material looks: tint, texture, gloss, metal, glow and transparency | [surface/](surface) |
 
 ## API guides and Workshop listings
 
 Enable one channel per addon. [Kestrel](https://github.com/ZSG-Studios/kestrel-turret) is a separate project.
+
+The [Sandbox Extender](https://steamcommunity.com/sharedfiles/filedetails/?id=3862534806) also has a [DEV build](https://steamcommunity.com/sharedfiles/filedetails/?id=3862505330). DEV addons run in the DEV Extender.
 
 | Addon | Developer guide | Regular | Development |
 |---|---|---|---|
@@ -26,8 +32,10 @@ Enable one channel per addon. [Kestrel](https://github.com/ZSG-Studios/kestrel-t
 | Turret Mount | [API](https://github.com/ZSG-Studios/kestrel-turret/blob/main/Api.md) | [Release](https://steamcommunity.com/sharedfiles/filedetails/?id=3860449104) | [DEV](https://steamcommunity.com/sharedfiles/filedetails/?id=3860470050) |
 | Safeguard | [API](safeguard/Api.md) | [Release](https://steamcommunity.com/sharedfiles/filedetails/?id=3860503892) | [DEV](https://steamcommunity.com/sharedfiles/filedetails/?id=3860503645) |
 | Stack | [API](stack/Docs/Architecture.md) | [Release](https://steamcommunity.com/sharedfiles/filedetails/?id=3858907174) | [DEV](https://steamcommunity.com/sharedfiles/filedetails/?id=3860469287) |
+| Sign | [API](sign/Docs/Architecture.md) | [Release](https://steamcommunity.com/sharedfiles/filedetails/?id=3862537669) | [DEV](https://steamcommunity.com/sharedfiles/filedetails/?id=3862526763) |
+| Surface | [API](surface/Docs/Architecture.md) | [Release](https://steamcommunity.com/sharedfiles/filedetails/?id=3862537151) | [DEV](https://steamcommunity.com/sharedfiles/filedetails/?id=3862525154) |
 
-Each of the six addons runs independently on `facepunch.sandbox`. Circuit has its own tab. Blueprint, Stack and Align use Sandbox Tools. Access adds handheld items. Safeguard manages props on the host. Open **Utilities → Safeguard → Sharing** to manage grants. Server controls require admin permission.
+Each addon runs independently of the others on Sandbox Extender. Circuit has its own tab. Blueprint, Stack, Align, Sign and Surface use Sandbox Tools. Access adds handheld items. Safeguard manages props on the host. Open **Utilities → Safeguard → Sharing** to manage grants. Server controls require admin permission.
 
 Games can [restrict individual items and actions](Docs/GameItems.md) without changing the defaults for other hosts.
 
@@ -48,7 +56,8 @@ Use the [permission API](safeguard/Api.md) from a host adapter for tools that ne
 
 ## Layout
 
-- `shared/` contains templates for the four building tools and their tests. All six addons use the game item policy template. Safeguard also uses the shared test check helper.
+- `shared/` contains templates for Circuit, Blueprint, Stack, Align, Sign and Surface and their tests. Access takes the game item policy template, Safeguard the test helpers.
+- `workshop/` is the [command line for the Workshop pages and uploads](workshop/README.md).
 - `tools/` contains the template generator, static checks and Play test runner.
 - `play/` mounts the addon scripts and tests from main. Optional adapters live in the consuming host.
 - `integration/Tests/` checks interactions between addons.
@@ -56,7 +65,7 @@ Use the [permission API](safeguard/Api.md) from a host adapter for tools that ne
 
 ## Working on it
 
-Set `FACEPUNCH_ENGINE` to the `game` directory of your local Facepunch master build. Use `tools/Open-Play.ps1` to verify the links and reuse the existing Buildkit Play editor. Preserve manual sessions. Run automated checks only when the scene is available. The test runner uses `play/.lock` to serialize runs. Filters select tests while all six addons remain mounted.
+Put the path of your local Facepunch master build's `game` directory in `tools/engine.local.txt` (one line, not committed). Without that file the tools use `FACEPUNCH_ENGINE`, which the s&box launcher changes to whichever engine started last. They refuse Steam's engine. Use `tools/Open-Play.ps1` to verify the links and reuse the existing Buildkit Play editor. Preserve manual sessions. Run automated checks only when the scene is available. The test runner uses `play/.lock` to serialize runs. Filters select tests while every addon remains mounted.
 
 Use one asset compiler for each physical addon folder. Two projects linked to the same files can repeatedly rebuild the same materials and cause temporary file-open errors. If this happens, check the project links and compiler logs. Wait for a quiet build and verify the affected materials before testing or publishing.
 
@@ -95,7 +104,48 @@ pwsh -NoProfile -File tools/Test-Edges.ps1
 pwsh -NoProfile -File tools/Test.ps1 -Scale
 ```
 
-Before publishing, export the actual Workshop preview file lists as `<root>/<DEV or Release>/<addon>/manifest.json` with one JSON array of `Name` and `Size` pairs. Run `pwsh -NoProfile -File tools/Test-WorkshopManifests.ps1 -Previews <root>`. Use `-Kestrel <path-to-circuit_turret>` to include its standalone manifests. This checks file membership and size parity. Validate guest mounts separately.
+Release copies are built with `tools/New-AddonRelease.ps1` and `tools/New-ExtenderRelease.ps1`; uploading them and writing their pages is done by [workshop/](workshop/README.md). Validate guest mounts separately.
+
+## Sandbox Extender
+
+[extender/](extender) is the game these addons run in: Facepunch's Sandbox plus code of ours that addons can call. It is not made or endorsed by Facepunch.
+
+- **Ours** (MIT, [LICENSE](LICENSE)): `extender/Code/Api/`, `extender/Code/Extender/` (except the pager below), `extender/Examples/`, the scripts in `extender/` and the changes written in `extender/Patches/`.
+- **Facepunch's** (MIT, [extender/LICENSE.sandbox](extender/LICENSE.sandbox)): Sandbox itself, which is not stored here; the lines of it quoted in `extender/Patches/`; `extender/sandbox_extender.sbproj`; and `extender/Code/Extender/ExtenderWorkshopPager.cs`, modelled on Sandbox's pager.
+
+### Build it from a fresh clone
+
+On Windows you need:
+
+- git
+- the .NET 11 SDK
+- an s&box engine to compile against and run it: [Facepunch/sbox-public](https://github.com/Facepunch/sbox-public), with its setup run
+
+Run these from the folder you cloned this repository into.
+
+1. Fetch Sandbox. It downloads Facepunch's Sandbox code from GitHub (about 14 MB) and its pictures, models, sounds and compiled assets from `artifacts.sbox.game` (about 630 MB) into `../SandboxBase/`, and checks them against `extender/SandboxBase.txt`. A folder that already matches downloads nothing; anything that does not match stops the script.
+
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File extender/New-SandboxSnapshot.ps1
+   ```
+
+2. Add Sandbox to `extender/` and apply our patches:
+
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File extender/Update-Sandbox.ps1
+   ```
+
+3. Compile. No editor is needed. `<sbox-public>\game` is the engine's game folder:
+
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File extender/Check-Compile.ps1 -Engine <sbox-public>\game
+   ```
+
+4. To open it, open `extender/sandbox_extender.sbproj` in that engine's s&box editor.
+
+A game that builds the Extender into itself runs `Update-Sandbox.ps1 -Target <empty folder>` in step 2 and copies the result in.
+
+Sandbox's sounds from Envato Elements are licensed to Facepunch only and may not be redistributed; see the notices that step 2 copies to `extender/THIRD_PARTY_NOTICES`.
 
 ## License
 

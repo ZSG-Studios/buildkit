@@ -1,0 +1,98 @@
+using System.Collections.Generic;
+using System.Globalization;
+using Buildkit.Extender;
+
+// The server owner's Blueprint limits: extender_set "blueprint.max_objects 1000", extender_unset to undo.
+Addons.Release( "blueprint" );
+
+// Handed over as an object: a stored delegate can be dropped by a script reload.
+BlueprintPolicy.Current().Saved = new BlueprintExtenderHost();
+
+/// <summary>
+/// Writes the owner's settings over the policy. A limit the owner has not set is left as it is, so a host
+/// game's own tuning stays; unsetting one puts back the value found before.
+/// </summary>
+public sealed class BlueprintExtenderHost : BlueprintSavedLimits
+{
+	static readonly string[] Ids =
+	{
+		"blueprint.max_objects", "blueprint.max_total_objects", "blueprint.max_chars", "blueprint.max_area_size",
+		"blueprint.max_paste_distance", "blueprint.paste_cooldown", "blueprint.copy_cooldown",
+		"blueprint.max_running_pastes", "blueprint.max_packages", "blueprint.original_position"
+	};
+
+	readonly Dictionary<string, double> before = new();
+	readonly HashSet<string> warned = new();
+	float next;
+
+	// The policy is read many times a step, so the settings are read at most once a second.
+	public override void Apply( BlueprintPolicy policy )
+	{
+		if ( RealTime.Now < next ) return;
+		next = RealTime.Now + 1f;
+		foreach ( var id in Ids ) Apply( policy, id );
+	}
+
+	void Apply( BlueprintPolicy policy, string id )
+	{
+		var text = Settings.Get( id );
+		var value = Parse( id, text );
+		if ( value is { } set )
+		{
+			if ( !before.ContainsKey( id ) ) before[id] = Read( policy, id );
+			Write( policy, id, set );
+			return;
+		}
+
+		if ( text is not null && warned.Add( id + text ) ) Log.Warning( $"Blueprint: {id} can't be \"{text}\", so it is not applied." );
+		if ( !before.TryGetValue( id, out var old ) ) return;
+		Write( policy, id, old );
+		before.Remove( id );
+	}
+
+	// Null for no setting or one that makes no sense.
+	static double? Parse( string id, string text )
+	{
+		if ( text is null ) return null;
+
+		var clean = text.Trim().ToLowerInvariant();
+		if ( id == "blueprint.original_position" )
+		{
+			if ( clean is "1" or "on" or "true" or "yes" ) return 1.0;
+			if ( clean is "0" or "off" or "false" or "no" ) return 0.0;
+			return null;
+		}
+
+		if ( !double.TryParse( clean, NumberStyles.Float, CultureInfo.InvariantCulture, out var number ) ) return null;
+		if ( !double.IsFinite( number ) || number < 0 ) return null;
+		return System.Math.Min( number, 1_000_000_000 );
+	}
+
+	static double Read( BlueprintPolicy policy, string id )
+	{
+		if ( id == "blueprint.max_objects" ) return policy.MaxObjects;
+		if ( id == "blueprint.max_total_objects" ) return policy.MaxTotalObjects;
+		if ( id == "blueprint.max_chars" ) return policy.MaxChars;
+		if ( id == "blueprint.max_area_size" ) return policy.MaxAreaSize;
+		if ( id == "blueprint.max_paste_distance" ) return policy.MaxPasteDistance;
+		if ( id == "blueprint.paste_cooldown" ) return policy.PasteCooldown;
+		if ( id == "blueprint.copy_cooldown" ) return policy.CopyCooldown;
+		if ( id == "blueprint.max_running_pastes" ) return policy.MaxRunningPastes;
+		if ( id == "blueprint.max_packages" ) return policy.MaxPackages;
+		return policy.AllowOriginalPosition ? 1.0 : 0.0;
+	}
+
+	static void Write( BlueprintPolicy policy, string id, double value )
+	{
+		if ( id == "blueprint.max_objects" ) policy.MaxObjects = (int)value;
+		else if ( id == "blueprint.max_total_objects" ) policy.MaxTotalObjects = (int)value;
+		else if ( id == "blueprint.max_chars" ) policy.MaxChars = (int)value;
+		else if ( id == "blueprint.max_area_size" ) policy.MaxAreaSize = (float)value;
+		else if ( id == "blueprint.max_paste_distance" ) policy.MaxPasteDistance = (float)value;
+		else if ( id == "blueprint.paste_cooldown" ) policy.PasteCooldown = (float)value;
+		else if ( id == "blueprint.copy_cooldown" ) policy.CopyCooldown = (float)value;
+		else if ( id == "blueprint.max_running_pastes" ) policy.MaxRunningPastes = (int)value;
+		else if ( id == "blueprint.max_packages" ) policy.MaxPackages = (int)value;
+		else policy.AllowOriginalPosition = value > 0;
+	}
+}

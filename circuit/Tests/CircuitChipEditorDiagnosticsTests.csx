@@ -26,11 +26,10 @@ public static class CircuitChipEditorDiagnosticsTests
 			source.CaretPosition = draft.Length;
 			panel.Tick();
 			var samples = panel.Descendants.Where( x => x.HasClass( "entry" ) ).ToList();
-			check.True( samples.Any( x => x.UserData as string == "Voice Controls" && x.HasClass( "voice-pending" ) == CircuitVoice.Pending ) &&
-				samples.Any( x => x.UserData as string == "Counter" && !x.HasClass( "voice-pending" ) ), "only the voice sample is pending" );
+			check.True( samples.Any( x => x.UserData as string == "Voice Controls" ) == CircuitVoice.Available() &&
+				samples.Any( x => x.UserData as string == "Counter" ), "the voice sample is listed only with an adapter" );
 			var options = panel.Descendants.Where( x => x.HasClass( "completion" ) ).ToList();
-			check.True( options.Count == 2 && options.All( x => x.HasClass( "voice-pending" ) == CircuitVoice.Pending ),
-				"both voice methods stay visible and reflect availability" );
+			check.Equal( CircuitVoice.Available() ? 2 : 0, options.Count( x => x is Label label && label.Text.EndsWith( "()" ) ), "voice methods are offered only with an adapter" );
 			check.Equal( draft, source.Text, "existing voice program is retained" );
 			panel.Delete( true );
 			tool.Source = Bad;

@@ -20,15 +20,16 @@ public static class CircuitKeypadTests
 
 		var rig = new CircuitTestRig();
 		var hooks = CircuitHost.Hooks();
-		var previous = hooks.Press;
+		var stand = new CircuitHostStand { Next = hooks.Host };
+		hooks.Host = stand;
 		try
 		{
 			var submit = CircuitKeypadHost.Hooks().Submit;
-			if ( submit is null ) return "keypad host adapter missing";
+			if ( CircuitKeypadHost.Hooks().Host is null ) return "keypad host adapter missing";
 			var go = rig.Object( "circuit_test_keypad" );
 			var pad = go.AddComponent<CircuitKeypad>();
 			var allow = true;
-			hooks.Press = ( CircuitComponent part, Connection caller ) => part == pad && caller == user && allow;
+			stand.PressRule = ( CircuitComponent part, Connection caller ) => part == pad && caller == user && allow;
 			submit( new CircuitKeypadRequest { Pad = pad, Caller = user, Action = CircuitKeypad.Configure, Entry = 10007 } );
 			Ownable.Set( go, user );
 			submit( new CircuitKeypadRequest { Pad = pad, Caller = user, Action = CircuitKeypad.Enter, Entry = 10007 } );
@@ -74,7 +75,8 @@ public static class CircuitKeypadTests
 		}
 		finally
 		{
-			hooks.Press = previous;
+			stand.PressRule = null;
+			hooks.Host = stand.Next;
 			rig.Dispose();
 		}
 		return check.Result();

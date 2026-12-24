@@ -50,6 +50,12 @@ public sealed class CircuitMonitor : CircuitComponent
 		CircuitMonitorView.Update( this );
 	}
 
+	protected override void OnEnabled()
+	{
+		base.OnEnabled();
+		CircuitFeedViewer.Republish();
+	}
+
 	protected override void OnDisabled()
 	{
 		CircuitMonitorView.Release( this );

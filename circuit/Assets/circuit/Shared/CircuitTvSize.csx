@@ -1,6 +1,10 @@
 /// <summary>Uniform TV sizing relative to the catalogue's calibrated placement.</summary>
 public static class CircuitTvSize
 {
+	/// <summary>The glass sits above the name tag: its rise over the housing centre and the height the casing keeps.</summary>
+	public const float GlassUp = 0.55f;
+	public const float GlassTrim = 2.5f;
+
 	// Player settings, placement preview and authoritative spawn requests.
 	public static float Clamp( float value ) => float.IsFinite( value ) ? Math.Clamp( value, 0.5f, 2f ) : 1f;
 

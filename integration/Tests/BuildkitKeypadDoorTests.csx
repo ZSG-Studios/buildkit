@@ -14,7 +14,7 @@ public static class BuildkitKeypadDoorTests
 		var submit = CircuitKeypadHost.Hooks().Submit;
 		if ( !Networking.IsHost || caller is null || caller.Id == Guid.Empty || !pawn.IsValid() )
 			return "keypad-door test requires the local host player's pawn";
-		if ( submit is null || CircuitHost.Hooks().Press is null )
+		if ( submit is null || CircuitHost.Hooks().Host is null )
 			return "keypad-door host adapters are missing";
 
 		var model = Model.Load( "models/sbox/home/tv/tv.vmdl" );

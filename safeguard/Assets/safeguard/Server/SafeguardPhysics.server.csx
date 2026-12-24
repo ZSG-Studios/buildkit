@@ -38,12 +38,15 @@ public sealed class SafeguardPhysics
 		if ( Networking.IsHost && Scene.IsValid() && Scene == Game.ActiveScene && rules.GuardsOn ) guards.LagGuard( tracked, rules );
 	}
 
+	/// <summary>Delegate form, for callers that do not need to survive a script reload.</summary>
 	public bool RegisterPickup( GameObject root, string kind, System.Func<GameObject, bool> absorb,
-		System.Action<string> expire )
+		System.Action<string> expire ) => RegisterPickup( root, kind, new SafeguardPickupDelegates( absorb, expire ) );
+
+	public bool RegisterPickup( GameObject root, string kind, SafeguardPickupHooks hooks )
 	{
 		if ( !Networking.IsHost || !root.IsValid() || root.IsDestroyed || root.Root != root ||
 			root.Scene != Scene || root.Tags.Has( FixtureTag() ) || SafeguardPhysicsTags.IsPlayer( root ) ) return false;
-		if ( !pickups.Register( root, kind, absorb, expire ) ) return false;
+		if ( !pickups.Register( root, kind, hooks ) ) return false;
 		SafeguardGhosting.ReleaseProp( root );
 		return true;
 	}

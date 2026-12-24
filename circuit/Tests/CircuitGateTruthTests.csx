@@ -8,6 +8,9 @@ public static class CircuitGateTruthTests
 		var covered = new HashSet<string>();
 		try
 		{
+			// The wired cases allow one step, so the time budgets must not depend on the PC.
+			rig.DriveClock( 0.001 );
+			rig.Run( 1, 0 );
 			Numeric( check, rig, covered );
 			Logic( check, rig, covered );
 			PlayerFilter( check, rig, covered );
@@ -261,16 +264,16 @@ public static class CircuitGateTruthTests
 		var wireA = and.WireInto( "A" );
 		var wireB = and.WireInto( "B" );
 		check.True( wireA?.Source == highA && wireB?.Source == highB, "both true inputs have live wires before expansion" );
-		Expect( check, and, "Out", CircuitValue.Of( true ) );
+		Expect( check, and, "Out", CircuitValue.Of( true ), "with two true wires" );
 		check.Equal( null, rig.Wire( low, "Out", and, "C" ), "an actual false wire can claim the next AND input" );
 		check.True( and.IsWired( "C" ), "false still counts as wired" );
 		rig.Run( 1, 0 );
-		Expect( check, and, "Out", CircuitValue.Of( false ) );
+		Expect( check, and, "Out", CircuitValue.Of( false ), "with a third, false wire" );
 		check.Equal( null, CircuitWiring.Unlink( Connection.Local, and, "C" ), "unlink the expansion input" );
 		rig.Run( 1, 0 );
 		check.True( !and.IsWired( "C" ), "the expansion input no longer has a wire" );
 		check.True( and.WireInto( "A" ) == wireA && and.WireInto( "B" ) == wireB, "unlinking C preserves both original wires" );
-		Expect( check, and, "Out", CircuitValue.Of( false ) );
+		Expect( check, and, "Out", CircuitValue.Of( false ), "after unlinking the third" );
 
 		var selector = rig.Spawn( "gate.if" );
 		var text = rig.Spawn( "gate.string_upper" );
@@ -307,10 +310,10 @@ public static class CircuitGateTruthTests
 		gate.RunEvaluate();
 	}
 
-	static void Expect( CircuitCheck check, CircuitComponent gate, string port, CircuitValue expected )
+	static void Expect( CircuitCheck check, CircuitComponent gate, string port, CircuitValue expected, string when = "" )
 	{
 		var observed = gate.Output( port );
-		var title = gate.CatalogId + " " + port;
+		var title = gate.CatalogId + " " + port + (when == "" ? "" : " " + when);
 		check.True( observed is not null && observed.Type == expected.Type, title + " output type" );
 		if ( observed is null || observed.Type != expected.Type ) return;
 		if ( expected.Type == CircuitType.Number )

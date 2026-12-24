@@ -3,7 +3,7 @@ using Sandbox.UI;
 /// <summary>
 /// The blueprint browser sheet: the player's library (folders and files), saving the held blueprint,
 /// loading, renaming and deleting (in two clicks: the first arms Delete, a second within a few seconds
-/// deletes), exporting to the clipboard and importing local .dup files.
+/// deletes), offering one as text to copy and importing local .dup files.
 /// Presentation only: files live on this machine, and loading hands the blueprint to the
 /// tool, which uploads it to the host.
 /// </summary>
@@ -25,12 +25,15 @@ public sealed class BlueprintBrowser : Panel
 	bool importing;
 	string moveFrom;
 	string moving;
+	BlueprintCopyField copyField;
 	Label holding;
 	Label holdingCount;
 	Panel breadcrumbs;
 	Panel list;
 	Panel entries;
 	int lastCount = -1;
+	// What each clickable panel does, as data: a listener dies at a script reload, an override and fields survive it.
+	readonly Dictionary<Panel, BlueprintClick> clicks = new();
 
 	/// <summary>
 	/// Adds a browser for <paramref name="tool"/> to a settings sheet body, and returns it.
@@ -67,8 +70,8 @@ public sealed class BlueprintBrowser : Panel
 		nameEntry.Placeholder = "#blueprint.browser.name";
 		nameEntry.Tooltip = "#blueprint.browser.name_tip";
 		var nameRow = AddChild<Panel>( "row edit-row file-actions" );
-		AddButton( nameRow, "save", "blueprint.browser.save", Save );
-		AddButton( nameRow, "create_new_folder", "blueprint.browser.new_folder", NewFolder );
+		AddButton( nameRow, "save", "blueprint.browser.save" );
+		AddButton( nameRow, "create_new_folder", "blueprint.browser.new_folder" );
 
 		breadcrumbs = AddChild<Panel>( "crumbs" );
 
@@ -78,18 +81,19 @@ public sealed class BlueprintBrowser : Panel
 		entries = list.AddChild<Panel>( "entries" );
 
 		var fileRow = AddChild<Panel>( "row edit-row file-actions" );
-		AddButton( fileRow, "upload", "blueprint.browser.load", Load );
-		AddButton( fileRow, "edit", "blueprint.browser.rename", Rename );
-		AddButton( fileRow, "drive_file_move", "blueprint.browser.move", BeginMove );
+		AddButton( fileRow, "upload", "blueprint.browser.load" );
+		AddButton( fileRow, "edit", "blueprint.browser.rename" );
+		AddButton( fileRow, "drive_file_move", "blueprint.browser.move" );
 
 		var actions = AddChild<Panel>( "row edit-row file-actions" );
-		AddButton( actions, "file_download", "blueprint.browser.import", BeginImport );
-		AddButton( actions, "content_copy", "blueprint.browser.export", Export );
-		deleteButton = AddButton( actions, "delete", "blueprint.browser.delete", Delete );
+		AddButton( actions, "file_download", "blueprint.browser.import" );
+		AddButton( actions, "content_copy", "blueprint.browser.export" );
+		deleteButton = AddButton( actions, "delete", "blueprint.browser.delete" );
+		copyField = AddChild<BlueprintCopyField>( "copy-field" );
 
 		var picker = AddChild<Panel>( "row picker file-actions" );
-		AddButton( picker, "drive_file_move", "blueprint.browser.move_here", MoveHere ).AddClass( "move-here" );
-		AddButton( picker, "close", "blueprint.browser.cancel", CancelPicker );
+		AddButton( picker, "drive_file_move", "blueprint.browser.move_here" ).AddClass( "move-here" );
+		AddButton( picker, "close", "blueprint.browser.cancel" );
 
 		// Sandbox draws only the custom sheet for a tool that has one, so the [Property] rows go here.
 		SettingsSheet = AddChild<UISheet>( "blueprint-settings" );
@@ -103,20 +107,49 @@ public sealed class BlueprintBrowser : Panel
 	/// </summary>
 	public UISheet SettingsSheet { get; set; }
 
-	static UIButton AddButton( Panel row, string icon, string phrase, System.Action action )
+	UIButton AddButton( Panel row, string icon, string phrase )
 	{
 		var button = row.AddChild<UIButton>();
 		button.AddClass( "library-action" );
 		button.Text = "#" + phrase;
 		button.Icon = icon;
 		button.Tooltip = "#" + phrase + "_tip";
-		button.AddEventListener( "onclick", ( PanelEvent e ) =>
-		{
-			action();
-			e.StopPropagation();
-		} );
+		clicks[button] = new BlueprintClick { Action = phrase };
 
 		return button;
+	}
+
+	protected override void OnClick( MousePanelEvent e )
+	{
+		for ( var panel = e.Target; panel is not null && panel != this; panel = panel.Parent )
+		{
+			if ( !clicks.TryGetValue( panel, out var click ) ) continue;
+			e.StopPropagation();
+			Press( click );
+			return;
+		}
+
+		base.OnClick( e );
+	}
+
+	void Press( BlueprintClick click )
+	{
+		switch ( click.Action )
+		{
+			case "blueprint.browser.save": Save(); break;
+			case "blueprint.browser.new_folder": NewFolder(); break;
+			case "blueprint.browser.load": Load(); break;
+			case "blueprint.browser.rename": Rename(); break;
+			case "blueprint.browser.move": BeginMove(); break;
+			case "blueprint.browser.import": BeginImport(); break;
+			case "blueprint.browser.export": Export(); break;
+			case "blueprint.browser.delete": Delete(); break;
+			case "blueprint.browser.move_here": MoveHere(); break;
+			case "blueprint.browser.cancel": CancelPicker(); break;
+			case "import": Import( click.Value ); break;
+			case "folder": Open( click.Value ); break;
+			case "file": Select( click.Value ); break;
+		}
 	}
 
 	public override void Tick()
@@ -144,18 +177,21 @@ public sealed class BlueprintBrowser : Panel
 
 	void Refresh()
 	{
+		// Whatever was offered for copying may no longer be the selection.
+		copyField.RemoveClass( "offering" );
 		RefreshFolders();
 		SetClass( "importing", importing );
 		SetClass( "moving", moving is not null );
 		// Keep the scrolling panel and its native scrollbar alive across selection changes.
 		entries.DeleteChildren( true );
+		foreach ( var gone in clicks.Keys.Where( x => !x.IsValid() ).ToList() ) clicks.Remove( gone );
 
 		if ( importing )
 		{
 			foreach ( var file in library.ImportFiles() )
 			{
 				var source = file;
-				AddEntry( entries, "file_download", source, false, () => Import( source ) );
+				AddEntry( entries, "file_download", source, false, "import", source );
 			}
 			return;
 		}
@@ -163,18 +199,18 @@ public sealed class BlueprintBrowser : Panel
 		foreach ( var name in library.Folders( folder ) )
 		{
 			var child = BlueprintLibrary.Join( folder, name );
-			AddEntry( entries, "folder", name, false, () => Open( child ) );
+			AddEntry( entries, "folder", name, false, "folder", child );
 		}
 
 		if ( moving is not null ) return;
 		foreach ( var name in library.Blueprints( folder ) )
 		{
 			var file = name;
-			AddEntry( entries, "description", name, file == selected, () => Select( file ) );
+			AddEntry( entries, "description", name, file == selected, "file", file );
 		}
 	}
 
-	static void AddEntry( Panel parent, string icon, string text, bool isSelected, System.Action action )
+	void AddEntry( Panel parent, string icon, string text, bool isSelected, string action, string value )
 	{
 		var entry = parent.AddChild<Panel>( "entry" );
 		entry.SetClass( "folder", icon == "folder" );
@@ -182,11 +218,7 @@ public sealed class BlueprintBrowser : Panel
 		entry.AddChild<IconPanel>( "icon" ).Text = icon;
 		entry.AddChild<Label>( "text" ).Text = text;
 		entry.AddChild<IconPanel>( "check" ).Text = "check";
-		entry.AddEventListener( "onclick", ( PanelEvent e ) =>
-		{
-			action();
-			e.StopPropagation();
-		} );
+		clicks[entry] = new BlueprintClick { Action = action, Value = value };
 	}
 
 	/// <summary>
@@ -221,17 +253,8 @@ public sealed class BlueprintBrowser : Panel
 	{
 		var label = breadcrumbs.AddChild<Label>( "folder-link" );
 		label.Text = title;
-		if ( destination == folder )
-		{
-			label.AddClass( "current" );
-			return;
-		}
-
-		label.AddEventListener( "onclick", ( PanelEvent e ) =>
-		{
-			e.StopPropagation();
-			Open( destination );
-		} );
+		if ( destination == folder ) label.AddClass( "current" );
+		else clicks[label] = new BlueprintClick { Action = "folder", Value = destination };
 	}
 
 	/// <summary>
@@ -370,7 +393,7 @@ public sealed class BlueprintBrowser : Panel
 			return;
 		}
 
-		Clipboard.SetText( text );
+		copyField.Offer( text );
 		Tell( "blueprint.browser.exported" );
 	}
 
@@ -440,4 +463,38 @@ public sealed class BlueprintBrowser : Panel
 	}
 
 	static void Tell( string phrase ) => BlueprintNotice.Show( phrase );
+}
+
+/// <summary>
+/// One thing a click in the browser does: an action, and the file or folder it is for.
+/// </summary>
+public sealed class BlueprintClick
+{
+	public string Action { get; set; }
+	public string Value { get; set; }
+}
+
+/// <summary>
+/// Scripts can't write to the clipboard. This takes keyboard focus and answers the player's Ctrl+C with
+/// the text itself, so a large blueprint is never laid out on screen.
+/// </summary>
+public sealed class BlueprintCopyField : Panel
+{
+	string offered;
+	Label hint;
+
+	public void Offer( string text )
+	{
+		offered = text;
+		hint ??= AddChild<Label>( "copy-hint" );
+		hint.Text = "#blueprint.browser.copy_hint";
+		AcceptsFocus = true;
+		AddClass( "offering" );
+		Focus();
+	}
+
+	/// <summary>
+	/// What Ctrl+C takes while this has focus.
+	/// </summary>
+	public override string GetClipboardValue( bool cut ) => offered;
 }

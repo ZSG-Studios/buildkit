@@ -1,7 +1,7 @@
-CircuitVoiceTransport.Hooks().Receive = new CircuitVoiceClient().Receive;
+CircuitVoiceTransport.Hooks().Client = new CircuitVoiceClient();
 
 /// <summary>A host offer can display a local decision. Only an accepted ticket can consume Begin.</summary>
-public sealed class CircuitVoiceClient
+public sealed class CircuitVoiceClient : CircuitVoiceClientLink
 {
 	readonly CircuitVoiceAudio audio = new();
 	CircuitVoiceConsent panel;
@@ -44,14 +44,14 @@ public sealed class CircuitVoiceClient
 		if ( data is not null ) for ( int i = 0; i < data.Length; i++ ) data[i] = 0;
 	}
 
-	public void Receive( CircuitVoiceMessage m )
+	public override void Receive( CircuitVoiceMessage m )
 	{
 		if ( m is null || m.Ticket == Guid.Empty ) return;
 		try
 		{
 			if ( m.Op == "Record" || m.Op == "Listen" || m.Op == "Play" )
 			{
-				if ( CircuitVoice.Pending ) Send( m.Ticket, "Stop" );
+				if ( !CircuitVoice.Available() ) Send( m.Ticket, "Stop" );
 				else Offer( m );
 				return;
 			}
@@ -130,14 +130,24 @@ public sealed class CircuitVoiceClient
 
 	void Display( string key )
 	{
-		var id = ticket;
-		var saved = clip;
-		System.Action allow = null, stop = null, revoke = null;
-		if ( mode == "Play" && phase == "offer" ) allow = () => { if ( id == ticket ) Accept(); };
-		if ( id != Guid.Empty ) stop = () => { if ( ticket == id ) Cancel( false ); };
-		if ( saved != Guid.Empty || id != Guid.Empty )
-			revoke = () => { if ( ticket == id && saved == clip ) Cancel( true ); };
-		panel.ShowState( key, mic, device, allow, stop, revoke );
+		panel.ShowState( key, mic, device, ticket, clip, mode == "Play" && phase == "offer",
+			ticket != Guid.Empty, clip != Guid.Empty || ticket != Guid.Empty );
+	}
+
+	// The panel's buttons, each naming the ticket it was shown for so a late press does nothing.
+	public void Allow( Guid id )
+	{
+		if ( id == ticket ) Accept();
+	}
+
+	public void Stop( Guid id )
+	{
+		if ( id != Guid.Empty && ticket == id ) Cancel( false );
+	}
+
+	public void Revoke( Guid id, Guid saved )
+	{
+		if ( ticket == id && saved == clip ) Cancel( true );
 	}
 
 	void Accept()

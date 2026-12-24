@@ -1,5 +1,6 @@
 {
   "@prefix": "stack",
+  "refuse.guard_lost": { "en": "Building is paused while the server's permission check reloads." },
   "tip.count": { "en": "Choose 1 to 10 extra copies. The host may set a lower limit." },
   "tip.direction": { "en": "Choose the direction from the original to the first copy." },
   "tip.space": { "en": "Use Prop to follow a tilted object or World to keep the row on fixed axes." },

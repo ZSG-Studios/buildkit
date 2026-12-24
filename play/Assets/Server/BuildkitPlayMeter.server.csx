@@ -24,6 +24,9 @@ public sealed class BuildkitPlayMeter : Component
 	int frames, slow, peak = -1;
 	double worst;
 
+	/// <summary>Print the slowest frame of each second while someone measures. Summary() works either way.</summary>
+	[Property] public bool Report { get; set; }
+
 	protected override void OnEnabled()
 	{
 		previous = 0;
@@ -79,7 +82,7 @@ public sealed class BuildkitPlayMeter : Component
 			}
 			if ( peak >= 0 && (now >= nextReport || (index + 1) % Capacity == peak) )
 			{
-				Log.Info( "[Buildkit Play] " + Describe( peak ) );
+				if ( Report ) Log.Info( "[Buildkit Play] " + Describe( peak ) );
 				nextReport = now + 1000;
 				peak = -1;
 			}

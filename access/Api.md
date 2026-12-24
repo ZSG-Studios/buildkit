@@ -31,15 +31,15 @@ Circuit identifies cameras by object UUID and displays the Wire label or a short
 
 ## Keys
 
-Access traces the equipped player's aim on the host. Circuit publishes `buildkit.circuit.v1.keys` as `System.Func<GameObject, Connection, bool, int>` in the host script globals. The arguments are the hit object, caller and requested locked state. A result of 1 confirms success, -1 denies the action and only 0 allows native resolution. Bare unowned map doors do not grant Keys permission. An owned native door must be closed and unlinked.
+Access traces the equipped player's aim on the host. Circuit publishes `buildkit.circuit.v1.keys` as `System.Func<GameObject, Connection, bool, int>` in the host script globals. The arguments are the hit object, caller and requested locked state. A result of 1 confirms success, -1 denies the action, 2 means the caller may use the lock and it is already as asked, and only 0 allows native resolution. Bare unowned map doors do not grant Keys permission. An owned native door must be closed and unlinked.
 
 ## Native map doors
 
 [AccessMappedDoor](Assets/access/Shared/AccessMappedDoor.csx) walks from the collider hit to a single active, usable `Sandbox.Mapping.Door`. The door must be closed, locked and free of links in either direction. The Lockpick works on these doors. The Hackpad requires a fitted electronic target.
 
-**The Lockpick admits only the local host for an unclaimed map door.** For guests or a dedicated server, install the following callbacks on `AccessMapPolicy.State()` in the consuming server. Keep an unavailable policy's managed doors claimed and deny the action until the policy recovers.
+**The Lockpick admits only the local host for an unclaimed map door.** For guests or a dedicated server, derive from `AccessMapApi` in the consuming server, override the methods below and set `AccessMapPolicy.State().Host`. The object survives a script reload. The `Supported`, `Allowed` and `Act` delegate properties still work and take priority over `Host` while any of them is set, but a reload can drop them. Keep an unavailable policy's managed doors claimed and deny the action until the policy recovers.
 
-| Callback | Contract |
+| Method | Contract |
 |---|---|
 | `Supported(GameObject root)` | Return true for a door your game manages. The root here is the individual door leaf. |
 | `Allowed(GameObject root, Connection caller, string action)` | Check the authenticated caller against current game rules. The Lockpick requests `"unlock"`. Keys can request `"lock"` or `"unlock"`. The host calls this at admission and completion. |
@@ -49,9 +49,9 @@ A claim requires both permission and execution callbacks. A rejected or ineffect
 
 ## Fitted locks
 
-Call `AccessDoorBridge.Install(resolve, locked, allowed, unlock, stamp)` once per provider change. The [Access server](Assets/access/Server/Access.server.csx) keeps one set of delegates. Every install increments the revision and invalidates existing holds. See [the Circuit binding](README.md#access-with-circuit) for a complete call.
+Derive from `AccessDoorApi`, override the five methods below and call `AccessDoorBridge.Install(provider)` once per provider change. The object survives a script reload. `Install(resolve, locked, allowed, unlock, stamp)` with delegates still works, but a reload can drop them. The [Access server](Assets/access/Server/Access.server.csx) keeps one provider. Every install increments the revision and invalidates existing holds. See [the Circuit binding](README.md#access-with-circuit) for a complete call.
 
-| Callback | Return value |
+| Method | Return value |
 |---|---|
 | `resolve(GameObject hit)` | The active lock component on the intended device, or null for an unrelated hit. When a fitting and a map door share the exact leaf, the fitting determines the required weapon. Both permission checks apply. A fitting on a different leaf is rejected. |
 | `locked(GameObject root, bool electronic)` | Whether this hardware is locked and matches the weapon. False for the weapon argument means Lockpick, true means Hackpad. |

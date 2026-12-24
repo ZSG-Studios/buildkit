@@ -1,12 +1,16 @@
 # Circuit
 
+**Needs the [Sandbox Extender](https://steamcommunity.com/sharedfiles/filedetails/?id=3862534806). It does not run in normal Sandbox.**
+
+Start **Sandbox Extender** instead of Sandbox. The DEV edition needs the [DEV Sandbox Extender](https://steamcommunity.com/sharedfiles/filedetails/?id=3862505330). Builds, chip programs and tool settings saved in normal Sandbox stay on your PC but do not show up in the Extender.
+
 [Workshop release](https://steamcommunity.com/sharedfiles/filedetails/?id=3858906407) · [Workshop DEV](https://steamcommunity.com/sharedfiles/filedetails/?id=3860468182) · [Learn Expression Chip](Docs/LearnExpression.md) · [Language reference](Docs/Chip.md) · [API guide](Docs/Architecture.md) · [Host permissions](Docs/Architecture.md#host-permission-hook) · [Changes](CHANGELOG.md)
 
 Enable one version per session. Use DEV to test upcoming changes on a separate save.
 
 Wire gates, sensors, screens, controls and physics devices together. Number and on/off ports also work with Sandbox signals.
 
-Circuit is part of [Buildkit](../README.md) and can run independently in Sandbox. On a server, the host must install Circuit. Use matching Circuit assets on the host and clients. For local development with Buildkit, use [Open-Play.ps1](../tools/Open-Play.ps1).
+Circuit is part of [Buildkit](../README.md) and does not need the other addons, only Sandbox Extender. On a server, the host must install Circuit. Use matching Circuit assets on the host and clients. For local development with Buildkit, use [Open-Play.ps1](../tools/Open-Play.ps1).
 
 ## Where to find it
 Open **Q → Circuit** and select a device or gate directly. Its settings appear alongside the list. Close the menu and left-click a surface to place it. Wire, Expression chip and Door have their own entries. Align, Stack and Blueprint stay in **Q → Tools**.
@@ -25,22 +29,31 @@ Aim Wire at a device you own or pin it, then press **Reload** (R by default) to 
 
 For **Player Filter**, choose **Allow** or **Block** beside a player. Click the selected choice again to clear it. **Selected** includes saved rules for offline players. For changes that replace hardware or rearrange ports, use the placement tool and review the affected wires first.
 
+### Name boards, Use prompts and the part guide
+
+Every part shows its name on a small board, and a long name scrolls. The board takes its district's colours, and each part and door fitting has a **Label tag colour** setting for the strip along it. Buttons, keypads and door fittings can show a Use prompt with your bound key. So far it has been confirmed on the Button only.
+
+Once a Circuit part is in the world, press **H** to open the part guide on the part you are looking at, scrolled to the port the **Wire** tool is on. Looking at nothing opens the start page, and the key closes it again. Nothing appears until you press it. The guide has search, a page for every part and port, and examples you can spawn; a part from another addon shows its name, inputs and outputs. The Circuit tools list the key with their other key hints and have a guide button on their settings, and you can rebind the key in the guide. A host game can give these keys its own defaults, or turn the guide key off, through Sandbox Extender; a key you changed yourself stays unless the game turned the guide off.
+
 ## Tools
-In the default catalog, search **component** to list the 23 device families or **gate** to list all 67 gates. You can also search by name, such as **Delay** or **XOR**. Search **inspect** or **pin** to find **Wire**.
+In the default catalog, search **component** to list the 25 device families or **gate** to list all 67 gates. You can also search by name, such as **Delay** or **XOR**. Search **inspect** or **pin** to find **Wire**.
 
 Games can [limit available parts](Docs/Architecture.md#game-specific-catalog-restrictions). When loading a build, the host disables excluded Circuit devices and keeps their saved settings.
 
 ### Door
 
-Choose a **bare door**. In Sandbox, spawn and freeze one of the five stock door leaves you own. Any player can fit a bare, unlocked Sandbox map door while it is fully open or closed. For double doors linked to each other by the map, fit one leaf and use Keys on either leaf to lock or unlock both. Nearby doors stay independent. The first fitting puts matching handles on both sides. Everyone can use an unlocked door. Only the installer can configure, wire or remove the fitting, which comes off when they disconnect. A static map decoration has no door mechanism. Games control which of their own doors can be fitted. A frame, loose handle or ordinary prop cannot take a lock. Use **Fading Door** for a prop or Build Tool blockout.
+Choose a **bare door**. In Sandbox, spawn and freeze one of the five stock door leaves you own. Any player can fit a bare, unlocked Sandbox map door while it is fully open or closed. For double doors linked to each other by the map, fit one leaf and use Keys on either leaf to lock or unlock both. Nearby doors stay independent. The first fitting puts matching handles on both sides. Everyone can use an unlocked door. Only the installer can configure, wire or remove the fitting, which comes off when they disconnect. A static map decoration has no door mechanism. Games control which of their own doors can be fitted. A frame, loose handle or ordinary prop cannot take a fitting. Use **Fading Door** for a prop or Build Tool blockout.
 
-Choose **Door**, select a lock and aim at the door. The lock and handle share a compact faceplate on the opening edge. The lever points inward. **Model** changes the finish of the hardware, leaving the door itself intact. Left-click to install. In Sandbox all three fittings lock the door immediately if closed, or when it next closes if fitted open. Undo releases the automatic lock. If you locked the door separately with Keys or Wire, unlock it before undoing the fitting. On a Sandbox map door, the installer can aim **Remover** at the door to take off the fitting. The map door stays in place. On a spawned prop door, use Undo to keep the panel because Remover deletes the prop.
+Choose **Door**, select a handle or lock and aim at the door. The fitting sits on a compact faceplate on the opening edge. The lever points inward. **Model** changes the finish of the hardware, leaving the door itself intact. Left-click to install. The three locks lock the door immediately if closed, or when it next closes if fitted open. Undo releases the automatic lock. If you locked the door separately with Keys or Wire, unlock it before undoing the fitting. On a Sandbox map door, the installer can aim **Remover** at the door to take off the fitting. The map door stays in place. On a spawned prop door, use Undo to keep the panel because Remover deletes the prop.
 
+- **Door handle** has no lock. Press Use to open or close the door. Keys cannot lock it.
 - **Key lock** checks ownership and permissions. Crouch and press Use to toggle the lock.
 - **Keypad** accepts four to six digits. Press Use on the numbered keys, then SET to configure it while locked. Moving across the gaps between keys keeps the entry. Looking away or waiting 20 seconds clears the unfinished entry. Enter the PIN and press OK to unlock.
 - **Smart lock** lets the installer or owner press Use on the reader above the lever to unlock. Crouch and use the lever to toggle the lock manually.
 
-**Opening a door.** Smart and Keypad access unlocks the door without moving it. Press Use on the lever to open it. In Sandbox, set **Unlock time (seconds)** from 1 to 60 before fitting the lock. If nobody opens the door, it locks again after that time (5 seconds by default). Once opened, it locks again when closed. The timer never closes the door. If you lock an open door with Keys or Wire, you can still shut it. The lock engages once both leaves are fully closed. Unlocking before then cancels the request. Games that manage their own doors control their own lock timing.
+With [Access](../access/README.md#other-players-locks) enabled, other players can open these locks with the Lockpick or Hackpad. A lock that locked itself, as fitted or after its unlock time, does so again. A door locked by hand, with Keys or with Wire stays unlocked until somebody locks it. With Safeguard installed, the server owner can stop this with `extender_set "safeguard.picking 0"`.
+
+**Opening a door.** Smart and Keypad access unlocks the door without moving it. Press Use on the lever to open it. Set **Unlock time (seconds)** from 1 to 60 before fitting the lock. If nobody opens the door, it locks again after that time (5 seconds by default). Once opened, it locks again when closed. The timer never closes the door. If you lock an open door with Keys or Wire, you can still shut it. The lock engages once both leaves are fully closed. Unlocking before then cancels the request. Games that manage their own doors control their own lock timing.
 
 **Quick entry.** On a configured keypad, press **Use** on **OK** with no digits entered. This works on both the standalone keypad and the door fitting. On a locked keypad door, use the lever once for quick entry and again to open. The owner can grant another player **Keypad** access in **Utilities → Safeguard → Sharing**. The other player never receives the code. Axis lock and collision permissions do not grant entry. Explicitly unlocking the door with Keys or Wire leaves it unlocked. A separate lock applied with Keys or Wire blocks PIN and quick entry until explicitly unlocked. Game permissions still apply.
 
@@ -59,6 +72,10 @@ Choose a colour in **Wire**. Click an output and a compatible input to connect t
 
 When devices overlap, press **middle mouse** to cycle through them without starting a connection. The visible port card takes priority over a device behind it.
 
+The port panel stays on one device while you aim at its cards or use Wire settings. Press **K** to keep it, **L** to move to the next device and **J** to close it. Rebind these keys in Wire settings. These three keys have not been checked in game.
+
+While you hold Wire, ranges, beams and sight lines are drawn on your screen for nearby parts that trace or search, with a label naming the source. Turn on **Trace straight ahead only** on a Target Finder to make it look along its face.
+
 Aim at a part to see its live values in Wire settings. Choose **Pin** and turn off **Follow aim** to keep that part on screen while you aim elsewhere. Turn **Follow aim** back on to track the current target. **Unpin** clears the saved part. Only one part is watched at a time. Putting Wire away clears the pin, watch and unfinished edits.
 
 Give each part a name in Wire settings. Aim at the part, enter up to 48 characters in **Device label** and choose **Save label**. For example, name two cameras **North gate** and **Loading dock** so you can tell them apart in the connection list. Labels also work on gates and Expression chips.
@@ -75,7 +92,7 @@ Choose **Edit** beside a connected input. For an output with several connections
 | Right click | Add a bend on a surface | Disconnect a port with exactly one connection. For several, use **Disconnect** in Wire settings. |
 | Reload | Cancel the pending wire | Open settings for the displayed device if you own it and it supports live edits |
 
-By default, wires appear while you hold Wire. Right-click a surface during a connection to add a bend. Bends follow their supports. Enable **Snap bends to 90°** for square corners. Turn on **Show cable during play** and choose **Cable thickness** for a visible cable. Use the eye beside a wired input to change visibility without disconnecting it. Click the starting port again to cancel a draft. Undo removes the last connection.
+By default, wires appear while you hold Wire. Right-click a surface during a connection to add a bend. Bends follow their supports. Enable **Snap bends to 90°** for square corners. Turn on **Show cable during play** and choose **Cable thickness** for a visible cable. To show or hide an existing wire, choose **Edit** on its row, set **Show cable during play** and save. Click the starting port again to cancel a draft. Undo removes the last connection.
 
 Choose **Match ports**, click one source, then click up to four destination devices. In Wire settings, review the matches under each device. Pick individual occupied inputs to replace or use **Replace all matches** across the preview. Select up to 64 inputs, then choose **Connect selected**. The whole selection must fit the remaining server allowance (30 connections per second by default). If it exceeds that allowance, select fewer inputs. If another player edits a destination, refresh and review the selection again. One undo restores replaced connections and preserves later edits.
 
@@ -141,19 +158,27 @@ To build your first circuit, place **Button** and **Light**. Select **Wire** and
 
 | Group | Devices |
 | --- | --- |
-| Controls | Button, Keypad, Numpad, Seat Controller, Constant, Microphone |
-| Media | Camera, Screen, Light, Speaker (Sound, Voice pending) |
+| Controls | Button, Keypad, Numpad, Seat Controller, Constant |
+| Media | Camera, Screen, Light, Speaker, Microphone |
 | Sensors | Motion Sensor, Range Sensor, Target Finder |
-| Physics | Force Beam, Vector Thruster, Hoverball, Hydraulic Controller, Adjustable Weight, Weld Latch, Servo, Magnet |
-| Connections | Radio, Data Connector |
+| Physics | Force Beam, Vector Thruster, Hoverball, Hydraulic Controller, Adjustable Weight, Weld Latch, Servo, Magnet, Wheel |
+| Connections | Radio, Data Connector, Notifier |
 
 **Edit placed device** applies the selected configuration to an existing part. Settings such as Hold and Toggle keep wires. When changing a function or mode, review the incoming and outgoing connections in tool settings. An asterisk marks a native Sandbox link. A reset supports up to 16 of these links by default. Click the same device again within 6 seconds to confirm removal of all listed connections. If the host cannot safely remove a native link, disconnect it in Sandbox before trying again.
 
 **Link mechanisms** lets you select a placed Servo or Hydraulic Controller and click nearby compatible mechanisms to add or remove them. Green lines show the selection. A single eligible mechanism can be selected automatically. Connect Angle for Servo or Length for Hydraulic Controller.
 
+**Wheel** hangs from the prop you place it on with a suspended wheel joint, so a vehicle is one prop with wheels on its sides. Wire **Throttle** (-1 to 1, positive drives forward), **Brake** (0 to 1, overrides throttle) and **Steer** (-1 to 1, positive turns right). A wheel with **Steer** unwired stays straight. It reports **Speed**, **Rpm** and **Grounded**. A wheel placed on the world is frozen. You can edit its settings with Wire while it is placed. **Torque limit** is 0 by default, which matches the torque to the weight of everything joined to the wheel; a number sets it exactly, and a high one can flip a light build. A car saved from a test build with 150000 keeps that limit, so set it to 0 with **Wire**. Driving works from wired values, a chip and seat keys. Driving with a second player and changing settings on a placed wheel are not confirmed yet.
+
+**Notifier** shows a short on-screen notice each time **Send** turns on. The text is the wired **Message** or the **Notice text** setting, up to 48 characters. Its owner always gets the notice. Turn on **Others can subscribe** to let another player press **Use** on it to get the notices, and press Use again to stop. The host limits how often it sends. Subscribing with **Use** has not been confirmed in game yet.
+
+**Vector Thruster** also has **Thrust** (units/s², gravity is 800) and **Push at mount point** settings. These are not yet checked in game.
+
 Motion Sensor reports position, rotation and velocity simultaneously. Numpad has Listen and Send modes. Data Connector has Plug and Socket modes. Light can illuminate a room or act as a status indicator.
 
-Choose **Speaker → Sound** for a preset. Voice mode is temporarily disabled. In Sound mode, choose one of ten sounds, such as **Vehicle horn** or **Engine stop**. Use the speaker icon to audition the selection locally for up to three seconds. Click again to stop. Wire **Play** to start the sound when the signal turns on and stop it when the signal turns off. Enable **Loop** to repeat while powered. Wired **Volume** and **Pitch** override the settings. A wired volume of zero is silent.
+Place a **Speaker** and choose one of ten sounds, such as **Vehicle horn** or **Engine stop**. Use the speaker icon to audition the selection locally for up to three seconds. Click again to stop. Wire **Play** to start the sound when the signal turns on and stop it when the signal turns off. Enable **Loop** to repeat while powered. Wired **Volume** and **Pitch** override the settings. A wired volume of zero is silent.
+
+A Speaker can also say written words. Each time **Say** turns on, it speaks the wired **Text**, or **Words to say** when Text is unwired, up to 160 characters and at most one line every two seconds. **Voice** is 0 (low), 1 (normal) or 2 (high), **Speaking speed** runs from 0.6 to 1.6, and **Mute speech** silences it for you only. It uses the voices installed on your own computer, so each player may hear a different one. If that gives nothing, it falls back to the recorded word clips that come with Circuit. How it sounds has not been checked by ear yet.
 
 On **Light**, a Circuit wire connected to **Level** takes priority over a Sandbox signal on the same input. Disconnect all Circuit wires from **Level** to use the Sandbox signal. A connected zero shows the low end of the gradient. **Color** overrides the gradient, including black. **On** controls room lighting when **Cast Light** is enabled.
 
@@ -166,11 +191,11 @@ The face of a component is the side facing away from the surface it was placed o
 3. Timed activation opens the passage for the configured delay. Hold keeps the passage open while powered, including when power returns before an obstruction clears. Toggle changes state on each rising edge. Close takes priority in every mode. After Close, release Open and activate it again to reopen. The prop waits for the opening to clear before becoming solid again.
 4. Undo the Fading Door action to remove the behaviour and keep the original prop. Undo any later wiring actions first.
 
-### Voice features are temporarily disabled
+### Microphone and voice commands
 
-Microphone, Voice Command, Speaker voice mode and the Voice Controls sample are grayed out while we wait for Sandbox voice API support. Saved devices keep their ports and wiring. Recording, listening and voice playback requests are disabled, even in games with the [voice adapter](Docs/Architecture.md#voice-integration).
+The **Microphone**, the **Voice Command** gate, the Speaker's **Voice** mode and the **Voice Controls** sample come with Sandbox Extender, which includes the [voice adapter](Docs/Architecture.md#voice-integration) they need. Recording and recognition have not been confirmed in game yet.
 
-For reference when reading existing builds, connect **Microphone** to **Speaker → Voice** for playback or the **Voice Command** gate for spoken controls.
+Connect **Microphone** to **Speaker → Voice** for playback or the **Voice Command** gate for spoken controls.
 
 - **Voice command** — Set **Voice commands** to up to eight comma-separated phrases, for example `lights on, lights off`. Use up to 32 characters per phrase. Wire its **Source** to **Mic** on a Voice Command gate. Wire a Constant with one of those phrases into **Phrase** and hold **Enable** high. Request **Listen** and approve it locally. Say the phrase to pulse **Matched**. Try a Light first. Speech can be misheard, so keep permissions and lock checks separate.
 - **Recorded message** — Choose **Speaker → Voice** and connect the Microphone’s **Source** to the Speaker’s **Source**. Request **Record** and approve it locally. Hold push-to-talk and speak during the recording window of just under five seconds. Other players may hear normal voice chat while you record. The host receives the clip and holds it in memory for up to 60 seconds. Wait for **Ready**, then pulse **Play** and approve playback. Only you hear the replay from your speaker. Use **Stop** to end playback and **Clear** on the Microphone to discard the recording.
@@ -215,6 +240,8 @@ Open **Q → Circuit → Expression chip**. Try **Counter** with a button, **Hol
 - **Place or update.** Left-click a surface to place a chip or aim at your chip to upload. Review [what happens to existing wires](Docs/LearnExpression.md#change-the-program) before changing ports.
 - **Connect.** Each `@inputs` and `@outputs` name becomes a Circuit port. The first eight numeric inputs and outputs also map to Sandbox signals in declaration order, independently for `In1` through `In8` and `Out1` through `Out8`.
 
+**Read a web page.** A chip can read pages from sites the server owner has allowed, for example with `extender_web_allow "circuit example.com"` in the server console. By default only the host's own chips may ask. See [the web functions](Docs/Chip.md#web-sandbox-extender-only).
+
 A halted chip shows its error above it. Read the [troubleshooting guide](Docs/LearnExpression.md#troubleshooting) and [host limits](Docs/Chip.md#limits). If the server asks you to slow down, wait before checking, uploading or restarting again.
 
 ## Copying a circuit with Blueprint
@@ -225,6 +252,14 @@ Only current-format Circuit parts and wires can be pasted. If a build mixes supp
 
 ## With Sandbox wires
 Number and on/off ports show up in Sandbox's own wiring, so you can drive a light, thruster or door from a gate, or feed a button into a gate, with the normal Sandbox link tool. The Circuit wire tool connects Circuit components to each other.
+
+## Destructible parts
+
+A server owner can let weapons and explosions damage and destroy Circuit parts. It is off by default and has not been confirmed in game yet. The server owner turns it on in the console with `extender_set "circuit.destructible 1"`, and `extender_set "circuit.damage_multiplier 2"` scales every part's health from 0.01 to 1000. Saved values stay across restarts; `extender_unset` puts one back to its default. Server code can set `CircuitDamageSettings.State().Enabled` and `.Multiplier` instead.
+
+Health before the multiplier: keypads and door lock hardware 250, physics parts 150, displays 60, gates 50, everything else 100. `extender_set "circuit.health.display.lamp 500"` changes one type. A destroyed part is gone, with its wires. Damaged health is not saved, and a copied or loaded part starts whole.
+
+Destroyed door lock hardware comes off and leaves the door, unlocked if that hardware had locked it. An open door keeps it until it is closed and hit again. A fading door follows its prop, not this setting. Safeguard and other damage rules can still cancel or change every hit.
 
 ## Performance and limits
 Circuit is built for busy servers (64 players and more, each with wired contraptions and chips). Every component evaluates at most a few times per tick, so a gate wired into itself carries on next tick instead of freezing the server, and each per-tick pass costs only what is active: idle gates, unlinked outputs and idle chips cost nothing per tick. Forcers, weld latches and data sockets only act on what their owner may touch: their own props, props nobody owns, never another player.
@@ -272,7 +307,7 @@ These are the 64-player defaults. Before them a single step could spend 20 ms on
 | `MaxAcceleration`, `MaxRange`, `MaxHoverSpeed`, `MaxCameraDistance` | 10000, 4096, 1000, 4096 | component | physics and reach |
 | `MaxChipsPerPlayer` | 32 | player | chips |
 | `OpsPerTick` / `SoftOpsPerTick` / `OpsBurst` | 1200 (was 4000) / 500 / 20000 | chip | interpreted work per tick and on average |
-| `TimePerRunMs` / `SoftTimePerTickMs` / `TimeBurstMs` | 5 (was 12) / 8 / 1000 | chip | CPU time per run (the one run the chip lane always admits, so a step's chip time is at most `ServerTimePerTickMs` plus this) and on average |
+| `TimePerRunMs` / `SoftTimePerTickMs` / `TimeBurstMs` | 5 (was 12) / 8 / 1000 | chip | wall-clock time per run and on average. A single long stretch in a run, such as a stall of the server, halts the chip only the third time in a short while. The chip lane always admits one run, so a step's chip time is at most `ServerTimePerTickMs` plus this plus one such stretch |
 | `OwnerTimePerTickMs` | 1 (was 8) | player | CPU time of all of one player's chips per tick (applied as set; chat runs, input runs, turns and pasted chips' starts all count) |
 | `ServerTimePerTickMs` | 2.5 (was 12) | server | CPU time of every chip per tick (applied as set); chips take turns across owners in a ring that starts each step with the owner after the last one served, and within an owner the least recently run go first |
 | `RemovedEventMsPerTick` | 2 | server | chips' `removed` events per step: once spent, the rest of that step's removed chips skip their event |

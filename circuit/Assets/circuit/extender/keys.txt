@@ -1,0 +1,9 @@
+// Runs on every machine, only in Sandbox Extender: the host game's keys for Circuit.
+using Buildkit.Extender;
+
+CircuitGameKeyHooks.State().Game = new CircuitExtenderKeys();
+
+public sealed class CircuitExtenderKeys : CircuitGameKeys
+{
+	public override string Get( string id ) => GameKeys.Get( "circuit.key." + id );
+}

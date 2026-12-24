@@ -20,8 +20,8 @@ public static class CircuitDoorRestoreTests
 		var rig = new CircuitTestRig();
 		var check = new CircuitCheck();
 		var hooks = CircuitDoorApi.Host();
-		var allowed = hooks.Allowed;
-		var act = hooks.Act;
+		var stand = new CircuitDoorHostStand { Next = hooks.Host };
+		hooks.Host = stand;
 		try
 		{
 			var early = Source( rig, 1 );
@@ -36,8 +36,8 @@ public static class CircuitDoorRestoreTests
 			door.Wires.Add( Row( zero, "Open", CircuitCombine.Any ) );
 			door.Wires.Add( Row( late, "Open", CircuitCombine.Any ) );
 			var calls = new List<string>();
-			hooks.Allowed = ( go, caller, action ) => go == root && caller == Connection.Local;
-			hooks.Act = ( go, caller, action ) => { calls.Add( action ); return true; };
+			stand.AllowedRule = ( go, caller, action ) => go == root && caller == Connection.Local;
+			stand.ActRule = ( go, caller, action ) => { calls.Add( action ); return true; };
 			root.Enabled = true;
 			check.True( door.Input( "Unlock" ).IsOn && calls.Count == 0, "established high consumed" );
 			early.Value = 0;
@@ -59,8 +59,9 @@ public static class CircuitDoorRestoreTests
 		}
 		finally
 		{
-			hooks.Allowed = allowed;
-			hooks.Act = act;
+			stand.AllowedRule = null;
+			stand.ActRule = null;
+			hooks.Host = stand.Next;
 			rig.Dispose();
 		}
 		return check.Result();

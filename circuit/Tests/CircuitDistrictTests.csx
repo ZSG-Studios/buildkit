@@ -11,7 +11,7 @@ public static class CircuitDistrictTests
 		try
 		{
 			var renderer = root.AddComponent<ModelRenderer>();
-			foreach ( var row in CircuitCatalog.All() )
+			foreach ( var row in CircuitCatalog.All().Where( any => !any.IsExtension ).ToList() )
 			{
 				if ( row.Id == "control.fading_door" ) continue;
 				var original = CircuitLooks.Find( row.Id );
@@ -34,7 +34,7 @@ public static class CircuitDistrictTests
 					if ( row.Id == "input.button" || row.Id == "display.camera" || row.Id == "physics.servo" )
 					{
 						var offset = row.Id == "physics.servo" ? Vector3.Up * 0.65f :
-							Vector3.Forward * (row.Id == "input.button" ? 0.84f : 2.40f);
+							row.Id == "input.button" ? Vector3.Forward * 0.84f : new Vector3( 2.40f, 0, 0.4f );
 						body = new Transform( body.Position, body.Rotation, 1.5f );
 						var part = CircuitPlacer.RestPose( row.Id, body );
 						check.Near( body.Position + body.Rotation * (offset * 1.5f), part.Position, .001f, label + " attachment pivot" );
@@ -43,7 +43,7 @@ public static class CircuitDistrictTests
 					check.Near( CircuitField.Place( pose, original ).Position, CircuitField.Place( pose, look ).Position, .005f, label + " mount" );
 				}
 			}
-			check.True( !CircuitDoorInstall.Valid( "handle" ) && !CircuitDoorInstall.Valid( "bare" ), "no partial fittings" );
+			check.True( CircuitDoorInstall.Valid( "handle" ) && !CircuitDoorInstall.Valid( "bare" ), "a handle fits; bare does not" );
 			Fitting( check, "key" );
 			Fitting( check, "smart" );
 			Fitting( check, "keypad" );

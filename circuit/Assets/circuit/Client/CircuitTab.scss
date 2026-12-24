@@ -35,12 +35,6 @@
 			.ct-names { min-width: 0; flex-basis: 0; gap: 3px; }
 			.ct-name, .ct-match { width: 100%; white-space: normal; flex-shrink: 0; }
 			.ct-match { color: $color-accent; }
-			&.voice-pending, &.voice-pending:hover {
-				cursor: default;
-				background-color: transparent;
-				opacity: 0.55;
-				.ct-icon, .ct-name { color: $ui-text-label; }
-			}
 			&.selected {
 				@include ui-selected( $ui-catalog-selected-bg );
 				.ct-name, .ct-icon, .ct-match { color: $ui-selected-text; }

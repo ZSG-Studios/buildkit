@@ -8,7 +8,6 @@ public sealed class CircuitCatalogEntry
 	readonly string category;
 	readonly string icon;
 	readonly System.Func<GameObject, CircuitComponent> create;
-	readonly System.Func<GameObject, CircuitComponent> guarded;
 	readonly string modelPath;
 	readonly System.Func<object> settings;
 	readonly string keywords;
@@ -24,7 +23,6 @@ public sealed class CircuitCatalogEntry
 		this.category = category;
 		this.icon = icon;
 		this.create = create;
-		guarded = CreateAllowed;
 		this.modelPath = modelPath;
 		this.settings = settings;
 		this.keywords = keywords;
@@ -53,17 +51,24 @@ public sealed class CircuitCatalogEntry
 	/// <summary>
 	/// Adds the component to an object and returns it.
 	/// </summary>
-	public System.Func<GameObject, CircuitComponent> Create => guarded;
-
-	// A consumer may retain the delegate from a previous catalog snapshot.
-	CircuitComponent CreateAllowed( GameObject go ) => CircuitCatalog.IsExcluded( id ) ? null : create( go );
+	public CircuitComponent Create( GameObject go )
+	{
+		if ( CircuitCatalog.IsExcluded( id ) ) return null;
+		if ( Part is not null ) return Part.Create( go );
+		return create is null ? CircuitCatalog.Make( id, go ) : create( go );
+	}
 
 	/// <summary>Extension components supply one authored housing. Built-ins use CircuitLooks.</summary>
 	public bool IsExtension => modelPath is not null;
 	public string ModelPath => modelPath;
 
 	/// <summary>Optional client draft factory. Shared code never constructs or references a panel.</summary>
-	public System.Func<object> Settings => settings;
+	public System.Func<object> Settings => Part is null ? settings : Part.HasSettings() ? Drafts( Part ) : null;
+
+	/// <summary>The object an extension registered with, or null. A script reload keeps it.</summary>
+	public CircuitExtensionPart Part { get; set; }
+
+	static System.Func<object> Drafts( CircuitExtensionPart part ) => () => part.Settings();
 	public string Keywords => keywords;
 
 	/// <summary>
@@ -92,7 +97,7 @@ public sealed class CircuitCatalogEntry
 
 		return CircuitCatalog.Words( id ).Contains( text, StringComparison.OrdinalIgnoreCase )
 			|| (id == "display.sound_emitter" && !CircuitCatalog.IsExcluded( "output.voice_speaker" )
-				&& CircuitCatalog.Words( "output.voice_speaker" ).Contains( text, StringComparison.OrdinalIgnoreCase ))
+				&& !CircuitVoice.Disabled( "output.voice_speaker" ) && CircuitCatalog.Words( "output.voice_speaker" ).Contains( text, StringComparison.OrdinalIgnoreCase ))
 			|| CircuitCatalog.Words( category ).Contains( text, StringComparison.OrdinalIgnoreCase )
 			|| KeyName( title ).Contains( keyed, StringComparison.OrdinalIgnoreCase )
 			|| KeyName( category ).Contains( keyed, StringComparison.OrdinalIgnoreCase );

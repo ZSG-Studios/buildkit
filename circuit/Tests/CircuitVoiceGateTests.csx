@@ -10,10 +10,11 @@ public static class CircuitVoiceGateTests
 		var check = new CircuitCheck();
 		var rig = new CircuitTestRig();
 		var hooks = CircuitVoice.Hooks();
-		var forget = hooks.Forget;
+		var stand = new CircuitVoiceStand { Next = hooks.Host };
+		hooks.Host = stand;
 		try
 		{
-			hooks.Forget = part => { };
+			stand.ForgetRule = part => { };
 			var mic = (CircuitMicrophone)rig.Spawn( "input.microphone" );
 			var wrong = (CircuitMicrophone)rig.Spawn( "input.microphone", Vector3.Forward * 16 );
 			var gate = rig.Spawn( "gate.voice_command", Vector3.Forward * 32 );
@@ -82,7 +83,11 @@ public static class CircuitVoiceGateTests
 		finally
 		{
 			try { rig.Dispose(); }
-			finally { hooks.Forget = forget; }
+			finally
+			{
+				stand.ForgetRule = null;
+				hooks.Host = stand.Next;
+			}
 		}
 		return check.Result();
 	}

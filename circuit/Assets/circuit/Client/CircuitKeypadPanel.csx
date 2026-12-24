@@ -45,7 +45,7 @@ public sealed class CircuitKeypadPanel : Panel
 		var card = AddChild<Panel>( "pad-card" );
 		var title = card.AddChild<Panel>( "pad-row" );
 		title.AddChild<Label>( "pad-title" ).Text = "#circuit.component.keypad";
-		Key( title, "×", ClosePad );
+		Key( title, "×", "close" );
 		mask = card.AddChild<Label>( "pad-mask" );
 		UpdateMask();
 		for ( var row = 0; row < 3; row++ )
@@ -54,36 +54,59 @@ public sealed class CircuitKeypadPanel : Panel
 			for ( var column = 0; column < 3; column++ ) DigitKey( line, 1 + row * 3 + column );
 		}
 		var bottom = card.AddChild<Panel>( "pad-row" );
-		Key( bottom, "⌫", Back );
+		Key( bottom, "⌫", "back" );
 		DigitKey( bottom, 0 );
-		Key( bottom, "✓", () => Send( CircuitKeypad.Enter ) );
+		Key( bottom, "✓", "enter" );
 		if ( pad.GameObject.Root.GetComponent<Ownable>()?.Owner == Connection.Local )
 		{
 			var owner = card.AddChild<Panel>( "pad-row" );
-			Key( owner, "#circuit.keypad.set", () => Send( CircuitKeypad.Configure ) );
-			Key( owner, "#circuit.keypad.clear", ResetCode );
+			Key( owner, "#circuit.keypad.set", "set" );
+			Key( owner, "#circuit.keypad.clear", "clear" );
 		}
 		AcceptsFocus = true;
-		AddEventListener( "onescape", ( PanelEvent e ) => { e.StopPropagation(); ClosePad(); } );
 		Focus();
 	}
 
-	void Key( Panel line, string text, System.Action action )
+	void Key( Panel line, string text, string action )
 	{
 		var key = line.AddChild<UIButton>( "pad-key" );
 		key.Text = text;
-		key.AddEventListener( "onclick", ( PanelEvent e ) => { e.StopPropagation(); action(); } );
+		key.UserData = action;
 	}
 
-	void DigitKey( Panel line, int digit )
+	void DigitKey( Panel line, int digit ) => Key( line, digit.ToString(), digit.ToString() );
+
+	// Overridden, not subscribed: a script reload drops or kills a stored listener.
+	protected override void OnClick( MousePanelEvent e )
 	{
-		Key( line, digit.ToString(), () =>
+		for ( var p = e.Target; p != null && p != this; p = p.Parent )
 		{
-			if ( count >= 6 ) return;
-			entry = entry * 10 + digit;
+			if ( !p.HasClass( "pad-key" ) || p.UserData is not string action ) continue;
+			e.StopPropagation();
+			Press( action );
+			return;
+		}
+	}
+
+	protected override void OnEscape( PanelEvent e )
+	{
+		e.StopPropagation();
+		ClosePad();
+	}
+
+	void Press( string action )
+	{
+		if ( action == "close" ) ClosePad();
+		else if ( action == "back" ) Back();
+		else if ( action == "enter" ) Send( CircuitKeypad.Enter );
+		else if ( action == "set" ) Send( CircuitKeypad.Configure );
+		else if ( action == "clear" ) ResetCode();
+		else if ( count < 6 )
+		{
+			entry = entry * 10 + (action[0] - '0');
 			count++;
 			UpdateMask();
-		} );
+		}
 	}
 
 	void Back()

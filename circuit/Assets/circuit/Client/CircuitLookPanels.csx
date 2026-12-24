@@ -337,9 +337,9 @@ public sealed class CircuitLookPanels : Component
 		if ( component is CircuitScreen )
 		{
 			y = shape.Center.y;
-			z = shape.Center.z;
+			z = shape.Center.z + CircuitTvSize.GlassUp;
 			width = size.y - 1.4f;
-			height = size.z - 1.4f;
+			height = size.z - CircuitTvSize.GlassTrim;
 		}
 		else if ( component is CircuitTargetFinder || component is CircuitRanger )
 		{
@@ -357,7 +357,7 @@ public sealed class CircuitLookPanels : Component
 		else if ( component is CircuitHydraulicController )
 		{
 			// Keep the text rectangle inside the round glass. Give short lengths more height.
-			width = 1.52f; height = 1.04f;
+			width = 1.52f; height = 1.04f; z = 0.72f;
 			color = text == "IDLE" ? new Color( 0.86f, 0.93f, 1f ) : new Color( 0.46f, 1f, 0.91f );
 		}
 		else if ( component is CircuitForcer || component is CircuitVectorThruster )

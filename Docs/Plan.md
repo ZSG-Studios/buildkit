@@ -10,7 +10,7 @@ Six independent addons extend Facepunch Sandbox. Circuit, Blueprint, Stack and A
 | **Stack** | Improved Stacker | No license file in the repo | **Clean room**: written from the feature list only, with no code read or copied |
 | **Align** | ACF-Team/precision-alignment | MIT | Code and behaviour reference |
 
-The family name is **Buildkit**. Our code is original and MIT-licensed, and `THIRD_PARTY_NOTICES.md` credits every reference and the reused wirebox art (fasteroid, katlatze).
+The family name is **Buildkit**. Our code is original and MIT-licensed, and `THIRD_PARTY_NOTICES.md` credits every reference.
 > Stack: whoever wrote the code, the repo grants no license, so we can't copy it. Stacking is simple to build from the feature list, so we lose nothing.
 
 ## Standalone Safeguard

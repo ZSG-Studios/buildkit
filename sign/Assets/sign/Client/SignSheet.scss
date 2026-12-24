@@ -1,0 +1,54 @@
+@import "/UI/Theme.scss";
+
+.sign-sheet {
+	width: 100%;
+	flex-direction: column;
+	flex-shrink: 0;
+	gap: 6px;
+
+	.sign-heading {
+		font-weight: 700;
+		color: $color-accent;
+	}
+
+	.sign-lines {
+		flex-direction: column;
+		flex-shrink: 0;
+		gap: 2px;
+	}
+
+	.sign-line {
+		flex-shrink: 0;
+		padding: 4px 8px;
+		border: 1px solid transparent;
+		align-items: center;
+		cursor: pointer;
+
+		> .text {
+			flex-grow: 1;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		> .check { opacity: 0; }
+
+		&:hover { background-color: rgba( white, 0.06 ); }
+
+		&.active {
+			border-color: $color-accent;
+
+			> .check { opacity: 1; }
+		}
+	}
+
+	.sign-buttons {
+		flex-shrink: 0;
+		gap: 4px;
+	}
+
+	.sign-help {
+		white-space: normal;
+		opacity: 0.7;
+	}
+}

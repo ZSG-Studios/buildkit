@@ -8,21 +8,30 @@ Copying checks the source and any distinct hit object with `duplicate = true`. W
 
 | Host API | Purpose |
 |---|---|
-| `StackBuildGuard.Install( System.Func<Connection, GameObject, bool, bool> check )` | Replace the optional callback. Passing `null` clears it. |
-| `StackBuildGuard.Current()` | Return the installed delegate or `null`. |
-| `StackBuildGuard.Allows( Connection caller, GameObject target, bool duplicate )` | Check the additional policy only. Returns true with no callback. Stock checks still apply. |
+| `StackBuildGuard.Use( StackBuildRule rule )` | Install the consumer's rule. An object survives a script reload. Passing `null` clears it. |
+| `StackBuildGuard.Rule()` | Return the installed rule or `null`. |
+| `StackBuildGuard.Allows( Connection caller, GameObject target, bool duplicate )` | Check the additional policy only. Returns true with nothing installed. Stock checks still apply. |
+| `StackBuildGuard.Install( func )`, `Current()` | Older form, still works: a delegate that overrides the rule until passed `null`. A script reload can drop it. |
 
 Install once from a server adapter in a game that loads both Stack and Safeguard. Skip this example if the game already installs the [Buildkit bridge](../../play/Assets/Server/BuildkitSafeguardBridge.server.csx).
 
 ```csharp
-var guard = SafeguardHost.For( Game.ActiveScene );
-StackBuildGuard.Install( ( caller, target, duplicate ) =>
-    guard.IsValid() && guard.Active && guard.Scene == Game.ActiveScene &&
-    guard.AllowsExisting( caller, target,
-        duplicate ? SafeguardAction.Duplicate : SafeguardAction.Edit ) );
+public sealed class StackSafeguardRule : StackBuildRule
+{
+    public override bool Allows( Connection caller, GameObject target, bool duplicate )
+    {
+        var guard = SafeguardHost.For( Game.ActiveScene );
+        return guard.IsValid() && guard.Active && guard.Scene == Game.ActiveScene &&
+            guard.AllowsExisting( caller, target,
+                duplicate ? SafeguardAction.Duplicate : SafeguardAction.Edit );
+    }
+}
+
+// Once, from a server adapter
+StackBuildGuard.Use( new StackSafeguardRule() );
 ```
 
-Refresh the binding for each scene. Keep the callback read-only. An exception, a nested call to this guard or replacing the callback during a check denies that check. To compose policies, capture the previous delegate with `Current()` before installation and require both policies to pass.
+Keep `Allows` read-only. An exception, a nested call to this guard or replacing the rule during a check denies that check. To compose policies, keep the previous `Rule()` and require both to pass.
 
 ## Game exclusions
 
@@ -32,6 +41,10 @@ IDs are case-sensitive. A null array or a blank or whitespace-padded ID rejects 
 
 Sandbox still lists the tool. Stack suppresses controls, hints and ghosts when disabled. The settings sheet filters Weld and NoCollide in declaration order, keeping blocked preset values editable. `StackRequest.Permitted` checks the options at admission and in `StackJob.Allowed` before every copy. Ownership, build guards and server limits still apply.
 
+## Other addons' looks
+
+Host. `StackCopier.LookComponents` names the components (by type name, currently `SurfaceState`) whose saved `[Property]` values go onto each copy before it is network spawned, when `CopyMaterial` is set. Stack has no dependency on those addons: a type that isn't loaded is skipped. Copies don't pass through the other addon's own request limits, as with Sandbox duplication.
+
 ## Bulk cleanup
 
 `StackRemoval.EnqueueBulk( IReadOnlyList<GameObject> roots, Guid owner )` reserves already-authorized, independent roots for a running fixed-step removal driver. It snapshots membership, ignores nulls and duplicates, and leaves enabled roots active until their turn. Do not depend on input order. The queue counts each subtree against the shared removal window, marks the root `NotSaved`, disables it and requests destruction. Invalidated entries retire on their turn.
@@ -40,7 +53,7 @@ Use `StackRemoval.Take` for player undo or rollback. It disables valid roots imm
 
 ## How a stack flows
 1. The owner presses primary on a prop. `StackTool` sends its settings to the host (`Stack` RPC, `Rpc.Host( NetFlags.OwnerOnly )`).
-2. Host: the RPC clamps every value (`StackRequest.From`) and calls `StackTool.Act`: `FireToolAction` (a listener may cancel: a quiet refusal, the listener already told the player) → the target isn't on its way out (`StackTool.Leaving`: a root flagged NotSaved, such as a copy waiting in a removal queue: `stack.refuse.no_target`) → target access (what `CanTarget` checks, for the caller) → `StackHost.Hooks().Start` (null on clients: `stack.refuse.unavailable`).
+2. Host: the RPC clamps every value (`StackRequest.From`) and calls `StackTool.Act`: `FireToolAction` (a listener may cancel: a quiet refusal, the listener already told the player) → the target isn't on its way out (`StackTool.Leaving`: a root flagged NotSaved, such as a copy waiting in a removal queue: `stack.refuse.no_target`) → target access (what `CanTarget` checks, for the caller) → `StackHost.Hooks().Start` (no host on clients: `stack.refuse.unavailable`).
 3. `StackServerHost.Start` makes sure the scene has a queue runner, then `StackServerHost.Begin` counts the request toward the caller's `MaxRequestsPerSecond` before anything else (refused requests count too), and `StackServerHost.Check` applies the rules: a real caller, a prop target (`StackSource.Find`) that isn't waiting to be removed (`StackTool.Leaving`, `StackRemoval.IsPending`), access, then `StackPolicy` (per stack; busy, after stopping a stale stack nothing will step again, see `ReleaseStale`; the per-minute rate; total; server total, which walks the copies at most once per tick), Sandbox's own limits for the whole stack (`StackSandboxLimits`) and the world limit. The cheap checks come first, so a refused request never walks the copies more than once a tick.
 4. `StackServerHost.Begin` forgets players who left (`PruneDeparted`), works out every placement with `StackPlacement.PlaceAll` and queues a `StackJob` (its `OwnerId` is the caller's connection id). `StackQueueRunner` (one hidden, unsaved, unnetworked object) calls `StackServerHost.Tick( now, catchUp )` each fixed update between `StackTickMeter.BeginTick` and `EndTick`. A tick runs two time lanes (`StackTickBudget`, both skipped on catch-up steps): the removal lane (`RemovalMsPerTick`) removes queued copies of undone stacks (`StackRemoval.Step`, at most `RemoveObjectsPerTick` objects) and then sweeps undo bundles with what is left; the copy lane (`CopyMsPerTick`) files new jobs under their owner (`StackServerState.SyncJobs`), stops departed players' stacks (at most once a second), and serves owners in turn (`StackServerState.Owners`, a `StackOwnerRing`): each turn steps the owner's oldest running job by up to `SpawnsPerTick` copies, timing each copy into the lane (`StackJob.Step( count, budget )`), while the lane has time and the step is under `SpawnsPerTickTotal`. An owner whose jobs are done leaves the ring. A job that throws is stopped and dropped.
 5. Each step first asks `StackSandboxLimits.Room` how many copies still fit the owner's Sandbox limits (the owner may have spawned other things since the stack started) and places only those, stopping with the limit's refusal line when that is fewer than asked. Each copy: `StackCopier.Spawn` (owner set before `NetworkSpawn`), then the weld and no-collide from `StackConstraints` (in chain mode no separate no-collide: the chain weld already has collision off for the pair). The step's copies are then reported together (`StackJobEvents.Placed`), and the host counts them toward the owner's Sandbox limits at once (`StackSandboxLimits.Count`), so other spawns can't use their room while the stack runs. A disconnect is not counted: Sandbox destroys a departed player's PlayerData, so `TrackNow` has no one to count against.
@@ -80,10 +93,10 @@ A job stops early, keeping what it placed, when its original is gone, waiting to
 | `StackRefusal` | Shared | `Reason`, `Tokens`; `Of( reason )`, `Limit( reason, max )`, `Quiet()` | A refusal reason code plus phrase tokens. `Quiet()` has no reason: a tool action listener cancelled and already told the player. |
 | `StackStart` | Shared | `Caller`, `Target`, `Request`, `Events` | The argument of the `Start` hook. |
 | `StackJobEvents` | Shared | `Func<bool> Alive`, `Action<GameObject,int> Spawned`, `Action<List<GameObject>> Placed`, `Action<List<GameObject>> Finished` | How the host reports a queued stack. `Placed` gets each step's copies in one call (a reused list: read it, don't keep it). |
-| `StackHostHooks.Start` | Shared (set on host) | `Func<StackStart, StackRefusal>` | Checks and queues a stack; null when queued. |
-| `StackHostHooks.MaxPerStack` | Shared (set on host) | `Func<int>` | The player limit (at most 10, or lower under host policy) (0 = none). |
-| `StackHostHooks.Removed` | Shared (set on host) | `Func<StackUndoBundle, bool>` | An undo removed a big stack's bundle: the host removes its copies (`StackServerHost.Removed`). Null on clients: the bundle removes them itself. |
-| `StackHost.Hooks()` | Shared | `StackHostHooks` | Filled in by `Server/StackServerHost.server.csx` on the host; hooks are null on clients. |
+| `StackHostHooks.Start` | Shared (set on host) | `StackRefusal ( StackStart )` | Checks and queues a stack; null when queued. |
+| `StackHostHooks.MaxPerStack` | Shared (set on host) | `int ()` | The player limit (at most 10, or lower under host policy) (0 = none). |
+| `StackHostHooks.Removed` | Shared (set on host) | `bool ( StackUndoBundle )` | An undo removed a big stack's bundle: the host removes its copies (`StackServerHost.Removed`). False on clients: the bundle removes them itself. |
+| `StackHost.Hooks()` | Shared | `StackHostHooks` | Filled in by `Server/StackServerHost.server.csx` on the host, which sets `Host` (a `StackHostApi`); it is null on clients. No delegate is stored, so a script reload keeps it. |
 | `StackToolText.Next` / `DirectionHint` / `StackHint` / `Progress` | Shared | `StackDirection Next( StackDirection )`, `string DirectionHint( StackDirection )`, `string StackHint( int pending )`, `string Progress( int pending, int total )` | Direction cycling, the secondary and primary hints (whole phrases: scripts can't fill in phrase tokens), and the status text (numbers only, so it needs no translation). |
 | `StackServerHost.Policy()` | Host | `StackPolicy` | Change the limits: `StackServerHost.Policy().MaxPerStack = 20;` |
 | `StackServerHost.Check` | Host | `StackRefusal Check( Connection caller, GameObject target, StackRequest request, float now )` | Rules and policy. Its only side effects: it stops a stale stack of the caller's (`ReleaseStale`) and, near the server total, corrects the running count. |

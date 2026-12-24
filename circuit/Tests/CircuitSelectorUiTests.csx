@@ -30,7 +30,7 @@ public sealed class CircuitSelectorUiTests
 				!sound.Descendants.OfType<TextEntry>().Any(), "named Speaker includes local audition and no raw path control" );
 			var draft = (CircuitSoundEmitterDraft)CircuitPartSettings.For( model );
 			var fields = Game.TypeLibrary.GetSerializedObject( draft ).Where( p => UISheet.PropertiesAndButtons( p ) ).ToList();
-			check.Equal( 3, fields.Count, "Speaker's standard sheet retains only Loop, Volume and Pitch fields" );
+			check.Equal( 6, fields.Count, "Speaker's standard sheet has Loop, Volume, Pitch and the three speech fields" );
 			check.True( Find( settings, "part-fields" ) is UISheet, "remaining Speaker fields use the standard settings sheet" );
 
 			const string legacy = "sounds/ui/custom_legacy.sound";
@@ -40,23 +40,12 @@ public sealed class CircuitSelectorUiTests
 			check.Equal( legacy, draft.Sound, "opening a saved unlisted sound does not rewrite its path" );
 
 			var modes = settings.Descendants.OfType<Label>().Where( p => p.HasClass( "mode-option" ) ).ToList();
-			check.True( modes.Count == 2 && modes[0].Text == "Sound" && modes[0].HasClass( "selected" )
-				&& modes[1].Text == "Voice", "one Speaker selector defaults to Sound" );
-			if ( CircuitVoice.Pending )
+			if ( !CircuitVoice.Available() )
 			{
-				check.True( modes.Count == 2 && !modes[0].HasClass( "voice-pending" ) &&
-					modes[1].HasClass( "voice-pending" ) && modes[1].Tooltip == CircuitSheetPhrase.Resolve( "#circuit.voice.pending" ),
-					"only Voice is pending in Speaker modes" );
+				check.Equal( 0, modes.Count, "Speaker offers no mode choice without an adapter" );
 				model.Choose( "output.voice_speaker" );
-				check.Equal( "display.sound_emitter", model.Entry, "pending mode cannot replace Sound" );
-				check.Equal( legacy, draft.Sound, "pending mode preserves custom Sound" );
-				var catalog = panel.AddChild( new CircuitCatalogSheet( new CircuitPlacer( false ) ) );
-				var search = Find( catalog, "circuit-search" ) as TextEntry;
-				if ( search is null ) return "missing catalog search";
-				search.Text = "Voice Speaker";
-				catalog.Tick();
-				check.True( catalog.Descendants.Any( row => row.HasClass( "circuit-row" ) && row.HasClass( "voice-pending" ) &&
-					row.Tooltip == CircuitSheetPhrase.Resolve( "#circuit.voice.pending" ) ), "Voice Speaker search is pending" );
+				check.Equal( "display.sound_emitter", model.Entry, "Voice cannot replace Sound" );
+				check.Equal( legacy, draft.Sound, "Voice refusal preserves custom Sound" );
 				model.Entry = "output.voice_speaker";
 				settings.Tick();
 				check.True( Find( settings, "circuit-sound" ) is null && Find( settings, "part-fields" ) is null,
@@ -64,6 +53,8 @@ public sealed class CircuitSelectorUiTests
 			}
 			else
 			{
+				check.True( modes.Count == 2 && modes[0].Text == "Sound" && modes[0].HasClass( "selected" )
+					&& modes[1].Text == "Voice", "one Speaker selector defaults to Sound" );
 				model.Choose( "output.voice_speaker" );
 				settings.Tick();
 				CheckClosed( check, settings, "circuit-district", districts[1] );
@@ -199,7 +190,6 @@ public sealed class CircuitSelectorUiTests
 				return Click( reopened[3] );
 			case 10:
 			case 11:
-				if ( at == 10 && CircuitVoice.Pending ) return Click( Find( sheet, "voice-pending" ) );
 				if ( place.Entry != "display.sound_emitter" || place.District != 3 || draft.Sound != nextSoundPath ||
 					!Closed( district, districts[3] ) || !Closed( sound, nextSoundLabel ) )
 					return "second District selection failed or changed the Speaker choice";

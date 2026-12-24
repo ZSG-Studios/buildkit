@@ -87,15 +87,15 @@ public static class StackToolActionTests
 
 			// The host side isn't there (a client): refused as unavailable.
 			var hooks = StackHost.Hooks();
-			var start = hooks.Start;
-			hooks.Start = null;
+			var host = hooks.Host;
+			hooks.Host = null;
 			try
 			{
 				check.Equal( "stack.refuse.unavailable", tool.Act( me, prop, StackFixture.Request( 1 ) )?.Reason, "no host hook" );
 			}
 			finally
 			{
-				hooks.Start = start;
+				hooks.Host = host;
 			}
 			check.Equal( "stack.refuse.unavailable", tool.Act( me, prop, null )?.Reason, "no request" );
 

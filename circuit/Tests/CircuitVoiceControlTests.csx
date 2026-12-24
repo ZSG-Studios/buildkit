@@ -12,14 +12,14 @@ public static class CircuitVoiceControlTests
 		var rig = new CircuitTestRig();
 		var check = new CircuitCheck();
 		var hooks = CircuitVoice.Hooks();
-		var request = hooks.Request;
-		var forget = hooks.Forget;
+		var stand = new CircuitVoiceStand { Next = hooks.Host };
+		hooks.Host = stand;
 		var requests = new List<string>();
 		var retired = new HashSet<CircuitComponent>();
 		try
 		{
-			hooks.Request = ( part, action ) => requests.Add( part.CatalogId + "/" + action );
-			hooks.Forget = part => retired.Add( part );
+			stand.RequestRule = ( part, action ) => requests.Add( part.CatalogId + "/" + action );
+			stand.ForgetRule = part => retired.Add( part );
 			var mic = (CircuitMicrophone)rig.Spawn( "input.microphone" );
 			var speaker = (CircuitVoiceSpeaker)rig.Spawn( "output.voice_speaker", Vector3.Forward * 24 );
 			Ownable.Set( mic.GameObject, owner );
@@ -80,8 +80,9 @@ public static class CircuitVoiceControlTests
 			try { rig.Dispose(); }
 			finally
 			{
-				hooks.Request = request;
-				hooks.Forget = forget;
+				stand.RequestRule = null;
+				stand.ForgetRule = null;
+				hooks.Host = stand.Next;
 			}
 		}
 		return check.Result();

@@ -22,5 +22,7 @@
   "access.hack": { "en": "Hold to hack" },
   "access.cancel": { "en": "Release to cancel" },
   "access.denied": { "en": "Access denied" },
-  "access.unlocked": { "en": "Door unlocked" }
+  "access.unlocked": { "en": "Door unlocked" },
+  "access.alreadylocked": { "en": "Already locked" },
+  "access.alreadyunlocked": { "en": "Already unlocked" }
 }

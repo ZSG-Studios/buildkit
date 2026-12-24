@@ -69,6 +69,8 @@ public static class BlueprintBrowserTests
 				var text = notice.Descendants.OfType<Label>().FirstOrDefault( x => x.HasClass( "text" ) );
 				check.True( text is not null && text.Tokenize, "the notice's text is a language token" );
 				check.True( (text is not null && !text.Text.StartsWith( "#" ) && text.Text.Contains( "missing" )) || text?.Text == "That file is gone", $"and shows the phrase, not a raw #key: {text?.Text}" );
+				check.True( BlueprintNotice.Show( "blueprint.refuse.missing" ) == notice, "the same notice is not stacked while it is up" );
+				check.True( BlueprintOnce.Fresh( Connection.Local, "browser_test_line" ) && !BlueprintOnce.Fresh( Connection.Local, "browser_test_line" ), "a host line is said once while it is up" );
 				notice.Delete( true );
 			}
 		}

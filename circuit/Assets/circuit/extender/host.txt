@@ -1,0 +1,147 @@
+// Host only, only in Sandbox Extender.
+using System.Threading.Tasks;
+using Buildkit.Extender;
+
+CircuitChipLibrary.Extend( "web", new CircuitExtenderWeb() );
+
+public sealed class CircuitExtenderHost { }
+
+public sealed class CircuitExtenderWeb : CircuitChipExtension
+{
+	public override void Register( CircuitChipFunctions t ) => CircuitChipWebLib.Register( t );
+}
+
+CircuitDamageSettings.State().Saved = new CircuitExtenderDamage();
+
+/// <summary>
+/// The server owner's destructible parts settings, typed in the console: extender_set "circuit.destructible 1",
+/// "circuit.damage_multiplier 2" and "circuit.health.display.lamp 500". Read at each hit, so they apply at once.
+/// </summary>
+public sealed class CircuitExtenderDamage : CircuitDamageSaved
+{
+	// What was applied from a saved value, so that removing the value puts the default back.
+	bool enabled, multiplier;
+	readonly HashSet<string> health = new();
+
+	public override void Apply( CircuitDamageSettings settings, string id )
+	{
+		var on = Settings.Get( "circuit.destructible" );
+		if ( on is not null ) settings.Enabled = on == "1";
+		else if ( enabled ) settings.Enabled = false;
+		enabled = on is not null;
+
+		if ( Number( "circuit.damage_multiplier", out var scale ) ) { settings.Multiplier = scale; multiplier = true; }
+		else if ( multiplier ) { settings.Multiplier = 1; multiplier = false; }
+
+		// A setting name allows no marks beyond these; anything after a # is left off.
+		// Not var: the script engine refuses an out call whose argument has no type it knows.
+		string part = id?.Split( '#' )[0];
+		if ( string.IsNullOrEmpty( part ) || part.Any( c => !(c is >= 'a' and <= 'z' or >= '0' and <= '9' or '.' or '_' or '-') ) ) return;
+		if ( Number( "circuit.health." + part, out var own ) && own > 0 ) { settings.Overrides[id] = own; health.Add( id ); }
+		else if ( health.Remove( id ) ) settings.Overrides.Remove( id );
+	}
+
+	static bool Number( string name, out float value )
+	{
+		value = 0;
+		var text = Settings.Get( name );
+		return text is not null && float.TryParse( text, System.Globalization.NumberStyles.Float,
+			System.Globalization.CultureInfo.InvariantCulture, out value ) && float.IsFinite( value );
+	}
+}
+
+public sealed class CircuitChipWebRequest
+{
+	public bool Pending { get; set; }
+	public int Status { get; set; }
+	public string Body { get; set; } = "";
+	public string Error { get; set; } = "";
+}
+
+public sealed class CircuitChipWebState
+{
+	// Keyed by the chip's running program, so a restarted chip starts clean.
+	public Dictionary<CircuitChipRuntime, CircuitChipWebRequest> Requests { get; set; } = new();
+
+	// When each owner's recent requests were sent.
+	public Dictionary<Guid, List<double>> Sent { get; set; } = new();
+}
+
+/// <summary>
+/// Web reads for chips: httpRequest(Url) asks for a page, and the chip runs with clk("http") when the answer
+/// is in httpBody(). Only the sites the server owner allowed with extender_web_allow "circuit site" answer.
+/// </summary>
+public static class CircuitChipWebLib
+{
+	public const int PerOwnerPerMinute = 6;
+	public const int MaxUrlLength = 512;
+
+	static readonly CircuitChipWebState state = new();
+
+	// Off: only a chip the host owns and the host uploaded may ask. A guest can upload to the host's chip while prop
+	// protection is off, so the owner alone is not enough.
+	static readonly Setting anyone = Settings.Declare( "circuit.web_anyone", "0" );
+	public const string HostOnly = "Only the host's own chips may use the web. The server owner can type: extender_set \"circuit.web_anyone 1\"";
+
+	public static void Register( CircuitChipFunctions t )
+	{
+		t.Fn( "httpRequest", "s", "n", ( r, a ) => CircuitChipValues.Bool( Start( r, (string)a[0] ) ), 20 );
+		t.Fn( "httpCanRequest", "", "n", ( r, a ) => CircuitChipValues.Bool( CanStart( r ) ) );
+		t.Fn( "httpPending", "", "n", ( r, a ) => CircuitChipValues.Bool( Last( r )?.Pending ?? false ) );
+		t.Fn( "httpStatus", "", "n", ( r, a ) => (double)(Last( r )?.Status ?? 0) );
+		t.Fn( "httpBody", "", "s", ( r, a ) => Last( r )?.Body ?? "" );
+		t.Fn( "httpError", "", "s", ( r, a ) => Last( r )?.Error ?? "" );
+	}
+
+	static CircuitChipWebRequest Last( CircuitChipRuntime runtime ) =>
+		state.Requests.TryGetValue( runtime, out var request ) ? request : null;
+
+	static bool Allowed( CircuitChipRuntime runtime ) => anyone.Bool() ||
+		(runtime.Chip.IsValid() && !runtime.Chip.CodeFromGuest && runtime.Chip.GameObject.GetComponent<Ownable>()?.Owner?.IsHost == true);
+
+	static bool CanStart( CircuitChipRuntime runtime )
+	{
+		if ( !Allowed( runtime ) || (Last( runtime )?.Pending ?? false) ) return false;
+		if ( !state.Sent.TryGetValue( runtime.OwnerId, out var sent ) ) return true;
+		sent.RemoveAll( x => Time.NowDouble - x >= 60 );
+		return sent.Count < PerOwnerPerMinute;
+	}
+
+	static bool Start( CircuitChipRuntime runtime, string url )
+	{
+		// Restarted and deleted chips leave their old programs behind.
+		foreach ( var old in state.Requests.Keys.Where( x => !x.Chip.IsValid() || (x != runtime && CircuitChipSystem.Runtime( x.Chip ) != x) ).ToList() )
+			state.Requests.Remove( old );
+
+		if ( !Allowed( runtime ) )
+		{
+			state.Requests[runtime] = new CircuitChipWebRequest { Error = HostOnly };
+			return false;
+		}
+
+		if ( string.IsNullOrEmpty( url ) || url.Length > MaxUrlLength || !CanStart( runtime ) ) return false;
+
+		if ( !state.Sent.TryGetValue( runtime.OwnerId, out var sent ) ) state.Sent[runtime.OwnerId] = sent = new List<double>();
+		sent.Add( Time.NowDouble );
+
+		var request = new CircuitChipWebRequest { Pending = true };
+		state.Requests[runtime] = request;
+		_ = Send( runtime, request, url );
+		return true;
+	}
+
+	static async Task Send( CircuitChipRuntime runtime, CircuitChipWebRequest request, string url )
+	{
+		// The script engine cannot await inside try. Web.Get never throws for this: every failure is an answer with an Error.
+		var answer = await Web.Get( "circuit", url );
+		request.Status = answer.Status;
+		request.Body = CircuitChipCoreLib.Cut( answer.Body ?? "", runtime.Policy.MaxStringLength );
+		request.Error = answer.Error ?? "";
+		request.Pending = false;
+		if ( !runtime.Chip.IsValid() || Last( runtime ) != request ) return;
+
+		// A short timer of its own runs the chip, so no new run cause is needed.
+		runtime.Timers["http"] = CircuitChipTimerLib.Seconds( 0 );
+		CircuitChipSystem.Wake( runtime.Chip );
+	}
+}

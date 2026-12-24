@@ -1,3 +1,9 @@
+/// <summary>The host's way to remove one map fitting.</summary>
+public class CircuitFittingRemover
+{
+	public virtual void Remove( Connection caller, GameObject hit ) { }
+}
+
 /// <summary>Hardware attached to an existing door. The host game owns all movement and lock decisions.</summary>
 [Title( "#circuit.component.door" ), Icon( "door_front" )]
 public sealed class CircuitDoorDevice : CircuitComponent, Component.IPressable
@@ -61,7 +67,7 @@ public sealed class CircuitDoorDevice : CircuitComponent, Component.IPressable
 	public void Configure( string hardware, int district = 0, int unlockSeconds = 5 )
 	{
 		if ( !Networking.IsHost || !CircuitDoorInstall.Valid( hardware ) || !CircuitDistrict.Valid( district ) || !CircuitDoorInstall.ValidSeconds( unlockSeconds ) ) return;
-		CircuitDoorAccess.Hooks().Forget?.Invoke( this );
+		CircuitDoorAccess.Hooks().Release( this );
 		CatalogId = "control.door";
 		Hardware = hardware;
 		District = district;
@@ -193,14 +199,14 @@ public sealed class CircuitDoorDevice : CircuitComponent, Component.IPressable
 		if ( lockWriter is not null && !HoldsLock( lockWriter ) ) RecordLock( null, null, null );
 		if ( previousOwner != Owner || previous != Hardware )
 		{
-			CircuitDoorAccess.Hooks().Forget?.Invoke( this );
+			CircuitDoorAccess.Hooks().Release( this );
 			UnlockUntil = 0;
 			RelockPending = ManualLockPending = false;
 			RecordLock( null, null, null );
 			previousOwner = Owner;
 			previous = Hardware;
 		}
-		if ( RelockPending ) CircuitDoorAccess.Hooks().Tick?.Invoke( this );
+		if ( RelockPending ) CircuitDoorAccess.Hooks().Advance( this );
 		refresh -= delta;
 		var pulse = denied > 0;
 		if ( pulse ) denied = Math.Max( 0f, denied - delta );
@@ -303,6 +309,13 @@ public sealed class CircuitDoorDevice : CircuitComponent, Component.IPressable
 	public bool Pressing( IPressable.Event e ) => false;
 	public void Release( IPressable.Event e ) { }
 
+	// Sandbox shows a returned prompt even when CanPress is false, so a native leaf gets none here.
+	public IPressable.Tooltip? GetTooltip( IPressable.Event e ) => CanPress( e ) ? Prompt( Player.FindLocalPlayer() ) : null;
+
+	/// <summary>The Use prompt for what <paramref name="player"/> aims at, or null off the fitting.</summary>
+	public IPressable.Tooltip? Prompt( Player player ) => CircuitInteract.Door( Aim( player ),
+		MapInstaller != Guid.Empty ? Connection.Local?.Id == MapInstaller : Owner is null || Owner == Connection.Local );
+
 	public bool Press( IPressable.Event e )
 	{
 		var player = Player.FindLocalPlayer();
@@ -322,12 +335,12 @@ public sealed class CircuitDoorDevice : CircuitComponent, Component.IPressable
 	[Rpc.Host]
 	public void Submit( int key, int entry )
 	{
-		CircuitDoorAccess.Hooks().Submit?.Invoke( new CircuitDoorPress { Device = this, Caller = Rpc.Caller, Key = key, Entry = entry } );
+		CircuitDoorAccess.Hooks().Press( new CircuitDoorPress { Device = this, Caller = Rpc.Caller, Key = key, Entry = entry } );
 	}
 
 	// Map leaves are never removable objects. Only the fitter may request the
 	// exact attachment they aimed at. Trace once per press across all devices.
-	public System.Action<Connection, GameObject> RemoveFitting { get; set; }
+	public CircuitFittingRemover Remover { get; set; }
 
 	public static RemoverTool EquippedRemover( Player player )
 	{
@@ -356,7 +369,7 @@ public sealed class CircuitDoorDevice : CircuitComponent, Component.IPressable
 	public void RequestRemoval( GameObject leaf )
 	{
 		if ( MapInstaller != Guid.Empty && Rpc.Caller?.Id == MapInstaller )
-			RemoveFitting?.Invoke( Rpc.Caller, leaf );
+			Remover?.Remove( Rpc.Caller, leaf );
 	}
 
 	protected override void OnUpdate()
@@ -412,7 +425,7 @@ public sealed class CircuitDoorDevice : CircuitComponent, Component.IPressable
 		showingKeys = false;
 		keypadViewer = null;
 		digits.Clear();
-		if ( Networking.IsHost ) CircuitDoorAccess.Hooks().Forget?.Invoke( this );
+		if ( Networking.IsHost ) CircuitDoorAccess.Hooks().Release( this );
 		held = 0;
 		denied = 0;
 		base.OnDisabled();
@@ -427,6 +440,7 @@ public sealed class CircuitDoorPressTarget : Component, Component.IPressable
 	public bool CanPress( IPressable.Event e ) => Device.IsValid() && Device.Active &&
 		CircuitNativeDoor.Has( Device.GameObject ) && Device.Aim( Player.FindLocalPlayer() ) != -2;
 	public bool Press( IPressable.Event e ) => CanPress( e ) && Device.Press( e );
+	public IPressable.Tooltip? GetTooltip( IPressable.Event e ) => CanPress( e ) ? Device.Prompt( Player.FindLocalPlayer() ) : null;
 	public bool Pressing( IPressable.Event e ) => false;
 	public void Release( IPressable.Event e ) { }
 }

@@ -9,7 +9,9 @@ public static class CircuitManualRemoveTests
 		var rig = new CircuitTestRig();
 		var check = new CircuitCheck();
 		var host = CircuitDoorApi.Host();
-		var detach = host.Detach;
+		var real = host.Host;
+		var stand = new CircuitDoorHostStand { Next = real };
+		host.Host = stand;
 		var game = CircuitDoorApi.Hooks();
 		var supported = game.Supported;
 		try
@@ -38,9 +40,9 @@ public static class CircuitManualRemoveTests
 				return "fresh fitting not secured";
 			var receipt = new CircuitDoorReceipt( device, caller.Id );
 			var attempts = 0;
-			host.Detach = candidate =>
+			stand.DetachRule = candidate =>
 			{
-				if ( candidate != root ) return detach( candidate );
+				if ( candidate != root ) return real.Detach( candidate );
 				if ( !motion.Secured ) attempts++;
 				return false;
 			};
@@ -55,7 +57,7 @@ public static class CircuitManualRemoveTests
 			receipt.TryUndo();
 			check.True( attempts == 2 && motion.Secured && !device.AutomaticLock && !device.RelockPending,
 				"failed detach restores a hard lock without granting keypad access" );
-			host.Detach = detach;
+			stand.DetachRule = null;
 			game.Supported = candidate => candidate == root;
 			receipt.TryUndo();
 			game.Supported = supported;
@@ -75,7 +77,8 @@ public static class CircuitManualRemoveTests
 		}
 		finally
 		{
-			host.Detach = detach;
+			stand.DetachRule = null;
+			host.Host = stand.Next;
 			game.Supported = supported;
 			rig.Dispose();
 		}

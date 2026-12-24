@@ -248,6 +248,7 @@ public sealed class BuildkitDoorKeysTests
 				check.Equal( 1, keys( root, caller, false ), hardware + " owner explicitly unlocks the initial fitting" );
 				check.True( !CircuitDoorApi.Locked( root ) && !CircuitDoorApi.Open( root ) && !fitting.RelockPending &&
 					!fitting.AutomaticLock && fitting.UnlockUntil == 0, hardware + " explicit unlock clears the timer and stays unlocked" );
+				check.Equal( 2, keys( root, caller, false ), hardware + " already unlocked request is reported" );
 				if ( guest is not null )
 				{
 					check.Equal( -1, keys( root, guest, true ), hardware + " guest cannot lock the host door" );
@@ -255,9 +256,20 @@ public sealed class BuildkitDoorKeysTests
 				}
 				check.Equal( 1, keys( root, caller, true ), hardware + " owner locks through typed provider" );
 				check.True( CircuitDoorApi.Locked( root ) && !CircuitDoorApi.Open( root ), hardware + " lock leaves the door closed" );
-				check.Equal( -1, keys( root, caller, true ), hardware + " already locked request is denied, not retried through fallback" );
+				check.Equal( 2, keys( root, caller, true ), hardware + " already locked request is reported, not retried through fallback" );
+				if ( guest is not null )
+					check.Equal( -1, keys( root, guest, true ), hardware + " guest learns nothing about an already locked door" );
 				if ( guest is not null )
 				{
+					var automatic = fitting.AutomaticLock;
+					var from = Time.NowDouble;
+					check.True( !CircuitDoorApi.Pick( root, caller, true ) && !CircuitDoorApi.Pick( root, null, true ) &&
+						CircuitDoorApi.Locked( root ), hardware + " nobody picks their own lock or without an actor" );
+					check.True( CircuitDoorApi.Pick( root, guest, true ) && !CircuitDoorApi.Locked( root ),
+						hardware + " guest picks the host's lock" );
+					check.True( automatic ? fitting.RelockPending && fitting.UnlockUntil >= from + seconds : !fitting.RelockPending,
+						hardware + " a picked lock is timed to relock only when it locks itself" );
+					check.Equal( 1, keys( root, caller, true ), hardware + " owner locks a picked door again" );
 					check.Equal( -1, keys( root, guest, false ), hardware + " guest cannot unlock the host door" );
 					check.True( CircuitDoorApi.Locked( root ), hardware + " guest unlock refusal preserves latch" );
 				}

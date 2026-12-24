@@ -26,9 +26,9 @@ public static class CircuitGraphFitTests
 			{
 				root.WorldTransform = CircuitTvSize.Place( surface, look, factor );
 				var depth = (look.Field ? 1.5f : 25.5794f) * factor + (look.Field ? 0.035f : 0.06f);
-				var glass = center + face.Forward * depth + face.Up * (look.Field ? 0f : 2.6f * factor);
+				var glass = center + face.Forward * depth + face.Up * ((look.Field ? 0.55f : 2.6f) * factor);
 				var width = (look.Field ? 39.6f : 17f) * factor;
-				var height = (look.Field ? 22.1f : 12f) * factor;
+				var height = (look.Field ? 21f : 12f) * factor;
 				var stable = 0f;
 				foreach ( var count in new int[] { 0, 1, 6, 24, 0, 24 } )
 				{

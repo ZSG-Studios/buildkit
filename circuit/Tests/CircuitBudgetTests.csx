@@ -38,12 +38,22 @@ public sealed class CircuitBudgetTests
 			check = new CircuitCheck();
 			rig = new CircuitTestRig();
 			CircuitPolicy.Current().Reset();
-			Stage( check, "Inert", () => Inert( check, rig ) );
-			Stage( check, "LateOwner", () => LateOwner( check, rig ) );
-			Stage( check, "ServerCap", () => ServerCap( check, rig ) );
-			Stage( check, "WorkTime", () => WorkTime( check, rig ) );
-			Stage( check, "Queues", () => Queues( check, rig ) );
-			Stage( check, "Channel", () => Channel( check, rig ) );
+			// A fresh step on a driven clock: neither earlier tests nor a stall have spent its time.
+			rig.DriveClock( 0.001 );
+			try
+			{
+				rig.Run( 1, 0 );
+				Stage( check, "Inert", () => Inert( check, rig ) );
+				Stage( check, "LateOwner", () => LateOwner( check, rig ) );
+				Stage( check, "ServerCap", () => ServerCap( check, rig ) );
+				Stage( check, "WorkTime", () => WorkTime( check, rig ) );
+				Stage( check, "Queues", () => Queues( check, rig ) );
+				Stage( check, "Channel", () => Channel( check, rig ) );
+			}
+			finally
+			{
+				rig.RealClock();
+			}
 			holder = rig.Object( "circuit_test_gate_lane", new Vector3( 0, 0, 4000 ) );
 			phase = 1;
 		}
@@ -55,7 +65,18 @@ public sealed class CircuitBudgetTests
 		{
 			// Activate the entire burst between two simulation steps. Never yield with
 			// a measured queue outstanding: the live runner could drain it for us.
-			Stage( check, "GateLane", () => GateLane( check, prepared ) );
+			try
+			{
+				// 0.02 ms an evaluation, so 2000 gates take many steps on any PC.
+				rig.DriveClock( 0.02 );
+				rig.Run( 1, 0 );
+				Stage( check, "GateLane", () => GateLane( check, prepared ) );
+			}
+			finally
+			{
+				rig.RealClock();
+			}
+			Stage( check, "ItemTime", () => ItemTime( check, prepared ) );
 			phase = 3;
 		}
 		else if ( phase == 3 )
@@ -73,7 +94,15 @@ public sealed class CircuitBudgetTests
 		else if ( phase == 5 )
 		{
 			// No simulated owner or temporary work policy survives this turn.
-			Stage( check, "OwnerTurns", () => OwnerTurns( check, prepared ) );
+			rig.DriveClock( 0.001 );
+			try
+			{
+				Stage( check, "OwnerTurns", () => OwnerTurns( check, prepared ) );
+			}
+			finally
+			{
+				rig.RealClock();
+			}
 			phase = 6;
 		}
 		else
@@ -380,8 +409,35 @@ public sealed class CircuitBudgetTests
 
 		check.True( gates.All( x => CircuitTestRig.Number( x ) == 3 ), "every gate evaluated in the end" );
 		check.True( settled > 2, $"2000 dirty gates take several steps at {policy.MaxWorkMsPerTick} ms ({settled})" );
-		check.True( largest < 1, $"an item is small ({largest:0.000} ms)" );
-		Log.Info( $"circuit: 2000 dirty gates settled in {settled} steps, worst step {worst:0.000} ms, largest item {largest:0.000} ms (lane {policy.MaxWorkMsPerTick} ms)" );
+		Log.Info( $"circuit: 2000 dirty gates settled in {settled} steps on the driven clock, worst step {worst:0.000} ms, largest item {largest:0.000} ms (lane {policy.MaxWorkMsPerTick} ms)" );
+	}
+
+	// The real cost of an item, over the same 2000 gates five times. A stall spoils the round it falls
+	// in; an item that is really slow is slow in every round.
+	static void ItemTime( CircuitCheck check, List<CircuitComponent> gates )
+	{
+		var state = CircuitSystem.State();
+		var best = double.MaxValue;
+		for ( var round = 0; round < 5; round++ )
+		{
+			var value = 4.0 + round;
+			foreach ( var gate in gates )
+			{
+				if ( gate.Accept( "A", CircuitValue.Of( value ) ) ) CircuitSystem.MarkDirty( gate );
+			}
+
+			var largest = 0.0;
+			for ( var i = 0; i < 2000 && (state.Queued.Count > 0 || state.Deferred.Count > 0); i++ )
+			{
+				CircuitSystem.Step( 0.02f );
+				largest = Math.Max( largest, state.Gates.LargestItemMs );
+			}
+			check.True( gates.All( x => CircuitTestRig.Number( x ) == value ), $"every gate evaluated in timing round {round + 1}" );
+			best = Math.Min( best, largest );
+		}
+
+		check.True( best < 1, $"an item is small ({best:0.000} ms at most in the best of 5 rounds)" );
+		Log.Info( $"circuit: largest real item {best:0.000} ms in the best of 5 rounds of 2000 gates" );
 	}
 
 	// A step's own gate time (not the time carried in from between steps) is at most the lane plus

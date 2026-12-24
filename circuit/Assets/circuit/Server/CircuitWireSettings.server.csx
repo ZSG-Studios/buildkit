@@ -1,7 +1,14 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-CircuitWireTool.SettingsHost().Apply = request => CircuitWireSettings.Apply( request );
+// A named method on a stateless instance survives a script rebuild; a lambda's closure does not.
+var wireSettings = new CircuitWireSettingsCallbacks();
+CircuitWireTool.SettingsHost().Host = wireSettings;
+
+public sealed class CircuitWireSettingsCallbacks : CircuitWireSettingsApi
+{
+	public override string Apply( CircuitEditRequest request ) => CircuitWireSettings.Apply( request );
+}
 
 /// <summary>Only same-device settings from the live Wire sheet. Never confirm a structural edit.</summary>
 public static class CircuitWireSettings
@@ -11,13 +18,30 @@ public static class CircuitWireSettings
 	public static string Apply( CircuitEditRequest request )
 	{
 		var part = request?.Target;
+		// A door's fitting has no catalogue entry; its tag colour is the one thing the sheet changes.
+		if ( Networking.IsHost && part is CircuitDoorDevice && part.IsValid() && part.Active && request.Caller is not null &&
+			Connection.Find( request.Caller.Id ) == request.Caller && part.Owner == request.Caller && request.Entry == part.CatalogId )
+			return TagDoor( part, request.Settings ) ? "circuit.wire.updated" : Stale;
 		if ( !Networking.IsHost || !part.IsValid() || !part.Active || part.GameObject.IsDestroyed ||
 			request.Caller is null || Connection.Find( request.Caller.Id ) != request.Caller || part.Owner != request.Caller ||
 			request.Hooks?.Apply is null || request.Confirmed || request.Entry != part.CatalogId ||
-			CircuitCatalog.Find( request.Entry )?.IsExtension != false || CircuitVoice.Disabled( request.Entry ) ||
+			CircuitCatalog.Find( request.Entry ) is null || CircuitVoice.Disabled( request.Entry ) ||
 			!Accepts( part, request.Settings ) ) return Stale;
 		request.Scale = CircuitTvSize.Read( part );
 		return CircuitEdit.Apply( request );
+	}
+
+	public static bool TagDoor( CircuitComponent door, string settings )
+	{
+		if ( door is not CircuitDoorDevice || string.IsNullOrEmpty( settings ) || settings.Length > 8192 ) return false;
+		try
+		{
+			if ( JsonNode.Parse( settings ) is not JsonObject patch || patch.Count != 1 ||
+				patch["TagColor"] is not { } node || !Tint( node ) ) return false;
+			door.TagColor = Json.FromNode<Color>( node );
+			return true;
+		}
+		catch { return false; }
 	}
 
 	// Schema only. Keep authority and edit charges in Apply.
@@ -28,8 +52,9 @@ public static class CircuitWireSettings
 		try
 		{
 			if ( JsonNode.Parse( settings ) is not JsonObject patch || patch.Count == 0 || patch.Count > 16 ) return false;
+			var extension = CircuitExtensions.Find( part.CatalogId ) is not null;
 			foreach ( var field in patch )
-				if ( field.Value is null || !Valid( part, field.Key, field.Value ) ) return false;
+				if ( field.Value is null || !(field.Key == "TagColor" ? Tint( field.Value ) : extension ? CircuitExtensions.AcceptsLive( part, field.Value ) : Valid( part, field.Key, field.Value )) ) return false;
 			return true;
 		}
 		catch { return false; }
@@ -92,7 +117,8 @@ public static class CircuitWireSettings
 			case "OffValue": return (part is CircuitButton || part is CircuitIndicator || part is CircuitLamp) && Number( node );
 			case "Lines": return part is CircuitConsoleScreen && Integer( node );
 			case "Value": return part is CircuitConstant && Number( node );
-			case "Message": return part is CircuitConstant && kind == JsonValueKind.String;
+			case "Message": return (part is CircuitConstant || part is CircuitNotifier) && kind == JsonValueKind.String;
+			case "Others": return part is CircuitNotifier && Boolean( node );
 			case "Range": return (part is CircuitDataSocket || part is CircuitMagnet || part is CircuitRanger || part is CircuitTargetFinder || part is CircuitWeldLatch) && Number( node );
 			case "Weld": return part is CircuitDataSocket && Boolean( node );
 			case "Resolution": return part is CircuitDigitalScreen && Integer( node );
@@ -101,7 +127,7 @@ public static class CircuitWireSettings
 			case "Fov": return part is CircuitFeedCamera && Number( node );
 			case "Length": return part is CircuitForcer && Number( node );
 			case "ReadoutMode": return part is CircuitGps && Face( node );
-			case "Strength": return (part is CircuitHoverball || part is CircuitMagnet) && Number( node );
+			case "Strength": return (part is CircuitForcer || part is CircuitHoverball || part is CircuitMagnet) && Number( node );
 			case "OffColor": return (part is CircuitIndicator || part is CircuitLamp) && Tint( node );
 			case "OnColor": return (part is CircuitIndicator || part is CircuitLamp) && Tint( node );
 			case "CastLight": return part is CircuitLamp && Boolean( node );
@@ -116,16 +142,24 @@ public static class CircuitWireSettings
 			case "Pad": return (part is CircuitNumpadInput || part is CircuitNumpadOutput) && Integer( node );
 			case "TextSize": return part is CircuitScreen && Number( node );
 			case "Speed": return part is CircuitServo && Number( node );
-			case "Torque": return part is CircuitServo && Number( node );
+			case "Torque": return (part is CircuitServo || part is CircuitWheel) && Number( node );
+			case "TopSpeed": case "BrakeTorque": case "MaxSteer": case "Grip": case "Suspension": case "Stiffness": return part is CircuitWheel && Number( node );
+			case "Reversed": return part is CircuitWheel && Boolean( node );
 			case "Loop": return part is CircuitSoundEmitter && Boolean( node );
 			case "Sound": return part is CircuitSoundEmitter && kind == JsonValueKind.String && CircuitSoundEmitter.Allowed( Json.FromNode<string>( node ) );
 			case "Volume": return part is CircuitSoundEmitter && Number( node );
 			case "Pitch": return part is CircuitSoundEmitter && Number( node );
+			case "Speech": return part is CircuitSoundEmitter && kind == JsonValueKind.String && Json.FromNode<string>( node ).Length <= CircuitSpeechPlan.MaxLength;
+			case "Voice": return part is CircuitSoundEmitter && Integer( node );
+			case "SpeechRate": return part is CircuitSoundEmitter && Number( node );
 			case "ThroughWalls": return part is CircuitTargetFinder && Boolean( node );
+			case "TraceOnly": return part is CircuitTargetFinder && Boolean( node );
 			case "Props": return part is CircuitTargetFinder && Boolean( node );
 			case "BaseMass": return part is CircuitWeight && Number( node );
 			case "Channel": return part is CircuitWirelessRadio && Integer( node );
 			case "Shared": return part is CircuitWirelessRadio && Boolean( node );
+			case "Thrust": return part is CircuitVectorThruster && Number( node );
+			case "AtMount": return part is CircuitVectorThruster && Boolean( node );
 			case "Step": return part is CircuitCounterGate && Number( node );
 			case "Seconds": return part is CircuitDelayGate && Number( node );
 			case "Decimals": return part is CircuitNumberToStringGate && Integer( node );

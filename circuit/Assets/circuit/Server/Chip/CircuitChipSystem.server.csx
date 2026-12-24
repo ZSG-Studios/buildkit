@@ -48,7 +48,7 @@ public static class CircuitChipSystem
 		var machine = Machine( chip );
 		if ( machine is not null )
 		{
-			if ( machine.InputsPending || !HasTime( machine.Owner ) )
+			if ( machine.Stale || machine.InputsPending || !HasTime( machine.Owner ) )
 			{
 				machine.InputsPending = true;
 				return;
@@ -137,6 +137,7 @@ public static class CircuitChipSystem
 		}
 
 		var machine = Machine( chip );
+		if ( machine is not null && machine.Stale ) return;
 		if ( machine is null || !machine.EndTick( delta ) )
 		{
 			// Nothing to run (not compiled, failed or halted): sleep until something changes.
@@ -177,6 +178,7 @@ public static class CircuitChipSystem
 	public static void Step( float delta )
 	{
 		Roll();
+		Recover();
 		var ring = state.Ring;
 		var owners = state.TurnOwners;
 		owners.Clear();
@@ -406,7 +408,7 @@ public static class CircuitChipSystem
 
 		var bundle = new CircuitChipBundle { Source = chip.Source ?? "", Includes = chip.IncludeMap() };
 		var code = Compile( bundle );
-		var fresh = state.Fresh.Remove( chip );
+		var fresh = state.Fresh.Remove( chip ) | state.Unpasted.Remove( chip );
 		Start( chip, code, !fresh, carry );
 		return code.Diagnostics;
 	}
@@ -440,6 +442,166 @@ public static class CircuitChipSystem
 		state.CacheOrder.Enqueue( key );
 		while ( state.CacheOrder.Count > size ) state.Cache.Remove( state.CacheOrder.Dequeue() );
 		return code;
+	}
+
+	/// <summary>
+	/// Scripts were reloaded: nothing compiled before can be trusted. Every running chip waits to be compiled
+	/// again, and a chip that had failed gets another try.
+	/// </summary>
+	public static void Invalidate()
+	{
+		state.Invalidations++;
+		CircuitExtenderLoader.Retry();
+		ClearCache();
+		state.LibraryForGeneration = null;
+		state.Canary = new CircuitChipCompiled();
+		foreach ( var pair in state.Machines )
+		{
+			pair.Value.Stale = true;
+			state.Stale.Add( pair.Key );
+			Wake( pair.Key );
+		}
+
+		RetryFailed();
+	}
+
+	/// <summary>
+	/// Gives every chip that had failed another try, on a later tick: what it lacked may be there now.
+	/// Compiles nothing in this call.
+	/// </summary>
+	public static void RetryFailed()
+	{
+		foreach ( var chip in state.Failed.ToList() )
+		{
+			state.Failed.Remove( chip );
+			if ( state.Placed.Contains( chip ) ) state.Unpasted.Add( chip );
+			state.Loads.Add( chip );
+			Wake( chip );
+		}
+	}
+
+	/// <summary>False when the canary stopped answering, so scripts were reloaded.</summary>
+	public static bool ScriptsCurrent() => state.Canary is null || Answers( state.Canary );
+
+	/// <summary>
+	/// Compiles one chip again, fresh, and leaves every other chip alone.
+	/// </summary>
+	public static void Retire( CircuitChipMachine machine )
+	{
+		var chip = machine.Runtime.Chip;
+		if ( Machine( chip ) != machine ) return;
+
+		state.LibraryForGeneration = null;
+		ClearCache();
+		machine.Stale = true;
+		state.Stale.Add( chip );
+		Wake( chip );
+	}
+
+	static bool Answers( CircuitChipCompiled code )
+	{
+		try { return code.Current is not null && code.Current(); }
+		catch ( Exception ) { return false; }
+	}
+
+	// At most one compile a tick, within the owner's compile rate and chip time.
+	static void Recover()
+	{
+		if ( state.Canary is null ) state.Canary = new CircuitChipCompiled();
+		else if ( !Answers( state.Canary ) ) Invalidate();
+		if ( state.Stale.Count == 0 ) return;
+
+		CircuitChipComponent next = null;
+		var gone = new List<CircuitChipComponent>();
+		foreach ( var chip in state.Stale )
+		{
+			if ( !chip.IsValid() || Machine( chip ) is null )
+			{
+				gone.Add( chip );
+				continue;
+			}
+
+			var owner = CircuitSystem.OwnerOf( chip );
+			if ( !HasTime( owner ) || !MayCompile( chip, owner ) ) continue;
+			next = chip;
+			break;
+		}
+
+		foreach ( var chip in gone ) state.Stale.Remove( chip );
+		if ( next is null ) return;
+		state.Stale.Remove( next );
+		Recompile( next );
+	}
+
+	// The runtime holds everything the chip knows, so a program with the same layout takes it over as it is.
+	static void Recompile( CircuitChipComponent chip )
+	{
+		var old = Machine( chip );
+		CircuitChipCompiled code;
+		try { code = Compile( new CircuitChipBundle { Source = chip.Source ?? "", Includes = chip.IncludeMap() } ); }
+		catch ( Exception error )
+		{
+			Lose( chip, "Scripts changed and this program could not be compiled: " + error.Message );
+			return;
+		}
+
+		if ( !code.Ok )
+		{
+			Lose( chip, code.Diagnostics.Count > 0 ? code.Diagnostics[0].ToString() : "The program didn't compile" );
+			return;
+		}
+
+		state.Recovered++;
+		if ( SameLayout( old.Code, code ) )
+		{
+			old.Code = code;
+			old.Stale = false;
+			old.InputsPending = true;
+			Wake( chip );
+			return;
+		}
+
+		// The compiler itself changed: start again, keeping what @persist held.
+		var kept = new Dictionary<string, object>();
+		foreach ( var global in old.Code.Globals )
+		{
+			if ( global.Kind == CircuitChipGlobalKind.Persist )
+				kept[global.Type + " " + global.Name] = old.Runtime.Globals[global.Slot];
+		}
+
+		var carry = old.Runtime.Quota;
+		var duped = old.Runtime.Duped;
+		old.Remove( true, false );
+		Forget( chip );
+		Start( chip, code, duped, carry, kept );
+	}
+
+	static void Lose( CircuitChipComponent chip, string error )
+	{
+		Machine( chip )?.Remove( true, false );
+		Forget( chip );
+		state.Failed.Add( chip );
+		chip.Error = error;
+	}
+
+	static bool SameLayout( CircuitChipCompiled a, CircuitChipCompiled b )
+	{
+		if ( a.PortSpec != b.PortSpec || a.DeltaCount != b.DeltaCount || a.SiteCount != b.SiteCount ||
+			a.Globals.Count != b.Globals.Count || a.Events.Count != b.Events.Count ) return false;
+		foreach ( var name in a.Events.Keys )
+		{
+			if ( !b.Events.ContainsKey( name ) ) return false;
+		}
+
+		for ( var i = 0; i < a.Globals.Count; i++ )
+		{
+			var x = a.Globals[i];
+			var y = b.Globals[i];
+			if ( x.Name != y.Name || x.Type != y.Type || x.Kind != y.Kind || x.Slot != y.Slot || x.DeltaSlot != y.DeltaSlot )
+				return false;
+		}
+
+		return true;
 	}
 
 	/// <summary>
@@ -532,7 +694,8 @@ public static class CircuitChipSystem
 		var machine = Machine( chip );
 		if ( machine is null || !machine.CurrentProgram() )
 		{
-			state.Resets.Remove( chip );
+			// A reload keeps the request: it is served once the chip has been compiled again.
+			if ( machine is null ) state.Resets.Remove( chip );
 			return false;
 		}
 
@@ -544,8 +707,11 @@ public static class CircuitChipSystem
 		return true;
 	}
 
-	static void Start( CircuitChipComponent chip, CircuitChipCompiled code, bool duped, CircuitChipQuota carry )
+	static void Start( CircuitChipComponent chip, CircuitChipCompiled code, bool duped, CircuitChipQuota carry,
+		Dictionary<string, object> kept = null )
 	{
+		if ( !duped ) state.Placed.Add( chip );
+
 		if ( !code.Ok )
 		{
 			state.Failed.Add( chip );
@@ -561,6 +727,14 @@ public static class CircuitChipSystem
 		var machine = new CircuitChipMachine( chip, code );
 		machine.Owner = CircuitSystem.OwnerOf( chip );
 		machine.Runtime.Quota.Carry( carry );
+		if ( kept is not null )
+		{
+			foreach ( var global in code.Globals )
+			{
+				if ( global.Kind == CircuitChipGlobalKind.Persist && kept.TryGetValue( global.Type + " " + global.Name, out var value ) )
+					machine.Runtime.Globals[global.Slot] = value;
+			}
+		}
 		state.Machines[chip] = machine;
 		CircuitSystem.SetRunning( chip, true );
 		Wake( chip );
@@ -570,11 +744,14 @@ public static class CircuitChipSystem
 
 	static void Forget( CircuitChipComponent chip )
 	{
+		// Remember a placement that never got to start, such as one over the limit.
+		if ( state.Fresh.Contains( chip ) ) state.Placed.Add( chip );
 		state.Machines.Remove( chip );
 		state.Failed.Remove( chip );
 		state.Fresh.Remove( chip );
 		state.Resets.Remove( chip );
 		state.Loads.Remove( chip );
+		state.Stale.Remove( chip );
 		CircuitSystem.SetRunning( chip, false );
 	}
 

@@ -141,14 +141,23 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 
 	bool Holding => clipboard.Data is not null;
 
+	// Overrides, not RegisterAction: the engine keeps no delegate of ours, so a script reload breaks nothing.
+	// Set where the actions would be registered, so nothing fires or shows before the tool has started.
+	bool actions;
+
 	protected override void OnStart()
 	{
 		base.OnStart();
-
-		RegisterAction( ToolInput.Primary, () => PrimaryHint(), OnPaste );
-		RegisterAction( ToolInput.Secondary, () => CopyHint(), OnCopy );
-		RegisterAction( ToolInput.Reload, () => Holding && BlueprintGameItems.Allows( "blueprint" ) ? "#blueprint.hint.clear" : null, OnClear );
+		actions = !IsProxy;
+		// Last: code after a load may still run in the old script generation.
+		BlueprintExtenderLoader.Load();
 	}
+
+	public override string PrimaryAction => actions ? PrimaryHint() : null;
+
+	public override string SecondaryAction => actions ? CopyHint() : null;
+
+	public override string ReloadAction => actions && Holding && BlueprintGameItems.Allows( "blueprint" ) ? "#blueprint.hint.clear" : null;
 
 	/// <summary>
 	/// Builds the blueprint browser, with the tool's settings rows under it.
@@ -219,6 +228,11 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 		IsValidState = Holding ? CanPlace( select ) : CanCopy( select );
 
 		base.OnControl();
+
+		if ( !actions ) return;
+		if ( Input.Pressed( "attack1" ) ) OnPaste();
+		if ( Input.Pressed( "attack2" ) ) OnCopy();
+		if ( Input.Pressed( "reload" ) ) OnClear();
 	}
 
 	bool CanCopy( SelectionPoint select )
@@ -307,9 +321,9 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 		var limit = float.IsNaN( policy.MaxAreaSize ) ? 4096f : Math.Clamp( policy.MaxAreaSize, 1f, 4096f );
 		if ( HostAreaLimit != limit ) HostAreaLimit = limit;
 
-		var progress = BlueprintHost.Hooks().Progress;
 		var owner = Network.Owner ?? Connection.Local;
-		var state = progress is null || owner is null ? null : progress( owner );
+		BlueprintResult state = null;
+		if ( owner is not null ) state = BlueprintHost.Hooks().Progress( owner );
 		var total = 0;
 		var done = 0;
 		var copyTotal = 0;
@@ -436,18 +450,17 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 		var caller = Rpc.Caller;
 		if ( !point.IsValid() )
 		{
-			BlueprintRefuse.Send( caller, "blueprint.refuse.no_target" );
+			BlueprintOnce.Refuse( caller, "blueprint.refuse.no_target" );
 			return;
 		}
 
 		if ( !area && !CanTarget( point ) )
 		{
-			BlueprintRefuse.Send( caller, "blueprint.refuse.not_yours" );
+			BlueprintOnce.Refuse( caller, "blueprint.refuse.not_yours" );
 			return;
 		}
 
-		var hook = BlueprintHost.Hooks().Copy;
-		var result = hook is null ? BlueprintResult.Refuse( "blueprint.refuse.unavailable" ) : hook( new BlueprintSelection
+		var result = BlueprintHost.Hooks().Copy( new BlueprintSelection
 		{
 			Caller = caller,
 			Player = Player,
@@ -462,7 +475,7 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 
 		if ( result.Refused )
 		{
-			BlueprintRefuse.Send( caller, result.Reason );
+			BlueprintOnce.Refuse( caller, result.Reason );
 			return;
 		}
 
@@ -501,8 +514,7 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 		uploadId = id;
 		uploadRefused = false;
 
-		var hook = BlueprintHost.Hooks().UploadBegin;
-		var result = hook is null ? BlueprintResult.Refuse( "blueprint.refuse.unavailable" ) : hook( Rpc.Caller, length, count );
+		var result = BlueprintHost.Hooks().UploadBegin( Rpc.Caller, length, count );
 		if ( result.Refused ) RefuseUpload( Rpc.Caller, result.Reason );
 	}
 
@@ -515,8 +527,7 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	{
 		if ( id != uploadId || uploadRefused ) return;
 
-		var hook = BlueprintHost.Hooks().UploadChunk;
-		var result = hook is null ? BlueprintResult.Refuse( "blueprint.refuse.unavailable" ) : hook( Rpc.Caller, index, chunk );
+		var result = BlueprintHost.Hooks().UploadChunk( Rpc.Caller, index, chunk );
 		if ( result.Refused )
 		{
 			RefuseUpload( Rpc.Caller, result.Reason );
@@ -535,7 +546,7 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	void RefuseUpload( Connection caller, string reason )
 	{
 		uploadRefused = true;
-		BlueprintRefuse.Send( caller, reason );
+		BlueprintOnce.Refuse( caller, reason );
 		UploadSettled( uploadId, false );
 	}
 
@@ -569,12 +580,11 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 		if ( !BlueprintGameItems.Allows( "blueprint" ) || !FireToolAction( ToolInput.Primary ) ) return;
 
 		var caller = Rpc.Caller;
-		var hook = BlueprintHost.Hooks().Paste;
 		inPaste = true;
 		BlueprintResult result;
 		try
 		{
-			result = hook is null ? BlueprintResult.Refuse( "blueprint.refuse.unavailable" ) : hook( new BlueprintPasteRequest
+			result = BlueprintHost.Hooks().Paste( new BlueprintPasteRequest
 			{
 				Caller = caller,
 				Player = Player,
@@ -594,7 +604,7 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 
 		if ( result.Refused )
 		{
-			BlueprintRefuse.Send( caller, result.Reason );
+			BlueprintOnce.Refuse( caller, result.Reason );
 			return;
 		}
 
@@ -637,6 +647,6 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	[Rpc.Host( NetFlags.OwnerOnly )]
 	void RequestClear()
 	{
-		BlueprintHost.Hooks().Clear?.Invoke( Rpc.Caller );
+		BlueprintHost.Hooks().Clear( Rpc.Caller );
 	}
 }

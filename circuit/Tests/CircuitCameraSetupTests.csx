@@ -83,7 +83,7 @@ public static class CircuitCameraSetupTests
 		var direction = new Angles( -24f, 115f, 0f ).ToRotation();
 		var projected = feed.PhysicalLens( direction );
 		check.Near( direction.Forward, projected.Rotation.Forward, 0.01f, "preview uses world direction" );
-		var pivot = feed.WorldTransform.PointToWorld( new Vector3( 2.4f, 0, 0 ) );
+		var pivot = feed.WorldTransform.PointToWorld( new Vector3( 2.4f, 0, 0.4f ) );
 		check.Near( pivot + direction.Forward * (1.03f * feed.WorldScale.x), projected.Position, 0.01f,
 			"rotated lens remains on its authored pivot radius" );
 		check.Near( initial.Rotation.Forward, feed.PhysicalLens().Rotation.Forward, 0.01f, "preview leaves saved pose alone" );

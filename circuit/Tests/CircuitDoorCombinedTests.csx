@@ -21,8 +21,8 @@ public static class CircuitDoorCombinedTests
 		var rig = new CircuitTestRig();
 		var check = new CircuitCheck();
 		var hooks = CircuitDoorApi.Host();
-		var allowed = hooks.Allowed;
-		var act = hooks.Act;
+		var stand = new CircuitDoorHostStand { Next = hooks.Host };
+		hooks.Host = stand;
 		try
 		{
 			var a = rig.Spawn( "input.constant" );
@@ -39,8 +39,8 @@ public static class CircuitDoorCombinedTests
 			door.Wires.Add( first );
 			door.Wires.Add( second );
 			int calls = 0;
-			hooks.Allowed = ( go, caller, action ) => go == root && caller == owner && action == "open";
-			hooks.Act = ( go, caller, action ) => { calls++; return true; };
+			stand.AllowedRule = ( go, caller, action ) => go == root && caller == owner && action == "open";
+			stand.ActRule = ( go, caller, action ) => { calls++; return true; };
 			Pulse( door );
 			check.True( calls == 0 && door.Output( "Denied" ).IsOn, "Even a low Any contributor needs ownership" );
 			Ownable.Set( a.GameObject, owner );
@@ -95,8 +95,9 @@ public static class CircuitDoorCombinedTests
 		}
 		finally
 		{
-			hooks.Allowed = allowed;
-			hooks.Act = act;
+			stand.AllowedRule = null;
+			stand.ActRule = null;
+			hooks.Host = stand.Next;
 			rig.Dispose();
 		}
 		return check.Result();

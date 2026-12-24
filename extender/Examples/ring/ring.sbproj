@@ -1,0 +1,14 @@
+{
+  "Title": "Extender Example | Ring",
+  "Type": "addon",
+  "Org": "local",
+  "Ident": "example_ring",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": "ring/*\nring/*/*\n*.csx",
+  "PublishUsedAssetsOnly": false,
+  "PackageReferences": [],
+  "Metadata": {
+    "ParentPackage": "local.sandbox_extender"
+  }
+}

@@ -5,11 +5,11 @@ public sealed class SafeguardPickups
 	bool ticking;
 	public bool Contains( GameObject root ) => pickups.Any( entry => entry.Root == root );
 
-	public bool Register( GameObject root, string kind, System.Func<GameObject, bool> absorb, System.Action<string> expire )
+	public bool Register( GameObject root, string kind, SafeguardPickupHooks hooks )
 	{
 		if ( ticking || string.IsNullOrWhiteSpace( kind ) ) return false;
 		if ( Contains( root ) ) return true;
-		pickups.Add( new SafeguardPickupEntry { Root = root, Kind = kind, Absorb = absorb, Expire = expire, Age = 0 } );
+		pickups.Add( new SafeguardPickupEntry { Root = root, Kind = kind, Hooks = hooks, Age = 0 } );
 		SetPickupTag( root, true );
 		return true;
 	}
@@ -52,7 +52,7 @@ public sealed class SafeguardPickups
 
 		if ( current.PickupLifetime > 0 )
 		{
-			foreach ( var entry in pickups.Where( x => x.Age > current.PickupLifetime ).ToList() )
+			foreach ( var entry in pickups.Where( x => x.Age > current.PickupLifetime && Due( x ) ).ToList() )
 				Expire( entry, $"older than {current.PickupLifetime} s" );
 		}
 
@@ -72,7 +72,7 @@ public sealed class SafeguardPickups
 					var into = area.Take( i ).FirstOrDefault( x => Alive( x ) && x.Kind == newest.Kind );
 					if ( into is not null && Absorb( into, newest ) ) extra--;
 				}
-				foreach ( var oldest in area.Where( x => Alive( x ) ).Take( Math.Max( 0, extra ) ).ToList() )
+				foreach ( var oldest in area.Where( x => Alive( x ) && Due( x ) ).Take( Math.Max( 0, extra ) ).ToList() )
 					Expire( oldest, $"more than {current.PickupsPerArea} pickups within {current.PickupAreaRadius} units" );
 			}
 		}
@@ -80,7 +80,7 @@ public sealed class SafeguardPickups
 		if ( current.MaxPickupsTotal > 0 )
 		{
 			var alive = pickups.Where( x => Alive( x ) ).ToList();
-			foreach ( var entry in alive.Take( Math.Max( 0, alive.Count - current.MaxPickupsTotal ) ).ToList() )
+			foreach ( var entry in alive.Where( x => Due( x ) ).Take( Math.Max( 0, alive.Count - current.MaxPickupsTotal ) ).ToList() )
 				Expire( entry, $"more than {current.MaxPickupsTotal} pickups on the server" );
 		}
 
@@ -107,21 +107,30 @@ public sealed class SafeguardPickups
 	private static bool Absorb( SafeguardPickupEntry into, SafeguardPickupEntry other )
 	{
 		bool merged;
-		try { merged = into.Absorb != null && into.Absorb( other.Root ); }
+		try { merged = into.Hooks is not null && into.Hooks.Absorb( other.Root ); }
 		catch ( Exception e ) { Log.Warning( $"[safeguard.physics] pickup merge failed: {e.Message}" ); merged = false; }
 		if ( !merged || !Alive( into ) || !Alive( other ) ) return false;
 		other.Root.Destroy();
 		return true;
 	}
 
+	/// <summary>A pickup is removed only after its record ran. A failed record keeps it and is tried again.</summary>
 	private static void Expire( SafeguardPickupEntry entry, string reason )
 	{
+		if ( !Alive( entry ) || !Due( entry ) ) return;
+		try { entry.Hooks?.Expire( reason ); }
+		catch ( Exception e )
+		{
+			entry.RetryAt = RealTime.Now + 30;
+			Log.Warning( $"[safeguard.physics] kept pickup {entry.Root.Name} ({entry.Kind}), its expiry record failed: {e.Message}" );
+			return;
+		}
 		if ( !Alive( entry ) ) return;
-		try { entry.Expire?.Invoke( reason ); }
-		catch ( Exception e ) { Log.Warning( $"[safeguard.physics] pickup expiry hook failed: {e.Message}" ); }
 		Log.Info( $"[safeguard.physics] removed pickup {entry.Root.Name} ({entry.Kind}): {reason}" );
 		entry.Root.Destroy();
 	}
+
+	private static bool Due( SafeguardPickupEntry entry ) => RealTime.Now >= entry.RetryAt;
 
 	private static bool Alive( SafeguardPickupEntry entry ) => entry.Root.IsValid() && !entry.Root.IsDestroyed;
 

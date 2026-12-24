@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<TargetFramework>net11.0</TargetFramework>
+		<OutputType>Exe</OutputType>
+		<ImplicitUsings>enable</ImplicitUsings>
+	</PropertyGroup>
+	<ItemGroup>
+		<!-- Engine assemblies load from the engine folder at run time, see Program.cs. -->
+		<Reference Include="$(Managed)/Sandbox.Compiling.dll;$(Managed)/Sandbox.System.dll;$(Managed)/Microsoft.CodeAnalysis.dll" Private="false" />
+	</ItemGroup>
+</Project>

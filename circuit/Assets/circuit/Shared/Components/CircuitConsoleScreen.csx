@@ -67,7 +67,15 @@ public sealed class CircuitConsoleScreen : CircuitScreen
 		wasClear = clear;
 
 		while ( lines.Count > Lines ) lines.RemoveAt( 0 );
-		Show( string.Join( "\n", lines ) );
+		Show( Newest( string.Join( "\n", lines ) ) );
+	}
+
+	// A screen shows MaxShown characters. Drop whole lines from the top so the newest stay.
+	static string Newest( string text )
+	{
+		if ( text.Length <= MaxShown ) return text;
+		var start = text.IndexOf( '\n', text.Length - MaxShown - 1 );
+		return text.Substring( start + 1 );
 	}
 
 	void Add( string text )

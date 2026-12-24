@@ -5,7 +5,7 @@ public static class CircuitDoorEditTests
 	{
 		var player = Player.FindLocalPlayer();
 		var edit = CircuitDoorInstall.Hooks().EditFade;
-		if ( !player.IsValid() || edit is null ) return "Door edit needs a local host and hook";
+		if ( !player.IsValid() || CircuitDoorInstall.Hooks().Host is null ) return "Door edit needs a local host and hook";
 		var check = new CircuitCheck();
 		var rig = new CircuitTestRig();
 		var policy = CircuitPolicy.Current();

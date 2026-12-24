@@ -11,7 +11,7 @@ public static class CircuitDoorOccupiedUndoTests
 		var owner = Connection.Local;
 		if ( !Networking.IsHost || owner is null || owner.Id == Guid.Empty )
 			return "occupied door undo needs a local host";
-		if ( CircuitHost.Hooks().Query is null )
+		if ( CircuitHost.Hooks().Host is null )
 			return "occupied door undo needs the host query budget";
 
 		var tokens = CircuitSystem.State().UndoTokens;

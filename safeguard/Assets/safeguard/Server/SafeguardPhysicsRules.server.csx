@@ -56,6 +56,9 @@ public sealed class SafeguardPhysicsRules
 	public int LagFrames { get; set; } = 5;
 	/// <summary>What the lag guard does.</summary>
 	public SafeguardLagAction LagAction { get; set; } = SafeguardLagAction.Freeze;
+	/// <summary>Count each tracked prop's own collisions for the spam guard. Off by default. A host that feeds
+	/// RecordCollision is checked either way.</summary>
+	public bool CollisionSpam { get; set; }
 	/// <summary>Collisions per second that mark one prop as spam; it is frozen. 0 turns the check off.</summary>
 	public int CollisionSpamPerSecond { get; set; } = 80;
 

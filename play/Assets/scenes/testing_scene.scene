@@ -11,7 +11,7 @@
       "Scale": "327.68,327.68,1",
       "Tags": "world",
       "Enabled": true,
-      "NetworkMode": 0,
+      "NetworkMode": 2,
       "NetworkTransmit": false,
       "Components": [
         {
@@ -46,7 +46,7 @@
       "Scale": "1,1,1",
       "Tags": "",
       "Enabled": true,
-      "NetworkMode": 0,
+      "NetworkMode": 2,
       "NetworkTransmit": false,
       "Components": [
         {
@@ -68,7 +68,7 @@
       "Scale": "1,1,1",
       "Tags": "light_directional,light",
       "Enabled": true,
-      "NetworkMode": 0,
+      "NetworkMode": 2,
       "NetworkTransmit": false,
       "Components": [
         {
@@ -93,7 +93,7 @@
       "Scale": "1,1,1",
       "Tags": "skybox",
       "Enabled": true,
-      "NetworkMode": 0,
+      "NetworkMode": 2,
       "NetworkTransmit": false,
       "Components": [
         {

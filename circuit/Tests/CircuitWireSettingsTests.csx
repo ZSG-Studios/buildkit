@@ -74,6 +74,8 @@ public static class CircuitWireSettingsTests
 			CheckMagnet( check, rig, caller );
 			CheckLegacyScreen( check, rig, caller );
 			CheckSchema( check, rig );
+			// The bound host hook itself: after a script rebuild a lambda's closure throws here.
+			check.Equal( "circuit.wire.stale", CircuitWireTool.SettingsHost().Apply( null ), "the live settings hook survives a rebuild" );
 		}
 		finally { rig.Dispose(); }
 		return check.Result();

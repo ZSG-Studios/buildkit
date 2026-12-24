@@ -3,7 +3,8 @@
 Runs the Buildkit play-mode tests in Buildkit Play.
 
 .DESCRIPTION
-Each addon keeps its tests in <addon>/Tests/<Prefix>*Tests.csx (never published). A test file
+Each addon keeps its tests in <addon>/Tests/<Prefix>*Tests.csx (never published). One that names server
+types ends in Tests.server.csx, so joining clients are not sent it. A test file
 declares `public static class <Name>Tests` with `public static string Run()`, which returns ""
 when all its checks pass, or the failures. Use <Prefix>Check (generated from
 shared/tests/Check.csx.tmpl) to collect checks.
@@ -19,7 +20,7 @@ param(
 	# Addon folders to test, comma separated. Default: all.
 	[string] $Only,
 
-	# Run only test classes whose name contains this.
+	# Run only test classes whose name contains this, or any of these comma separated parts.
 	[string] $Filter = '',
 
 	# Also run the integration scale benchmarks (BuildkitScale*). They build thousands of objects
@@ -27,13 +28,17 @@ param(
 	[switch] $Scale,
 
 	# Run the strict crowd alone, once, with 64 simulated owners.
-	[switch] $Crowd64
+	[switch] $Crowd64,
+
+	# Used by the script itself for the second run, after scripts changed during the first.
+	[switch] $Again
 )
 
 $ErrorActionPreference = 'Stop'
 . ( Join-Path $PSScriptRoot 'Harness.ps1' )
+& ( Join-Path $PSScriptRoot 'Check-Lock.ps1' )
 
-$all = @( 'circuit', 'blueprint', 'stack', 'align', 'access', 'safeguard', 'integration' )
+$all = @( 'circuit', 'blueprint', 'stack', 'align', 'access', 'safeguard', 'sign', 'surface', 'integration' )
 $selected = @( $all | Where-Object { -not $Only -or ( $Only -split ',' ) -contains $_ } )
 if ( $Crowd64 ) {
 	if ( $Only -or $Filter -or $Scale ) { throw "Use -Crowd64 alone for strict acceptance." }
@@ -43,25 +48,38 @@ if ( $Crowd64 ) {
 $failed = 0
 $passed = 0
 $startedPlay = $false
+$edited = @()
 
-Enter-Harness "test:$( $selected -join ',' )"
+Wait-HarnessRoom
+
+Enter-Harness "test:$( $selected -join ',' )" -AnyEditor
 try {
+	Wait-HarnessRoom
 	Confirm-HarnessEditor
+	Stop-HarnessLeftoverPlay
 	$status = Invoke-HarnessTool 'editor_status' | ConvertFrom-Json
 	if ( $status.IsPlaying ) { throw 'End manual play before running automated tests in the shared editor.' }
 	if ( $status.SceneHasUnsavedChanges ) { throw 'Save the current scene before testing.' }
 	if ( $status.IsCompiling -or -not $status.LastCompileSucceeded ) { throw 'Wait for the editor to finish compiling successfully.' }
 	if ( -not $status.IsPlaying ) {
+		# Broken scripts in a selected addon fail the run; others are only reported, so one chat's
+		# unfinished file does not stop another's tests.
+		foreach ( $problem in Update-HarnessScripts ) {
+			$mine = $selected | Where-Object { $problem -match "(^|[ /])$_/" }
+			if ( $mine ) { Write-Host "FAIL compile: $problem"; $failed++ } else { Write-Host "BROKEN elsewhere: $problem" }
+		}
+		Open-HarnessTestScene
 		Invoke-HarnessTool 'play_start' | Out-Null
 		$startedPlay = $true
 		$cursor = Get-HarnessConsoleCursor
-		# Give the scene time to spawn the local player and Sandbox's systems.
-		Start-Sleep -Seconds 15
+		Wait-HarnessPlay
 	}
 
 	$report = Invoke-HarnessScript ( Join-Path $PSScriptRoot 'RunTests.cs' ) @{ ROOT = $BuildkitRoot; ADDONS = ( $selected -join ',' ); FILTER = $Filter; SCALE = $( if ( $Crowd64 ) { "64" } elseif ( $Scale ) { '1' } else { '0' } ) }
-	if ( $report.error ) { throw $report.error }
+	$edited = @( Get-HarnessChangedScripts )
+	if ( $report.error -and -not $edited.Count ) { throw $report.error }
 
+	if ( -not $edited.Count ) {
 	foreach ( $addon in $selected ) {
 		$results = $report.$addon
 		if ( -not $results -or @( $results.PSObject.Properties ).Count -eq 0 ) {
@@ -86,11 +104,22 @@ try {
 		if ( $expected | Where-Object { ( $problem -replace ' \(x\d+\)$', '' ) -match $_ } ) { Write-Host "EXPECTED console: $problem"; continue }
 		Write-Host "FAIL console: $problem"; $failed++
 	}
+	}
 }
 finally {
-	try { if ( $startedPlay ) { Invoke-HarnessTool 'play_stop' | Out-Null } }
+	# Play may already have ended. Stopping it again would replace the run's own error with "Not playing".
+	try { if ( $startedPlay -and ( Invoke-HarnessTool 'editor_status' | ConvertFrom-Json ).IsPlaying ) { Invoke-HarnessTool 'play_stop' | Out-Null } }
 	finally { Exit-Harness }
+}
+
+if ( $edited.Count ) {
+	Write-Host "NO RESULT: scripts changed during the run: $( $edited -join ', ' )"
+	if ( $Again ) { Write-Host 'FAIL: they changed again in the second run. Run it once nobody is saving scripts.'; exit 1 }
+	Write-Host 'Starting over once with the new code.'
+	& $PSCommandPath @PSBoundParameters -Again
+	exit $LASTEXITCODE
 }
 
 Write-Host "$passed passed, $failed failed"
 if ( $failed -gt 0 ) { exit 1 }
+exit 0

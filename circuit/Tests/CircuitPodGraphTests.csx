@@ -57,11 +57,30 @@ public static class CircuitPodGraphTests
 			stock.Pressed.Connections.Clear();
 			check.True( Read( pod.Scene ).Sole( first ), "unstamped competitor gone" );
 
+			// A weld, rope or other stock constraint anywhere in the scene is not a producer.
+			var joined = new GameObject( outside, true, "constraint" );
+			joined.AddComponent<FixedJoint>();
+			joined.AddComponent<BallJoint>();
+			joined.AddComponent<HingeJoint>();
+			joined.AddComponent<SliderJoint>();
+			joined.AddComponent<SpringJoint>();
+			joined.AddComponent<PhysicsFilter>();
+			joined.AddComponent<PhysicalProperties>();
+			joined.AddComponent<VerletRope>();
+			joined.AddComponent<ParticleConeEmitter>( false ); // enabled, it warns that it has no effect
+			joined.AddComponent<TemporaryEffect>().Enabled = false;
+			// A map, and a part marked NotSaved, which saving gives no name for.
+			joined.AddComponent<MapInstance>( false );
+			joined.AddComponent<MapCollider>( false ).Flags |= ComponentFlags.NotSaved;
+			var welded = Read( pod.Scene );
+			check.True( welded.Refusal is null && welded.Sole( first ), "stock constraints are passive: " + welded.Refusal );
+
 			// A matching object name must never exempt an unknown producer from the graph.
 			outside.Enabled = false;
 			outside.Name = "Safeguard";
 			var other = outside.AddComponent<CircuitPodUnknownSource>();
 			other.Extra.Connections.Add( extra );
+			other.Flags |= ComponentFlags.NotSaved;
 			var unknown = Read( pod.Scene );
 			check.True( unknown.Refusal == "Safeguard/CircuitPodUnknownSource", "unknown producer on a Safeguard-named root vetoes by type: " + unknown.Refusal );
 			check.True( !unknown.Sole( first ) && !unknown.Sole( sibling ), "incomplete graph vetoes every release" );

@@ -14,10 +14,11 @@ using Sandbox.UI;
 [HiddenToolMode]
 public sealed class CircuitSpawnTool : ToolMode, ICustomSettingsSheet
 {
+	protected override IEnumerable<ToolHint> ExtraHints => CircuitHelpKey.Hints();
+
 	readonly CircuitActionCaptions actionCaptions = new();
 
 	readonly CircuitPlacer place = new CircuitPlacer( false );
-	CircuitPlaceHooks hooks;
 
 	/// <summary>
 	/// The shared placing behaviour, for tests and the settings sheet.
@@ -27,7 +28,8 @@ public sealed class CircuitSpawnTool : ToolMode, ICustomSettingsSheet
 	/// <summary>
 	/// The catalogue id of what primary fire places.
 	/// </summary>
-	[Property, Hide, Title( "#circuit.setting.component" )]
+	// Not hidden: the spawn menu builds this sheet only for a mode with a visible property.
+	[Property, Title( "#circuit.setting.component" )]
 	public string Entry { get => place.Entry; set => place.Entry = value; }
 
 	/// <summary>Uniform size multiplier for the TV, edited in the component catalogue.</summary>
@@ -236,7 +238,7 @@ public sealed class CircuitSpawnTool : ToolMode, ICustomSettingsSheet
 		}
 	}
 
-	void ReloadAction()
+	void OnReload()
 	{
 		if ( !place.Editing ) { ResetSettings(); return; }
 		place.Editing = false;
@@ -264,13 +266,27 @@ public sealed class CircuitSpawnTool : ToolMode, ICustomSettingsSheet
 	void ForwardUndo( GameObject go, string title ) => AddUndoObject( go, title );
 	void ForwardPost( ToolInput input ) => FirePostToolAction( input );
 
+	// Overrides, not RegisterAction: the engine keeps no delegate of ours, so a script reload breaks nothing.
+	// Set where the actions would be registered, so nothing fires or shows before the tool has started.
+	bool actions;
+
+	public override string PrimaryAction => actions ? ReadPrimaryHint() : null;
+	public override string SecondaryAction => actions ? ReadSecondaryHint() : null;
+	public override string ReloadAction => actions ? ReadReloadHint() : null;
+
+	void RunActions()
+	{
+		if ( !actions ) return;
+		if ( Input.Pressed( "attack1" ) ) OnPlace();
+		if ( Input.Pressed( "attack2" ) ) OnCopy();
+		if ( Input.Pressed( "reload" ) ) OnReload();
+	}
+
 	protected override void OnStart()
 	{
 		base.OnStart();
 
-		RegisterAction( ToolInput.Primary, ReadPrimaryHint, OnPlace );
-		RegisterAction( ToolInput.Secondary, ReadSecondaryHint, OnCopy );
-		RegisterAction( ToolInput.Reload, ReadReloadHint, ReloadAction );
+		actions = !IsProxy;
 	}
 
 	/// <summary>
@@ -291,6 +307,7 @@ public sealed class CircuitSpawnTool : ToolMode, ICustomSettingsSheet
 
 		// Dispatch uses the last yellow highlight. Only publish the next one after the click.
 		base.OnControl();
+		RunActions();
 		if ( requestCamera != Guid.Empty ) return;
 		highlighted = Guid.Empty;
 
@@ -339,7 +356,7 @@ public sealed class CircuitSpawnTool : ToolMode, ICustomSettingsSheet
 	static bool BuildEnd( Connection caller, GameObject end )
 	{
 		var check = CircuitHost.Hooks().CanBuild;
-		return end.IsValid() && check is not null && check( caller, end ) && (end == end.Root || check( caller, end.Root ));
+		return end.IsValid() && CircuitHost.Hooks().Host is not null && check( caller, end ) && (end == end.Root || check( caller, end.Root ));
 	}
 
 	[Rpc.Host( NetFlags.OwnerOnly )]
@@ -431,9 +448,9 @@ public sealed class CircuitSpawnTool : ToolMode, ICustomSettingsSheet
 	/// </summary>
 	CircuitPlaceHooks Wiring()
 	{
-		if ( hooks is not null ) return hooks;
+		// Made for each call: a script reload would leave cached callbacks dead.
 
-		hooks = new CircuitPlaceHooks();
+		var hooks = new CircuitPlaceHooks();
 		hooks.FireToolAction = ForwardFireToolAction;
 		hooks.CanTarget = ForwardCanTarget;
 		hooks.Apply = ForwardApply;

@@ -21,6 +21,19 @@ public sealed class CircuitVectorThruster : CircuitComponent
 	}
 
 	/// <summary>
+	/// Force used while the Force input is unwired: an acceleration out of the thruster's face,
+	/// negative into it. 0 by default.
+	/// </summary>
+	[Property, ClientEditable, Title( "#circuit.setting.thrust" ), Range( -10000, 10000 )]
+	public float Thrust { get; set; }
+
+	/// <summary>
+	/// Push at the thruster's own position instead of the prop's centre, so it can turn a build.
+	/// </summary>
+	[Property, ClientEditable, Title( "#circuit.setting.at_mount" )]
+	public bool AtMount { get; set; }
+
+	/// <summary>
 	/// Scales Force, as a stock Sandbox signal input. Until it's wired or set it counts as 1.
 	/// </summary>
 	[SignalInput]
@@ -46,6 +59,10 @@ public sealed class CircuitVectorThruster : CircuitComponent
 
 	public override bool Thinks => true;
 
+	/// <summary>Says why it is not pushing.</summary>
+	public override string Describe() =>
+		(Wanted().IsNearZeroLength && WireInto( "Force" ) is null ? "Set Thrust or wire Force | " : "") + (CircuitPhysics.Body( this ) is { } body && body.IsValid() && !body.MotionEnabled ? "Frozen: weld it to a loose prop | " : "") + base.Describe();
+
 	protected override void DefinePorts( CircuitPorts ports )
 	{
 		ports.Input( "Force", CircuitType.Vector );
@@ -57,7 +74,11 @@ public sealed class CircuitVectorThruster : CircuitComponent
 	/// </summary>
 	public Vector3 Wanted()
 	{
-		var force = Vector( "Force" ) * (float)Scale;
+		var input = Vector( "Force" );
+		if ( input.IsNearZeroLength && WireInto( "Force" ) is null )
+			return WorldRotation.Forward * (float.IsFinite( Thrust ) ? Thrust * (float)Scale : 0f);
+
+		var force = input * (float)Scale;
 		return Relative ? WorldRotation * force : force;
 	}
 
@@ -71,6 +92,17 @@ public sealed class CircuitVectorThruster : CircuitComponent
 		if ( !Networking.IsHost ) return;
 		var body = CircuitPhysics.Body( this );
 		LastForce = body.IsValid() && CircuitMechanism.Allowed( this, body.GameObject )
-			? CircuitPhysics.Push( body, Wanted() ) : Vector3.Zero;
+			? Apply( body ) : Vector3.Zero;
+	}
+
+	Vector3 Apply( Rigidbody body )
+	{
+		if ( !AtMount ) return CircuitPhysics.Push( body, Wanted() );
+
+		var force = CircuitPhysics.Cap( Wanted() ) * body.Mass;
+		if ( force.IsNearZeroLength ) return Vector3.Zero;
+
+		body.ApplyForceAt( WorldPosition, force );
+		return force;
 	}
 }

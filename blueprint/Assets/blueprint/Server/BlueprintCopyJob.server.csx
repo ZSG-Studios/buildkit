@@ -36,6 +36,7 @@ public sealed class BlueprintCopyJob
 	List<string> texts;
 	string text;
 	BlueprintData data;
+	BlueprintClip prepared;
 	int next;
 
 	/// <summary>
@@ -43,7 +44,7 @@ public sealed class BlueprintCopyJob
 	/// </summary>
 	public string Phase => IsDone ? "done" : merge is null || next < objects.Count ? "roots"
 		: groups is null || !groups.IsComplete ? "groups" : text is null ? "text"
-		: data is null ? "validate" : "publish";
+		: data is null ? "validate" : prepared is null ? "prepare" : "publish";
 
 	/// <summary>
 	/// The id of the connection the copy belongs to.
@@ -179,6 +180,18 @@ public sealed class BlueprintCopyJob
 			return false;
 		}
 
+		// Sandbox lazily parses the entire JSON for BuilderPolicy. Building the clip and filling that cache is
+		// a step of its own, so the step that publishes holds only the checks and the swap. All spawn
+		// listeners still run on every paste.
+		if ( prepared is null )
+		{
+			var made = new BlueprintClip( data, shape );
+			var blocks = made.Spawner.BuilderBlocks;
+			if ( IsDone ) return true;
+			prepared = made;
+			return false;
+		}
+
 		// No yield from the last checks through package setup, clipboard swap and download.
 		if ( !Attached() ) return true;
 		var refused = policy.Allow?.Invoke( owner );
@@ -191,14 +204,9 @@ public sealed class BlueprintCopyJob
 			if ( !Allowed( go ) ) return Finish( "blueprint.refuse.not_yours" );
 		if ( !Attached() ) return true;
 
-		// Sandbox lazily parses the entire JSON for BuilderPolicy. Populate that cache
-		// in the metered copy lane. All spawn listeners still run on every paste.
-		var clip = new BlueprintClip( data, shape );
-		var blocks = clip.Spawner.BuilderBlocks;
-		if ( !Attached() ) return true;
 		if ( revision != BlueprintGameItems.Revision() && !BlueprintCircuitFormat.Allowed( data.Objects ) )
 			return Finish( "blueprint.refuse.not_allowed" );
-		session.Clip = clip;
+		session.Clip = prepared;
 
 		if ( send is not null )
 		{
@@ -233,7 +241,7 @@ public sealed class BlueprintCopyJob
 	{
 		Stop();
 		Refusal = refusal;
-		if ( refusal is not null ) BlueprintRefuse.Send( owner, refusal );
+		if ( refusal is not null ) BlueprintOnce.Refuse( owner, refusal );
 		return true;
 	}
 
@@ -256,6 +264,7 @@ public sealed class BlueprintCopyJob
 		texts = null;
 		text = null;
 		data = null;
+		prepared = null;
 		if ( session is not null && session.CopyJob == this ) session.CopyJob = null;
 	}
 }

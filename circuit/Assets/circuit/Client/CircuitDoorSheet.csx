@@ -101,22 +101,20 @@ public sealed class CircuitDoorSheet : Panel
 		normal = modes.AddChild<Label>( "door-button" );
 		CircuitSheetPhrase.Set( normal, "#circuit.door.hardware" );
 		normal.Tooltip = CircuitSheetPhrase.Resolve( "#circuit.door.snap_hint" );
-		normal.AddEventListener( "onclick", () => tool.Fading = false );
 		fading = modes.AddChild<Label>( "door-button" );
 		CircuitSheetPhrase.Set( fading, "#circuit.component.fading_door" );
 		fading.Tooltip = CircuitSheetPhrase.Resolve( "#circuit.door.tip_fading" );
-		fading.AddEventListener( "onclick", () => tool.Fading = true );
 		fade = AddChild<Panel>( "door-fade" );
 		fade.Style.FlexDirection = FlexDirection.Column;
 		edit = fade.AddChild<Label>( "door-button" );
 		CircuitSheetPhrase.Set( edit, "#circuit.hint.edit" );
 		edit.Tooltip = CircuitSheetPhrase.Resolve( "#circuit.door.tip_edit_fading" );
-		edit.AddEventListener( "onclick", () => tool.EditingFade = !tool.EditingFade );
 		fade.AddChild( new CircuitCatalogSheet( tool.Fade, true ) );
-		identity = CircuitPlacementIdentity.Add( this, () => tool.PlacementLabel, value => tool.PlacementLabel = value );
+		identity = CircuitPlacementIdentity.Add( this, new CircuitDoorName { Tool = tool } );
 		hardware = AddChild<Panel>( "door-hardware" );
 		hardware.Style.FlexDirection = FlexDirection.Column;
 		CircuitSheetPhrase.Set( hardware.AddChild<Label>( "door-hint" ), "#circuit.door.snap_hint" );
+		Choice( "handle" );
 		Choice( "key" );
 		Choice( "keypad" );
 		Choice( "smart" );
@@ -166,12 +164,27 @@ public sealed class CircuitDoorSheet : Panel
 		CircuitSheetPhrase.Set( row.AddChild<Label>( "door-title" ), CircuitDoorMount.Title( id ) );
 		row.Tooltip = id switch
 		{
+			"handle" => CircuitSheetPhrase.Resolve( "#circuit.door.tip_handle" ),
 			"key" => CircuitSheetPhrase.Resolve( "#circuit.door.tip_key" ),
 			"keypad" => CircuitSheetPhrase.Resolve( "#circuit.door.tip_keypad" ),
 			_ => CircuitSheetPhrase.Resolve( "#circuit.door.tip_smart" )
 		};
 		row.AddChild<IconPanel>( "door-check" ).Text = "check";
-		row.AddEventListener( "onclick", () => tool.Hardware = id );
+		row.UserData = id;
+	}
+
+	// Overridden, not subscribed: a script reload drops or kills a stored listener.
+	protected override void OnClick( MousePanelEvent e )
+	{
+		for ( var p = e.Target; p != null && p != this; p = p.Parent )
+		{
+			if ( p == normal ) tool.Fading = false;
+			else if ( p == fading ) tool.Fading = true;
+			else if ( p == edit ) tool.EditingFade = !tool.EditingFade;
+			else if ( p.Parent == hardware && p.UserData is string id && rows.ContainsKey( id ) ) tool.Hardware = id;
+			else continue;
+			return;
+		}
 	}
 
 	public override void Tick()
@@ -206,8 +219,7 @@ public sealed class CircuitDoorSheet : Panel
 		if ( shown == tool.Hardware ) return;
 		shown = tool.Hardware;
 		models.DeleteChildren( true );
-		CircuitDistrictPicker.Add( models, () => tool.District, value => tool.District = value,
-			style => CircuitDoorMount.ModelFor( tool.Hardware, style )?.Name );
+		CircuitDistrictPicker.Add( models, new CircuitDoorDistrict { Tool = tool } );
 		foreach ( var pair in rows ) pair.Value.SetClass( "selected", pair.Key == shown );
 	}
 }

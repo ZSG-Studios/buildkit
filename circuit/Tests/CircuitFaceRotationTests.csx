@@ -52,7 +52,9 @@ public static class CircuitFaceRotationTests
 		var root = rig.Keep( result.Object );
 		if ( !root.IsValid() ) return null;
 		root.Enabled = true;
-		return root.GetComponent<CircuitScreen>();
+		var screen = root.GetComponent<CircuitScreen>();
+		check.True( screen.IsValid(), id + " has a screen" );
+		return screen;
 	}
 
 	static TextRenderer CheckFace( CircuitCheck check, CircuitLookPanels pool, CircuitScreen screen, string expected )
@@ -66,7 +68,7 @@ public static class CircuitFaceRotationTests
 
 		var rotation = go.WorldRotation;
 		var bounds = body.Model.Bounds;
-		var front = bounds.Center + Vector3.Forward * (bounds.Size.x * 0.5f);
+		var front = bounds.Center + Vector3.Forward * (bounds.Size.x * 0.5f) + Vector3.Up * 0.55f;
 		var centre = go.WorldTransform.PointToWorld( front ) + rotation.Forward * 0.035f;
 		check.Equal( expected, pool.TextFor( go ), label + " publishes its complete text" );
 		foreach ( var holder in pool.GameObject.Children )
@@ -79,7 +81,7 @@ public static class CircuitFaceRotationTests
 			check.Near( rotation.Up, holder.WorldRotation.Up, 0.001f, label + " text follows housing roll" );
 			var extent = renderer.TextScope.Measure();
 			check.True( extent.x * holder.WorldScale.y <= (bounds.Size.y - 1.4f) * go.WorldScale.y + 0.01f &&
-				extent.y * holder.WorldScale.z <= (bounds.Size.z - 1.4f) * go.WorldScale.z + 0.01f,
+				extent.y * holder.WorldScale.z <= (bounds.Size.z - 2.5f) * go.WorldScale.z + 0.01f,
 				label + " complete content stays inside the glass" );
 			return renderer;
 		}

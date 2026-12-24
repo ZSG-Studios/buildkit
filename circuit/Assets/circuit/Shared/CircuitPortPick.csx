@@ -220,6 +220,48 @@ public static class CircuitPortPick
 	}
 }
 
+/// <summary>
+/// The free part of the view as slopes from the eye: how far right and up per unit forward.
+/// </summary>
+public sealed class CircuitCardArea
+{
+	public readonly float Left;
+	public readonly float Right;
+	public readonly float Bottom;
+	public readonly float Top;
+
+	/// <summary>Ports are picked with the crosshair, by turning the view, instead of with a cursor.</summary>
+	public readonly bool Crosshair;
+
+	public CircuitCardArea( float left, float right, float bottom, float top, bool crosshair = false )
+	{
+		Left = left;
+		Right = right;
+		Bottom = bottom;
+		Top = top;
+		Crosshair = crosshair;
+	}
+
+	public float Width => Right - Left;
+	public float Height => Top - Bottom;
+
+	/// <summary>The area a rectangle of screen pixels covers, or null when there is no room left.</summary>
+	public static CircuitCardArea Of( CameraComponent view, Rect pixels, bool crosshair )
+	{
+		if ( pixels.Width < 32f || pixels.Height < 32f ) return null;
+		var low = Slope( view, new Vector2( pixels.Left, pixels.Bottom ) );
+		var high = Slope( view, new Vector2( pixels.Right, pixels.Top ) );
+		return new CircuitCardArea( low.x, high.x, low.y, high.y, crosshair );
+	}
+
+	static Vector2 Slope( CameraComponent view, Vector2 pixel )
+	{
+		var way = view.ScreenPixelToRay( pixel ).Forward;
+		var camera = view.WorldRotation;
+		return new Vector2( Vector3.Dot( way, camera.Right ), Vector3.Dot( way, camera.Up ) ) / Vector3.Dot( way, camera.Forward );
+	}
+}
+
 /// <summary>World geometry shared by the visible cards and the ray test.</summary>
 public sealed class CircuitPortCardLayout
 {
@@ -235,13 +277,18 @@ public sealed class CircuitPortCardLayout
 	public bool Motion;
 
 	public int ColumnOf( CircuitPortMarker card ) =>
-		(card.Port.IsInput ? 0 : InputColumns) + card.Column / (Motion ? 4 : RowsPerColumn);
+		(card.Port.IsInput ? 0 : InputColumns) + card.Column / (Motion ? 4 : wrap);
 
+	int wrap = RowsPerColumn;
+	// The cards' centre measured from the body: how far up and how far right.
 	float approach;
+	float side;
+	// How far the block was moved to fit the free area.
+	Vector3 slide;
 
 	// Measure the rendered silhouette in camera space, including rotation and nonuniform scale.
 	// Keep the card plane parallel to the screen so both edges project the same distance.
-	public void PlaceProjected( IReadOnlyList<CircuitPortMarker> markers, BBox bounds, Transform model, Vector3 eye, Rotation camera )
+	public void PlaceProjected( IReadOnlyList<CircuitPortMarker> markers, BBox bounds, Transform model, Vector3 eye, Rotation camera, CircuitCardArea area = null )
 	{
 		var delta = model.PointToWorld( bounds.Center ) - eye;
 		var depth = Vector3.Dot( delta, camera.Forward );
@@ -258,6 +305,13 @@ public sealed class CircuitPortCardLayout
 			if ( z < 0.1f )
 			{
 				// A box crossing the near plane has no finite projected width.
+				if ( area is not null && depth > 0.1f )
+				{
+					left = right = Vector3.Dot( delta, camera.Right ) / depth;
+					top = Vector3.Dot( delta, camera.Up ) / depth;
+					nearest = 0f;
+					break;
+				}
 				Place( markers, eye + delta, bounds.Size.z * 0.5f, eye, camera.Up );
 				return;
 			}
@@ -271,7 +325,7 @@ public sealed class CircuitPortCardLayout
 		var plane = Math.Max( depth * 0.8f, nearest - 4f );
 		var y = Vector3.Dot( delta, camera.Up ) / depth;
 		var anchor = eye + (camera.Forward + camera.Right * ((left + right) * 0.5f) + camera.Up * y) * plane;
-		Arrange( markers, anchor, plane, Math.Min( top - y + 2f / depth, 0.22f ) * plane );
+		Arrange( markers, anchor, plane, Math.Min( top - y + 2f / depth, 0.22f ) * plane, area, eye );
 	}
 
 	public void Place( IReadOnlyList<CircuitPortMarker> markers, Vector3 centre, float height, Vector3 eye, Vector3 up )
@@ -287,7 +341,43 @@ public sealed class CircuitPortCardLayout
 		Arrange( markers, centre - forward * inset, depth, Math.Min( height + 2f, distance * 0.22f ) * depth / distance );
 	}
 
-	void Arrange( IReadOnlyList<CircuitPortMarker> markers, Vector3 anchor, float depth, float baseLift )
+	// Card size per unit of depth for a grid of this shape: the usual size, or what the area holds.
+	float SizeFor( int columns, int rows, CircuitCardArea area )
+	{
+		var size = Math.Min( Motion ? 0.00116f : 0.00145f, 0.95f / (columns * CellWidth) );
+		if ( area is null ) return size;
+		size = Math.Min( size, Math.Min( area.Width / (columns * CellWidth), area.Height / (rows * CellHeight) ) );
+		// A block pushed down by the header must still end above the view's middle, where the part is.
+		var up = Math.Min( -area.Bottom, area.Top );
+		if ( up > 0.1f ) size = Math.Min( size, up / (rows * CellHeight) );
+		// The crosshair must reach every card before the block's far edge stops at the area's.
+		var across = Math.Min( -area.Left, area.Right );
+		if ( area.Crosshair && across > 0.1f ) size = Math.Min( size, across / ((columns - 0.5f) * CellWidth) );
+		return size;
+	}
+
+	static int ColumnsFor( int ports, int rows ) => (ports + rows - 1) / rows;
+
+	// Fewer rows and more columns when a tall block would hang from the area's top over the
+	// crosshair. This depends on the area alone, so the cards keep their order while the view moves.
+	int WrapFor( int inputs, int outputs, CircuitCardArea area )
+	{
+		if ( area is not { } free ) return RowsPerColumn;
+		var best = RowsPerColumn;
+		var bestScore = 0f;
+		for ( var rows = RowsPerColumn; rows >= 2; rows-- )
+		{
+			var used = Math.Min( rows, Math.Max( inputs, outputs ) );
+			var size = SizeFor( ColumnsFor( inputs, rows ) + ColumnsFor( outputs, rows ), used, area );
+			var score = used * CellHeight * size <= free.Top * 1.001f ? size : size * 0.6f;
+			if ( score <= bestScore * 1.001f ) continue;
+			best = rows;
+			bestScore = score;
+		}
+		return best;
+	}
+
+	void Arrange( IReadOnlyList<CircuitPortMarker> markers, Vector3 anchor, float depth, float baseLift, CircuitCardArea area = null, Vector3 eye = default )
 	{
 		var inputs = 0;
 		for ( var i = 0; i < markers.Count; i++ )
@@ -296,18 +386,33 @@ public sealed class CircuitPortCardLayout
 		// One non-selectable title row over three columns of 4, 4 and 2 real outputs.
 		Motion = inputs == 0 && outputs == 10 && markers[0].Heading is not null &&
 			markers[4].Heading is not null && markers[8].Heading is not null;
-		Rows = Motion ? 5 : Math.Min( RowsPerColumn, Math.Max( inputs, outputs ) );
-		InputColumns = (inputs + RowsPerColumn - 1) / RowsPerColumn;
-		Columns = Motion ? 3 : InputColumns + (outputs + RowsPerColumn - 1) / RowsPerColumn;
+		wrap = Motion ? RowsPerColumn : WrapFor( inputs, outputs, area );
+		Rows = Motion ? 5 : Math.Min( wrap, Math.Max( inputs, outputs ) );
+		InputColumns = ColumnsFor( inputs, wrap );
+		Columns = Motion ? 3 : InputColumns + ColumnsFor( outputs, wrap );
 		if ( Rows == 0 ) return;
-		Unit = depth * Math.Min( Motion ? 0.00116f : 0.00145f, 0.95f / (Columns * CellWidth) );
+		Unit = depth * SizeFor( Columns, Rows, area );
 		approach = baseLift + (Rows * 0.5f + 0.3f) * CellHeight * Unit;
-		Centre = anchor + View.Up * approach;
+		side = 0f;
+		slide = default;
+		var natural = approach;
+		if ( area is { } free )
+		{
+			// Slide the block the shortest way into the free area. The ray tests use the same place.
+			var width = Columns * CellWidth * Unit * 0.5f;
+			var height = Rows * CellHeight * Unit * 0.5f;
+			var x = Vector3.Dot( anchor - eye, View.Right );
+			var y = Vector3.Dot( anchor - eye, View.Up );
+			side = Math.Max( free.Left * depth + width, Math.Min( x, free.Right * depth - width ) ) - x;
+			approach = Math.Max( free.Bottom * depth + height, Math.Min( y + approach, free.Top * depth - height ) ) - y;
+			slide = View.Right * side + View.Up * (approach - natural);
+		}
+		Centre = anchor + View.Up * approach + View.Right * side;
 		for ( var i = 0; i < markers.Count; i++ )
 		{
 			var card = markers[i];
 			var column = ColumnOf( card );
-			var row = Motion ? 1 + card.Column % 4 : card.Column % RowsPerColumn;
+			var row = Motion ? 1 + card.Column % 4 : card.Column % wrap;
 			card.Position = Centre + View.Right * ((column + 0.5f - Columns * 0.5f) * CellWidth * Unit)
 				+ View.Up * ((Rows * 0.5f - row - 0.5f) * CellHeight * Unit);
 		}
@@ -327,17 +432,37 @@ public sealed class CircuitPortCardLayout
 		var distance = PlaneDistance( ray );
 		if ( distance <= 0f ) return 0f;
 		var offset = ray.Project( distance ) - Centre;
-		if ( MathF.Abs( Vector3.Dot( offset, View.Right ) ) > Columns * CellWidth * Unit * 0.5f ) return 0f;
-		if ( Vector3.Dot( offset, View.Up ) > Rows * CellHeight * Unit * 0.5f ) return 0f;
-		return Vector3.Dot( offset, View.Up ) >= -approach - 0.001f ? distance : 0f;
+		var x = Vector3.Dot( offset, View.Right );
+		var y = Vector3.Dot( offset, View.Up );
+		var width = Columns * CellWidth * Unit * 0.5f;
+		var height = Rows * CellHeight * Unit * 0.5f;
+		if ( x < Math.Min( -width, -side ) || x > Math.Max( width, -side ) || y > Math.Max( height, -approach ) ) return 0f;
+		return y >= Math.Min( -height, -approach ) - 0.001f ? distance : 0f;
+	}
+
+	/// <summary>
+	/// Whether the aim has left the part and its cards. Cards held inside the free area would stay
+	/// near the crosshair for ever, so this measures from where they would hang without the area.
+	/// </summary>
+	public bool Lost( IReadOnlyList<CircuitPortMarker> markers, Vector3 centre, float height, Ray ray, CircuitCardArea area = null )
+	{
+		if ( Reach( ray ) > 0f && area is not { Crosshair: true } ) return false;
+		if ( Reach( ray ) > 0f && slide.Length < 0.01f ) return false;
+		var offset = centre - ray.Position;
+		var along = Vector3.Dot( offset, ray.Forward );
+		if ( along <= 0f ) return true;
+		var radius = height + CircuitPortPick.RowLift + CircuitPortPick.RowHeight;
+		for ( var i = 0; i < markers.Count; i++ ) radius = Math.Max( radius, (markers[i].Position - slide).Distance( centre ) );
+		return (offset - ray.Forward * along).Length > radius + CircuitPortPick.MinTolerance + along * CircuitPortPick.ToleranceSlope;
 	}
 
 	public float CardDepth( Ray ray )
 	{
-		var distance = Reach( ray );
+		var distance = PlaneDistance( ray );
 		if ( distance <= 0f ) return 0f;
-		var offset = Vector3.Dot( ray.Project( distance ) - Centre, View.Up );
-		return offset >= -Rows * CellHeight * Unit * 0.5f ? distance : 0f;
+		var offset = ray.Project( distance ) - Centre;
+		return MathF.Abs( Vector3.Dot( offset, View.Right ) ) <= Columns * CellWidth * Unit * 0.5f &&
+			MathF.Abs( Vector3.Dot( offset, View.Up ) ) <= Rows * CellHeight * Unit * 0.5f ? distance : 0f;
 	}
 
 	public CircuitPortMarker Pick( IReadOnlyList<CircuitPortMarker> markers, Ray ray )

@@ -6,10 +6,13 @@ public sealed class CircuitMagnet : CircuitComponent
 	[Property, ClientEditable, Range( 1, 8 ), Title( "#circuit.setting.pickup_limit" )] public int Limit { get; set; } = 4;
 	[Property, ClientEditable, Range( 1, 512 ), Title( "#circuit.setting.range" )] public float Range { get; set; } = 96;
 	[Property, ClientEditable, Range( 0, 10000 ), Title( "#circuit.setting.strength" )] public float Strength { get; set; } = 2000;
+	public float Reach => CircuitPhysics.Range( Math.Clamp( IsWired( "Range" ) ? (float)Number( "Range" ) : Range, 0, 512 ) );
 	readonly List<Rigidbody> held = new();
 	readonly CircuitMechanismAssembly assembly = new();
 	double next;
 	public bool Holds( Rigidbody body ) => body.IsValid() && held.Contains( body );
+	/// <summary>What it is pulling now. Host only.</summary>
+	public IReadOnlyList<Rigidbody> Holding => held;
 
 	protected override void OnDisabled()
 	{
@@ -30,6 +33,10 @@ public sealed class CircuitMagnet : CircuitComponent
 		var model = GameObject.GetComponent<ModelRenderer>();
 		if ( model.IsValid() ) model.Tint = Color.Lerp( new Color( 0.18f, 0.21f, 0.2f ), new Color( 1f, 0.45f, 0.05f ), glow );
 	}
+
+	/// <summary>Says what it waits for while nothing switches it on.</summary>
+	public override string Describe() =>
+		(WireInto( "On" ) is null && !Input( "On" ).IsOn ? "Wire On to start | " : "") + base.Describe();
 
 	protected override void DefinePorts( CircuitPorts ports )
 	{
@@ -53,7 +60,7 @@ public sealed class CircuitMagnet : CircuitComponent
 	protected override void Think( float delta )
 	{
 		if ( !Networking.IsHost ) return;
-		var reach = CircuitPhysics.Range( Math.Clamp( IsWired( "Range" ) ? (float)Number( "Range" ) : Range, 0, 512 ) );
+		var reach = Reach;
 		var power = Clean( IsWired( "Strength" ) ? (float)Number( "Strength" ) : Strength, 0,
 			Math.Clamp( CircuitHost.Limits().MaxAcceleration, 0, 10000 ), 0 );
 		var count = Multiple ? Math.Clamp( Limit, 1, 8 ) : 1;

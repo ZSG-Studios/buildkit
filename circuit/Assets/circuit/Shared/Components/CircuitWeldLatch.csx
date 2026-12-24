@@ -53,6 +53,10 @@ public sealed class CircuitWeldLatch : CircuitComponent
 	/// </summary>
 	public GameObject FilterJoint { get; set; }
 
+	/// <summary>Says what it waits for while nothing drives it.</summary>
+	public override string Describe() =>
+		(WireInto( "Weld" ) is null && WireInto( "NoCollide" ) is null && !Input( "Weld" ).IsOn && !Input( "NoCollide" ).IsOn ? "Wire Weld or NoCollide | " : "") + base.Describe();
+
 	protected override void DefinePorts( CircuitPorts ports )
 	{
 		ports.Input( "Weld", CircuitType.Bool );

@@ -1,0 +1,16 @@
+// Runs on every machine, only in Sandbox Extender.
+using Buildkit.Extender;
+
+Addons.Release( "circuit" );
+
+// Speakers say the line with this player's own system voices. When that gives nothing (no voice installed, speech
+// volume off, or the minute's limit used up) Circuit plays its word clips as usual.
+CircuitSpeechBackend.Use( new CircuitExtenderVoice() );
+
+public sealed class CircuitExtenderShared { }
+
+public sealed class CircuitExtenderVoice : CircuitSpeechSpeaker
+{
+	public override SoundHandle Say( CircuitSpeechLine line ) =>
+		ExtenderSpeech.Speak( line.Text, line.Voice, line.Rate, line.Volume, Vector3.Zero );
+}

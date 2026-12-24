@@ -47,7 +47,7 @@ public sealed class CircuitChipFunction
 	/// <summary>
 	/// The implementation. For methods the receiver is argument 0.
 	/// </summary>
-	public System.Func<CircuitChipRuntime, object[], object> Run { get; set; }
+	[SkipHotload] public System.Func<CircuitChipRuntime, object[], object> Run { get; set; }
 
 	/// <summary>
 	/// How it reads in the reference: "number abs(number)", "number vector:length()".

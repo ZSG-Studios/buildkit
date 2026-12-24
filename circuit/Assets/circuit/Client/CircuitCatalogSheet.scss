@@ -221,16 +221,6 @@
 			flex-shrink: 0;
 		}
 
-		.circuit-row.voice-pending, .mode-choices .mode-option.voice-pending
-		{
-			&, &:hover
-			{
-				cursor: default;
-				background-color: transparent;
-				color: $ui-text-label;
-				opacity: 0.55;
-			}
-		}
 
 		.circuit-row
 		{

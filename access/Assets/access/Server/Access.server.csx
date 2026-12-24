@@ -1,5 +1,40 @@
-var accessServer = new AccessServer();
-AccessHooks.State().Step = accessServer.Step;
+AccessHooks.State().Host = new AccessStepAdapter();
+
+/// <summary>One stateless object that answers for the host side.</summary>
+public sealed class AccessStepAdapter : AccessStepApi
+{
+	static readonly AccessServer server = new();
+	public override float Step( BaseSandboxWeapon weapon, Connection caller, bool held ) => server.Step( weapon, caller, held );
+}
+
+/// <summary>A fitted-lock provider. Override all five and pass it to AccessDoorBridge.Install. It is an object
+/// so a script reload moves it to the rebuilt code.</summary>
+public class AccessDoorApi
+{
+	public virtual Component Resolve( GameObject hit ) => null;
+	public virtual bool Locked( GameObject root, bool electronic ) => false;
+	public virtual bool Allowed( GameObject root, GameObject actor, bool electronic ) => false;
+	public virtual bool Unlock( GameObject root, GameObject actor, bool electronic ) => false;
+	public virtual string Stamp( GameObject root ) => null;
+	/// <summary>True when this provider decides itself whether another player's lock may be picked or hacked.
+	/// Without it only the door's owner gets as far as Allowed.</summary>
+	public virtual bool AllowsOthers( GameObject root ) => false;
+}
+
+/// <summary>Holds callbacks installed as delegates. A script reload can drop or keep running them.</summary>
+public sealed class AccessDoorDelegates : AccessDoorApi
+{
+	public System.Func<GameObject, Component> OnResolve;
+	public System.Func<GameObject, bool, bool> OnLocked;
+	public System.Func<GameObject, GameObject, bool, bool> OnAllowed;
+	public System.Func<GameObject, GameObject, bool, bool> OnUnlock;
+	public System.Func<GameObject, string> OnStamp;
+	public override Component Resolve( GameObject hit ) => OnResolve?.Invoke( hit );
+	public override bool Locked( GameObject root, bool electronic ) => OnLocked?.Invoke( root, electronic ) == true;
+	public override bool Allowed( GameObject root, GameObject actor, bool electronic ) => OnAllowed?.Invoke( root, actor, electronic ) == true;
+	public override bool Unlock( GameObject root, GameObject actor, bool electronic ) => OnUnlock?.Invoke( root, actor, electronic ) == true;
+	public override string Stamp( GameObject root ) => OnStamp?.Invoke( root );
+}
 
 /// <summary>Optional server installation. Only engine types cross the addon boundary.</summary>
 public sealed class AccessDoorBridge
@@ -7,25 +42,28 @@ public sealed class AccessDoorBridge
 	static readonly AccessDoorBridge state = new();
 	public static AccessDoorBridge State() => state;
 	public int Revision { get; private set; }
-	public System.Func<GameObject, Component> Resolve { get; private set; }
-	public System.Func<GameObject, bool, bool> Locked { get; private set; }
-	public System.Func<GameObject, GameObject, bool, bool> Allowed { get; private set; }
-	public System.Func<GameObject, GameObject, bool, bool> Unlock { get; private set; }
-	public System.Func<GameObject, string> Stamp { get; private set; }
+	/// <summary>The installed provider, or null.</summary>
+	public AccessDoorApi Host { get; private set; }
+	public Component Resolve( GameObject hit ) => Host is null ? null : Host.Resolve( hit );
+	public bool Locked( GameObject root, bool electronic ) => Host is not null && Host.Locked( root, electronic );
+	public bool Allowed( GameObject root, GameObject actor, bool electronic ) => Host is not null && Host.Allowed( root, actor, electronic );
+	public bool Unlock( GameObject root, GameObject actor, bool electronic ) => Host is not null && Host.Unlock( root, actor, electronic );
+	public string Stamp( GameObject root ) => Host is null ? null : Host.Stamp( root );
+	public bool AllowsOthers( GameObject root ) => Host is not null && Host.AllowsOthers( root );
+
+	/// <summary>Reload-safe installation. Null removes the provider.</summary>
+	public static void Install( AccessDoorApi host )
+	{
+		state.Revision++;
+		state.Host = host;
+	}
 
 	public static void Install( System.Func<GameObject, Component> resolve,
 		System.Func<GameObject, bool, bool> locked,
 		System.Func<GameObject, GameObject, bool, bool> allowed,
 		System.Func<GameObject, GameObject, bool, bool> unlock,
-		System.Func<GameObject, string> stamp )
-	{
-		state.Revision++;
-		state.Resolve = resolve;
-		state.Locked = locked;
-		state.Allowed = allowed;
-		state.Unlock = unlock;
-		state.Stamp = stamp;
-	}
+		System.Func<GameObject, string> stamp ) =>
+		Install( new AccessDoorDelegates { OnResolve = resolve, OnLocked = locked, OnAllowed = allowed, OnUnlock = unlock, OnStamp = stamp } );
 }
 
 /// <summary>Per-caller one-second sliding window. Keep only recent timestamps, never engine objects.</summary>
@@ -161,7 +199,10 @@ public sealed class AccessServer
 		{
 			var now = Time.NowDouble;
 			if ( !double.IsFinite( now ) || Connection.Find( id ) != caller || !updates.TryUse( id, now, 24 ) ||
-				!caller.Down( "attack1" ) || caller.Down( "reload" ) ) return -1f;
+				// A guest's first request arrives before the command that carries the button, which is sent after
+				// Update. The hold still cannot finish without the host seeing it.
+				((prior is not null || caller == Connection.Local) && !caller.Down( "attack1" )) ||
+				caller.Down( "reload" ) ) return -1f;
 			if ( prior is null )
 			{
 				stale.Clear();
@@ -222,7 +263,7 @@ public sealed class AccessServer
 				(other.LinkedDoor == door || (door.LinkedDoor is not null && other.LinkedDoor == door.LinkedDoor)) ) return false;
 		if ( !claimed ) return caller.IsHost && caller == Connection.Local;
 		var policy = AccessMapPolicy.State();
-		return policy.Act is not null && policy.Allowed?.Invoke( root, caller, "unlock" ) == true;
+		return policy.CanAct && policy.Permits( root, caller, "unlock" );
 	}
 
 	float Advance( BaseSandboxWeapon weapon, Connection caller, double now, AccessAttempt prior )
@@ -247,7 +288,7 @@ public sealed class AccessServer
 
 		var bridge = AccessDoorBridge.State();
 		var revision = bridge.Revision;
-		var fitted = bridge.Resolve?.Invoke( hit.GameObject );
+		var fitted = bridge.Resolve( hit.GameObject );
 		if ( fitted is not null && (!fitted.IsValid() || !fitted.Active) ) return -1f;
 		var leaf = AccessMappedDoor.Resolve( hit.GameObject, fitted.IsValid() );
 		var mapped = !fitted.IsValid();
@@ -258,8 +299,9 @@ public sealed class AccessServer
 		if ( root.IsDestroyed || root.IsProxy || root.Scene != player.Scene || (mapped && electronic) ||
 			!OwnableExtensions.HasAccess( hit.GameObject, caller ) || !OwnableExtensions.HasAccess( root, caller ) ) return -1f;
 		var attribution = root.GetComponentInParent<Ownable>( true );
-		if ( attribution.IsValid() && attribution.Owner != caller ) return -1f;
-		var owner = attribution.IsValid() ? attribution.Owner.Id : Guid.Empty;
+		var others = attribution.IsValid() && attribution.Owner != caller;
+		if ( others && (mapped || !bridge.AllowsOthers( root )) ) return -1f;
+		var owner = attribution.IsValid() ? attribution.Owner?.Id ?? Guid.Empty : Guid.Empty;
 		var ownership = attribution.IsValid() ? attribution.Id : Guid.Empty;
 		var networkOwner = root.Network.Owner?.Id ?? Guid.Empty;
 		var claimed = leaf.IsValid() && AccessMapPolicy.Claimed( root );
@@ -275,10 +317,10 @@ public sealed class AccessServer
 		{
 			device = fitted;
 			if ( prior is null && leaf.IsValid() && !FittedMapAllowed( root, caller, claimed ) ) return -1f;
-			if ( bridge.Locked?.Invoke( root, electronic ) != true ||
-				bridge.Allowed?.Invoke( root, actor, electronic ) != true ) return -1f;
-			kind = bridge.Stamp?.Invoke( root );
-			if ( string.IsNullOrEmpty( kind ) || bridge.Unlock is null ) return -1f;
+			if ( !bridge.Locked( root, electronic ) ||
+				!bridge.Allowed( root, actor, electronic ) ) return -1f;
+			kind = bridge.Stamp( root );
+			if ( string.IsNullOrEmpty( kind ) ) return -1f;
 		}
 		if ( AccessGameItems.Revision() != itemsRevision || bridge.Revision != revision || !device.IsValid() || !device.Active || device.GameObject != root ||
 			root.IsDestroyed ) return -1f;
@@ -306,20 +348,23 @@ public sealed class AccessServer
 		if ( !Equipped( weapon, player, inventory, caller ) || actor.GetComponent<Player>() != player ||
 			!root.IsValid() || root.IsDestroyed || root.IsProxy || !device.IsValid() || !device.Active ||
 			root.GetComponentInParent<Ownable>( true ) != attribution ||
-			(attribution.IsValid() && attribution.Owner != caller) ||
+			(attribution.IsValid() && (attribution.Owner?.Id ?? Guid.Empty) != owner) ||
 			(root.Network.Owner?.Id ?? Guid.Empty) != networkOwner || bridge.Revision != revision ) return -1f;
 		if ( mapped )
 		{
 			if ( device is not Sandbox.Mapping.Door || root.GetComponent<Sandbox.Mapping.Door>() != device ||
 				AccessMappedDoor.Resolve( hit.GameObject ) != root || AccessMapPolicy.Claimed( root ) != attempt.Claimed ||
-				bridge.Resolve?.Invoke( hit.GameObject ) is not null ) return -1f;
+				bridge.Resolve( hit.GameObject ) is not null ) return -1f;
 		}
-		else if ( bridge.Resolve?.Invoke( hit.GameObject ) != device ||
-			bridge.Stamp?.Invoke( root ) != attempt.Stamp ||
+		else if ( bridge.Resolve( hit.GameObject ) != device ||
+			bridge.Stamp( root ) != attempt.Stamp ||
 			!MatchesLeaf( hit.GameObject, root, attempt.LeafId ) ) return -1f;
 
 		if ( bridge.Revision != revision || AccessGameItems.Revision() != itemsRevision || !AccessGameItems.Allows( item ) ) return -1f;
-		var unlocked = mapped ? AccessMappedDoor.Unlock( root, actor ) : bridge.Unlock?.Invoke( root, actor, electronic ) == true;
+		var unlocked = mapped ? AccessMappedDoor.Unlock( root, actor ) : bridge.Unlock( root, actor, electronic );
+		if ( unlocked && others && attribution.IsValid() && attribution.Owner is { } victim )
+			Notices.SendNotice( victim, "lock_open", Color.Orange, electronic ?
+				"Someone hacked your lock" : "Someone picked your lock", 5 );
 		return unlocked ? 1f : -1f;
 	}
 }

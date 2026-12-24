@@ -8,9 +8,7 @@ public static class AlignRulesTests
 		var check = new AlignCheck();
 
 		var hooks = AlignHost.Hooks();
-		check.True( hooks.Pick is not null, "pick hook set on the host" );
-		check.True( hooks.Average is not null, "average hook set on the host" );
-		check.True( hooks.Act is not null, "act hook set on the host" );
+		check.True( hooks.Host is not null, "host side set on the host" );
 
 		check.Equal( 1, AlignPickRules.ClicksNeeded( AlignPickMode.HitPosition ), "hit is one click" );
 		check.Equal( 2, AlignPickRules.ClicksNeeded( AlignPickMode.Midpoint ), "midpoint is two" );

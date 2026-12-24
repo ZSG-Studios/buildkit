@@ -46,51 +46,27 @@ public static class CircuitChipDirectives
 
 	static void Variables( List<CircuitChipDeclaration> list, CircuitChipToken directive, CircuitChipNode where, bool port )
 	{
-		var lexed = CircuitChipLexer.Lex( directive.Value );
-		if ( !lexed.Ok ) throw CircuitChipCompileError.At( where, $"@{directive.Text}: {lexed.Diagnostics[0].Message}" );
+		var read = CircuitChipPortScan.ReadList( directive.Value );
+		if ( read.Error is not null ) throw CircuitChipCompileError.At( where, $"@{directive.Text}: {read.Error}" );
 
-		var tokens = new CircuitChipTokenStream( lexed.Tokens, where.File );
-		while ( !tokens.AtEnd )
+		foreach ( var entry in read.Entries )
 		{
-			var names = new List<string>();
-			if ( tokens.Accept( "[" ) )
-			{
-				while ( tokens.Is( CircuitChipTokenKind.Variable ) ) names.Add( tokens.Next().Text );
-				if ( !tokens.Accept( "]" ) || names.Count == 0 ) throw CircuitChipCompileError.At( where, $"@{directive.Text}: expected variable names in [ ]" );
-			}
-			else if ( tokens.Is( CircuitChipTokenKind.Variable ) )
-			{
-				names.Add( tokens.Next().Text );
-			}
-			else
-			{
-				throw CircuitChipCompileError.At( where, $"@{directive.Text}: expected a variable name (starting with a capital letter), got {tokens.Current}" );
-			}
+			var name = entry.Name;
+			var isBool = port && entry.TypeName == "bool";
+			var type = isBool ? CircuitChipType.Number : CircuitChipTypes.Parse( entry.TypeName );
+			if ( type is null || type == CircuitChipType.Void ) throw CircuitChipCompileError.At( where, $"@{directive.Text}: unknown type '{entry.TypeName}'" );
+			if ( !CircuitChipPortSpec.IsName( name ) ) throw CircuitChipCompileError.At( where, $"@{directive.Text}: '{name}' isn't a valid name" );
+			// Port ids ignore case, so two ports differing only in case would become one.
+			var same = port ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+			if ( list.Any( x => string.Equals( x.Name, name, same ) ) ) throw CircuitChipCompileError.At( where, $"@{directive.Text}: '{name}' is declared twice" );
 
-			var typeName = "number";
-			if ( tokens.Accept( ":" ) )
+			list.Add( new CircuitChipDeclaration
 			{
-				if ( !tokens.Is( CircuitChipTokenKind.Identifier ) ) throw CircuitChipCompileError.At( where, $"@{directive.Text}: expected a type after ':'" );
-				typeName = tokens.Next().Text;
-			}
-
-			var isBool = port && typeName == "bool";
-			var type = isBool ? CircuitChipType.Number : CircuitChipTypes.Parse( typeName );
-			if ( type is null || type == CircuitChipType.Void ) throw CircuitChipCompileError.At( where, $"@{directive.Text}: unknown type '{typeName}'" );
-
-			foreach ( var name in names )
-			{
-				if ( !CircuitChipPortSpec.IsName( name ) ) throw CircuitChipCompileError.At( where, $"@{directive.Text}: '{name}' isn't a valid name" );
-				if ( list.Any( x => x.Name == name ) ) throw CircuitChipCompileError.At( where, $"@{directive.Text}: '{name}' is declared twice" );
-
-				list.Add( new CircuitChipDeclaration
-				{
-					Name = name,
-					Type = type.Value,
-					Port = isBool ? CircuitType.Bool : CircuitChipTypes.Port( type.Value ),
-					Where = where
-				} );
-			}
+				Name = name,
+				Type = type.Value,
+				Port = isBool ? CircuitType.Bool : CircuitChipTypes.Port( type.Value ),
+				Where = where
+			} );
 		}
 	}
 

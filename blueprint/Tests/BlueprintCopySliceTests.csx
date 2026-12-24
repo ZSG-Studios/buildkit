@@ -11,7 +11,8 @@ using System.Text.Json.Nodes;
 ///   pastes whole, every joint, link and wire pointing at the pasted roots;
 /// - roots that became pending removal in between are dropped from their slice;
 /// - a group no read order can split that is bigger than MaxGroupObjects refuses the copy with
-///   group_too_big, and a second copy waits while one is being made.
+///   group_too_big, and a second copy waits while one is being made;
+/// - a build guard that refuses only the last prop it is asked about still refuses the whole copy.
 /// </summary>
 public static class BlueprintCopySliceTests
 {
@@ -42,6 +43,8 @@ public static class BlueprintCopySliceTests
 			catch ( Exception e ) { check.True( false, "SECTION TooBig threw: " + e.Message ); }
 			try { OneAtATime( check, world, scene ); }
 			catch ( Exception e ) { check.True( false, "SECTION OneAtATime threw: " + e.Message ); }
+			try { LastRefused( check, world, scene ); }
+			catch ( Exception e ) { check.True( false, "SECTION LastRefused threw: " + e.Message ); }
 		}
 		finally
 		{
@@ -95,12 +98,17 @@ public static class BlueprintCopySliceTests
 		var steps = 0;
 		var worst = 0.0;
 		var over = 0;
+		var worstPhase = "none";
 		var biggest = 0;
 		while ( !job.IsDone && steps++ < 4000 )
 		{
+			var phase = job.Phase;
 			watch.Restart();
 			var serialized = driver.StepCopies( false );
-			worst = Math.Max( worst, watch.Elapsed.TotalMilliseconds );
+			var took = watch.Elapsed.TotalMilliseconds;
+			// One call may run several items: the phase it began in and the one it left the job in.
+			if ( took > worst ) worstPhase = phase + " to " + job.Phase;
+			worst = Math.Max( worst, took );
 			biggest = Math.Max( biggest, serialized );
 			if ( serialized > policy.CopySliceRoots ) over++;
 			if ( !driver.Copy.Within( 1.0 ) ) over++;
@@ -110,7 +118,7 @@ public static class BlueprintCopySliceTests
 		check.Equal( count, job.Done, "every root was serialized" );
 		check.True( over == 0, $"every step serializes at most CopySliceRoots within its time ({over} over)" );
 		check.True( job.Slices >= count / policy.CopySliceRoots, $"the copy was made in slices ({job.Slices})" );
-		check.True( worst < 100, $"the slowest step took {worst:0.##} ms" );
+		check.True( worst < 100, $"the slowest step took {worst:0.##} ms, {worstPhase}" );
 		numbers.Add( $"slices={job.Slices} steps={steps} worst_step_ms={worst:0.##} largest_item_ms={driver.Copy.LargestItemMs:0.###} per_step={biggest}" );
 
 		// The held blueprint is the finished copy, and reads back as one written whole would.
@@ -266,6 +274,50 @@ public static class BlueprintCopySliceTests
 		while ( session.CopyJob is not null && !session.CopyJob.IsDone && guard++ < 500 ) driver.StepCopies( false );
 		check.True( session.CopyJob is null, "the copy of the big root ends" );
 		check.Equal( heldText, session.Clip?.Data?.Text, "and is refused too: one root past the cap can't be split" );
+	}
+
+	// The request asks the guard only about an aimed target, so an area copy's objects are asked in the
+	// lane. Refusing the one asked last still ends the whole copy, and nothing copied is held.
+	static void LastRefused( BlueprintCheck check, BlueprintTestWorld world, Scene scene )
+	{
+		const int Count = 40;
+		var roots = new HashSet<GameObject>();
+		// A small block of its own: a long row makes an area box that reaches other sections' props.
+		for ( var i = 0; i < Count; i++ ) roots.Add( world.Prop( new Vector3( (i % 8) * 60f, -7200f - (i / 8) * 60f, 0f ), "last_refused_copy_prop" ) );
+
+		var session = BlueprintCallers.For( world.Caller );
+		var heldText = session.Clip?.Data?.Text;
+		var asked = new HashSet<GameObject>();
+		var priorGuard = BlueprintBuildGuard.Current();
+		try
+		{
+			// Ownership allows everything here: only the guard says no, to the last object it is asked about.
+			BlueprintBuildGuard.Install( ( Connection caller, GameObject target, bool duplicate ) =>
+				!roots.Contains( target ) || !asked.Add( target ) || asked.Count < Count );
+
+			var result = BlueprintHost.Hooks().Copy( new BlueprintSelection
+			{
+				Caller = world.Caller,
+				Player = world.Player,
+				Point = world.Base + new Vector3( 210f, -7320f, 0f ),
+				Area = true,
+				AreaSize = 600f,
+				AreaConnected = false
+			} );
+			check.Equal( null, result.Reason, "the request takes the area" );
+			check.Equal( Count, result.Total, "with every prop" );
+			check.Equal( 0, asked.Count, "the request asks the guard about none of them" );
+
+			var driver = BlueprintPasteDriver.For( scene );
+			var job = session.CopyJob;
+			var guard = 0;
+			while ( job is not null && !job.IsDone && guard++ < 500 ) driver.StepCopies( false );
+
+			check.Equal( Count, asked.Count, "every prop was asked" );
+			check.Equal( "blueprint.refuse.not_yours", job?.Refusal, "the last refusal stops the copy" );
+			check.Equal( heldText, session.Clip?.Data?.Text, "nothing of it is held" );
+		}
+		finally { BlueprintBuildGuard.Install( priorGuard ); }
 	}
 
 	// A second copy waits while the first is still being made.

@@ -111,7 +111,16 @@ public sealed class CircuitWireInspectorTests
 				if ( Find( "wire-label" ) is not TextEntry entry || Find( "wire-uuid" ) is not Label id ) return "WAIT";
 				if ( id.Text != uuid || !id.Selectable || Find( "wire-uuid-copy" ) is null )
 					return "FAIL selected device did not show its read-only UUID and copy action";
-				entry.Text = "#Valve <West>";
+				if ( entry.Text != "" || entry.Placeholder != CircuitLabelScreens.DefaultName( button ) )
+					return "FAIL an untagged device's field should be empty with its default name as placeholder";
+				step = 30;
+				return Click( Find( "wire-uuid-copy" ), "Copy ID" );
+			case 30:
+				// The click must leave the whole ID selected, which is what Ctrl+C would take.
+				if ( Find( "copy-text" ) is not TextEntry copy || !copy.HasFocus || copy.GetClipboardValue( false ) != uuid ) return "WAIT";
+				copy.Blur();
+				if ( Find( "wire-label" ) is not TextEntry named ) return "FAIL label field disappeared after copying";
+				named.Text = "#Valve <West>";
 				step = 4;
 				return Click( Find( "wire-label-save" ), "Save label" );
 			case 4:

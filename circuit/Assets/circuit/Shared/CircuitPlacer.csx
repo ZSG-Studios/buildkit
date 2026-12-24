@@ -151,7 +151,7 @@ public sealed class CircuitPlacer
 			return null;
 		}
 		var apply = CircuitHost.Hooks().Edit;
-		if ( apply is null ) return null;
+		if ( CircuitHost.Hooks().Host is null ) return null;
 		var request = new CircuitEditRequest { Target = part, Entry = entry, Settings = settings,
 			Scale = scale, Hooks = hooks, Confirmed = confirmed, Caller = caller };
 		var issue = apply( request );
@@ -397,6 +397,7 @@ public sealed class CircuitPlacer
 	/// </summary>
 	public void BuildSettingsSheet( Panel body )
 	{
+		CircuitHelpPanel.AddButton( body, this );
 		body.AddChild( new CircuitCatalogSheet( this ) );
 	}
 
@@ -456,7 +457,8 @@ public sealed class CircuitPlacer
 		if ( !CircuitPlacement.IsFinite( surface.Position ) ) return;
 		var look = CircuitLooks.Find( Entry, District );
 		if ( look is null || !AttachmentsReady( Entry ) ) return;
-		var transform = CircuitTvSize.Place( surface, look, TvScale );
+		var transform = CircuitExtensions.BodyOf( Entry ) is null
+			? CircuitTvSize.Place( surface, look, TvScale ) : CircuitExtensions.BodyPose( surface );
 		DrawBody( tool, look, transform, valid );
 	}
 
@@ -479,7 +481,8 @@ public sealed class CircuitPlacer
 			tool.DebugOverlay.Model( CircuitLooks.Model( CircuitField.Root + "face.vmdl" ), tint, 0, face, false, false, ghostFace );
 		}
 		else if ( Entry == "input.keypad" )
-			tool.DebugOverlay.Model( CircuitLooks.Model( CircuitField.Root + "key_idle.vmdl" ), color: tint, transform: transform, castShadows: false );
+			tool.DebugOverlay.Model( CircuitLooks.Model( CircuitField.Root + "key_idle.vmdl" ), color: tint,
+				transform: new Transform( transform.PointToWorld( Vector3.Down * CircuitKeypadLayout.Drop ), transform.Rotation, transform.Scale ), castShadows: false );
 		else if ( Entry == "input.button" || Entry == "display.camera" || Entry == "physics.servo" )
 		{
 			var mesh = Entry == "input.button" ? "button_cap" : Entry == "display.camera" ? "cctv_lens" : "servo_rotor";
@@ -491,7 +494,7 @@ public sealed class CircuitPlacer
 	// Neutral positions match the first live update in the casting's local space.
 	public static Transform RestPose( string id, Transform body )
 	{
-		var offset = id == "display.camera" ? new Vector3( 2.40f, 0, 0 ) :
+		var offset = id == "display.camera" ? new Vector3( 2.40f, 0, 0.4f ) :
 			id == "physics.servo" ? new Vector3( 0, 0, 0.65f ) : new Vector3( 0.84f, 0, 0 );
 		return new Transform( body.PointToWorld( offset ), body.Rotation, body.Scale );
 	}
@@ -557,7 +560,7 @@ public sealed class CircuitPlacer
 			return null;
 		}
 		var spawn = CircuitHost.Hooks().Spawn;
-		var result = spawn is null
+		var result = CircuitHost.Hooks().Host is null
 			? CircuitHostResult.Refuse( "circuit.refuse.unavailable" )
 			: spawn( new CircuitSpawnRequest { Caller = caller, Entry = entryId, Label = CircuitComponent.CleanLabel( label ),
 				District = district, TvScale = CircuitTvSize.ForEntry( entryId, requestedScale ), Surface = point.WorldTransform(), WeldTo = point.GameObject } );

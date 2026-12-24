@@ -3,7 +3,7 @@ public static class CircuitDoorMount
 {
 	public static string Title( string hardware )
 	{
-		if ( hardware == "key" || hardware == "keypad" || hardware == "smart" )
+		if ( hardware == "handle" || hardware == "key" || hardware == "keypad" || hardware == "smart" )
 			return "#circuit.door." + hardware;
 		return "";
 	}
@@ -106,12 +106,12 @@ public static class CircuitDoorMount
 		var depth = Math.Min( size.x, size.y ) * 0.5f;
 		var top = hardware == "keypad" ? 8.55f : hardware == "smart" ? 8f : hardware == "key" ? 6.3f : 3f;
 		const float gap = 0.6f;
-		var scale = hardware == "handle" ? 1f : 0.9f;
+		const float scale = 0.9f;
 		var width = hardware == "keypad" ? 2.38f : hardware == "smart" ? 2.3f : 1.8f;
 		var across = scale;
 		var opposite = rotating && Vector3.Dot( hinge - pivot, -frame.Right ) > 0.01f;
-		var inset = hardware == "handle" ? 8f : gap + width * scale;
-		if ( hardware != "handle" && panel is not null )
+		var inset = gap + width * scale;
+		if ( panel is not null )
 		{
 			// Centre the plate on the flat stile, allowing clearance on both sides.
 			var path = panel.Name;
@@ -131,14 +131,14 @@ public static class CircuitDoorMount
 		var rise = Math.Min( 42f, size.z - top * scale );
 		// On the ribbed metal leaf the flat panel starts inside the side rail
 		// and ends just below the crossbar. Both offsets are in model space.
-		if ( panel?.Name == "models/sbox/doors/door_metal_a/door_metal_a.vmdl" && hardware != "handle" )
+		if ( panel?.Name == "models/sbox/doors/door_metal_a/door_metal_a.vmdl" )
 		{
 			inset += 1.35f * pose.Scale.y;
 			rise = 51.7f * pose.Scale.z - gap - top * scale;
 			// The rear panel sits at X .3518, inside the projecting ribs.
 			depth = (back ? centre.x - .3518f : 2.65f - centre.x) * pose.Scale.x;
 		}
-		if ( hardware != "handle" && (half * 2 < inset + 4.8f * across || rise < 1.8f * scale) ) return Missing();
+		if ( half * 2 < inset + 4.8f * across || rise < 1.8f * scale ) return Missing();
 		var lateral = Math.Max( 0f, half - inset );
 		// Native rotating leaves can hinge at either edge. Keep the same
 		// visible face and move the entire fitting opposite the pivot.
@@ -168,7 +168,7 @@ public static class CircuitDoorMount
 	public static Model ModelFor( string hardware, int district = 0, bool reverse = false )
 	{
 		if ( Parts( hardware ) == 0 || !CircuitDistrict.Valid( district ) ) return null;
-		return CircuitLooks.Model( CircuitDistrict.Path( CircuitField.Root + "door_" + hardware + (reverse && hardware != "handle" ? "_reverse" : "") + ".vmdl", district ) );
+		return CircuitLooks.Model( CircuitDistrict.Path( CircuitField.Root + "door_" + hardware + (reverse ? "_reverse" : "") + ".vmdl", district ) );
 	}
 
 	public static bool Available( string hardware, int district = 0 )

@@ -1,6 +1,6 @@
 # Buildkit integration tests
 
-Buildkit Play loads Circuit (including Chip), Blueprint, Stack, Align, Access and Safeguard together. The cross-addon fixtures in `integration/Tests/` stay out of the Workshop packages.
+Buildkit Play loads Circuit (including Chip), Blueprint, Stack, Align, Access, Safeguard, Sign and Surface together. The cross-addon fixtures in `integration/Tests/` stay out of the Workshop packages. Sign and Surface have no cross-addon tests yet.
 
 ## Running
 Run from the repository root with the saved, stopped `testing_scene` in the shared Buildkit Play editor. Run each command separately and wait for cleanup before the next.
@@ -14,6 +14,8 @@ pwsh -NoProfile -File tools/Test-Edges.ps1
 Use `-Filter <substring>` with `Test.ps1` to select classes. The separate [edge runner](../tools/Test-Edges.ps1) requires 23 successful scenarios. It covers grouping, permissions, chip limits, partial pastes, Stack and Align, combined signals, multi-button doors, editing, camera standby, camera lenses, held props, bulk removal and game restrictions. It also checks for unexpected console messages and verifies that Play stopped cleanly.
 
 ## What is covered
+The main fixtures are below; the rest are in [Tests/](Tests).
+
 | Test | Scenario |
 |---|---|
 | `BuildkitSmokeTests` | Host hooks are installed for Circuit, Blueprint, Stack and Align. |

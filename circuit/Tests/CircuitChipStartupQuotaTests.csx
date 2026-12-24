@@ -48,6 +48,8 @@ public static class CircuitChipStartupQuotaTests
 			check.Equal( 0.0, CircuitChipTestRig.Number( chip, "N" ), "startup did not enter the tick loop" );
 			check.Equal( 0.0, CircuitChipTestRig.Number( chip, "Made" ), "startup did not run the creation block" );
 			check.Equal( 0, runtime.Holograms.Count, "no holograms before the first event" );
+			// Two slow runs before this one, so the first check over the limit stops the chip.
+			runtime.Quota.SlowRuns = CircuitChipQuota.MaxSlowRuns - 1;
 			clock.Override = () => runtime.Quota.TickOps == 0 ? 100.0
 				: runtime.Quota.TickOps <= overAfterOps ? 105.0 : 105.25;
 			machine.Fire( "tick", null );

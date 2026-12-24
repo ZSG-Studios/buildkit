@@ -13,7 +13,6 @@ public sealed class CircuitChipMachine
 {
 	CircuitValue[] lastInputs;
 	bool executing;
-	bool obsolete;
 	readonly bool handlesTick;
 	readonly bool handlesChat;
 	readonly List<string> timerNames = new();
@@ -86,7 +85,7 @@ public sealed class CircuitChipMachine
 	/// </summary>
 	public void InputsChanged()
 	{
-		if ( Halted || executing ) return;
+		if ( Stale || Halted || executing ) return;
 
 		var now = ReadInputs();
 		var inputs = Code.Program.Inputs;
@@ -156,7 +155,7 @@ public sealed class CircuitChipMachine
 
 	/// <summary>
 	/// Whether the chip can sleep: no tick work, nothing spent in this tick or the last, no quota debt
-	/// and its allowances full. A sleeping chip skips the think pass until an input, chat line, reset
+	/// or slow run to forgive, and its allowances full. A sleeping chip skips the think pass until an input, chat line, reset
 	/// or new program wakes it.
 	/// </summary>
 	public bool Restful
@@ -165,7 +164,7 @@ public sealed class CircuitChipMachine
 		{
 			var r = Runtime;
 			var quota = r.Quota;
-			return !WantsTurn && !executing && quota.TickOps == 0 && quota.LastTickOps == 0 && quota.OpsDebt <= 0 && quota.TimeDebt <= 0
+			return !WantsTurn && !executing && quota.TickOps == 0 && quota.LastTickOps == 0 && quota.OpsDebt <= 0 && quota.TimeDebt <= 0 && quota.SlowRuns == 0
 				&& r.Finds.Full && r.Sounds.Full && r.Prints.Full;
 		}
 	}
@@ -177,6 +176,7 @@ public sealed class CircuitChipMachine
 	/// </summary>
 	public bool EndTick( float delta )
 	{
+		if ( Stale ) return !Halted;
 		if ( Halted || executing ) return !Halted;
 
 		var r = Runtime;
@@ -201,7 +201,7 @@ public sealed class CircuitChipMachine
 	/// </summary>
 	public void Turn( float delta )
 	{
-		if ( Halted || executing ) return;
+		if ( Stale || Halted || executing ) return;
 
 		var r = Runtime;
 		delta += PendingDelta;
@@ -300,7 +300,7 @@ public sealed class CircuitChipMachine
 	/// </summary>
 	public bool Chat( GameObject speaker, string message )
 	{
-		if ( Halted || executing ) return false;
+		if ( Stale || Halted || executing ) return false;
 
 		var r = Runtime;
 		r.LastSpeaker = speaker;
@@ -344,32 +344,46 @@ public sealed class CircuitChipMachine
 	public bool HandlesRemoved => Code.Handles( "removed" );
 
 	/// <summary>
-	/// Checks the originating program before dispatch or a queued scripted reset.
-	/// Slot layouts can change across compiler edits. Only explicit recovery may restart it.
+	/// True from the moment a script reload is noticed until this chip has been compiled again. Nothing runs.
+	/// </summary>
+	public bool Stale { get; set; }
+
+	// Recoveries this chip alone asked for. A good run does not reset it: error text can quote player input.
+	int reloadFailures;
+
+	/// <summary>
+	/// Checks the program before dispatch or a queued scripted reset. A stale one asks for every chip to be
+	/// compiled again, and waits.
 	/// </summary>
 	public bool CurrentProgram()
 	{
-		if ( obsolete ) return false;
+		if ( Stale ) return false;
 		var probe = Code.Current;
 		if ( probe is not null )
 		{
 			try { if ( probe() ) return true; }
-			catch ( Exception ex )
-			{
-				if ( !ex.Message.StartsWith( "The script closure is no longer current.", StringComparison.Ordinal ) ) throw;
-			}
+			catch ( Exception ) { }
 		}
 
-		obsolete = true;
-		Runtime.Halt( "Code changed. Aim the Expression Chip tool here and press Reload." );
+		CircuitChipSystem.Invalidate();
 		return false;
 	}
+
+	static bool ReloadError( string message ) => message is not null &&
+		(message.Contains( "Lambda signature has changed" ) || message.Contains( "closure is no longer current" ) ||
+		message.Contains( "Cannot retain the generated callback" ) || message.Contains( "captured callback type is no longer available" ));
 
 	bool Execute( System.Func<CircuitChipFrame, int> body, int slots, object[] args )
 	{
 		var r = Runtime;
-		if ( Halted || executing || body is null || !Chip.IsValid() ) return false;
+		if ( Halted || executing || !Chip.IsValid() ) return false;
 		if ( !CurrentProgram() ) return false;
+		if ( body is null )
+		{
+			// A reload dropped the compiled code before the canary noticed.
+			CircuitChipSystem.Invalidate();
+			return false;
+		}
 
 		executing = true;
 		LoadInputs();
@@ -390,6 +404,23 @@ public sealed class CircuitChipMachine
 		}
 		catch ( Exception exception )
 		{
+			if ( ReloadError( exception.Message ) )
+			{
+				// Only the harmless capture can speak for everyone.
+				if ( !CircuitChipSystem.ScriptsCurrent() )
+				{
+					CircuitChipSystem.Invalidate();
+					return false;
+				}
+
+				if ( reloadFailures < 2 )
+				{
+					reloadFailures++;
+					CircuitChipSystem.Retire( this );
+					return false;
+				}
+			}
+
 			var nested = (exception.Message ?? "").Contains( "nested", StringComparison.OrdinalIgnoreCase );
 			r.Halt( (nested ? "Calls are nested too deeply (too much recursion?)" : "Runtime error: " + exception.Message) + r.Where() );
 		}

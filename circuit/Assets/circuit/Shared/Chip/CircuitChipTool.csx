@@ -12,6 +12,8 @@ using Sandbox.UI;
 [HiddenToolMode]
 public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 {
+	protected override IEnumerable<ToolHint> ExtraHints => CircuitHelpKey.Hints();
+
 	readonly List<string> upload = new();
 	int uploadCount;
 	readonly List<double> chunkTimes = new();
@@ -50,6 +52,9 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	int total;
 	SelectionPoint afterPoint;
 	bool aimedChip;
+	string aimedPorts;
+	string draftSource;
+	List<CircuitChipPort> draftPorts;
 
 	/// <summary>
 	/// The program in the editor.
@@ -91,7 +96,10 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	/// <summary>
 	/// The Circuit tab's Chip editor saves and loads this library path. Empty means no file.
 	/// </summary>
-	[Property, Hide, Title( "#circuit.chip.editor.name" )]
+	/// <remarks>
+	/// Not hidden: the Tools tab only builds a tool's sheet, and so the editor, when the tool has a visible property.
+	/// </remarks>
+	[Property, Title( "#circuit.chip.editor.name" )]
 	public string FileName { get; set; } = "";
 
 	/// <summary>
@@ -165,6 +173,7 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 
 	public void BuildSettingsSheet( Panel body )
 	{
+		CircuitHelpPanel.AddButton( body, "chip" );
 		body.AddChild( new CircuitChipEditor( this ) );
 	}
 
@@ -172,13 +181,30 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	string ReadSecondaryHint() => CopyHint;
 	string ReadReloadHint() => ResetHint;
 
+	// Overrides, not RegisterAction: the engine keeps no delegate of ours, so a script reload breaks nothing.
+	// Set where the actions would be registered, so nothing fires or shows before the tool has started.
+	bool actions;
+
+	public override string PrimaryAction => actions ? ReadPrimaryHint() : null;
+	public override string SecondaryAction => actions ? ReadSecondaryHint() : null;
+	public override string ReloadAction => actions ? ReadReloadHint() : null;
+
+	void RunActions()
+	{
+		if ( !actions ) return;
+		if ( Input.Pressed( "attack1" ) ) OnUpload();
+		if ( Input.Pressed( "attack2" ) ) OnCopy();
+		if ( Input.Pressed( "reload" ) ) OnReset();
+	}
+
 	protected override void OnStart()
 	{
 		base.OnStart();
 
-		RegisterAction( ToolInput.Primary, ReadPrimaryHint, OnUpload );
-		RegisterAction( ToolInput.Secondary, ReadSecondaryHint, OnCopy );
-		RegisterAction( ToolInput.Reload, ReadReloadHint, OnReset );
+		actions = !IsProxy;
+		// The first Circuit part of a game may be this tool's chip, and it compiles before it is placed.
+		// Last: code after a load still runs in the old script generation.
+		CircuitExtenderLoader.Load();
 	}
 
 	/// <summary>
@@ -208,6 +234,30 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	public string ResetHint => ChipHint( aimedChip, "#circuit.chip.hint.reset" );
 
 	/// <summary>
+	/// Over a chip, its ports; else the ports the editor's program would give a new one.
+	/// </summary>
+	public override ToolStatus? Status
+	{
+		get
+		{
+			var ports = aimedPorts is null ? DraftPorts() : CircuitChipPortSpec.Parse( aimedPorts );
+			return new ToolStatus( $"In: {CircuitChipPortScan.Summary( ports, true )}", $"Out: {CircuitChipPortScan.Summary( ports, false )}" );
+		}
+	}
+
+	// The HUD asks every frame: lex the draft only when it changed.
+	List<CircuitChipPort> DraftPorts()
+	{
+		if ( draftPorts is null || draftSource != editorSource )
+		{
+			draftSource = editorSource;
+			draftPorts = CircuitChipPortScan.Ports( draftSource );
+		}
+
+		return draftPorts;
+	}
+
+	/// <summary>
 	/// Valid over any surface the player may build on. Draws the placement ghost where a new chip
 	/// would go (not over a chip, which primary fire reprograms instead).
 	/// </summary>
@@ -217,6 +267,7 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 		Aim( select );
 
 		base.OnControl();
+		RunActions();
 
 		if ( !select.IsValid() || aimedChip ) return;
 
@@ -251,7 +302,9 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 	/// </summary>
 	public void Aim( SelectionPoint select )
 	{
-		aimedChip = select.IsValid() && select.GameObject.GetComponentInParent<CircuitChipComponent>() is not null;
+		var chip = select.IsValid() ? select.GameObject.GetComponentInParent<CircuitChipComponent>() : null;
+		aimedChip = chip is not null;
+		aimedPorts = chip is null ? null : chip.PortSpec ?? "";
 		IsValidState = select.IsValid() && OwnableExtensions.HasAccess( select.GameObject, Connection.Local )
 			&& (aimedChip || CircuitLooks.Find( "chip", District ) is not null);
 	}
@@ -521,7 +574,7 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 			request.LayoutReview = review.LayoutReview;
 			request.NativeReview = review.NativeReview;
 		}
-		var result = hook is null ? CircuitChipResult.Refuse( "circuit.refuse.unavailable" ) : hook( request );
+		var result = CircuitChipHost.Hooks().Host is null ? CircuitChipResult.Refuse( "circuit.refuse.unavailable" ) : hook( request );
 		if ( !result.Ok )
 		{
 			if ( result.Reason == "circuit.refuse.chip_layout" && target.IsValid() )
@@ -564,7 +617,7 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 		var caller = Rpc.Caller;
 		var hook = CircuitChipHost.Hooks().Check;
 		var result = packed is null ? CircuitChipResult.Refuse( "circuit.chip.refuse.bad_upload" )
-			: hook is null ? CircuitChipResult.Refuse( "circuit.refuse.unavailable" )
+			: CircuitChipHost.Hooks().Host is null ? CircuitChipResult.Refuse( "circuit.refuse.unavailable" )
 			: hook( new CircuitChipRequest { Caller = caller, Bundle = packed } );
 
 		Answer( result.Reason, result.Diagnostics, requestId );
@@ -637,7 +690,7 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 		}
 
 		var hook = CircuitChipHost.Hooks().Reset;
-		var result = hook is null ? CircuitChipResult.Refuse( "circuit.refuse.unavailable" ) : hook( new CircuitChipRequest { Caller = caller, Target = chip } );
+		var result = CircuitChipHost.Hooks().Host is null ? CircuitChipResult.Refuse( "circuit.refuse.unavailable" ) : hook( new CircuitChipRequest { Caller = caller, Target = chip } );
 		if ( !result.Ok )
 		{
 			Refuse( caller, result.Reason, result.Diagnostics );

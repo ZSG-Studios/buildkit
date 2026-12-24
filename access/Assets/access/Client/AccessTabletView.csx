@@ -17,8 +17,7 @@ public sealed class AccessTabletView : Component
 	readonly List<Label> names = new();
 	readonly List<Label> offline = new();
 	readonly List<Texture> pictures = new();
-	System.Action<Component> close;
-	AccessTabletHooks hooks;
+	bool viewing;
 	int page;
 	int lastCount = -1;
 	int lastPage = -1;
@@ -48,11 +47,12 @@ public sealed class AccessTabletView : Component
 		surface.Parent = GameObject;
 		surface.LocalPosition = new Vector3( -0.42f, 0, 0 );
 		surface.LocalRotation = Rotation.FromYaw( 180f );
-		surface.LocalScale = Vector3.One * 0.25f;
+		surface.LocalScale = Vector3.One * 0.125f;
 		display = surface.AddComponent<Sandbox.WorldPanel>();
 		display.RenderOptions.Game = false;
 		display.RenderOptions.Overlay = true;
-		display.PanelSize = new Vector2( 800, 450 );
+		// World panels draw at UI scale 2: twice the pixels at half the size gives the styles 800x450.
+		display.PanelSize = new Vector2( 1600, 900 );
 		display.Billboard = Sandbox.TextRenderer.BillboardMode.None;
 		display.InteractionRange = 0f;
 		surface.Enabled = true;
@@ -120,14 +120,13 @@ public sealed class AccessTabletView : Component
 					Bind( i, null );
 				}
 				ReleaseFeeds();
-				hooks = null;
 				return;
 			}
 			standby = false;
-			hooks ??= AccessTabletHooks.State();
-			var count = hooks.Count == null || hooks.Picture == null || hooks.Caption == null || hooks.Close == null
-				? 0 : Math.Max( 0, hooks.Count() );
-			if ( count == 0 && close != null ) ReleaseFeeds();
+			// Read every frame: a script reload ends functions that are kept.
+			var hooks = AccessTabletHooks.State();
+			var count = hooks.Ready() ? Math.Max( 0, hooks.Count() ) : 0;
+			if ( count == 0 ) ReleaseFeeds();
 			page = Advance( page, pageDelta, count );
 			var visible = Math.Min( PageSize, count - page * PageSize );
 			if ( lastPage != page || lastCount != count )
@@ -146,7 +145,7 @@ public sealed class AccessTabletView : Component
 					channels[index].Text = number < 10 ? "0" + number : number.ToString();
 				}
 			}
-			if ( count > 0 ) close = hooks.Close;
+			if ( count > 0 ) viewing = true;
 			for ( int i = 0; i < PageSize; i++ )
 			{
 				// Also ask for an empty trailing slot so a previous two-feed page retires both captures.
@@ -179,9 +178,10 @@ public sealed class AccessTabletView : Component
 
 	void ReleaseFeeds()
 	{
-		var release = close;
-		close = null;
-		release?.Invoke( this );
+		if ( !viewing ) return;
+		viewing = false;
+		var hooks = AccessTabletHooks.State();
+		if ( hooks.Ready() ) hooks.Close( this );
 	}
 
 	public void Hide()
@@ -191,7 +191,6 @@ public sealed class AccessTabletView : Component
 			surface.Enabled = false;
 			surface.Destroy();
 		}
-		hooks = null;
 		surface = null;
 		display = null;
 		body = null;

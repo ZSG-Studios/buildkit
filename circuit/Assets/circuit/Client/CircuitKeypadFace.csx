@@ -186,7 +186,8 @@ public sealed class CircuitKeypadFace
 			}
 			var width = CircuitKeypadLayout.Width( key, true ) * dimensions.y;
 			var height = (key == CircuitKeypadLayout.Display ? 0.065f : 0.1184f) * dimensions.z;
-			var top = face.PointToWorld( CircuitKeypadLayout.Centre( key, true ) );
+			var top = face.PointToWorld( key == CircuitKeypadLayout.Display && owner.IsValid() && CircuitField.Uses( owner.GameObject, "keypad" )
+				? CircuitKeypadLayout.WallDisplay : CircuitKeypadLayout.Centre( key, true ) );
 			if ( key == pressed ) top -= face.Rotation.Forward * (dimensions.x * 0.55294f * travel);
 			var normal = face.Rotation.Forward;
 			if ( key < CircuitKeypadLayout.Display )

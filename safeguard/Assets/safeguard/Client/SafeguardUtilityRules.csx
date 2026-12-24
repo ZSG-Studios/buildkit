@@ -53,6 +53,12 @@ public static class SafeguardUtilityRules
 				page.Rule( values, "MaxUnfrozenPerPlayer", "#safeguard.rule.maxunfrozenperplayer", 1, 0, 10000 );
 				page.Rule( values, "MaxUnfrozenTotal", "#safeguard.rule.maxunfrozentotal", 1, 0, 100000 );
 				page.Note( "#safeguard.rule.help16" );
+				// Only the Extender hears collisions, so without it neither the switch nor its limit is shown.
+				if ( Game.TypeLibrary.GetType( "Buildkit.Extender.Settings" ) is not null )
+				{
+					page.Rule( values, "CollisionSpam", "#safeguard.rule.collisionspam", 0 );
+					page.Rule( values, "CollisionSpamPerSecond", "#safeguard.rule.collisionspampersecond", 1, 0, 100000 );
+				}
 				page.Section( "#safeguard.rule.help17" );
 				page.Rule( values, "LagFrameMs", "#safeguard.rule.lagframems", 1, 0, 10000 );
 				page.Rule( values, "LagFrames", "#safeguard.rule.lagframes", 1, 1, 600 );

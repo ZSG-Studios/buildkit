@@ -156,14 +156,22 @@ public sealed class StackTool : ToolMode, ICustomSettingsSheet
 		}
 	}
 
+	// Overrides, not RegisterAction: the engine keeps no delegate of ours, so a script reload breaks nothing.
+	// Set where the actions would be registered, so nothing fires or shows before the tool has started.
+	bool actions;
+
 	protected override void OnStart()
 	{
 		base.OnStart();
 
-		RegisterAction( ToolInput.Primary, () => StackRequest.Permitted( Weld, NoCollide ) ? StackToolText.StackHint( Pending ) : null, OnStack );
-		RegisterAction( ToolInput.Secondary, () => StackGameItems.Allows( "stack" ) ? StackToolText.DirectionHint( Direction ) : null, OnNextDirection );
-		RegisterAction( ToolInput.Reload, () => StackGameItems.Allows( "stack" ) ? "#stack.hint.reset" : null, OnReset );
+		actions = !IsProxy;
 	}
+
+	public override string PrimaryAction => actions && StackRequest.Permitted( Weld, NoCollide ) ? StackToolText.StackHint( Pending ) : null;
+
+	public override string SecondaryAction => actions && StackGameItems.Allows( "stack" ) ? StackToolText.DirectionHint( Direction ) : null;
+
+	public override string ReloadAction => actions && StackGameItems.Allows( "stack" ) ? "#stack.hint.reset" : null;
 
 	protected override void OnUpdate()
 	{
@@ -171,8 +179,7 @@ public sealed class StackTool : ToolMode, ICustomSettingsSheet
 
 		if ( !Networking.IsHost ) return;
 
-		var max = StackHost.Hooks().MaxPerStack;
-		var limit = max is null ? StackRequest.MaxCount : max();
+		var limit = StackHost.Hooks().MaxPerStack();
 		if ( HostMaxPerStack != limit ) HostMaxPerStack = limit;
 	}
 
@@ -229,6 +236,11 @@ public sealed class StackTool : ToolMode, ICustomSettingsSheet
 		if ( placements is not null ) DrawGhosts( source, placements );
 
 		base.OnControl();
+
+		if ( !actions ) return;
+		if ( Input.Pressed( "attack1" ) ) OnStack();
+		if ( Input.Pressed( "attack2" ) ) OnNextDirection();
+		if ( Input.Pressed( "reload" ) ) OnReset();
 	}
 
 	/// <summary>
@@ -338,14 +350,13 @@ public sealed class StackTool : ToolMode, ICustomSettingsSheet
 		if ( Leaving( target ) ) return StackRefusal.Of( "stack.refuse.no_target" );
 		if ( !MayTarget( caller, target ) ) return StackRefusal.Of( "stack.refuse.not_yours" );
 
-		var start = StackHost.Hooks().Start;
-		if ( start is null || request is null ) return StackRefusal.Of( "stack.refuse.unavailable" );
+		if ( StackHost.Hooks().Host is null || request is null ) return StackRefusal.Of( "stack.refuse.unavailable" );
 
 		var group = ++undoGroup;
 		var undo = new StackUndoTarget { Group = group };
 		var events = new StackToolJobCallbacks( undo, IsPresent, OnSpawned, OnFinished ).Bind();
 
-		var refusal = start( new StackStart { Caller = caller, Target = target, Request = request, Events = events } );
+		var refusal = StackHost.Hooks().Start( new StackStart { Caller = caller, Target = target, Request = request, Events = events } );
 		if ( refusal is null )
 		{
 			Pending = request.Count;

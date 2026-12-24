@@ -75,6 +75,10 @@ public static class CircuitDoorExtension
 		return CircuitNativeDoor.Has( door.GameObject ) && CircuitNativeDoor.LocalMap( door.GameObject, caller );
 	}
 
+	// Another player's lock: it must still be the same owner's when the hold ends.
+	static bool Unchanged( CircuitDoorDevice door, Connection caller, Connection owner, bool other ) =>
+		other ? door.IsValid() && door.Owner == owner : Authorized( door, caller, owner );
+
 	static bool Check( GameObject root, GameObject actor, bool electronic, bool commit )
 	{
 		if ( !Networking.IsHost || !actor.IsValid() || actor.IsDestroyed || !actor.Active ||
@@ -87,20 +91,23 @@ public static class CircuitDoorExtension
 		if ( caller is null || caller.Id == Guid.Empty || Player.FindForConnection( caller ) != player ||
 			!Matches( door, electronic ) || !OwnableExtensions.HasAccess( root, caller ) ) return false;
 		var owner = door.Owner;
-		if ( !Authorized( door, caller, owner ) ) return false;
+		var other = owner is not null && owner != caller;
+		if ( !Unchanged( door, caller, owner, other ) ) return false;
 		var kind = door.Hardware;
 		var stamp = Stamp( root );
 		if ( stamp is null ) return false;
 		try
 		{
-			if ( !Locked( root, electronic ) || !CircuitDoorApi.Allowed( root, caller, "unlock" ) ||
+			if ( !Locked( root, electronic ) ||
+				!(other ? CircuitDoorApi.Pick( root, caller, false ) : CircuitDoorApi.Allowed( root, caller, "unlock" )) ||
 				Stamp( root ) != stamp ||
-				!Authorized( door, caller, owner ) || Resolve( root ) != door || door.Hardware != kind ||
+				!Unchanged( door, caller, owner, other ) || Resolve( root ) != door || door.Hardware != kind ||
 				!player.IsValid() || !player.Active || player.Network.Owner != caller || root.IsProxy ) return false;
 			if ( !commit ) return true;
-			if ( !CircuitDoorApi.Act( root, caller, "unlock" ) || !CircuitDoorApi.Supported( root ) ||
+			if ( !(other ? CircuitDoorApi.Pick( root, caller, true ) : CircuitDoorApi.Act( root, caller, "unlock" )) ||
+				!CircuitDoorApi.Supported( root ) ||
 				CircuitDoorApi.Locked( root ) || !door.IsValid() || Resolve( root ) != door ||
-				door.Hardware != kind || !Authorized( door, caller, owner ) ) return false;
+				door.Hardware != kind || !Unchanged( door, caller, owner, other ) ) return false;
 			door.Report( true );
 			return true;
 		}

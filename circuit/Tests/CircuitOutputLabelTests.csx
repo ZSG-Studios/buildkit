@@ -19,7 +19,7 @@ public static class CircuitOutputLabelTests
 			if ( !hydraulic.IsValid() ) return check.Result();
 			hydraulic.GetComponent<CircuitComponent>().RunEvaluate();
 			Refresh( pool );
-			var idle = CheckReadout( check, pool, hydraulic, "IDLE", 1.52f, 1.04f );
+			var idle = CheckReadout( check, pool, hydraulic, "IDLE", 1.52f, 1.04f, 0.72f );
 			if ( !idle.IsValid() ) return check.Result();
 			check.True( idle.TextScope.Outline.Enabled && idle.TextScope.Outline.Color == Color.Black, "hydraulic ink has a dark outline" );
 			check.Near( 1f, idle.TextScope.Outline.Size, 0.01f, "hydraulic outline width" );
@@ -90,12 +90,12 @@ public static class CircuitOutputLabelTests
 		return root;
 	}
 
-	static TextRenderer CheckReadout( CircuitCheck check, CircuitLookPanels pool, GameObject root, string text, float width, float height )
+	static TextRenderer CheckReadout( CircuitCheck check, CircuitLookPanels pool, GameObject root, string text, float width, float height, float rise = 0f )
 	{
 		var model = root.GetComponent<ModelRenderer>()?.Model;
 		if ( model is null || model.IsError ) return null;
 		var front = model.Bounds.Center.x + model.Bounds.Size.x * 0.5f;
-		var position = root.WorldTransform.PointToWorld( Vector3.Forward * front ) + root.WorldRotation.Forward * 0.035f;
+		var position = root.WorldTransform.PointToWorld( new Vector3( front, 0, rise ) ) + root.WorldRotation.Forward * 0.035f;
 		check.Equal( text, pool.TextFor( root ), "readout shows the live contents" );
 		foreach ( var holder in pool.GameObject.Children )
 		{

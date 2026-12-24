@@ -3,27 +3,16 @@
 // Every Blueprint rule and action is decided here. Startup code below plugs it into BlueprintHost.
 //
 
-new BlueprintHostCallbacks().Bind( BlueprintHost.Hooks() );
+BlueprintHost.Hooks().Host = new BlueprintHostCallbacks();
 
-// Bind named instance methods so the hooks do not retain startup script closures.
-public sealed class BlueprintHostCallbacks
+public sealed class BlueprintHostCallbacks : BlueprintHostApi
 {
-	public void Bind( BlueprintHostHooks hooks )
-	{
-		hooks.Copy = Copy;
-		hooks.UploadBegin = UploadBegin;
-		hooks.UploadChunk = UploadChunk;
-		hooks.Paste = Paste;
-		hooks.Progress = Progress;
-		hooks.Clear = Clear;
-	}
-
-	public BlueprintResult Copy( BlueprintSelection request ) => BlueprintServerHost.Copy( request );
-	public BlueprintResult UploadBegin( Connection caller, int length, int count ) => BlueprintServerHost.UploadBegin( caller, length, count );
-	public BlueprintResult UploadChunk( Connection caller, int index, string chunk ) => BlueprintServerHost.UploadChunk( caller, index, chunk );
-	public BlueprintResult Paste( BlueprintPasteRequest request ) => BlueprintServerHost.Paste( request );
-	public BlueprintResult Progress( Connection caller ) => BlueprintServerHost.Progress( caller );
-	public BlueprintResult Clear( Connection caller ) => BlueprintServerHost.Clear( caller );
+	public override BlueprintResult Copy( BlueprintSelection request ) => BlueprintServerHost.Copy( request );
+	public override BlueprintResult UploadBegin( Connection caller, int length, int count ) => BlueprintServerHost.UploadBegin( caller, length, count );
+	public override BlueprintResult UploadChunk( Connection caller, int index, string chunk ) => BlueprintServerHost.UploadChunk( caller, index, chunk );
+	public override BlueprintResult Paste( BlueprintPasteRequest request ) => BlueprintServerHost.Paste( request );
+	public override BlueprintResult Progress( Connection caller ) => BlueprintServerHost.Progress( caller );
+	public override BlueprintResult Clear( Connection caller ) => BlueprintServerHost.Clear( caller );
 }
 
 /// <summary>
@@ -81,7 +70,9 @@ public static class BlueprintServerHost
 		// walking the rest of it.
 		var cap = Math.Max( 0, policy.MaxObjects ) + 1;
 		// Connected copies share one index of the scene's joints, built at most once a second.
-		var links = request.Area && !request.AreaConnected ? null : driver.JointLinks();
+		// Typed and assigned apart: the script runtime may take a conditional's type from its null arm.
+		Dictionary<GameObject, List<GameObject>> links = null;
+		if ( !request.Area || request.AreaConnected ) links = driver.JointLinks();
 		var objects = request.Area
 			? BlueprintSelector.Area( Game.ActiveScene, BlueprintSelector.AreaBox( request.Point, request.AreaSize, policy.MaxAreaSize ), request.AreaConnected, canAccess, cap, links )
 			: BlueprintSelector.Connected( request.Target, canAccess, cap, links );
@@ -89,16 +80,14 @@ public static class BlueprintServerHost
 		if ( objects.Count == 0 ) return BlueprintResult.Refuse( "blueprint.refuse.nothing_selected" );
 		if ( objects.Count > policy.MaxObjects ) return BlueprintResult.Refuse( "blueprint.refuse.too_many" );
 
-		foreach ( var go in objects )
-			if ( !BlueprintBuildGuard.Allows( caller, go, true ) ) return BlueprintResult.Refuse( "blueprint.refuse.not_yours" );
-
 		// Serializing costs the host by the object: all players' copies together serialize only so many
 		// objects a second.
 		if ( !driver.TakeCopyObjects( RealTime.Now, objects.Count ) ) return BlueprintResult.Refuse( "blueprint.refuse.server_busy" );
 
 		// Nothing is serialized here: the selection goes to the Copy lane, which serializes it a slice
 		// of roots at a time (BlueprintCopyJob) and runs the checks at its end. The player is told it
-		// is being made, and watches its progress like a paste's.
+		// is being made, and watches its progress like a paste's. The build guard is asked about each collected
+		// object there, a slice at a time: asking for all of them here made a big copy's request slow.
 		var origin = BlueprintPlacement.Origin( request.Point, request.Yaw );
 		var job = new BlueprintCopyJob( Game.ActiveScene, session, caller, objects, origin, request.Send ) { Access = canAccess };
 		session.CopyJob = job;

@@ -1,11 +1,24 @@
 using Sandbox.UI;
 
+/// <summary>The host side of the Keys. An object, not a delegate: a script reload moves it to the rebuilt
+/// code, but drops a stored delegate.</summary>
+public class AccessKeyApi
+{
+	public virtual bool Turn( BaseSandboxWeapon weapon, Connection caller, bool locking ) => false;
+	/// <summary>Asked right after a refused Turn: true only when the caller may use the door and it is already
+	/// as they asked.</summary>
+	public virtual bool Already() => false;
+}
+
 /// <summary>Only the host selects a door and authorizes the requested lock state.</summary>
 public sealed class AccessKeyHooks
 {
 	static readonly AccessKeyHooks hooks = new();
 	public static AccessKeyHooks State() => hooks;
-	public System.Func<BaseSandboxWeapon, Connection, bool, bool> Turn { get; set; }
+	/// <summary>The host side, or null on a client.</summary>
+	public AccessKeyApi Host { get; set; }
+	public bool Turn( BaseSandboxWeapon weapon, Connection caller, bool locking ) =>
+		Host is not null && Host.Turn( weapon, caller, locking );
 }
 
 [Title( "#access.weapon.keys.name" )]
@@ -13,6 +26,8 @@ public sealed class AccessKeyHooks
 [Icon( "key" )]
 public sealed class AccessKeysWeapon : BaseSandboxWeapon
 {
+	[Property] public Sandbox.Animation.Graph HoldGraph { get; set; }
+	readonly AccessHandPose pose = new();
 	public AccessKeysWeapon() { UsesAmmo = false; }
 	protected override bool OnAdding( Sandbox.BaseInventoryComponent inventory ) =>
 		AccessGameItems.Allows( "keys" ) && base.OnAdding( inventory );
@@ -62,14 +77,22 @@ public sealed class AccessKeysWeapon : BaseSandboxWeapon
 	{
 		var caller = Rpc.Caller;
 		if ( !Networking.IsHost || caller is null || Network.Owner != caller || !Active ) return;
-		var allowed = AccessGameItems.Allows( "keys" ) && AccessKeyHooks.State().Turn?.Invoke( this, caller, locked ) == true;
-		if ( Network.Owner == caller ) Result( locked, allowed );
+		var asked = AccessGameItems.Allows( "keys" );
+		var allowed = asked && AccessKeyHooks.State().Turn( this, caller, locked );
+		if ( Network.Owner == caller ) Result( locked, allowed, asked && !allowed && AccessKeyHooks.State().Host?.Already() == true );
 	}
 
 	[Rpc.Owner( NetFlags.HostOnly )]
-	public void Result( bool locked, bool allowed )
+	public void Result( bool locked, bool allowed, bool already )
 	{
 		if ( !Local() ) return;
+		if ( already )
+		{
+			Notices.AddNotice( locked ? "lock" : "lock_open", Color.White, locked ?
+				AccessDisplay.Phrase( "#access.access.alreadylocked", "Already locked" ) :
+				AccessDisplay.Phrase( "#access.access.alreadyunlocked", "Already unlocked" ), 2 );
+			return;
+		}
 		var text = !allowed ? AccessDisplay.Phrase( "#access.access.denied", "Access denied" ) :
 			locked ? AccessDisplay.Phrase( "#access.access.locked", "Door locked" ) :
 			AccessDisplay.Phrase( "#access.access.unlocked", "Door unlocked" );
@@ -98,6 +121,7 @@ public sealed class AccessKeysWeapon : BaseSandboxWeapon
 			if ( rig is not null ) ClearView();
 			return;
 		}
+		AccessViewArms.Animate( ViewModel );
 		if ( rig != ViewModel )
 		{
 			ClearView();
@@ -112,15 +136,17 @@ public sealed class AccessKeysWeapon : BaseSandboxWeapon
 		var visible = driver.IsValid() && driver.Active && arms.IsValid() && item.IsValid() &&
 			!camera.RenderExcludeTags.Has( "firstperson" );
 		if ( arms.IsValid() && arms.Enabled != visible ) arms.Enabled = visible;
-		if ( item.IsValid() && item.GameObject.Enabled != visible ) item.GameObject.Enabled = visible;
 		if ( !visible )
 		{
+			if ( item.IsValid() ) item.GameObject.Enabled = false;
 			viewFob.Reset();
 			viewSpare.Reset();
 			grip.Clear();
 			return;
 		}
 		grip.DrawKeys( driver, arms, item, Time.NowDouble < turningUntil );
+		// Shown once the fingers are on them: in an open hand they would float.
+		if ( item.GameObject.Enabled != grip.Ready ) item.GameObject.Enabled = grip.Ready;
 		viewFob.Update( rig );
 		viewSpare.Update( rig );
 	}
@@ -134,14 +160,22 @@ public sealed class AccessKeysWeapon : BaseSandboxWeapon
 		worldSpare.Reset();
 	}
 
+	protected override void UpdateBodyAnimations( SkinnedModelRenderer body )
+	{
+		base.UpdateBodyAnimations( body );
+		if ( IsActive ) pose.Update( body, HoldGraph );
+	}
+
 	protected override void OnHolstered()
 	{
+		pose.Release();
 		Stow();
 		base.OnHolstered();
 	}
 
 	protected override void OnDisabled()
 	{
+		pose.Release();
 		Stow();
 		base.OnDisabled();
 	}

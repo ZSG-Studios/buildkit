@@ -35,8 +35,8 @@ public static class CircuitTextFaceTests
 			{
 				root.WorldTransform = CircuitTvSize.Place( new Transform( centre, face ), look, factor );
 				var depth = (look.Field ? 1.5f : 25.5794f) * factor + (look.Field ? 0.035f : 0.06f);
-				var glass = centre + face.Forward * depth + face.Up * (look.Field ? 0f : 2.6f * factor);
-				Exercise( check, pool, screen, glass, (look.Field ? 39.6f : 17f) * factor, (look.Field ? 22.1f : 12f) * factor );
+				var glass = centre + face.Forward * depth + face.Up * ((look.Field ? 0.55f : 2.6f) * factor);
+				Exercise( check, pool, screen, glass, (look.Field ? 39.6f : 17f) * factor, (look.Field ? 21f : 12f) * factor );
 			}
 			check.True( pool.ShownCount <= CircuitLookPanels.MaxPanels, "uses existing slots" );
 		}

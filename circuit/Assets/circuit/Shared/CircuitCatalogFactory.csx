@@ -3,6 +3,121 @@
 /// </summary>
 public sealed class CircuitCatalogFactory
 {
+	// Built-ins are chosen here rather than stored as one delegate each: a script reload drops those.
+	public CircuitComponent Make( string id, GameObject go )
+	{
+		switch ( id )
+		{
+			case "gate.add": return CreateAddGate( go );
+			case "gate.subtract": return CreateSubtractGate( go );
+			case "gate.multiply": return CreateMultiplyGate( go );
+			case "gate.divide": return CreateDivideGate( go );
+			case "gate.modulo": return CreateModuloGate( go );
+			case "gate.power": return CreatePowerGate( go );
+			case "gate.min": return CreateMinGate( go );
+			case "gate.max": return CreateMaxGate( go );
+			case "gate.negate": return CreateNegateGate( go );
+			case "gate.abs": return CreateAbsGate( go );
+			case "gate.floor": return CreateFloorGate( go );
+			case "gate.ceil": return CreateCeilGate( go );
+			case "gate.round": return CreateRoundGate( go );
+			case "gate.sqrt": return CreateSqrtGate( go );
+			case "gate.clamp": return CreateClampGate( go );
+			case "gate.equal": return CreateEqualGate( go );
+			case "gate.not_equal": return CreateNotEqualGate( go );
+			case "gate.less": return CreateLessGate( go );
+			case "gate.less_equal": return CreateLessEqualGate( go );
+			case "gate.greater": return CreateGreaterGate( go );
+			case "gate.greater_equal": return CreateGreaterEqualGate( go );
+			case "gate.and": return CreateAndGate( go );
+			case "gate.or": return CreateOrGate( go );
+			case "gate.xor": return CreateXorGate( go );
+			case "gate.not": return CreateNotGate( go );
+			case "gate.nand": return CreateNandGate( go );
+			case "gate.nor": return CreateNorGate( go );
+			case "gate.xnor": return CreateXnorGate( go );
+			case "gate.player_filter": return CreatePlayerFilterGate( go );
+			case "gate.voice_command": return CreateVoiceCommandGate( go );
+			case "gate.latch": return CreateLatchGate( go );
+			case "gate.toggle": return CreateToggleGate( go );
+			case "gate.counter": return CreateCounterGate( go );
+			case "gate.timer": return CreateTimerGate( go );
+			case "gate.pulse": return CreatePulseGate( go );
+			case "gate.delay": return CreateDelayGate( go );
+			case "gate.if": return CreateIfGate( go );
+			case "gate.select": return CreateSelectGate( go );
+			case "gate.sin": return CreateSinGate( go );
+			case "gate.cos": return CreateCosGate( go );
+			case "gate.tan": return CreateTanGate( go );
+			case "gate.asin": return CreateAsinGate( go );
+			case "gate.acos": return CreateAcosGate( go );
+			case "gate.atan": return CreateAtanGate( go );
+			case "gate.atan2": return CreateAtan2Gate( go );
+			case "gate.vector_compose": return CreateVectorComposeGate( go );
+			case "gate.vector_split": return CreateVectorSplitGate( go );
+			case "gate.vector_add": return CreateVectorAddGate( go );
+			case "gate.vector_subtract": return CreateVectorSubtractGate( go );
+			case "gate.vector_scale": return CreateVectorScaleGate( go );
+			case "gate.vector_length": return CreateVectorLengthGate( go );
+			case "gate.vector_normalize": return CreateVectorNormalizeGate( go );
+			case "gate.vector_dot": return CreateVectorDotGate( go );
+			case "gate.vector_cross": return CreateVectorCrossGate( go );
+			case "gate.vector_distance": return CreateVectorDistanceGate( go );
+			case "gate.angle_compose": return CreateAngleComposeGate( go );
+			case "gate.angle_split": return CreateAngleSplitGate( go );
+			case "gate.string_concat": return CreateStringConcatGate( go );
+			case "gate.string_length": return CreateStringLengthGate( go );
+			case "gate.string_upper": return CreateStringUpperGate( go );
+			case "gate.string_lower": return CreateStringLowerGate( go );
+			case "gate.string_substring": return CreateStringSubstringGate( go );
+			case "gate.string_find": return CreateStringFindGate( go );
+			case "gate.string_replace": return CreateStringReplaceGate( go );
+			case "gate.string_equal": return CreateStringEqualGate( go );
+			case "gate.number_to_string": return CreateNumberToStringGate( go );
+			case "gate.string_to_number": return CreateStringToNumberGate( go );
+			case "input.button": return CreateButton( go );
+			case "input.constant": return CreateConstant( go );
+			case "input.numpad": return CreateNumpadInput( go );
+			case "input.numpad_output": return CreateNumpadOutput( go );
+			case "input.pod": return CreatePodController( go );
+			case "control.fading_door": return CreateFadingDoor( go );
+			case "input.keypad": return CreateKeypad( go );
+			case "input.microphone": return CreateMicrophone( go );
+			case "display.camera": return CreateFeedCamera( go );
+			case "display.monitor": return CreateMonitor( go );
+			case "display.lamp": return CreateLamp( go );
+			case "display.indicator": return CreateIndicator( go );
+			case "display.text_screen": return CreateTextScreen( go );
+			case "display.gauge": return CreateMeterScreen( go );
+			case "display.progress": return CreateMeterScreen( go );
+			case "display.graph": return CreateMeterScreen( go );
+			case "display.digital_screen": return CreateDigitalScreen( go );
+			case "display.console_screen": return CreateConsoleScreen( go );
+			case "display.sound_emitter": return CreateSoundEmitter( go );
+			case "output.voice_speaker": return CreateVoiceSpeaker( go );
+			case "sensor.gps": return CreateGps( go );
+			case "sensor.gyroscope": return CreateGyroscope( go );
+			case "sensor.speedometer": return CreateSpeedometer( go );
+			case "sensor.ranger": return CreateRanger( go );
+			case "sensor.target_finder": return CreateTargetFinder( go );
+			case "physics.forcer": return CreateForcer( go );
+			case "physics.vector_thruster": return CreateVectorThruster( go );
+			case "physics.hoverball": return CreateHoverball( go );
+			case "physics.hydraulic": return CreateHydraulicController( go );
+			case "physics.servo": return CreateServo( go );
+			case "physics.magnet": return CreateMagnet( go );
+			case "physics.weight": return CreateWeight( go );
+			case "physics.latch": return CreateWeldLatch( go );
+			case "physics.wheel": return CreateWheel( go );
+			case "comms.radio": return CreateWirelessRadio( go );
+			case "comms.plug": return CreateDataPlug( go );
+			case "comms.socket": return CreateDataSocket( go );
+			case "comms.notifier": return CreateNotifier( go );
+			case "chip": return CreateChipComponent( go );
+			default: return null;
+		}
+	}
+
 	public CircuitComponent CreateAddGate( GameObject go ) => go.AddComponent<CircuitAddGate>();
 	public CircuitComponent CreateSubtractGate( GameObject go ) => go.AddComponent<CircuitSubtractGate>();
 	public CircuitComponent CreateMultiplyGate( GameObject go ) => go.AddComponent<CircuitMultiplyGate>();
@@ -87,6 +202,7 @@ public sealed class CircuitCatalogFactory
 	public CircuitComponent CreateDigitalScreen( GameObject go ) => go.AddComponent<CircuitDigitalScreen>();
 	public CircuitComponent CreateConsoleScreen( GameObject go ) => go.AddComponent<CircuitConsoleScreen>();
 	public CircuitComponent CreateSoundEmitter( GameObject go ) => go.AddComponent<CircuitSoundEmitter>();
+	public CircuitComponent CreateNotifier( GameObject go ) => go.AddComponent<CircuitNotifier>();
 	public CircuitComponent CreateVoiceSpeaker( GameObject go ) => go.AddComponent<CircuitVoiceSpeaker>();
 	public CircuitComponent CreateGps( GameObject go ) => go.AddComponent<CircuitGps>();
 	public CircuitComponent CreateGyroscope( GameObject go ) => go.AddComponent<CircuitGyroscope>();
@@ -101,6 +217,7 @@ public sealed class CircuitCatalogFactory
 	public CircuitComponent CreateMagnet( GameObject go ) => go.AddComponent<CircuitMagnet>();
 	public CircuitComponent CreateWeight( GameObject go ) => go.AddComponent<CircuitWeight>();
 	public CircuitComponent CreateWeldLatch( GameObject go ) => go.AddComponent<CircuitWeldLatch>();
+	public CircuitComponent CreateWheel( GameObject go ) => go.AddComponent<CircuitWheel>();
 	public CircuitComponent CreateWirelessRadio( GameObject go ) => go.AddComponent<CircuitWirelessRadio>();
 	public CircuitComponent CreateDataPlug( GameObject go ) => go.AddComponent<CircuitDataPlug>();
 	public CircuitComponent CreateDataSocket( GameObject go ) => go.AddComponent<CircuitDataSocket>();

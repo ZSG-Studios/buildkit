@@ -85,6 +85,25 @@ public sealed class AccessGrip
 			middle.Bind( rig, hold, "middle" ) && ring.Bind( rig, hold, "ring" ) && pinky.Bind( rig, hold, "pinky" );
 	}
 
+	Rotation curl = Rotation.Identity;
+	double still;
+
+	// The arms are given their graph while the game runs, so for their first frames the hand still stands open in
+	// the model's rest pose, and fingers sampled then never close. The hand is posed once it has curled away from
+	// that rest pose and stopped moving. The long wait only keeps a rig that never does from staying unheld.
+	bool Posed( double now )
+	{
+		if ( now - equipped > 2.0 ) return true;
+		var a = rig.GetBoneObject( "finger_middle_0_R" );
+		var b = rig.GetBoneObject( "finger_middle_1_R" );
+		var one = rig.Model.Bones.GetBone( "finger_middle_0_R" );
+		var two = rig.Model.Bones.GetBone( "finger_middle_1_R" );
+		if ( !a.IsValid() || !b.IsValid() || one is null || two is null ) return false;
+		var bent = a.WorldRotation.Inverse * b.WorldRotation;
+		if ( bent.Distance( curl ) > 1f ) { curl = bent; still = now; }
+		return now - still > 0.1 && bent.Distance( one.LocalTransform.Rotation.Inverse * two.LocalTransform.Rotation ) > 15f;
+	}
+
 	public float Blend => blend;
 	public bool Ready => ready;
 
@@ -100,16 +119,18 @@ public sealed class AccessGrip
 		origin = 0f;
 		blend = 0f;
 		phase = 0f;
+		curl = Rotation.Identity;
+		still = 0;
 	}
 
 	public void Draw( SkinnedModelRenderer driver, SkinnedModelRenderer arms, ModelRenderer item,
-		bool electronic, bool active, int percent ) => Pose( driver, arms, item, electronic, active, false );
+		bool electronic, bool active, int percent, bool wide = false ) => Pose( driver, arms, item, electronic, active, false, wide );
 
 	public void DrawKeys( SkinnedModelRenderer driver, SkinnedModelRenderer arms, ModelRenderer item, bool active )
 		=> Pose( driver, arms, item, false, active, true );
 
 	void Pose( SkinnedModelRenderer driver, SkinnedModelRenderer arms, ModelRenderer item,
-		bool electronic, bool active, bool keys )
+		bool electronic, bool active, bool keys, bool wide = false )
 	{
 		if ( !driver.IsValid() || !arms.IsValid() || !item.IsValid() ) { Clear(); return; }
 		var now = Time.NowDouble;
@@ -122,6 +143,8 @@ public sealed class AccessGrip
 			baseRotation = driver.LocalRotation;
 			equipped = now;
 			changed = now;
+			// A script reload leaves the last fingers on the rig, which would be taken for the graph's.
+			driver.SceneModel?.ClearBoneOverrides();
 		}
 		if ( active != held )
 		{
@@ -160,8 +183,7 @@ public sealed class AccessGrip
 		var parent = item.GameObject.Parent;
 		if ( driver.SceneModel is null || !parent.IsValid() ) return;
 		var hold = parent.WorldTransform;
-		if ( !keys && now - equipped < 0.3 ) return;
-		if ( !ready ) ready = Bind( hold );
+		if ( !ready && Posed( now ) ) ready = Bind( hold );
 		if ( !ready ) return;
 		hold = driver.WorldTransform.ToLocal( hold );
 		if ( hold.Position.Length > 48f ) return;
@@ -176,6 +198,17 @@ public sealed class AccessGrip
 			ring.Pose( rig, relaxed, -9f, -29f, -36f, 1f );
 			pinky.Pose( rig, relaxed, -13f, -30f, -34f, 2f );
 		}
+		else if ( electronic && !wide )
+		{
+			// Hold the hackpad on fingertips behind the case. The thumb rests beside the
+			// buttons, clear of the screen, then reaches over and presses.
+			index.Pose( rig, hold, -36f, -140f, -188f, -3f );
+			middle.Pose( rig, hold, -47f, -137f, -169f, -1f );
+			ring.Pose( rig, hold, -55f, -142f, -187f, -2f );
+			pinky.Pose( rig, hold, -69f, -137f, -171f, 5f );
+			thumb.Pose( rig, hold, 34f + 2f * blend, -3f + 5f * blend - 4f * pressure,
+				-14f + 4f * blend - 6f * pressure, -24f + 10f * blend );
+		}
 		else if ( electronic )
 		{
 			// Support the slab on spread fingertips. Thumb lifts, reaches and presses at the lower bezel.
@@ -189,14 +222,13 @@ public sealed class AccessGrip
 		}
 		else
 		{
-			// Wrap the fingertips along the broad cheek of the handle, with the thumb
-			// above the index. Keep the grip stable as the wrist turns.
-			var guide = hold.ToWorld( new Transform( new Vector3( 0.44f, -0.2f, 0.57f ), Rotation.Identity ) );
-			index.Pose( rig, guide, -2f + 2f * pressure, -34f + 2f * pressure, -46f + 3f * pressure, -3f - 3f * blend );
-			middle.Pose( rig, guide, -2f, -23f, -37f, 0f );
-			ring.Pose( rig, guide, -5f, -24f, -30f, 1f );
-			pinky.Pose( rig, guide, -9f, -21f, -26f, 1f );
-			thumb.Pose( rig, guide, 11f, 16f, 15f, -4f );
+			// Close the fingers round the handle with the thumb across its front.
+			// The index eases off a little with each stroke, never into the handle.
+			index.Pose( rig, hold, -7.4f, -40.3f - 1.5f * pressure, -33f - 3f * pressure, 0f );
+			middle.Pose( rig, hold, -3.2f, -23.9f, -35.4f, -1.5f );
+			ring.Pose( rig, hold, -10.9f, -26.3f, -34.7f, 0.6f );
+			pinky.Pose( rig, hold, -33f, -27.5f, -28.4f, -4.2f );
+			thumb.Pose( rig, hold, 3.5f, 6.6f, 3.5f, -14.3f );
 		}
 	}
 }

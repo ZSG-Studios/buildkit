@@ -83,6 +83,8 @@ public static class CircuitMotionCardTests
 			for ( var i = 0; i < 9; i++ ) ports.Output( "Output" + i, CircuitType.Number );
 			CircuitPortPick.Build( ports, markers );
 			CheckProjection( check, markers );
+			CheckArea( check, markers );
+			CheckBrief( check );
 			CircuitPortPick.BuildCards( null, markers );
 			check.Equal( 0, markers.Count, "lost aim clears cards" );
 			return check.Result();
@@ -90,6 +92,71 @@ public static class CircuitMotionCardTests
 		finally { rig.Dispose(); }
 	}
 
+	// Cards stay inside the free part of the view, clear of each other, and a ray through each one still picks it.
+	static void CheckArea( CircuitCheck check, List<CircuitPortMarker> markers )
+	{
+		var layout = new CircuitPortCardLayout();
+		var bounds = new BBox( new Vector3( -5, -5, -5 ), new Vector3( 5, 5, 5 ) );
+		var areas = new[] { new CircuitCardArea( -0.97f, 0.97f, -0.54f, 0.26f ), new CircuitCardArea( -0.72f, 0.1f, -0.54f, 0.26f ),
+			new CircuitCardArea( -1.3f, 0.7f, -0.54f, 0.2f ) };
+		foreach ( var area in areas )
+			foreach ( var at in new[] { new Vector3( 96, 0, 0 ), new Vector3( 96, -60, 40 ), new Vector3( 96, 60, -40 ), new Vector3( 4, 0, 0 ) } )
+			{
+				layout.PlaceProjected( markers, bounds, new Transform( at ), Vector3.Zero, Rotation.Identity, area );
+				var inside = true;
+				var picked = true;
+				foreach ( var card in markers )
+				{
+					var z = Vector3.Dot( card.Position, Vector3.Forward );
+					var x = Vector3.Dot( card.Position, Vector3.Right );
+					var y = Vector3.Dot( card.Position, Vector3.Up );
+					var width = CircuitPortCardLayout.CellWidth * layout.Unit * 0.5f;
+					var height = CircuitPortCardLayout.CellHeight * layout.Unit * 0.5f;
+					inside &= (x - width) / z >= area.Left - 0.001f && (x + width) / z <= area.Right + 0.001f &&
+						(y - height) / z >= area.Bottom - 0.001f && (y + height) / z <= area.Top + 0.001f;
+					var ray = new Ray( Vector3.Zero, card.Position.Normal );
+					picked &= layout.Pick( markers, ray ) == card && layout.CardDepth( ray ) > 0f && layout.Reach( ray ) > 0f;
+				}
+				check.True( inside, $"cards inside {area.Left} to {area.Right} with the part at {at}" );
+				check.True( picked, $"every card picks its port in {area.Left} to {area.Right} with the part at {at}" );
+			}
+		layout.PlaceProjected( markers, bounds, new Transform( new Vector3( 96, 0, 0 ) ), Vector3.Zero, Rotation.Identity, areas[0] );
+		check.True( layout.Rows < CircuitPortCardLayout.RowsPerColumn, "a low header makes the cards use more columns" );
+
+		// Turn the view towards each card, as a player does with the crosshair, then away from the part.
+		var part = new Vector3( 120, 0, 0 );
+		foreach ( var area in new[] { new CircuitCardArea( -1f, 1f, -0.55f, 0.27f, true ), new CircuitCardArea( -0.74f, 0.74f, -0.55f, 0.27f, true ) } )
+		{
+			foreach ( var card in markers )
+			{
+				var camera = Rotation.Identity;
+				for ( var i = 0; i < 40; i++ )
+				{
+					layout.PlaceProjected( markers, bounds, new Transform( part ), Vector3.Zero, camera, area );
+					camera = Rotation.LookAt( card.Position.Normal );
+				}
+				layout.PlaceProjected( markers, bounds, new Transform( part ), Vector3.Zero, camera, area );
+				var ray = new Ray( Vector3.Zero, camera.Forward );
+				check.True( layout.Pick( markers, ray ) == card && !layout.Lost( markers, part, 5f, ray, area ), $"crosshair reaches {card.Port.Id} in a view {area.Width} wide" );
+			}
+			foreach ( var away in new[] { new Angles( 60, 0, 0 ), new Angles( -70, 0, 0 ), new Angles( 0, 60, 0 ), new Angles( 0, -60, 0 ) } )
+			{
+				var camera = away.ToRotation();
+				layout.PlaceProjected( markers, bounds, new Transform( part ), Vector3.Zero, camera, area );
+				check.True( layout.Lost( markers, part, 5f, new Ray( Vector3.Zero, camera.Forward ), area ), $"cards go when the view turns away by {away}" );
+			}
+		}
+	}
+
+	static void CheckBrief( CircuitCheck check )
+	{
+		check.Equal( "A = 1, B = [1,2,3] → Out = \"x,y\"", CircuitWireTool.Brief( "A = 1,B = [1,2,3]→Out = \"x,y\"" ), "spaces between readings only" );
+		check.Equal( "A = 1, B = 2 → Out = 3", CircuitWireTool.Brief( "A = 1, B = 2 → Out = 3" ), "a spaced readout stays the same" );
+		var many = string.Join( ",", Enumerable.Range( 1, 30 ).Select( i => $"Port{i} = {i}" ) );
+		check.Equal( "Port1 = 1, Port2 = 2, Port3 = 3, Port4 = 4, Port5 = 5, Port6 = 6, …", CircuitWireTool.Brief( many ), "the first readings of many" );
+		check.Equal( CircuitWireTool.BriefLength, CircuitWireTool.Brief( new string( 'x', 400 ) ).Length, "one long reading is cut" );
+		check.True( CircuitWireTool.Brief( null ) is null, "no readout" );
+	}
 	// The off-centre pivot is four units behind the box centre. Rolling the model puts
 	// its scaled Z extent across the screen. The near and far edges project differently.
 	static void CheckProjection( CircuitCheck check, List<CircuitPortMarker> markers )

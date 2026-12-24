@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Sandbox.UI;
 
 /// <summary>
@@ -6,7 +7,7 @@ using Sandbox.UI;
 /// the accent border and a check (selection never changes a row's size). It reads the shared
 /// <see cref="CircuitPlacer"/> each tool owns, so both tools show exactly their own offer.
 /// </summary>
-public sealed class CircuitCatalogSheet : Panel
+public sealed class CircuitCatalogSheet : CircuitClickPanel
 {
 	readonly CircuitPlacer place;
 	readonly TextEntry search;
@@ -26,10 +27,9 @@ public sealed class CircuitCatalogSheet : Panel
 	// Fixed gates, fitted hardware and chips can be named without invoking a settings factory.
 	public static bool HasLiveFields( CircuitPlacer draft )
 	{
+		if ( draft.Entry == "control.door" ) return true;
 		var entry = CircuitCatalog.Find( draft.Entry );
-		if ( entry is null || entry.IsExtension || entry.Id == "control.fading_door" ) return false;
-		return entry.Id == "gate.player_filter" ||
-			CircuitPartSettings.For( draft ) is not null;
+		return entry is not null && entry.Id != "control.fading_door";
 	}
 
 	// A separate draft prevents live edits from changing the placement tool's preferences.
@@ -38,7 +38,17 @@ public sealed class CircuitCatalogSheet : Panel
 		if ( !Configurable( part ) ) return null;
 		var entry = CircuitCatalog.Find( part.CatalogId );
 		var draft = new CircuitPlacer( entry?.IsGate == true ) { Entry = part.CatalogId };
-		if ( HasLiveFields( draft ) ) draft.Settings = part.Serialize().ToJsonString();
+		// The tag row shows the accent of the part's own district until one is picked.
+		draft.District = part is CircuitDoorDevice door ? door.District : CircuitDistrict.Read( part.GameObject );
+		if ( !HasLiveFields( draft ) ) return draft;
+		// A part with nothing but its tag colour carries only that: a chip's source stays out of the draft.
+		if ( part.CatalogId != "gate.player_filter" && CircuitPartSettings.For( draft ) is null )
+		{
+			var only = new JsonObject();
+			only["TagColor"] = Json.ToNode( part.TagColor );
+			draft.Settings = only.ToJsonString();
+		}
+		else draft.Settings = part.Serialize().ToJsonString();
 		return draft;
 	}
 	TextEntry size;
@@ -123,13 +133,6 @@ public sealed class CircuitCatalogSheet : Panel
 			@mixin component-theme
 			{
 				.circuit-catalog {
-					.circuit-row.voice-pending, .mode-choices .mode-option.voice-pending,
-					.circuit-row.voice-pending:hover, .mode-choices .mode-option.voice-pending:hover {
-						cursor: default;
-						background-color: transparent;
-						color: $ui-text-label;
-						opacity: 0.55;
-					}
 					gap: 8px;
 					font-size: $ui-settings-font;
 					color: $ui-text;
@@ -294,6 +297,7 @@ public sealed class CircuitCatalogSheet : Panel
 			RefreshConnections();
 		}
 		ResolveFieldNames();
+		if ( list is not null ) RevealSelected();
 		if ( slider is null ) return;
 		if ( place.TvScale != displayed ) RefreshSize();
 		else if ( slider.Value != position )
@@ -302,6 +306,22 @@ public sealed class CircuitCatalogSheet : Panel
 			RefreshSize();
 		}
 	}
+
+	// Something in the stock menu can leave a newly shown list scrolled far past the chosen row, so hold it
+	// on that row for the first half second. A gap between ticks means the menu was closed.
+	void RevealSelected()
+	{
+		var now = Time.NowDouble;
+		if ( !IsVisible || now - listTickedAt > 0.2 ) listShownAt = now;
+		listTickedAt = now;
+		if ( !IsVisible || now - listShownAt > 0.5 || list.ComputedStyle is null ) return;
+		var chosen = list.Children.FirstOrDefault( x => x.HasClass( "selected" ) );
+		list.ScrollTo( Vector2.Zero );
+		if ( chosen is not null ) list.ScrollIntoView( chosen.Box.Rect );
+	}
+
+	double listShownAt;
+	double listTickedAt;
 
 	// The selected device owns the ports. Never depend on which properties are expanded.
 	void RefreshConnections()
@@ -447,16 +467,36 @@ public sealed class CircuitCatalogSheet : Panel
 		var button = connections.Content().AddChild<Panel>( "part-forget" );
 		CircuitSheetPhrase.Set( button.AddChild<Label>(), "#circuit.edit.forget" );
 		button.AddChild<Label>().Text = id;
-		button.AddEventListener( "onclick", e =>
+		On( button, new CircuitClick { Act = "forget", Stop = true, Gate = gate, Name = id } );
+	}
+
+	void Forget( CircuitMultiGate gate, string id )
+	{
+		if ( !gate.IsValid() || !gate.CanForget( id ) ) return;
+		var player = Player.FindLocalPlayer();
+		var inventory = player.IsValid() ? player.GetComponent<PlayerInventory>() : null;
+		var gun = inventory.IsValid() ? inventory.GetWeapon<Toolgun>() : null;
+		if ( gun.IsValid() && gun.GetCurrentMode() is CircuitGateTool tool && tool.Place == place )
+			tool.RemoveDisconnected( gate, id );
+	}
+
+	protected override void Run( CircuitClick click )
+	{
+		if ( click.Act == "forget" ) Forget( click.Gate, click.Name );
+		else if ( click.Act == "size-submit" ) { CommitSize(); size.Blur(); }
+		else if ( click.Act == "size-blur" ) CommitSize();
+		else if ( click.Act == "size-escape" ) { size.Text = place.TvScale.ToString(); size.Blur(); }
+		else if ( click.Act == "link" ) { place.Editing = false; place.Linking = !place.Linking; BuildSettings(); }
+		else if ( click.Act == "mode" ) place.Choose( click.Name );
+		else if ( click.Act == "advanced" ) ToggleAdvanced();
+		else if ( click.Act == "edit" ) { place.Linking = false; place.Editing = !place.Editing; BuildSettings(); }
+		else if ( click.Act == "reset" ) { place.ResetSettings(); BuildSettings(); }
+		else if ( click.Act == "fade" ) SelectFade();
+		else if ( click.Act == "mute" ) CircuitChoicePicker.ToggleSpeech( (UIButton)click.On );
+		else if ( click.Act == "row" )
 		{
-			e.StopPropagation();
-			if ( !gate.IsValid() || !gate.CanForget( id ) ) return;
-			var player = Player.FindLocalPlayer();
-			var inventory = player.IsValid() ? player.GetComponent<PlayerInventory>() : null;
-			var gun = inventory.IsValid() ? inventory.GetWeapon<Toolgun>() : null;
-			if ( gun.IsValid() && gun.GetCurrentMode() is CircuitGateTool tool && tool.Place == place )
-				tool.RemoveDisconnected( gate, id );
-		} );
+			if ( CircuitCatalog.Find( click.Entry.Id ) == click.Entry ) place.Choose( click.Entry.Id );
+		}
 	}
 
 	void AddEnds( string text, bool inputs )
@@ -497,13 +537,9 @@ public sealed class CircuitCatalogSheet : Panel
 		slider.Step = 0.05f;
 		slider.TickStep = 0.5f;
 		size = tv.AddChild<TextEntry>( "tv-size" );
-		size.AddEventListener( "onsubmit", () => { CommitSize(); size.Blur(); } );
-		size.AddEventListener( "onblur", () => CommitSize() );
-		size.AddEventListener( "onescape", () =>
-		{
-			size.Text = place.TvScale.ToString();
-			size.Blur();
-		} );
+		On( size, new CircuitClick { Act = "size-submit", Event = "onsubmit" } );
+		On( size, new CircuitClick { Act = "size-blur", Event = "onblur" } );
+		On( size, new CircuitClick { Act = "size-escape", Event = "onescape" } );
 		RefreshSize();
 	}
 
@@ -528,11 +564,20 @@ public sealed class CircuitCatalogSheet : Panel
 	// UISheet builds property names during its own Tick. Inspect only direct row captions,
 	// once after construction. Values, user text and selected options stay with their controls.
 	UISheet pendingFields;
+	UISheet pendingTag;
 
 	int captionTicks;
 
 	void ResolveFieldNames()
 	{
+		// The tag row is its own sheet, so it needs its caption too.
+		if ( pendingTag is not null )
+		{
+			var tagRows = pendingTag.Descendants.Where( x => x.HasClass( "sheet-row" ) ).ToList();
+			foreach ( var label in tagRows.SelectMany( x => x.Children.OfType<Label>() ) )
+				if ( label.HasClass( "label" ) ) CircuitSheetPhrase.Set( label, "#circuit.setting.tag_color" );
+			if ( tagRows.Count > 0 ) pendingTag = null;
+		}
 		if ( pendingFields is null ) return;
 		var rows = pendingFields.Descendants.Where( x => x.HasClass( "sheet-row" ) ).ToList();
 		if ( rows.Count == 0 && ++captionTicks < 3 ) return;
@@ -556,29 +601,35 @@ public sealed class CircuitCatalogSheet : Panel
 	void BuildSettings()
 	{
 		pendingFields = null;
+		pendingTag = null;
 		settings.DeleteChildren( true );
 		editingShown = place.Editing;
 		if ( CircuitCatalog.IsExcluded( place.Entry ) ) return;
+		if ( place.Entry == "control.door" )
+		{
+			AddTag();
+			return;
+		}
 		if ( !live && (place.Entry == "physics.servo" || place.Entry == "physics.hydraulic") )
 		{
 			var link = settings.AddChild<Panel>( "part-reset" );
 			link.AddChild<IconPanel>().Text = place.Linking ? "check_box" : "check_box_outline_blank";
 			CircuitSheetPhrase.Set( link.AddChild<Label>(), "#circuit.hint.link" );
-			link.AddEventListener( "onclick", () => { place.Editing = false; place.Linking = !place.Linking; BuildSettings(); } );
+			On( link, new CircuitClick { Act = "link" } );
 		}
 		var family = CircuitMenu.Family( place.Entry );
-		if ( !live && CircuitMenu.Mode( place.Entry ) is not null )
+		var modes = CircuitCatalog.All().Where( x => CircuitMenu.Family( x.Id ) == family && !CircuitVoice.Disabled( x.Id ) ).ToList();
+		// A single remaining mode is no choice.
+		if ( !live && CircuitMenu.Mode( place.Entry ) is not null && modes.Count > 1 )
 		{
 			var choices = settings.AddChild<Panel>( "mode-choices" );
-			foreach ( var option in CircuitCatalog.All() )
+			foreach ( var option in modes )
 			{
-				if ( CircuitMenu.Family( option.Id ) != family ) continue;
 				var id = option.Id;
 				var button = choices.AddChild<Label>( "mode-option" );
 				CircuitSheetPhrase.Set( button, CircuitMenu.Mode( id ) );
-				if ( MarkPending( button, id ) ) continue;
 				button.SetClass( "selected", id == place.Entry );
-				button.AddEventListener( "onclick", () => place.Choose( id ) );
+				On( button, new CircuitClick { Act = "mode", Name = id } );
 			}
 		}
 		if ( CircuitVoice.Disabled( place.Entry ) )
@@ -588,28 +639,26 @@ public sealed class CircuitCatalogSheet : Panel
 		}
 		if ( !live && !place.Editing && !place.Linking && place.Chosen is not null )
 		{
-			var id = place.Entry;
-			var box = CircuitPlacementIdentity.Add( settings, () => place.PlacementLabel, value =>
-			{
-				if ( place.Entry == id && !place.Editing && !place.Linking ) place.PlacementLabel = value;
-			} );
+			var box = CircuitPlacementIdentity.Add( settings, new CircuitPlacerName { Place = place, Entry = place.Entry } );
 			CircuitPlacementIdentity.Ports( box, place.Chosen );
 		}
 		if ( !live && !place.Editing && !place.Linking && place.Chosen is not null && !place.Chosen.IsExtension && place.Entry != "control.fading_door" )
-			CircuitDistrictPicker.Add( settings, () => place.District, value => place.District = value,
-				style => CircuitField.PathFor( place.Entry, style ) );
+			CircuitDistrictPicker.Add( settings, new CircuitPlacerDistrict { Place = place } );
 		if ( place.Entry == "gate.player_filter" )
 		{
 			settings.AddChild( new CircuitPlayerPicker( place ) );
+			AddTag();
 			if ( !live ) Extras();
 			return;
 		}
 		var draft = CircuitPartSettings.For( place );
-		if ( draft is CircuitSoundEmitterDraft speaker ) CircuitChoicePicker.AddSound( settings, speaker );
+		if ( draft is CircuitSoundEmitterDraft speaker )
+			On( CircuitChoicePicker.AddSound( settings, speaker ), new CircuitClick { Act = "mute", Stop = true } );
 		if ( draft is null )
 		{
 			if ( single && CircuitMenu.Mode( place.Entry ) is null )
 				CircuitSheetPhrase.Set( settings.AddChild<Label>( "part-note" ), "#circuit.tab.fixed" );
+			AddTag();
 			if ( !live ) Extras();
 			return;
 		}
@@ -621,12 +670,22 @@ public sealed class CircuitCatalogSheet : Panel
 			.Where( p => UISheet.PropertiesAndButtons( p ) ).ToList();
 		// Sandbox script properties don't expose reflection metadata. Draft fields are in UI order.
 		if ( live && draft is CircuitMagnetDraft && fields.Count > 0 ) fields.RemoveAt( 0 ); // Multiple changes the ports.
-		if ( live && place.Entry == "sensor.speedometer" && fields.Count > 0 ) fields.RemoveAt( 0 ); // Legacy device only supports Relative.
 		var basic = CircuitPartSettings.Essential( place.Entry, fields.Count );
 		captionTicks = 0;
 		pendingFields = sheet;
 		sheet.Target = advanced ? fields : fields.Take( basic ).ToList();
+		AddTag();
 		if ( !live || fields.Count > basic ) Extras();
+	}
+
+	// The nameplate's tag colour, offered for every part and door fitting.
+	void AddTag()
+	{
+		if ( !HasLiveFields( place ) ) return;
+		var draft = new CircuitTagDraft { Values = new CircuitDraftValues( place ) };
+		pendingTag = settings.AddChild<UISheet>( "part-tag" );
+		pendingTag.Target = Game.TypeLibrary.GetSerializedObject( draft )
+			.Where( p => UISheet.PropertiesAndButtons( p ) ).ToList();
 	}
 
 	void Extras()
@@ -637,7 +696,7 @@ public sealed class CircuitCatalogSheet : Panel
 		more.SetClass( "expanded", advanced );
 		more.AddChild<IconPanel>().Text = advanced ? "expand_less" : "expand_more";
 		CircuitSheetPhrase.Set( more.AddChild<Label>(), "#circuit.setting.advanced" );
-		more.AddEventListener( "onclick", () => ToggleAdvanced() );
+		On( more, new CircuitClick { Act = "advanced" } );
 		if ( live || (!advanced && !place.Editing) ) return;
 		if ( place.Entry != "control.fading_door" )
 		{
@@ -645,19 +704,14 @@ public sealed class CircuitCatalogSheet : Panel
 			edit.Tooltip = CircuitSheetPhrase.Resolve( "#circuit.setting.edit_hint" );
 			edit.AddChild<IconPanel>().Text = place.Editing ? "check_box" : "check_box_outline_blank";
 			CircuitSheetPhrase.Set( edit.AddChild<Label>(), "#circuit.hint.edit" );
-			edit.AddEventListener( "onclick", () => { place.Linking = false; place.Editing = !place.Editing; BuildSettings(); } );
+			On( edit, new CircuitClick { Act = "edit" } );
 		}
 		if ( !advanced ) return;
 		var reset = settings.AddChild<Panel>( "part-reset" );
 		reset.Tooltip = CircuitSheetPhrase.Resolve( "#circuit.setting.reset_hint" );
 		reset.AddChild<IconPanel>().Text = "restart_alt";
 		reset.AddChild<Label>().Text = "#circuit.hint.reset_settings";
-		reset.AddEventListener( "onclick", e =>
-		{
-			e.StopPropagation();
-			place.ResetSettings();
-			BuildSettings();
-		} );
+		On( reset, new CircuitClick { Act = "reset", Stop = true } );
 	}
 
 	void Rebuild()
@@ -681,7 +735,7 @@ public sealed class CircuitCatalogSheet : Panel
 			redirect.AddClass( "door-redirect" );
 			redirect.AddChild<IconPanel>( "circuit-icon" ).Text = "door_front";
 			CircuitSheetPhrase.Set( redirect.AddChild<Label>( "circuit-title" ), "#circuit.discover.fade" );
-			redirect.AddEventListener( "onclick", () => SelectFade() );
+			On( redirect, new CircuitClick { Act = "fade" } );
 		}
 		string category = null;
 		foreach ( var entry in place.Choices.Where( x => Listed( x, shownSearch ) ) )
@@ -696,44 +750,20 @@ public sealed class CircuitCatalogSheet : Panel
 		}
 	}
 
-	// A voice-only alias should not equip the available Sound mode.
-	public static bool Listed( CircuitCatalogEntry entry, string search )
-	{
-		if ( CircuitVoice.Pending && (entry.Id == "display.sound_emitter" || entry.Id == "output.voice_speaker")
-			&& !string.IsNullOrWhiteSpace( search ) && !CircuitCatalog.IsExcluded( "output.voice_speaker" ) )
-		{
-			var term = search.Trim().Replace( '_', ' ' );
-			if ( CircuitCatalog.Words( "output.voice_speaker" ).Contains( term, StringComparison.OrdinalIgnoreCase ) &&
-				!CircuitCatalog.Words( "display.sound_emitter" ).Contains( term, StringComparison.OrdinalIgnoreCase ) )
-				return entry.Id == "output.voice_speaker";
-		}
-		return CircuitMenu.Visible( entry.Id ) && entry.Matches( search );
-	}
-
-	public static bool MarkPending( Panel row, string id )
-	{
-		if ( !CircuitVoice.Disabled( id ) ) return false;
-		row.AddClass( "voice-pending" );
-		row.Tooltip = CircuitSheetPhrase.Resolve( "#circuit.voice.pending" );
-		return true;
-	}
+	public static bool Listed( CircuitCatalogEntry entry, string search ) =>
+		CircuitMenu.Visible( entry.Id ) && entry.Matches( search );
 
 	void AddRow( CircuitCatalogEntry entry )
 	{
 		var row = list.AddChild<Panel>( "circuit-row" );
-		row.SetClass( "selected", !CircuitVoice.Disabled( entry.Id ) && entry.Id == CircuitMenu.Family( place.Entry ) );
+		row.SetClass( "selected", entry.Id == CircuitMenu.Family( place.Entry ) );
 		row.AddChild<IconPanel>( "circuit-icon" ).Text = entry.Icon;
 		CircuitCatalogSheet.Caption( row.AddChild<Label>( "circuit-title" ), entry.Title );
 		var hint = MotionHint( shownSearch );
 		if ( entry.Id == "sensor.gps" && hint is not null )
 			CircuitSheetPhrase.Set( row.AddChild<Label>( "motion-match" ), hint );
 		row.AddChild<IconPanel>( "circuit-check" ).Text = "check";
-		if ( MarkPending( row, entry.Id ) ) return;
-		row.AddEventListener( "onclick", e =>
-		{
-			if ( CircuitCatalog.Find( entry.Id ) == entry ) place.Choose( entry.Id );
-			e.StopPropagation();
-		} );
+		On( row, new CircuitClick { Act = "row", Stop = true, Entry = entry } );
 	}
 }
 
@@ -783,7 +813,7 @@ public sealed class CircuitConnectionList : Panel
 
 
 /// <summary>Draft only. Placement and edits still use the gate tool's normal host checks.</summary>
-public sealed class CircuitPlayerPicker : Panel
+public sealed class CircuitPlayerPicker : CircuitClickPanel
 {
 	const int PageSize = 6;
 	bool selectedOnly;
@@ -831,13 +861,31 @@ public sealed class CircuitPlayerPicker : Panel
 
 	static string Roster() => string.Join( ",", Connection.All.Select( p => p.SteamId.ToString() + ":" + p.DisplayName ) );
 
-	static Label ActionButton( Panel parent, string key, string style, System.Action action )
+	Label ActionButton( Panel parent, string key, string style, CircuitClick click )
 	{
 		var button = parent.AddChild<Label>( "mode-option" );
 		button.AddClass( style );
 		CircuitSheetPhrase.Set( button, key );
-		button.AddEventListener( "onclick", e => { e.StopPropagation(); action(); } );
+		click.Stop = true;
+		On( button, click );
 		return button;
+	}
+
+	protected override void Run( CircuitClick click )
+	{
+		// A row drawn before the last redraw does nothing.
+		if ( click.Act == "choose" )
+		{
+			if ( click.Index == generation ) ChoosePlayer( click.Name, click.Value );
+		}
+		else if ( click.Act == "all" || click.Act == "selected" )
+		{
+			selectedOnly = click.Act == "selected";
+			page = 0;
+			Draw();
+		}
+		else if ( click.Act == "prev" ) { page--; Draw(); }
+		else if ( click.Act == "next" ) { page++; Draw(); }
 	}
 
 	public void ChoosePlayer( string id, string rule )
@@ -868,16 +916,12 @@ public sealed class CircuitPlayerPicker : Panel
 		name.Tokenize = false;
 		name.Text = string.IsNullOrEmpty( display ) ? id : display;
 		identity.Tooltip = string.IsNullOrEmpty( display ) ? id : display + " • " + id;
-		identity.AddEventListener( "onclick", e =>
-		{
-			e.StopPropagation();
-			if ( current == generation ) ChoosePlayer( id, allow || block ? "" : "+" );
-		} );
+		On( identity, new CircuitClick { Act = "choose", Stop = true, Index = current, Name = id, Value = allow || block ? "" : "+" } );
 		var actions = row.AddChild<Panel>( "filter-actions" );
 		var yes = ActionButton( actions, "#circuit.filter.allow", "filter-allow",
-			() => { if ( current == generation ) ChoosePlayer( id, allow ? "" : "+" ); } );
+			new CircuitClick { Act = "choose", Index = current, Name = id, Value = allow ? "" : "+" } );
 		var no = ActionButton( actions, "#circuit.filter.block", "filter-block",
-			() => { if ( current == generation ) ChoosePlayer( id, block ? "" : "-" ); } );
+			new CircuitClick { Act = "choose", Index = current, Name = id, Value = block ? "" : "-" } );
 		yes.Tooltip = CircuitSheetPhrase.Resolve( "#circuit.filter.tip.allow" );
 		no.Tooltip = CircuitSheetPhrase.Resolve( "#circuit.filter.tip.block" );
 		yes.AddClass( "filter-action" );
@@ -908,8 +952,8 @@ public sealed class CircuitPlayerPicker : Panel
 		}
 		CircuitSheetPhrase.Set( hint, allow.Count > 0 ? "#circuit.filter.only" :
 			block.Count > 0 ? "#circuit.filter.except" : "#circuit.filter.empty" );
-		var all = ActionButton( tabs, "#circuit.filter.all", "filter-all", () => { selectedOnly = false; page = 0; Draw(); } );
-		var selected = ActionButton( tabs, "#circuit.filter.selected", "filter-selected", () => { selectedOnly = true; page = 0; Draw(); } );
+		var all = ActionButton( tabs, "#circuit.filter.all", "filter-all", new CircuitClick { Act = "all" } );
+		var selected = ActionButton( tabs, "#circuit.filter.selected", "filter-selected", new CircuitClick { Act = "selected" } );
 		all.Tooltip = CircuitSheetPhrase.Resolve( "#circuit.filter.tip.all" );
 		selected.Tooltip = CircuitSheetPhrase.Resolve( "#circuit.filter.tip.selected" );
 		all.SetClass( "selected", !selectedOnly );
@@ -940,9 +984,9 @@ public sealed class CircuitPlayerPicker : Panel
 		}
 		if ( matches.Count <= PageSize ) return;
 		var pager = rows.AddChild<Panel>( "mode-choices" );
-		if ( page > 0 ) ActionButton( pager, "#circuit.filter.prev", "filter-prev", () => { page--; Draw(); } );
+		if ( page > 0 ) ActionButton( pager, "#circuit.filter.prev", "filter-prev", new CircuitClick { Act = "prev" } );
 		pager.AddChild<Label>().Text = $"{page + 1} / {(matches.Count + PageSize - 1) / PageSize}";
 		if ( (page + 1) * PageSize < matches.Count )
-			ActionButton( pager, "#circuit.filter.next", "filter-next", () => { page++; Draw(); } );
+			ActionButton( pager, "#circuit.filter.next", "filter-next", new CircuitClick { Act = "next" } );
 	}
 }

@@ -8,21 +8,30 @@ Picks read references. Moving a prop checks the movable root and any distinct cl
 
 | Host API | Purpose |
 |---|---|
-| `AlignBuildGuard.Install( System.Func<Connection, GameObject, bool, bool> check )` | Replace the optional callback. Passing `null` clears it. |
-| `AlignBuildGuard.Current()` | Return the installed delegate or `null`. |
-| `AlignBuildGuard.Allows( Connection caller, GameObject target, bool duplicate )` | Check the additional policy only. Returns true with no callback. Stock checks still apply. |
+| `AlignBuildGuard.Use( AlignBuildRule rule )` | Install the consumer's rule. An object survives a script reload. Passing `null` clears it. |
+| `AlignBuildGuard.Rule()` | Return the installed rule or `null`. |
+| `AlignBuildGuard.Allows( Connection caller, GameObject target, bool duplicate )` | Check the additional policy only. Returns true with nothing installed. Stock checks still apply. |
+| `AlignBuildGuard.Install( func )`, `Current()` | Older form, still works: a delegate that overrides the rule until passed `null`. A script reload can drop it. |
 
 Install once from a server adapter in a game that loads both Align and Safeguard. Skip this example if the game already installs the [Buildkit bridge](../../play/Assets/Server/BuildkitSafeguardBridge.server.csx).
 
 ```csharp
-var guard = SafeguardHost.For( Game.ActiveScene );
-AlignBuildGuard.Install( ( caller, target, duplicate ) =>
-    guard.IsValid() && guard.Active && guard.Scene == Game.ActiveScene &&
-    guard.AllowsExisting( caller, target,
-        duplicate ? SafeguardAction.Duplicate : SafeguardAction.Edit ) );
+public sealed class AlignSafeguardRule : AlignBuildRule
+{
+    public override bool Allows( Connection caller, GameObject target, bool duplicate )
+    {
+        var guard = SafeguardHost.For( Game.ActiveScene );
+        return guard.IsValid() && guard.Active && guard.Scene == Game.ActiveScene &&
+            guard.AllowsExisting( caller, target,
+                duplicate ? SafeguardAction.Duplicate : SafeguardAction.Edit );
+    }
+}
+
+// Once, from a server adapter
+AlignBuildGuard.Use( new AlignSafeguardRule() );
 ```
 
-Refresh the binding for each scene. Keep the callback read-only. An exception, a nested call to this guard or replacing the callback during a check denies that check. To compose policies, capture the previous delegate with `Current()` before installation and require both policies to pass.
+Keep `Allows` read-only. An exception, a nested call to this guard or replacing the rule during a check denies that check. To compose policies, keep the previous `Rule()` and require both to pass.
 
 ## Game exclusions
 
@@ -66,7 +75,7 @@ Both registration methods reject a null array, blank IDs and IDs with leading or
 | `AlignHostHooks.Average` | Shared (set on host) | `Func<Connection, AlignConstructSet, string>` | Null or a refusal reason code. |
 | `AlignHostHooks.Act` | Shared (set on host) | `Func<Connection, AlignActionRequest, AlignActionResult>` | Never null. |
 | `AlignHostHooks.Edit` | Shared (set on host) | `Func<Connection, string>` | Whether the caller may change their construct list now. Null or a refusal reason code. |
-| `AlignHost.Hooks()` | Shared | `AlignHostHooks` | Filled in by `Server/AlignServerHost.server.csx`; null hooks on clients. |
+| `AlignHost.Hooks()` | Shared | `AlignHostHooks` | `Server/AlignServerHost.server.csx` sets `Host`; on clients it is null and every call refuses. No delegates, so a hotload cannot drop them. |
 | `AlignConstruct` | Shared | `Kind, Source, Anchored, Anchor, LocalOrigin, LocalDirection, IsLive, WorldOrigin(), WorldDirection(), static Create( kind, source, anchor, worldOrigin, worldDirection )` | Anchored constructs follow their object. |
 | `AlignConstructSet` | Shared | `Items, Pending, PendingMode, Version, Add, RemoveAt, Clear, Prune, AddPending, ClearPending, Replace, Resolve( kind, slot, exclude ), ResolveIndex, PointPositions()` | Slot 0 = first fitting; slot n = exactly item n. |
 | `AlignConstructCodec` | Shared | `string Encode( AlignConstructSet )`, `bool Decode( string, Func<Guid, GameObject>, AlignConstructSet )`, consts `MaxItems` (256), `MaxPending` (4), `MaxLength` | Owner copy. Falls back to a world snapshot when the anchor isn't found. `Decode` keeps at most `MaxItems` constructs and `MaxPending` clicks, and ignores data longer than `MaxLength` (returns false, set unchanged). |

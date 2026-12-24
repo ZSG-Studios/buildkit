@@ -237,6 +237,23 @@
   "rule.help16": {
     "en": "Freeze excess unfrozen props. Set a limit to 0 to disable it."
   },
+  "rule.collisionspam": {
+    "en": "Collision spam guard"
+  },
+  "rule.collisionspam_tip": {
+    "en": "Freeze a player-made prop that starts more collisions a second than the limit. Off by default."
+  },
+  "rule.collisionspampersecond": {
+    "en": "Collisions per second"
+  },
+  "rule.collisionspampersecond_tip": {
+    "en": "The limit for one prop. Zero disables the check."
+  },
+  "page.loose_body": { "en": "Refused: a loose body with no owner was added to this build. Remove it to carry on." },
+  "page.frozen_collisions": {
+    "en": "Safeguard froze your prop: it was colliding too often."
+  },
+  "page.frozen_collisions_many": { "en": "Safeguard froze {count} of your props: they were colliding too often." },
   "rule.help17": {
     "en": "Slow frames"
   },

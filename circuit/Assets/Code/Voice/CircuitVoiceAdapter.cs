@@ -7,6 +7,7 @@ namespace Buildkit.Circuit.Voice;
 /// Required client integration for Circuit microphone capture and recognition. Install once on each
 /// client after scripting starts. Use a full-screen HUD root or supply a game prompt.
 /// Poll returns 0 while waiting, 1 on a fresh local click and -1 to refuse.
+/// Install is internal: only code compiled with the adapter may decide who approves a recording.
 /// Games using Listen must reserve the engine's single recognizer exclusively.
 /// </summary>
 public sealed class CircuitVoiceAdapter : GameObjectSystem<CircuitVoiceAdapter>
@@ -23,18 +24,21 @@ public sealed class CircuitVoiceAdapter : GameObjectSystem<CircuitVoiceAdapter>
 
 	public CircuitVoiceAdapter( Scene scene ) : base( scene ) { }
 
-	public static bool Install( Scene scene, Sandbox.UI.Panel hud )
+	internal static bool Install( Scene scene, Sandbox.UI.Panel hud )
 	{
 		if ( !hud.IsValid() ) return false;
 		var prompt = new VoicePrompt( hud );
 		return Install( scene, prompt.Poll, prompt.Dismiss );
 	}
 
-	public static bool Install( Scene scene, Func<Guid, Guid, string, int> poll, Action<Guid> dismiss )
+	internal static bool Install( Scene scene, Func<Guid, Guid, string, int> poll, Action<Guid> dismiss )
 	{
-		if ( scene is null || scene != Game.ActiveScene || scene.IsEditor || Application.IsHeadless || poll is null || dismiss is null ) return false;
+		if ( scene is null || scene != Game.ActiveScene || scene.IsEditor || poll is null || dismiss is null ) return false;
 		var adapter = Get( scene );
 		if ( adapter is null || adapter.permission is not null ) return false;
+		// Circuit offers its voice parts only where this is set. A headless host captures nothing but must still accept them.
+		Game.Scripting.Globals.Set( "Buildkit.Voice.v1.Installed", true );
+		if ( Application.IsHeadless ) return false;
 		adapter.Bind( new VoicePermission( poll, dismiss ) );
 		return true;
 	}
@@ -153,26 +157,11 @@ public sealed class CircuitVoiceAdapter : GameObjectSystem<CircuitVoiceAdapter>
 		choice = null;
 	}
 
+	// Any script can call this on a scene system, so it must never drop the permission gate: a second Install
+	// could then approve its own recordings. It only ends what is running. Each scene gets its own instance.
 	public override void Dispose()
 	{
 		permission?.Tick( false );
-		permission = null;
 		Stop( current );
-		try
-		{
-			if ( store is not null && store.Get<Func<Guid, string, bool>>( Prefix + "Begin", null ) == Begin )
-			{
-				store.Set<Func<Guid, Guid, string, int>>( Prefix + "Prompt", null );
-				store.Set<Func<Guid, string, bool>>( Prefix + "Begin", null );
-				store.Set<Func<Guid, byte[]>>( Prefix + "Read", null );
-				store.Set<Func<Guid, int>>( Prefix + "Match", null );
-				store.Set<Action<Guid>>( Prefix + "Stop", null );
-				store.Set<Func<Guid, Vector3, byte[], bool>>( Prefix + "Play", null );
-				store.Set<Action<Guid, Vector3>>( Prefix + "Move", null );
-			}
-		}
-		// ScriptStore access throws InvalidOperationException when the game context has already ended.
-		catch ( InvalidOperationException ) { }
-		finally { store = null; base.Dispose(); }
 	}
 }

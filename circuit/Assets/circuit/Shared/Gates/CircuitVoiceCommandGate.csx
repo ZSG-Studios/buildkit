@@ -29,7 +29,7 @@ public sealed class CircuitVoiceCommandGate : CircuitComponent
 			? entity.GetComponent<CircuitMicrophone>() : null;
 		serial = source.IsValid() ? source.MatchSerial : 0;
 		Set( "Matched", false );
-		CircuitHost.Hooks().Thinking?.Invoke( this, source.IsValid() );
+		CircuitHost.Hooks().Thinking( this, source.IsValid() );
 	}
 
 	protected override void Think( float delta )
@@ -40,7 +40,7 @@ public sealed class CircuitVoiceCommandGate : CircuitComponent
 		{
 			source = null;
 			Set( "Matched", false );
-			CircuitHost.Hooks().Thinking?.Invoke( this, false );
+			CircuitHost.Hooks().Thinking( this, false );
 			return;
 		}
 

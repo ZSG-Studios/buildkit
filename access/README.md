@@ -1,18 +1,20 @@
 # Buildkit Access
 
-Find **Keys**, the **Lockpick**, **Hackpad** and **Camera Tablet** under **Weapon → Utility** in Sandbox. Equip them from your inventory. The server can restrict which items you can pick up, equip or use.
+**Needs the [Sandbox Extender](https://steamcommunity.com/sharedfiles/filedetails/?id=3862534806). It no longer loads in normal Sandbox.**
+
+Find **Keys**, the **Lockpick**, **Hackpad** and **Camera Tablet** under **Weapon → Utility**. Equip them from your inventory. The server can restrict which items you can pick up, equip or use.
+
+[Steam Workshop release](https://steamcommunity.com/sharedfiles/filedetails/?id=3860442624) · [DEV build](https://steamcommunity.com/sharedfiles/filedetails/?id=3860469667)
 
 [Recent changes](CHANGELOG.md) · [Access API](Api.md)
 
 ## Keys
 
-Equip **Keys**, aim at a closed door within 96 units and **left-click to lock** or **right-click to unlock**. Use the handle to move the door. You hold the brass key between your thumb and index finger. The silver key and leather fob swing independently from the ring.
+Equip **Keys**, aim at a closed door within 96 units and **left-click to lock** or **right-click to unlock**. Use the handle to move the door.
 
-In Sandbox you can use Keys on your own native doors and on your Circuit fittings. On a public map door, install a fitting first. For native double doors linked to each other, one Circuit fitting lets you turn the lock from either leaf. Both leaves need to be closed to lock them. Its installer controls the lock, and other players can still use the unlocked door. Games can apply their own door permissions.
+You can use Keys on your own native doors and on your Circuit fittings. On a public map door, install a fitting first. For native double doors linked to each other, one Circuit fitting lets you turn the lock from either leaf. Both leaves need to be closed to lock them. Its installer controls the lock, and other players can still use the unlocked door. Games can apply their own door permissions.
 
 ## Lockpick and Hackpad
-
-![Lockpick and Hackpad](Art/handhelds.png)
 
 Equip a door tool from your inventory, aim directly at a locked door and hold primary fire. Stay within 96 units and keep the same target in sight.
 
@@ -33,7 +35,7 @@ With Circuit connected, give cameras labels like **North gate** and **Loading do
 
 ## Installation
 
-Enable either Release or DEV per session. Use the same edition on the host and clients. For a source install, mount `access.sbproj` under `facepunch.sandbox`. Keep the scripts, language file, models and weapon prefabs together. Access does not require Circuit, Blueprint, Stack or Align.
+Enable either Release or DEV per session. Use the same edition on the host and clients. For a source install, mount `access.sbproj` under `<organisation>.sandbox_extender`. Keep the scripts, language file, models and weapon prefabs together. Access does not require Circuit, Blueprint, Stack or Align.
 
 The inventory prefabs are `access/weapons/keys.prefab`, `access/weapons/lockpick.prefab`, `access/weapons/hackpad.prefab` and `access/weapons/tablet.prefab`. Use the game's normal weapon pickup or distribution rules. None requires the toolgun.
 
@@ -47,20 +49,19 @@ If an attempt stops, check the lock type, distance and line of sight. A changed 
 
 ### Access alone
 
-For native Sandbox map doors, install Access without the Circuit bridge. A game that manages its own map doors can set three optional server callbacks on `AccessMapPolicy.State()`. Set `Supported(root)` to identify the doors the game manages, `Allowed(root, caller, action)` to check permission and `Act(root, caller, action)` to perform the approved action. For managed doors, supply all three and restrict the action to `"unlock"`.
+For native Sandbox map doors, Access needs nothing else. A game that manages its own map doors can derive from `AccessMapApi` and set `AccessMapPolicy.State().Host`. Override `Supported(root)` to identify the doors the game manages, `Allowed(root, caller, action)` to check permission and `Act(root, caller, action)` to perform the approved action. For managed doors, override all three and restrict the action to `"unlock"`.
 
 ### Access with Circuit
 
-For games that mount both addons, the Buildkit repository provides the example server script `play/Assets/Server/BuildkitAccessBridge.server.csx`. Keep this script in the consuming game because it references both addons. Omit it if either addon is absent.
+In Sandbox Extender the two connect by themselves: the Lockpick works Circuit's fitted key locks and the Hackpad its keypad and smart locks. The host decides, with the same permission checks as for any other use of the lock, and doors a game manages through `CircuitDoorApi.Hooks()` follow those hooks. Without Circuit, Access behaves as on its own. Neither addon requires the other. A game that installs its own provider with `AccessDoorBridge.Install` or its own `AccessMapApi` keeps it.
 
-The script connects Circuit's fitted key locks to the Lockpick and keypad or smart locks to the Hackpad. Its startup call takes five callbacks in this order.
+The two halves are Access's `AccessCircuitDoors.server.csx` and Circuit's `CircuitDoorService.server.csx`, which publishes `buildkit.circuit.v1.door.*` in the host script globals. Keys, the Lockpick and the Hackpad have been used this way in a game by the host and by a second player.
 
-```csharp
-AccessDoorBridge.Install( ( root ) => CircuitDoorExtension.Resolve( root ), ( root, electronic ) => CircuitDoorExtension.Locked( root, electronic ),
-    ( root, actor, electronic ) => CircuitDoorExtension.Allowed( root, actor, electronic ), ( root, actor, electronic ) => CircuitDoorExtension.Unlock( root, actor, electronic ), ( root ) => CircuitDoorExtension.Stamp( root ) );
-```
+A game that wants to connect them itself can start from the example server script `play/Assets/Server/BuildkitAccessBridge.server.csx` in the Buildkit repository. Keep it in the consuming game, as it names both addons, and omit it if either is absent.
 
-`Stamp(root)` returns null for an invalid target. Otherwise it identifies the hardware, motion component and game claim so the host can detect a change during a hold. The bridge also forwards map-door policy checks to the game's current `CircuitDoorApi.Hooks()`. Configure those game hooks for managed map doors so both addons use the same permissions.
+## Other players' locks
+
+The Lockpick and Hackpad also open a lock another player fitted to their own door, and that player is told. Keys, fitting, settings and removal stay with the owner. A door locked by hand, with Keys or with Wire stays unlocked after a pick or hack until somebody locks it; a lock that locked itself, as fitted or after its unlock time, does so again. With Safeguard installed this is allowed too, until the server sets `extender_set "safeguard.picking 0"`. Sandbox's Prop Protection, when a server turns it on, refuses it. Map doors are unchanged.
 
 ## Verification
 

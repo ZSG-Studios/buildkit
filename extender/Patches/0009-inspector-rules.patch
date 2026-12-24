@@ -1,0 +1,33 @@
+Asks object grants and rules for the Inspector axis lock and collision actions, and a rule for breakable. With none, Sandbox behaves as before.
+Sandbox-SHA256: 0d19c052e735c318a222cff2909e589bac9d9e19d11f6a35639b2eb8d250f2d0 Code/GameLoop/GameManager.ContextMenu.cs
+diff --git a/Code/GameLoop/GameManager.ContextMenu.cs b/Code/GameLoop/GameManager.ContextMenu.cs
+index 7327f4d..3fafe3a 100644
+--- a/Code/GameLoop/GameManager.ContextMenu.cs
++++ b/Code/GameLoop/GameManager.ContextMenu.cs
+@@ -142,7 +142,7 @@ public sealed partial class GameManager
+ 	internal static void SetAxisLocks( GameObject go, bool pitch, bool yaw, bool roll )
+ 	{
+ 		if ( !go.IsValid() || go.IsProxy ) return;
+-		if ( !go.HasAccess( Rpc.Caller ) ) return;
++		if ( !Buildkit.Extender.ObjectAccess.Book.Allows( "axis", go, Rpc.Caller, go.HasAccess ) ) return;
+ 
+ 		PhysicsLock Change( PhysicsLock locking )
+ 		{
+@@ -226,7 +226,7 @@ public sealed partial class GameManager
+ 	internal static void SetCollisions( GameObject go, bool props, bool world )
+ 	{
+ 		if ( !go.IsValid() || go.IsProxy ) return;
+-		if ( !go.HasAccess( Rpc.Caller ) ) return;
++		if ( !Buildkit.Extender.ObjectAccess.Book.Allows( "collisions", go, Rpc.Caller, go.HasAccess ) ) return;
+ 
+ 		go.Tags.Set( NoPropCollisionsTag, !props );
+ 		go.Tags.Set( NoWorldCollisionsTag, !world );
+@@ -244,7 +244,7 @@ public sealed partial class GameManager
+ 	internal static void SetPropBreakable( Prop prop, bool breakable )
+ 	{
+ 		if ( !prop.IsValid() || prop.IsProxy ) return;
+-		if ( !prop.GameObject.HasAccess( Rpc.Caller ) ) return;
++		if ( !prop.GameObject.HasAccess( Rpc.Caller ) || Buildkit.Extender.SpawnFilterBridge.RefusesInspect( "sandbox.breakable", prop.GameObject, Rpc.Caller ) ) return;
+ 
+ 		var before = prop.Health > 0 ? "breakable" : "unbreakable";
+ 

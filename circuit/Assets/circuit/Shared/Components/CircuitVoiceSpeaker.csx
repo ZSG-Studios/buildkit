@@ -48,14 +48,14 @@ public sealed class CircuitVoiceSpeaker : CircuitComponent
 		else if ( (rise & 2) != 0 ) request = "Stop";
 		else if ( (high & 2) != 0 || !source.IsValid() ) return;
 		else request = "Play";
-		CircuitVoice.Hooks().Request?.Invoke( this, request );
+		CircuitVoice.Hooks().Request( this, request );
 	}
 
 	void Bind( CircuitMicrophone source )
 	{
 		bound = source;
 		sessionOwner = source.IsValid() ? Owner : null;
-		CircuitHost.Hooks().Thinking?.Invoke( this, sessionOwner is not null );
+		CircuitHost.Hooks().Thinking( this, sessionOwner is not null );
 	}
 
 	public void Report( bool playing, bool ready )
@@ -71,7 +71,7 @@ public sealed class CircuitVoiceSpeaker : CircuitComponent
 
 	void Forget()
 	{
-		CircuitVoice.Hooks().Forget?.Invoke( this );
+		CircuitVoice.Hooks().Forget( this );
 		Report( false, false );
 	}
 
@@ -84,7 +84,7 @@ public sealed class CircuitVoiceSpeaker : CircuitComponent
 	{
 		if ( Networking.IsHost ) Report( false, false );
 		base.OnEnabled();
-		if ( Networking.IsHost ) CircuitHost.Hooks().Thinking?.Invoke( this, bound.IsValid() );
+		if ( Networking.IsHost ) CircuitHost.Hooks().Thinking( this, bound.IsValid() );
 	}
 
 	protected override void OnDisabled()

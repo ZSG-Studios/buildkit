@@ -3,38 +3,23 @@
 // Startup code below plugs the host side of Circuit into CircuitHost's hooks.
 //
 
-var adapter = CircuitServerAdapter.Instance;
-CircuitHost.Hooks().CanBuild = adapter.CheckBuild;
-CircuitHost.Hooks().CanAimCamera = adapter.CanAimCamera;
-CircuitHost.Hooks().Attach = adapter.Attach;
-CircuitHost.Hooks().Detach = adapter.Detach;
-CircuitHost.Hooks().OutputChanged = adapter.OutputChanged;
-CircuitHost.Hooks().InputChanged = adapter.InputChanged;
-CircuitHost.Hooks().Tick = adapter.Tick;
-CircuitHost.Hooks().Edit = adapter.Edit;
-CircuitHost.Hooks().Batch = adapter.Batch;
-CircuitHost.Hooks().Link = adapter.Link;
-CircuitHost.Hooks().Rewire = adapter.Rewire;
-CircuitHost.Hooks().UnlinkExact = adapter.UnlinkExact;
-CircuitHost.Hooks().Unlink = adapter.Unlink;
-CircuitHost.Hooks().Unwire = adapter.Unwire;
-CircuitHost.Hooks().Sound = adapter.Sound;
-CircuitHost.Hooks().Spawn = adapter.Spawn;
-CircuitHost.Hooks().Limits = adapter.Limits;
-CircuitHost.Hooks().Join = adapter.Join;
-CircuitHost.Hooks().Leave = adapter.Leave;
-CircuitHost.Hooks().Send = adapter.Send;
-CircuitHost.Hooks().Watch = adapter.Watch;
-CircuitHost.Hooks().Query = adapter.Query;
-CircuitHost.Hooks().Display = adapter.Display;
-CircuitHost.Hooks().Press = adapter.Press;
-CircuitHost.Hooks().Thinking = adapter.Thinking;
+CircuitHost.Hooks().Host = new CircuitServerHostAdapter();
+
+/// <summary>A game's proof that a component carries no signal. False refuses.</summary>
+public class CircuitPassiveRule
+{
+	public virtual bool Passive( Component item ) => false;
+}
 
 /// <summary>Keep host callbacks bound to named instance methods across script reloads.</summary>
 public sealed class CircuitServerAdapter
 {
 	public static readonly CircuitServerAdapter Instance = new();
 	System.Func<Component, bool> passive;
+	CircuitPassiveRule passiveRule;
+
+	/// <summary>The same proof as an object, which a script reload keeps. <see cref="InstallPassive"/> overrides it.</summary>
+	public static void UsePassive( CircuitPassiveRule rule ) => Instance.passiveRule = rule;
 
 	/// <summary>Optional consumer proof for a known non-signal component on a build.</summary>
 	public static void InstallPassive( System.Func<Component, bool> check ) => Instance.passive = check;
@@ -42,8 +27,9 @@ public sealed class CircuitServerAdapter
 	public static bool Passive( Component item )
 	{
 		var check = Instance.passive;
-		if ( check is null ) return false;
-		try { return check( item ); }
+		var rule = Instance.passiveRule;
+		if ( check is null && rule is null ) return false;
+		try { return check is not null ? check( item ) : rule.Passive( item ); }
 		catch ( Exception ) { return false; }
 	}
 
@@ -52,8 +38,6 @@ public sealed class CircuitServerAdapter
 			camera.IsValid() && camera.Active && camera.Scene == Game.ActiveScene && camera.Owner == caller &&
 			camera.CatalogId == "display.camera" && CircuitSystem.State().Live.Contains( camera ) &&
 			!CircuitLimits.IsPendingTarget( camera ) && CanBuild( caller, camera.GameObject );
-
-	public bool CheckBuild( Connection caller, GameObject target ) => CanBuild( caller, target );
 
 	public static bool CanBuild( Connection caller, GameObject target )
 		=> caller is not null && target.IsValid() && !target.IsDestroyed &&
@@ -72,7 +56,12 @@ public sealed class CircuitServerAdapter
 			CircuitNativeDoor.Fitting( target ) == fitting);
 	}
 
-	public void Attach( CircuitComponent component ) => CircuitSystem.Attach( component );
+	public void Attach( CircuitComponent component )
+	{
+		// A script reload can leave the published door keys dead or old: publish them again with each fitting.
+		if ( component is CircuitDoorDevice ) new CircuitDoorKeys().Publish();
+		CircuitSystem.Attach( component );
+	}
 	public void Detach( CircuitComponent component ) => CircuitSystem.Detach( component );
 	public void OutputChanged( CircuitComponent source, CircuitPort port ) => CircuitSystem.OutputChanged( source, port );
 	public void InputChanged( CircuitComponent component ) => CircuitSystem.InputChanged( component );
@@ -95,4 +84,34 @@ public sealed class CircuitServerAdapter
 	public bool Display( CircuitComponent component, int chars ) => CircuitLimits.CheckDisplay( component, chars, Time.NowDouble );
 	public bool Press( CircuitComponent button, Connection caller ) => CircuitLimits.CheckPress( button, caller, Time.NowDouble );
 	public void Thinking( CircuitComponent component, bool thinking ) => CircuitSystem.SetThinking( component, thinking );
+}
+
+/// <summary>The host side of CircuitHost. A script reload keeps this object, so the calls still arrive.</summary>
+public sealed class CircuitServerHostAdapter : CircuitHostApi
+{
+	public override bool CanBuild( Connection caller, GameObject target ) => CircuitServerAdapter.CanBuild( caller, target );
+	public override bool CanAimCamera( Connection caller, CircuitFeedCamera camera ) => CircuitServerAdapter.Instance.CanAimCamera( caller, camera );
+	public override void Attached( CircuitComponent component ) => CircuitServerAdapter.Instance.Attach( component );
+	public override void Detach( CircuitComponent component ) => CircuitServerAdapter.Instance.Detach( component );
+	public override void OutputChanged( CircuitComponent source, CircuitPort port ) => CircuitServerAdapter.Instance.OutputChanged( source, port );
+	public override void InputChanged( CircuitComponent component ) => CircuitServerAdapter.Instance.InputChanged( component );
+	public override void Tick() => CircuitServerAdapter.Instance.Tick();
+	public override string Edit( CircuitEditRequest request ) => CircuitServerAdapter.Instance.Edit( request );
+	public override CircuitHostResult Batch( CircuitLinkRequest request ) => CircuitServerAdapter.Instance.Batch( request );
+	public override CircuitHostResult Link( CircuitLinkRequest request ) => CircuitServerAdapter.Instance.Link( request );
+	public override CircuitHostResult Rewire( CircuitRewireRequest request ) => CircuitServerAdapter.Instance.Rewire( request );
+	public override string UnlinkExact( CircuitRewireRequest request ) => CircuitServerAdapter.Instance.UnlinkExact( request );
+	public override string Unlink( Connection caller, CircuitComponent target, string input ) => CircuitServerAdapter.Instance.Unlink( caller, target, input );
+	public override string Unwire( Connection caller, CircuitComponent source, string output ) => CircuitServerAdapter.Instance.Unwire( caller, source, output );
+	public override CircuitHostResult Spawn( CircuitSpawnRequest request ) => CircuitServerAdapter.Instance.Spawn( request );
+	public override CircuitComponentLimits Limits() => CircuitServerAdapter.Instance.Limits();
+	public override void Join( CircuitComponent component, string channel ) => CircuitServerAdapter.Instance.Join( component, channel );
+	public override void Leave( CircuitComponent component ) => CircuitServerAdapter.Instance.Leave( component );
+	public override void Send( CircuitComponent sender, CircuitMessage message ) => CircuitServerAdapter.Instance.Send( sender, message );
+	public override bool Sound( CircuitComponent component, double now ) => CircuitServerAdapter.Instance.Sound( component, now );
+	public override void Watch( Connection viewer, CircuitComponent target ) => CircuitServerAdapter.Instance.Watch( viewer, target );
+	public override bool Query( CircuitComponent component ) => CircuitServerAdapter.Instance.Query( component );
+	public override bool Display( CircuitComponent component, int chars ) => CircuitServerAdapter.Instance.Display( component, chars );
+	public override bool Press( CircuitComponent button, Connection caller ) => CircuitServerAdapter.Instance.Press( button, caller );
+	public override void Thinking( CircuitComponent component, bool thinking ) => CircuitServerAdapter.Instance.Thinking( component, thinking );
 }

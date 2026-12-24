@@ -1,32 +1,56 @@
+/// <summary>Host rules as an object: override what you need and pass it to Install. A script reload moves
+/// it to the rebuilt code; delegates keep running the old code or are dropped.</summary>
+public class SafeguardHostPolicy
+{
+	/// <summary>True vetoes the action.</summary>
+	public virtual bool Deny( Connection caller, GameObject target, int action ) => false;
+	/// <summary>True grants a narrow action (locks, collisions).</summary>
+	public virtual bool Allow( Connection caller, GameObject target, int action ) => false;
+	/// <summary>False refuses the tool.</summary>
+	public virtual bool Admit( Connection caller, ToolMode tool ) => true;
+}
+
+/// <summary>Rules a server owner saved outside the scene. Set Current to have them applied to each ledger.</summary>
+public class SafeguardSavedRules
+{
+	static readonly SafeguardSavedRules state = new();
+	public static SafeguardSavedRules State() => state;
+	public SafeguardSavedRules Current { get; set; }
+	/// <summary>Called about once a second on the host.</summary>
+	public virtual void Apply( SafeguardHost host ) { }
+}
+
 /// <summary>One non-networked listener and ledger per host scene.</summary>
 public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnEvents, Component.IDamageable.IEvents
 {
 	readonly SafeguardPhysics physics = new();
-	System.IDisposable fixedHook;
+	bool running;
 	public SafeguardPhysics Physics => physics;
 
 	protected override void OnStart()
 	{
-		if ( !Networking.IsHost || fixedHook != null || For( Scene ) != this ) return;
+		if ( !Networking.IsHost || running || For( Scene ) != this ) return;
 		physics.Start( Scene );
-		fixedHook = Scene.AddHook( GameObjectSystem.Stage.FinishFixedUpdate, 10, PhysicsStep, "Safeguard", "Prop safety" );
+		running = true;
+		SafeguardExtenderLoader.Load();
 	}
 
-	void PhysicsStep()
+	// An override, not a stage hook: a script reload drops a hook the engine holds.
+	protected override void OnFixedUpdate()
 	{
-		if ( Active && Scene == Game.ActiveScene ) physics.FixedTick();
+		if ( running && Scene == Game.ActiveScene ) physics.FixedTick();
 	}
 
 	protected override void OnDestroy()
 	{
-		fixedHook?.Dispose();
-		fixedHook = null;
+		running = false;
 		physics.Stop();
+		if ( Scene.IsValid() ) Scene.GetSystem<SafeguardStartup>()?.Arm();
 	}
 
 	public void OnDamaging( Component.IDamageable.DamageEvent e )
 	{
-		if ( fixedHook != null ) physics.Damage( e );
+		if ( running ) physics.Damage( e );
 	}
 
 	readonly Dictionary<GameObject, SafeguardBuild> roots = new();
@@ -38,8 +62,22 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 	System.Func<Connection, GameObject, int, bool> veto;
 	System.Func<Connection, GameObject, int, bool> grant;
 	System.Func<Connection, ToolMode, bool> admit;
+	bool vetoSet;
+	bool admitSet;
+	SafeguardHostPolicy policy;
 	public int Seconds { get; set; } = 300;
 	public int Limit { get; set; } = 8;
+
+	/// <summary>The current server rules as key=value lines, with the keys SetSavedRule accepts.</summary>
+	public void AppendRuleValues( List<string> lines ) => SafeguardAdminRules.AppendRules( this, lines );
+
+	/// <summary>Set one server rule by its key, within the same bounds as Utilities. Host only.</summary>
+	public bool SetSavedRule( string key, int value )
+	{
+		if ( !Networking.IsHost || !SafeguardAdminRules.SetRule( this, key, value ) ) return false;
+		revision++;
+		return true;
+	}
 
 	public static SafeguardHost For( Scene scene )
 	{
@@ -66,16 +104,41 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 		veto = deny;
 		grant = allow;
 		admit = tool;
+		vetoSet = deny != null;
+		admitSet = tool != null;
+		policy = null;
+	}
+
+	/// <summary>Install a reload-safe policy. It replaces any delegates. Null clears it.</summary>
+	public void Install( SafeguardHostPolicy value )
+	{
+		Install( null, null, null );
+		policy = value;
 	}
 
 	public bool TrackSpawn( GameObject root, Connection actor )
 	{
+		if ( !Register( root, actor, out var added ) ) return false;
+		if ( added ) physics.Track( root );
+		return true;
+	}
+
+	bool Register( GameObject root, Connection actor, out bool added )
+	{
+		added = false;
 		if ( !Live( actor ) || !SafeguardBuild.Safe( root, Scene ) || root.Root != root ) return false;
-		if ( roots.TryGetValue( root, out var old ) ) return old.Owner == actor && old.Current( Scene, members );
+		if ( roots.TryGetValue( root, out var old ) ) return old.Owner == actor && old.Keep( Scene, members );
 		var build = new SafeguardBuild { Root = root, Owner = actor, Session = actor.Id };
 		foreach ( var go in root.GetAllObjects( false ) )
 		{
-			if ( members.ContainsKey( go ) || !SafeguardBuild.Safe( go, Scene ) ) return false;
+			if ( !SafeguardBuild.Safe( go, Scene ) )
+			{
+				if ( SafeguardBuild.Passing( go ) ) continue;
+				return false;
+			}
+			// A part of the same owner's smaller build moves into this one.
+			var held = members.TryGetValue( go, out var other );
+			if ( held && other.Owner != actor ) return false;
 			var item = go.GetComponent<Ownable>( true );
 			if ( item.IsValid() && item.Owner != actor ) return false;
 			if ( !build.LinkLeaf( go ) ) build.Members.Add( go );
@@ -84,18 +147,60 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 		build.Item = root.GetComponent<Ownable>( true );
 		if ( !build.Item.IsValid() ) build.Item = Ownable.Set( root, actor );
 		if ( !build.Current( Scene, members ) ) return false;
-		foreach ( var go in build.Members ) members.Add( go, build );
+		foreach ( var go in build.Members )
+		{
+			if ( members.TryGetValue( go, out var other ) )
+			{
+				other.Members.Remove( go );
+				other.Away.Remove( go );
+				build.Paid |= other.Paid;
+			}
+			members[go] = build;
+		}
 		roots.Add( root, build );
-		physics.Track( root );
+		added = true;
 		revision++;
 		return true;
 	}
 
+	/// <summary>A save load or map change restores objects without spawn events. Their owner is the one the
+	/// game restored on the server's Ownable. A build whose owner left is forgotten and stays open.</summary>
+	void Adopt( GameObject target )
+	{
+		if ( !Networking.IsHost || !SafeguardBuild.Safe( target, Scene ) ) return;
+		var root = target.Root;
+		if ( members.TryGetValue( target, out var build ) || members.TryGetValue( root, out build ) )
+		{
+			if ( SafeguardGrants.Online( build.Owner ) ) return;
+			revision++;
+			roots.Remove( build.Root );
+			build.Forget( members );
+		}
+		var item = root.GetComponent<Ownable>( true );
+		var owner = item.IsValid() ? item.Owner : null;
+		if ( owner != null ) Register( root, owner, out _ );
+	}
+
 	SafeguardBuild Lookup( GameObject go )
 	{
-		if ( !go.IsValid() || !members.TryGetValue( go, out var build ) ||
-			go.Root != build.Root || !build.Current( Scene, members ) ) return null;
+		if ( !go.IsValid() || !members.TryGetValue( go, out var build ) && !members.TryGetValue( go.Root, out build ) ) return null;
+		// A new part is not a member until the record has been built again.
+		if ( !build.Keep( Scene, members ) )
+		{
+			Explain( build );
+			return null;
+		}
+		if ( go.Root != build.Root ||
+			!members.TryGetValue( go, out var mine ) || mine != build ) return null;
 		return build;
+	}
+
+	// The one refusal the owner cannot work out alone.
+	void Explain( SafeguardBuild build )
+	{
+		if ( !build.LooseBody || !Live( build.Owner ) || RealTime.Now < build.Told ) return;
+		build.Told = RealTime.Now + 5;
+		Notices.SendLocalizedNotice( build.Owner, "block", Color.Red, "#safeguard.page.loose_body", new Dictionary<string, string>(), 6 );
 	}
 
 	public Connection Owner( GameObject go )
@@ -108,6 +213,7 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 	public GameObject ShareTarget( Connection caller, GameObject target )
 	{
 		if ( !Live( caller ) ) return null;
+		Adopt( target );
 		var build = Lookup( target );
 		return build != null && build.Owner == caller && !build.Paid ? build.Root : null;
 	}
@@ -115,6 +221,7 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 	public void AppendGrants( Connection caller, GameObject target, List<string> lines )
 	{
 		if ( !Live( caller ) ) return;
+		Adopt( target );
 		var now = RealTime.Now;
 		if ( builders.TryGetValue( caller, out var trusted ) ) trusted.Append( lines, "trust", now, Limit );
 		var build = Lookup( target );
@@ -145,6 +252,7 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 	public bool SetGrant( Connection caller, GameObject target, Connection recipient, SafeguardAction action, bool allow )
 	{
 		if ( !Live( caller ) || recipient == caller || !SafeguardGrants.Narrow( action ) ) return false;
+		Adopt( target );
 		var build = Lookup( target );
 		if ( build == null || build.Owner != caller || build.Paid ) return false;
 		revision++;
@@ -173,6 +281,9 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 			if ( build.Owner == caller ) build.Shares = null;
 	}
 
+	bool Granted( Connection caller, GameObject target, int action ) =>
+		policy != null ? policy.Allow( caller, target, action ) : grant != null && grant( caller, target, action );
+
 	/// <summary>Additional veto only. Every consumer still checks stock rights at commit.</summary>
 	public bool AllowsExisting( Connection caller, GameObject target, SafeguardAction action )
 	{
@@ -181,15 +292,21 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 			(int)action < 0 || (int)action > (int)SafeguardAction.Duplicate ) return false;
 		var root = target.Root;
 		if ( !root.IsValid() || root.IsDestroyed || root == Scene ) return false;
+		Adopt( target );
 		if ( members.ContainsKey( target ) || members.ContainsKey( root ) ) return Can( caller, target, action );
 		// A new parent must not hide a tracked subtree.
 		foreach ( var go in root.GetAllObjects( false ) )
 			if ( members.ContainsKey( go ) ) return false;
+		// Something that could not join the ledger still belongs to its owner.
+		var item = target.Components.Get<Ownable>( FindMode.Enabled | FindMode.Disabled | FindMode.InSelf | FindMode.InAncestors );
+		if ( item.IsValid() && item.Owner is { } owner && owner != caller ) return false;
 		return true;
 	}
 
 	/// <summary>Explicit guest authorization only. Consumers verify the device and handle its owner separately.</summary>
 	public bool AllowsKeypad( Connection caller, GameObject target ) => Can( caller, target, SafeguardAction.Keypad );
+
+	bool failed;
 
 	public bool Can( Connection caller, GameObject target, SafeguardAction action )
 	{
@@ -203,7 +320,12 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 			if ( build == null || build.Paid && (action == SafeguardAction.Delete || action == SafeguardAction.Duplicate) ) return false;
 			var keypad = action == SafeguardAction.Keypad;
 			if ( keypad && (caller == build.Owner || build.Paid || build.Root != target || !target.Active || !Active) ) return false;
+			// A veto that was installed and then lost refuses.
+			if ( vetoSet && veto == null ) return false;
+			// Only a callback can change the build between the lookup above and the answer.
+			var asked = veto != null || policy != null || caller != build.Owner;
 			if ( veto != null && veto( caller, target, (int)action ) ) return false;
+			if ( policy != null && policy.Deny( caller, target, (int)action ) ) return false;
 			if ( caller != build.Owner )
 			{
 				if ( build.Paid || !SafeguardGrants.Narrow( action ) ) return false;
@@ -211,13 +333,19 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 				var shared = build.Shares != null && build.Shares.Allows( caller, action, now, Limit );
 				if ( !shared && builders.TryGetValue( build.Owner, out var trusted ) )
 					shared = trusted.Allows( caller, action, now, Limit );
-				if ( !shared && (keypad || grant == null || !grant( caller, target, (int)action )) ) return false;
+				if ( !shared && (keypad || !Granted( caller, target, (int)action )) ) return false;
 				// Keypad input never grants physical access to the linked assembly.
 				if ( !keypad && !SafeguardLinks.Isolated( Scene, build.Root ) ) return false;
 			}
-			return revision == before && Live( caller ) && Lookup( target ) == build && (!keypad || Active && target.Active);
+			return revision == before && Live( caller ) && (!asked || Lookup( target ) == build) && (!keypad || Active && target.Active);
 		}
-		catch ( Exception ) { return false; }
+		catch ( Exception e )
+		{
+			// Still refused. Said once: the physgun asks every physics step.
+			if ( !failed ) Log.Warning( e, "Safeguard: a permission check failed, so it refused." );
+			failed = true;
+			return false;
+		}
 		finally { checking = false; }
 	}
 
@@ -244,7 +372,8 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 			var before = revision;
 			if ( !Live( e.Player ) || !e.Tool.IsValid() || e.Tool.Scene != Scene ||
 				!e.Tool.Player.IsValid() || e.Tool.Player.Network.Owner != e.Player ||
-				(admit != null && !admit( e.Player, e.Tool )) || revision != before ) e.Cancelled = true;
+				(admitSet && admit == null) || (admit != null && !admit( e.Player, e.Tool )) ||
+				(policy != null && !policy.Admit( e.Player, e.Tool )) || revision != before ) e.Cancelled = true;
 		}
 		catch ( Exception ) { e.Cancelled = true; }
 	}
@@ -257,10 +386,17 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 
 	protected override void OnUpdate()
 	{
-		if ( fixedHook != null ) physics.Frame();
+		Scene.GetSystem<SafeguardStartup>()?.Rest();
+		if ( running ) physics.Frame();
 		var now = RealTime.Now;
 		if ( now < sweep ) return;
 		sweep = now + 1;
+		// A host already alive when a reload brought new code has not run OnStart under it.
+		if ( !running ) OnStart();
+		// A script reload drops the published delegate, so publish a fresh one.
+		new SafeguardKeypad().Publish();
+		try { SafeguardSavedRules.State().Current?.Apply( this ); }
+		catch ( Exception e ) { Log.Warning( $"Safeguard: saved rules were not applied. {e.Message}" ); }
 		foreach ( var owner in builders.Keys.ToArray() )
 		{
 			if ( !Live( owner ) ) builders.Remove( owner );
@@ -273,9 +409,9 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 				build.Shares?.Refresh( now, Limit );
 				continue;
 			}
-			if ( build.Members.Any( go => go.IsValid() && !go.IsDestroyed ) ) continue;
+			if ( build.Members.Concat( build.Away ).Any( go => go.IsValid() && !go.IsDestroyed ) ) continue;
 			roots.Remove( build.Root );
-			foreach ( var go in build.Members ) members.Remove( go );
+			build.Forget( members );
 		}
 	}
 }

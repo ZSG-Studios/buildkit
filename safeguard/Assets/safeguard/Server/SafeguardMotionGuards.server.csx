@@ -8,6 +8,8 @@ public sealed class SafeguardMotionGuards
 	private RealTimeSince sinceGuard = 10, sinceSpamWindow, sinceLagAction = 60;
 	private double lastFrame = double.NaN;
 	private int lagFrames;
+	/// <summary>How many owners the last collision pass told.</summary>
+	public int Told { get; private set; }
 
 	/// <summary>Host: slow (or freeze) a prop a player let go of, threw or punted, for as long as Sandbox counts it as thrown.</summary>
 	public void LimitThrow( SafeguardPropSafety safety, SafeguardPhysicsRules current )
@@ -38,7 +40,12 @@ public sealed class SafeguardMotionGuards
 
 	public void Guard( List<SafeguardPropSafety> tracked, SafeguardPhysicsRules current )
 	{
-		if ( sinceSpamWindow >= 1f ) SpamGuard( tracked, current );
+		if ( sinceSpamWindow >= 1f )
+		{
+			var window = (float)sinceSpamWindow;
+			sinceSpamWindow = 0;
+			SpamGuard( tracked, current, window );
+		}
 		if ( sinceGuard < 0.5f ) return;
 		sinceGuard = 0;
 		BrokenGuard( tracked );
@@ -71,21 +78,85 @@ public sealed class SafeguardMotionGuards
 		return true;
 	}
 
-	private void SpamGuard( List<SafeguardPropSafety> tracked, SafeguardPhysicsRules current )
+	/// <summary>Freeze each prop whose collision rate is over the limit. Contacts with a prop already blamed do
+	/// not count against what it hit, so only the offending object stops.</summary>
+	public void SpamGuard( List<SafeguardPropSafety> tracked, SafeguardPhysicsRules current, float window )
 	{
-		var window = Math.Max( 1f, (float)sinceSpamWindow );
-		sinceSpamWindow = 0;
+		var limit = current.CollisionSpamPerSecond * window;
+		var suspects = new List<SafeguardPropSafety>();
+		foreach ( var safety in tracked )
+			if ( limit > 0 && safety.IsValid() && Count( safety, current ) > limit ) suspects.Add( safety );
+		suspects.Sort( ( a, b ) =>
+		{
+			var order = Count( b, current ).CompareTo( Count( a, current ) );
+			if ( order == 0 ) order = SafeguardBodies.Speed( b.GameObject ).CompareTo( SafeguardBodies.Speed( a.GameObject ) );
+			return order != 0 ? order : b.Order.CompareTo( a.Order );
+		} );
+		var blamed = new HashSet<GameObject>();
+		// The links are read once and each joined group is judged once: a pile can have hundreds of suspects.
+		List<GameObject> from = null;
+		List<GameObject> to = null;
+		var occupied = new Dictionary<GameObject, bool>();
+		// One notice for each owner, however many of their props froze.
+		var frozen = new Dictionary<Connection, int>();
+		foreach ( var safety in suspects )
+		{
+			var root = safety.GameObject;
+			var count = Count( safety, current );
+			if ( safety.Collisions == 0 )
+				foreach ( var other in safety.Touched.Keys )
+					if ( blamed.Contains( other ) ) count -= safety.Touched[other];
+			if ( count <= limit || !Unfrozen( root ) ) continue;
+			blamed.Add( root );
+			if ( from is null )
+			{
+				from = new List<GameObject>();
+				to = new List<GameObject>();
+				SafeguardLinks.Collect( root.Scene, from, to );
+			}
+			if ( !occupied.TryGetValue( root, out var taken ) )
+			{
+				var group = SafeguardLinks.Assembly( from, to, root );
+				taken = Occupied( group );
+				foreach ( var part in group ) occupied[part] = taken;
+			}
+			if ( taken ) continue;
+			SafeguardBodies.Freeze( root );
+			var rate = count / window;
+			log.Report( $"spam:{OwnerKey( root )}", $"froze {Describe( root )}: {rate:0} collisions a second (limit {current.CollisionSpamPerSecond})" );
+			var owner = root.GetComponent<Ownable>( true )?.Owner;
+			if ( owner is not null ) frozen[owner] = frozen.GetValueOrDefault( owner ) + 1;
+		}
+		foreach ( var owner in frozen.Keys ) Explain( owner, frozen[owner] );
+		Told = frozen.Count;
 		foreach ( var safety in tracked )
 		{
-			var rate = safety.Collisions / window;
+			if ( !safety.IsValid() ) continue;
 			safety.Collisions = 0;
-			if ( current.CollisionSpamPerSecond <= 0 || rate <= current.CollisionSpamPerSecond ) continue;
-			var root = safety.GameObject;
-			if ( SafeguardBodies.DrivenVehicle( root ) || !Unfrozen( root ) ) continue;
-			SafeguardBodies.Freeze( root );
-			log.Report( $"spam:{OwnerKey( root )}", $"froze {Describe( root )}: {rate:0} collisions a second (limit {current.CollisionSpamPerSecond})" );
+			safety.Own = 0;
+			safety.Touched.Clear();
 		}
 	}
+
+	static int Count( SafeguardPropSafety safety, SafeguardPhysicsRules current ) =>
+		safety.Collisions > 0 ? safety.Collisions : current.CollisionSpam ? safety.Own : 0;
+
+	// Someone sits in it, or in something joined to it.
+	static bool Occupied( List<GameObject> group )
+	{
+		foreach ( var part in group )
+		{
+			if ( SafeguardBodies.DrivenVehicle( part ) || part.Components.Get<Player>( FindMode.EverythingInSelfAndDescendants ).IsValid() ) return true;
+			foreach ( var seat in part.Components.GetAll<BaseChair>( FindMode.EverythingInSelfAndDescendants ) )
+				if ( seat.IsOccupied ) return true;
+		}
+		return false;
+	}
+
+	static void Explain( Connection owner, int count ) =>
+		Notices.SendLocalizedNotice( owner, "block", Color.Red,
+			count == 1 ? "#safeguard.page.frozen_collisions" : "#safeguard.page.frozen_collisions_many",
+			new Dictionary<string, string> { ["count"] = count.ToString() }, 6 );
 
 	private void UnfrozenGuard( List<SafeguardPropSafety> tracked, SafeguardPhysicsRules current )
 	{

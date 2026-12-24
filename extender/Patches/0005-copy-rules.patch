@@ -1,0 +1,16 @@
+Deny rules may refuse a duplicator copy from the world.
+Sandbox-SHA256: fb70b8b13ec073fe7fe4700eb41bc6f70b1b0a0dd9ade93b5de33dda201962e5 Code/Weapons/ToolGun/Modes/Duplicator/DuplicatorTool.cs
+diff --git a/Code/Weapons/ToolGun/Modes/Duplicator/DuplicatorTool.cs b/Code/Weapons/ToolGun/Modes/Duplicator/DuplicatorTool.cs
+index 210567c..04f4295 100644
+--- a/Code/Weapons/ToolGun/Modes/Duplicator/DuplicatorTool.cs
++++ b/Code/Weapons/ToolGun/Modes/Duplicator/DuplicatorTool.cs
+@@ -206,6 +206,9 @@ public sealed partial class DuplicatorTool : ToolMode
+ 	{
+ 		if ( !Rpc.Caller.IsHost && Rpc.Caller != Network.Owner ) return;
+ 
++		// Buildkit.Extender: "sandbox.copy" rules, before the held copy is touched.
++		if ( Buildkit.Extender.SandboxHooks.RefusesCopy( obj ) ) return;
++
+ 		if ( !additive )
+ 			builder.Clear();
+ 

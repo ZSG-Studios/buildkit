@@ -102,11 +102,11 @@ public static class CircuitConsoleSizeTests
 
 		var transform = screen.GameObject.WorldTransform;
 		var bounds = model.Bounds;
-		var z = look.Field ? 0f : 2.6f * transform.Scale.z;
+		var z = (look.Field ? 0.55f : 2.6f) * transform.Scale.z;
 		var depth = bounds.Size.x * transform.Scale.x * 0.5f + (look.Field ? 0.035f : 0.06f);
 		var glass = transform.PointToWorld( bounds.Center ) + transform.Rotation.Forward * depth + transform.Rotation.Up * z;
 		var width = (look.Field ? bounds.Size.y - 1.4f : 17f) * transform.Scale.y;
-		var height = (look.Field ? bounds.Size.z - 1.4f : 12f) * transform.Scale.z;
+		var height = (look.Field ? bounds.Size.z - 2.5f : 12f) * transform.Scale.z;
 
 		foreach ( var holder in pool.GameObject.Children )
 		{

@@ -199,7 +199,7 @@ public sealed class CircuitDigitalScreen : CircuitComponent
 			dirty = false;
 			return false;
 		}
-		if ( !(CircuitHost.Hooks().Display?.Invoke( this, picture.Length ) ?? true) ) return false;
+		if ( !CircuitHost.Hooks().Display( this, picture.Length ) ) return false;
 
 		sentAt = now;
 		dirty = false;
@@ -261,9 +261,9 @@ public sealed class CircuitDigitalScreen : CircuitComponent
 		var span = plane.Bounds.Size.x;
 		if ( !CircuitPlacement.IsFinite( size ) || size.x <= 0 || size.y <= 0 || size.z <= 0 ||
 			!float.IsFinite( span ) || span <= 0 ) return invalid;
-		var front = body.PointToWorld( bounds.Center + Vector3.Forward * (size.x * 0.5f) );
+		var front = body.PointToWorld( bounds.Center + Vector3.Forward * (size.x * 0.5f) + Vector3.Up * CircuitTvSize.GlassUp );
 		// Fit the square to the glass before applying the housing scale.
-		var extent = Math.Min( width, size.z - 1.4f ) * body.Scale.y;
+		var extent = Math.Min( width, size.z - CircuitTvSize.GlassTrim ) * body.Scale.y;
 		if ( !CircuitPlacement.IsFinite( front ) || !float.IsFinite( extent ) || extent <= 0 ) return invalid;
 		var backing = FacePlane( new Transform( front, body.Rotation ), 0f, extent, plane );
 		if ( !CircuitPlacement.IsFinite( backing.Position ) || !CircuitPlacement.IsFinite( backing.Rotation ) ||

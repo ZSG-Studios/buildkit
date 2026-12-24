@@ -23,8 +23,8 @@ public static class CircuitRewireTests
 			seed.Points.Add( new CircuitBend { Anchor = support, Offset = bendOffset } );
 			var edited = new CircuitRoute { Paint = 6, Width = 0.8f, Visible = true };
 			var index = CircuitSystem.State().UndoTokens;
-			check.True( CircuitHost.Hooks().Rewire is not null, "the rewire host hook is registered" );
-			if ( CircuitHost.Hooks().Rewire is null ) return check.Result();
+			check.True( CircuitHost.Hooks().Host is not null, "the rewire host hook is registered" );
+			if ( CircuitHost.Hooks().Host is null ) return check.Result();
 			check.True( Link( caller, original, oldTarget, "A", 13001, seed ).Ok &&
 				Link( caller, sibling, oldTarget, "B", 13002 ).Ok &&
 				Link( caller, sibling, newTarget, "B", 13003 ).Ok, "seed original cable and both sibling inputs" );

@@ -29,7 +29,7 @@ public static class CircuitKeypadRevealTests
 			pad = body.AddComponent<CircuitKeypad>();
 			pad.CatalogId = look.Id;
 			var surface = CircuitKeypadLayout.Surface( body );
-			check.Near( mount.Position + mount.Rotation.Forward * 1.47f, surface.Position, 0.001f, "authored face origin" );
+			check.Near( mount.Position + mount.Rotation.Forward * 1.47f - mount.Rotation.Up * 0.37f, surface.Position, 0.001f, "authored face origin" );
 			check.Near( new Vector3( 0.34f, 7f, 10f ), surface.Scale, 0.001f, "authored face scale" );
 			CircuitKeypadFace.UpdateFace( pad, -1, "*", surface );
 			var first = Faces( scene );

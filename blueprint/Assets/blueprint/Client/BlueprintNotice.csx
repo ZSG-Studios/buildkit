@@ -9,6 +9,9 @@ using Sandbox.UI;
 /// </summary>
 public static class BlueprintNotice
 {
+	// The panel last shown for each phrase: the same line is not stacked while it is still up.
+	static readonly Dictionary<string, NoticePanel> shown = new();
+
 	/// <summary>
 	/// Shows <paramref name="phrase"/> (a key without the leading #, such as "blueprint.refuse.missing"):
 	/// a refusal for refusal keys (".refuse."), otherwise a confirmation. Returns the notice, or null
@@ -17,6 +20,8 @@ public static class BlueprintNotice
 	public static NoticePanel Show( string phrase )
 	{
 		if ( string.IsNullOrEmpty( phrase ) ) return null;
+
+		if ( shown.TryGetValue( phrase, out var last ) && last.IsValid() && !last.IsDeleting ) return last;
 
 		var refused = phrase.Contains( ".refuse." );
 		var notice = Notices.AddNotice( refused ? "block" : "check_circle", refused ? BlueprintLook.Invalid : BlueprintLook.Accent, "#" + phrase, 3 );
@@ -32,6 +37,7 @@ public static class BlueprintNotice
 			label.Text = "#" + phrase;
 		}
 
+		shown[phrase] = notice;
 		return notice;
 	}
 }

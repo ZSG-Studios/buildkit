@@ -82,7 +82,7 @@ public static class CircuitDigitalGeometryTests
 					var body = root.WorldTransform;
 					check.Near( baseScale * factor, body.Scale, 0.001f, $"{look.Id} housing resized to {factor}x" );
 					var front = body.PointToWorld( new Vector3( bounds.Maxs.x,
-						(bounds.Mins.y + bounds.Maxs.y) * 0.5f, (bounds.Mins.z + bounds.Maxs.z) * 0.5f ) );
+						(bounds.Mins.y + bounds.Maxs.y) * 0.5f, (bounds.Mins.z + bounds.Maxs.z) * 0.5f + 0.55f ) );
 					foreach ( var requested in new[] { 8f, 48f, 256f } )
 					{
 						screen.Width = requested;
@@ -91,7 +91,7 @@ public static class CircuitDigitalGeometryTests
 						check.True( backing.Scale.x > 0f, label + " resolves a backing plane" );
 						if ( !(backing.Scale.x > 0f) ) continue;
 						var actualWidth = backing.Scale.x * Math.Max( 1f, plane.Bounds.Size.x );
-						var clearGlass = (bounds.Maxs.z - bounds.Mins.z) - 1.4f;
+						var clearGlass = (bounds.Maxs.z - bounds.Mins.z) - 2.5f;
 						var expectedWidth = Math.Min( requested, clearGlass ) * factor;
 						check.Near( expectedWidth, actualWidth, 0.001f, label + " effective world width" );
 						check.Equal( requested, screen.Width, label + " preserves independent Width" );

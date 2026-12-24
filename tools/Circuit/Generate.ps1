@@ -35,6 +35,7 @@ component.vector_thruster
 component.hoverball
 component.hydraulic
 component.weight
+component.wheel
 component.latch
 component.radio
 component.plug
@@ -79,6 +80,9 @@ component.fading_door
 component.microphone
 component.voice_speaker
 gate.voice_command
+help.full_guide
+help.hint
+setting.tag_color
 setting.commands
 voice.record
 voice.listen
@@ -206,6 +210,7 @@ wire.scan
 wire.label_only
 wire.label_help
 wire.uuid_help
+wire.copy_hint
 voice.pending
 mode.sound_mode
 mode.voice
@@ -319,7 +324,16 @@ setting.pickup_limit
 setting.snap_route
 setting.speed
 setting.through_walls
+setting.trace_only
 setting.torque
+setting.wheel_torque
+setting.top_speed
+setting.brake_torque
+setting.max_steer
+setting.grip
+setting.suspension
+setting.stiffness
+setting.reversed
 setting.tv_scale
 setting.units
 setting.visible_cable

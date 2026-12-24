@@ -6,6 +6,38 @@
 public sealed class CircuitTestRig
 {
 	readonly List<GameObject> made = new();
+	System.Func<double> realClock;
+	bool driven;
+
+	/// <summary>
+	/// Puts Circuit on a clock that moves <paramref name="msPerReading"/> each time it is read, so a
+	/// time budget lasts the same number of items on any PC and a stall can't use it up. It lasts until
+	/// <see cref="RealClock"/> or <see cref="Dispose"/>; a test that spans frames ends it before each frame ends.
+	/// </summary>
+	public void DriveClock( double msPerReading )
+	{
+		RealClock();
+		var clock = CircuitClock.State();
+		var now = CircuitClock.Now();
+		realClock = clock.Override;
+		driven = true;
+		clock.Override = () =>
+		{
+			now += msPerReading;
+			return now;
+		};
+	}
+
+	/// <summary>
+	/// Puts the clock back that <see cref="DriveClock"/> replaced.
+	/// </summary>
+	public void RealClock()
+	{
+		if ( !driven ) return;
+		CircuitClock.State().Override = realClock;
+		realClock = null;
+		driven = false;
+	}
 
 	/// <summary>
 	/// A new enabled object at <paramref name="position"/> carrying the catalogue component <paramref name="id"/>.
@@ -118,6 +150,7 @@ public sealed class CircuitTestRig
 	/// </summary>
 	public void Dispose()
 	{
+		RealClock();
 		foreach ( var go in made )
 		{
 			if ( go.IsValid() ) go.Destroy();

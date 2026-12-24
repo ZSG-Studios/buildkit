@@ -48,6 +48,7 @@ public static class CircuitDoorApiTests
 			hooks.Act = game.Act;
 			check.True( CircuitDoorApi.Supported( map ) && CircuitDoorApi.Allowed( map, caller, "install" ), "map admission" );
 			check.True( CircuitDoorApi.CanInstall( map ), "bare world leaf is recognized through the complete game adapter" );
+			check.True( !CircuitDoorApi.Pick( map, caller, false ) && !CircuitDoorApi.Pick( map, caller, true ), "a game's door is never picked" );
 			check.True( !CircuitDoorApi.Act( map, caller, "install" ) && !CircuitDoorApi.Act( map, null, "open" ) &&
 				!CircuitDoorApi.Act( map, caller, "Open" ), "only known physical requests with an actor" );
 			foreach ( var action in new[] { "install", "use", "open", "close", "push", "pull", "lock", "unlock" } )

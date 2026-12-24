@@ -6,7 +6,7 @@ public static class CircuitConnectorStaleTests
 	public static string Run()
 	{
 		var caller = Connection.Local;
-		if ( !Networking.IsHost || caller is null || CircuitHost.Hooks().Edit is null ) return "local host edit hook required";
+		if ( !Networking.IsHost || caller is null || CircuitHost.Hooks().Host is null ) return "local host edit hook required";
 		var limit = CircuitPolicy.Current().SpawnsPerSecond;
 		if ( limit > 0 && limit < 8 ) return "requires eight host edits in the normal test window";
 		var check = new CircuitCheck();

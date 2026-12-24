@@ -1,8 +1,14 @@
 # Align
 
-[Workshop release](https://steamcommunity.com/sharedfiles/filedetails/?id=3858907548) · [Workshop DEV](https://steamcommunity.com/sharedfiles/filedetails/?id=3860466968) · [API guide](Docs/Architecture.md) · [Host permissions](Docs/Architecture.md#host-permission-hook) · [Changes](CHANGELOG.md)
+**Needs the [Sandbox Extender](https://steamcommunity.com/sharedfiles/filedetails/?id=3862534806). It no longer loads in normal Sandbox.**
 
-Enable one version per session. Use DEV to test upcoming changes on a separate save.
+[Workshop release](https://steamcommunity.com/sharedfiles/filedetails/?id=3858907548) · [Workshop DEV](https://steamcommunity.com/sharedfiles/filedetails/?id=3860466968) · [Release collection](https://steamcommunity.com/sharedfiles/filedetails/?id=3862535585) · [DEV collection](https://steamcommunity.com/sharedfiles/filedetails/?id=3862535472) · [API guide](Docs/Architecture.md) · [Host permissions](Docs/Architecture.md#host-permission-hook) · [Changes](CHANGELOG.md)
+
+Subscribe to the Sandbox Extender and this addon, then start the Sandbox Extender instead of Sandbox. Tool settings and presets you
+saved in normal Sandbox stay on your PC but don't show up there.
+
+Playing with friends? Use the same edition on the host and clients, and disable the DEV version of this addon before
+enabling Release. Use DEV to test upcoming changes on a separate save.
 
 Move, rotate and mirror props precisely using points, lines and planes.
 
@@ -24,7 +30,7 @@ Open **Q → Tools → Building → Align**. You build *constructs* (points, lin
 - **Align line to line**: turns the prop so the *from* line points along the *to* line, and (with *Move onto the line*) slides it onto that line. *Reverse direction* points it the other way.
 - **Rotate around line**: turns the prop around the *from* line by *Rotate angle*.
 - **Mirror across plane**: reflects the prop's position and facing across the *from* plane.
-- **Snap to grid**: puts the prop's origin on the grid, and its angles on *Angle step* (0 keeps them).
+- **Snap to grid**: puts the prop's origin on the grid, and its angles on *Step °* (0 keeps them).
 - **Offset**: moves by *Move by* and turns by *Turn by*, along the prop's axes or the world's (*Relative to*).
 - **Nudge move / Nudge rotate**: one *Move step* along, or one *Turn step* around, *Direction*.
 
@@ -38,18 +44,19 @@ Every action is one undo entry: undo puts the prop back exactly where it was.
 
 **Action**
 - **Primary does**: the action above.
-- **From slot / To slot**: 0 means automatic (the first construct of the right kind, then the next one); a number picks that row of the list.
+- **From (0 = auto)**, **To (0 = auto)**: 0 means automatic (the first construct of the right kind, then the next one); a number picks that row of the list.
 
 **Lines**
 - **Move onto the line**, **Reverse direction**: for *Align line to line*.
-- **Rotate angle**: degrees per click for *Rotate around line* (-360 to 360).
+- **Rotate angle**: degrees per click for *Rotate around line* (-180 to 180).
 
 **Grid**
-- **Grid size**: units (0.125 to 1024).
-- **Angle step**: degrees the angles snap to (0 keeps them).
+- **Grid size**: units (0.125 to 64).
+- **Step ° (0=keep)**: degrees the angles snap to (0 keeps them).
 
 **Offset**
-- **Move by**, **Turn by**: the offset per click.
+- **Move by**, **Turn by**: the offset per click. Each move axis stops at 512 units, each angle at 180 degrees.
+- **Grid Lock**: snaps the offsets to a move step (up to 32 units) and a turn step (up to 90 degrees). The editor has step buttons and a button that zeroes all six offsets.
 - **Relative to**: *Prop* uses the prop's own axes, *World* the world's. Also used by the nudges.
 
 **Nudge**
@@ -66,7 +73,7 @@ Sandbox still lists registered tools. A disabled Align shows an unavailable mess
 For a temporary rule, use `AlignGameItems.Restrict( new[] { "mirror" } )` and keep the returned action. Call it when the rule ends. Other restrictions stay in effect. Reopen the settings sheet after a rule change to refresh the choices. See the [game exclusions API](Docs/Architecture.md#game-exclusions).
 
 ## Limits
-The server decides. `AlignPolicy` sets the most constructs per player (32), how far a pick may be (4608 units), the largest move per action, offset and grid sizes, how many picks, actions and list changes a player may send per second (10; more shows "Slow down a little"), and how many the whole server takes in one step (8) and how much host time all of a step's requests together may spend (2 ms; past either, "The server is busy: try again"). Ownership comes from the host game: you can only move props you're allowed to.
+The server decides. `AlignPolicy` sets the most constructs per player (32), how far a pick may be (1024 units), the largest move per action, offset and grid sizes, how many picks, actions and list changes a player may send per second (10; more shows "Slow down a little"), and how many the whole server takes in one step (8) and how much host time all of a step's requests together may spend (2 ms; past either, "The server is busy: try again"). Ownership comes from the host game: you can only move props you're allowed to.
 
 ## Performance and limits
 Align does its work at the moment of a request, never every tick, so its cost is per click: one pick, one average or one single-object move. It has no runner, no queue and no time lane of its own. Every budget lives in `AlignPolicy` (host only; `Reset()` restores these defaults):
@@ -79,7 +86,7 @@ Align does its work at the moment of a request, never every tick, so its cost is
 | `MaxConstructs` | per player | 32 | Memory and the size of the construct list copy sent to the owner after each change. Never above 256 (`AlignConstructCodec.MaxItems`), the most the owner's copy reads; a client also ignores a copy longer than `MaxLength` characters. |
 | `MaxUndoMarkers` | per player | 128 | Hidden undo marker objects one player can leave behind. Matches Sandbox's undo history (128 steps), so every undo entry still in a player's history works. |
 | `MaxUndoMarkersTotal` | server-wide | 4096 (0 = off) | Hidden marker objects on the whole server. 64 players at full history would be 8192; past the total the oldest marker on the server goes first, whoever made it, so players building in turn share it evenly. |
-| `MaxReach`, `BoundsSlack`, `MaxMoveDistance`, `MaxOffset`, `MinGrid`/`MaxGrid` | per request | 4608, 16, 16384, 4096, 0.125/1024 | Client values: a modified client can't pick far away or throw a prop across the map. |
+| `MaxReach`, `BoundsSlack`, `MaxMoveDistance`, `MaxOffset`, `MinGrid`/`MaxGrid` | per request | 1024, 16, 512, 512, 0.125/64 | Client values: a modified client can't pick far away or throw a prop across the map. |
 | Departed-player check | server-wide | every 5 s (`AlignRateLimit.PruneInterval`) | Request times and undo markers of players who left, without reading the player list on every click. |
 
 Align's bound per step is the two caps together, not one of the lanes in Buildkit's 8 ms total (40% of a 20 ms tick at 50 Hz, see [Rules](../Docs/Rules.md)): at most `MaxRequestsPerTickTotal` (8) requests, and at most `RequestsMsPerTick` (2 ms) of host time for all of a step's requests together, whichever runs out first. The step's first request always runs, so the worst Align step is 2 ms plus one request, about 2.6 ms on harness numbers. Measured in the harness (`AlignRequestCostTests`): a move (with its undo marker) took at most 0.11-0.16 ms, and the slowest request, a nearest-bone or nearest-attachment pick on the citizen model, 0.33-0.62 ms; 34 mixed requests in one step averaged about 0.13-0.18 ms each. So with the time cap off (0), the counted worst step is `MaxRequestsPerTickTotal` times the slowest request: 8 x 0.62 = about 5 ms when every request is a model-point pick, about 1-1.5 ms for ordinary moves and picks. Every admitted request is timed into `AlignServerHost.Meter()` (the "Requests" lane, limited by `RequestsMsPerTick`, plus the slowest request of each kind), so a host can read Align's real cost on its own server. Model-point picks stay under 1 ms without a cache: they walk the model's bones or attachments, which the engine already holds.
@@ -106,7 +113,7 @@ Accepted trade-offs, with why:
 - **Ownership refusal can't be tested on one machine.** The host may move anything, so "That isn't yours" is only seen with a second client (see below).
 
 ## Not automated
-These need a real mouse and keyboard; check them by hand in the Sandbox gamemode:
+These need a real mouse and keyboard; check them by hand in the Sandbox Extender:
 - Secondary fire picks on the object under the crosshair and the world drawing (crosses, arrows, plane squares) appears on screen, with the source/target in the accent colour. (Which lines are drawn, and their colours, is tested; that the overlay shows them is not.)
 - During a multi-click pick (midpoint, line through 2 points, plane through 3 points) the secondary-fire hint changes after each click: "Pick 2nd point", then "Pick 3rd point" for planes, then back to "Pick point" / "Pick line" / "Pick plane" once the construct is made. Switching *Secondary picks* mid-way starts over.
 - The settings sheet: construct list rows, From/To buttons, the square icon-only remove button (with a "Remove" tooltip), Average and Clear, and the property rows below it (in the order of the Settings section) render with Sandbox's theme (the heading underlined like the settings group headers, buttons as tall as a control, light and dark themes both readable), and selecting a row doesn't resize it.

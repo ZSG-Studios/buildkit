@@ -17,7 +17,7 @@ public sealed class CircuitFeedCamera : CircuitComponent
 	public bool SetAim( Connection caller, Rotation direction )
 	{
 		if ( !Networking.IsHost || aimCommitted || !Unit( direction ) || !this.IsValid() ||
-			CircuitHost.Hooks().CanAimCamera?.Invoke( caller, this ) != true ) return false;
+			CircuitHost.Hooks().CanAimCamera( caller, this ) != true ) return false;
 		if ( aimCommitted || !this.IsValid() || !Active || GameObject.IsDestroyed || Owner != caller ||
 			IsWired( "Angle" ) || IsWired( "Position" ) ) return false;
 		var offset = WorldRotation.Inverse * direction;
@@ -95,7 +95,7 @@ public sealed class CircuitFeedCamera : CircuitComponent
 	Rotation RestDirection() => Unit( AimOffset ) ? WorldRotation * AimOffset : WorldRotation;
 
 	// Use the same pivot as the authored placement ghost. Only the lens rotates, never the welded base.
-	static Vector3 Pivot( Transform mount ) => mount.PointToWorld( new Vector3( 2.40f, 0, 0 ) );
+	static Vector3 Pivot( Transform mount ) => mount.PointToWorld( new Vector3( 2.40f, 0, 0.4f ) );
 
 	public Transform PhysicalLens() => PhysicalLens( RestDirection() );
 
@@ -140,6 +140,7 @@ public sealed class CircuitFeedCamera : CircuitComponent
 
 	protected override void OnUpdate()
 	{
+		CircuitFeedViewer.Renew();
 		if ( !Scene.Camera.IsValid() ) { ReleaseLens(); return; }
 		housingRenderer = ResolveRenderer( GameObject, housingRenderer );
 		var body = housingRenderer?.Model;
@@ -167,6 +168,12 @@ public sealed class CircuitFeedCamera : CircuitComponent
 			lensRenderer.Model = model;
 		}
 		PositionLens( lens, WorldTransform, HasPose ? FeedPose.Rotation : RestDirection() );
+	}
+
+	protected override void OnEnabled()
+	{
+		base.OnEnabled();
+		CircuitFeedViewer.Republish();
 	}
 
 	protected override void OnDisabled()

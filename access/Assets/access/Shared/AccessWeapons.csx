@@ -1,11 +1,21 @@
 using Sandbox.UI;
 
+/// <summary>The host side of the Access hold. An object, not a delegate: a script reload moves it to the
+/// rebuilt code, but drops a stored delegate.</summary>
+public class AccessStepApi
+{
+	public virtual float Step( BaseSandboxWeapon weapon, Connection caller, bool held ) => -1f;
+}
+
 /// <summary>Installed by the server. Only the host resolves the door and controls elapsed time.</summary>
 public sealed class AccessHooks
 {
 	static readonly AccessHooks hooks = new();
 	public static AccessHooks State() => hooks;
-	public System.Func<BaseSandboxWeapon, Connection, bool, float> Step { get; set; }
+	/// <summary>The host side, or null on a client.</summary>
+	public AccessStepApi Host { get; set; }
+	public float Step( BaseSandboxWeapon weapon, Connection caller, bool held ) =>
+		Host is null ? -1f : Host.Step( weapon, caller, held );
 }
 
 /// <summary>Local Hackpad cues. Only a matching host reply can advance the meter or finish it.</summary>
@@ -93,6 +103,21 @@ public sealed class AccessPressLatch
 	public bool Accepts( Guid id ) => id != Guid.Empty && id == Current;
 }
 
+/// <summary>The first-person arms of every Access item are the crowbar's. A released Sandbox Extender reads
+/// Sandbox's files itself and our prefabs' graph path finds nothing there, so the arms would rest below the view;
+/// Sandbox's own crowbar carries the graph that game made.</summary>
+public static class AccessViewArms
+{
+	public static void Animate( GameObject model )
+	{
+		if ( !model.IsValid() ) return;
+		var arms = model.GetComponentInChildren<SkinnedModelRenderer>( true );
+		if ( !arms.IsValid() || arms.Animation.Graph is not null ) return;
+		var crowbar = GameObject.GetPrefab( "weapons/crowbar/crowbar_vm.prefab" )?.GetComponentInChildren<SkinnedModelRenderer>( true );
+		if ( crowbar.IsValid() && crowbar.Animation.Graph is not null ) arms.Animation.Graph = crowbar.Animation.Graph;
+	}
+}
+
 /// <summary>One local input gesture and one independent host admission per weapon instance.</summary>
 public sealed class AccessGesture
 {
@@ -170,8 +195,8 @@ public sealed class AccessGesture
 		if ( admitted != Guid.Empty ) finished = admitted;
 		owner = null;
 		admitted = Guid.Empty;
-		var step = AccessHooks.State().Step;
-		if ( caller is not null && step is not null ) step( weapon, caller, false );
+		var host = AccessHooks.State();
+		if ( caller is not null ) host.Step( weapon, caller, false );
 	}
 
 	public void Disable( BaseSandboxWeapon weapon, System.Action<Guid, bool> send )
@@ -191,8 +216,8 @@ public sealed class AccessGesture
 			if ( owner == caller && admitted == id ) ClearHost( weapon );
 			return 0f;
 		}
-		var step = AccessHooks.State().Step;
-		if ( !Available( weapon ) || !weapon.Active || weapon.Network.Owner != caller || step is null )
+		var host = AccessHooks.State();
+		if ( !Available( weapon ) || !weapon.Active || weapon.Network.Owner != caller || host.Host is null )
 		{
 			ClearHost( weapon );
 			return -1f;
@@ -203,7 +228,7 @@ public sealed class AccessGesture
 			owner = caller;
 			admitted = id;
 		}
-		var value = step( weapon, caller, true );
+		var value = host.Step( weapon, caller, true );
 		if ( !float.IsFinite( value ) || value > 1f ) value = -1f;
 		if ( value < 0f || value == 1f ) ClearHost( weapon );
 		return value;
@@ -290,6 +315,7 @@ public sealed class AccessGesture
 	public void Draw( BaseSandboxWeapon weapon, GameObject model, bool electronic, System.Action<Guid, bool> send )
 	{
 		var player = LocalPlayer( weapon );
+		if ( player.IsValid() ) AccessViewArms.Animate( model );
 		if ( !player.IsValid() || !Available( weapon ) )
 		{
 			if ( gesture != Guid.Empty ) Cancel( send );
@@ -474,6 +500,8 @@ public sealed class AccessDisplay : Panel
 public sealed class AccessLockpickWeapon : BaseSandboxWeapon
 {
 	readonly AccessGesture hold = new();
+	[Property] public Sandbox.Animation.Graph HoldGraph { get; set; }
+	readonly AccessHandPose pose = new();
 	public AccessLockpickWeapon() { UsesAmmo = false; }
 	protected override bool OnAdding( Sandbox.BaseInventoryComponent inventory ) =>
 		AccessGameItems.Allows( "lockpick" ) && base.OnAdding( inventory );
@@ -486,14 +514,22 @@ public sealed class AccessLockpickWeapon : BaseSandboxWeapon
 	protected override void OnControl() => hold.Control( this, Send );
 	protected override void OnPreRender() => hold.Draw( this, ViewModel, false, Send );
 
+	protected override void UpdateBodyAnimations( SkinnedModelRenderer body )
+	{
+		base.UpdateBodyAnimations( body );
+		if ( IsActive ) pose.Update( body, HoldGraph );
+	}
+
 	protected override void OnHolstered()
 	{
+		pose.Release();
 		hold.Disable( this, Send );
 		base.OnHolstered();
 	}
 
 	protected override void OnDisabled()
 	{
+		pose.Release();
 		hold.Disable( this, Send );
 		base.OnDisabled();
 	}
@@ -515,6 +551,8 @@ public sealed class AccessLockpickWeapon : BaseSandboxWeapon
 public sealed class AccessHackpadWeapon : BaseSandboxWeapon
 {
 	readonly AccessGesture hold = new();
+	[Property] public Sandbox.Animation.Graph HoldGraph { get; set; }
+	readonly AccessHandPose pose = new();
 	public AccessHackpadWeapon() { UsesAmmo = false; }
 	protected override bool OnAdding( Sandbox.BaseInventoryComponent inventory ) =>
 		AccessGameItems.Allows( "hackpad" ) && base.OnAdding( inventory );
@@ -527,14 +565,22 @@ public sealed class AccessHackpadWeapon : BaseSandboxWeapon
 	protected override void OnControl() => hold.Control( this, Send );
 	protected override void OnPreRender() => hold.Draw( this, ViewModel, true, Send );
 
+	protected override void UpdateBodyAnimations( SkinnedModelRenderer body )
+	{
+		base.UpdateBodyAnimations( body );
+		if ( IsActive ) pose.Update( body, HoldGraph );
+	}
+
 	protected override void OnHolstered()
 	{
+		pose.Release();
 		hold.Disable( this, Send );
 		base.OnHolstered();
 	}
 
 	protected override void OnDisabled()
 	{
+		pose.Release();
 		hold.Disable( this, Send );
 		base.OnDisabled();
 	}

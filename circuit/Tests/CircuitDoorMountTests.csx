@@ -39,8 +39,8 @@ public static class CircuitDoorMountTests
 			var narrowFrame = root.WorldRotation * Rotation.FromYaw( 90f );
 			check.True( narrow.Scale.x > 0 && CircuitPlacement.IsFinite( narrow.Position ), "scaled Y-thin slab gets a mount" );
 			check.Near( narrowFrame.Forward, narrow.Rotation.Forward, 0.001f, "scaled Y-thin slab uses the hinge frame" );
-			check.True( !CircuitDoorInstall.Valid( "bare" ) && !CircuitDoorInstall.Valid( "handle" ) &&
-				!CircuitDoorInstall.Valid( "unknown" ), "old standalone and unknown hardware cannot install" );
+			check.True( !CircuitDoorInstall.Valid( "bare" ) && CircuitDoorInstall.Valid( "handle" ) &&
+				!CircuitDoorInstall.Valid( "unknown" ), "a plain handle installs; bare and unknown hardware cannot" );
 			CheckNativeLeaf( check, rig );
 		}
 		finally { rig.Dispose(); }

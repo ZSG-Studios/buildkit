@@ -15,5 +15,27 @@ if ( addons.Contains( "safeguard" ) && problems.Count == 0 )
 	}
 	catch ( Exception e ) { problems.Add( "Safeguard is unavailable in Play: " + e.Message ); }
 }
-foreach ( var addon in addons ) report[addon] = problems.Count == 0 ? (object)"ok" : problems;
+// A type that failed to compile can leave no diagnostic on the files that declare it. So every type
+// an addon declares on disk must also resolve in Play.
+var declaration = new System.Text.RegularExpressions.Regex(
+	@"^(?:public |internal )?(?:sealed |static |abstract |partial )*(?:class|interface|enum|record) (\w+)",
+	System.Text.RegularExpressions.RegexOptions.Multiline );
+foreach ( var addon in addons )
+{
+	var missing = new List<string>();
+	foreach ( var folder in new[] { "Assets", "Tests" } )
+	{
+		var path = System.IO.Path.Combine( @"__ROOT__", addon, folder );
+		if ( !System.IO.Directory.Exists( path ) ) continue;
+		foreach ( var file in System.IO.Directory.GetFiles( path, "*.csx", System.IO.SearchOption.AllDirectories ) )
+			foreach ( System.Text.RegularExpressions.Match match in declaration.Matches( System.IO.File.ReadAllText( file ) ) )
+			{
+				var type = match.Groups[1].Value;
+				try { Game.Scripting.Run<string>( $"return typeof({type}).ToString();" ); }
+				catch ( Exception ) { missing.Add( $"{System.IO.Path.GetFileName( file )}: {type} is not loaded in Play (look for its compile error)." ); }
+			}
+	}
+	var found = problems.Concat( missing ).ToList();
+	report[addon] = found.Count == 0 ? (object)"ok" : found;
+}
 return report;

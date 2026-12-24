@@ -4,6 +4,8 @@
 [Icon( "tablet" )]
 public sealed class AccessTabletWeapon : BaseSandboxWeapon
 {
+	[Property] public Sandbox.Animation.Graph HoldGraph { get; set; }
+	readonly AccessHandPose pose = new();
 	public AccessTabletWeapon() { UsesAmmo = false; }
 	protected override bool OnAdding( Sandbox.BaseInventoryComponent inventory ) =>
 		AccessGameItems.Allows( "tablet" ) && base.OnAdding( inventory );
@@ -94,7 +96,7 @@ public sealed class AccessTabletWeapon : BaseSandboxWeapon
 	{
 		// Rebuild from the resting electronic grip each frame. Move both skeletons together
 		// around the tablet centre so the palm and fingertips keep their original contact.
-		grip.Draw( driver, arms, item, true, false, 0 );
+		grip.Draw( driver, arms, item, true, false, 0, true );
 		var now = Time.NowDouble;
 		if ( raised != Focused )
 		{
@@ -128,6 +130,7 @@ public sealed class AccessTabletWeapon : BaseSandboxWeapon
 			else ResetInput();
 			return;
 		}
+		AccessViewArms.Animate( ViewModel );
 		if ( rig != ViewModel ) Bind( ViewModel );
 		var camera = Scene.Camera;
 		var visible = camera.IsValid() && !camera.RenderExcludeTags.Has( "firstperson" ) &&
@@ -162,14 +165,22 @@ public sealed class AccessTabletWeapon : BaseSandboxWeapon
 		Bind( null );
 	}
 
+	protected override void UpdateBodyAnimations( SkinnedModelRenderer body )
+	{
+		base.UpdateBodyAnimations( body );
+		if ( IsActive ) pose.Update( body, HoldGraph );
+	}
+
 	protected override void OnHolstered()
 	{
+		pose.Release();
 		Stow();
 		base.OnHolstered();
 	}
 
 	protected override void OnDisabled()
 	{
+		pose.Release();
 		Stow();
 		base.OnDisabled();
 	}

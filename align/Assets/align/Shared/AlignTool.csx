@@ -156,14 +156,23 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 		body.AddChild<AlignConstructSheet>().Bind( this );
 	}
 
+	// Overrides, not RegisterAction: the engine keeps no delegate of ours, so a script reload breaks nothing.
+	// Set where the actions would be registered, so nothing fires or shows before the tool has started.
+	bool actions;
+
 	protected override void OnStart()
 	{
 		base.OnStart();
 
-		RegisterAction( ToolInput.Primary, () => AlignActionRequest.Permitted( Action ) ? AlignPickRules.ActionHint( Action ) : null, OnApply );
-		RegisterAction( ToolInput.Secondary, () => AlignGameItems.Allows( "align" ) ? AlignPickRules.PickHint( PickMode, constructs.PendingMode == PickMode ? constructs.Pending.Count : 0 ) : null, OnPick );
-		RegisterAction( ToolInput.Reload, () => ClearHint(), OnClear );
+		actions = !IsProxy;
 	}
+
+	public override string PrimaryAction => actions && AlignActionRequest.Permitted( Action ) ? AlignPickRules.ActionHint( Action ) : null;
+
+	public override string SecondaryAction => actions && AlignGameItems.Allows( "align" )
+		? AlignPickRules.PickHint( PickMode, constructs.PendingMode == PickMode ? constructs.Pending.Count : 0 ) : null;
+
+	public override string ReloadAction => actions ? ClearHint() : null;
 
 	/// <summary>
 	/// Whether there is anything for reload to clear: a construct or a pending click.
@@ -203,6 +212,11 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 		AlignConstructDraw.Draw( Scene, constructs, source, TargetIndex( source ) );
 
 		base.OnControl();
+
+		if ( !actions ) return;
+		if ( Input.Pressed( "attack1" ) ) OnApply();
+		if ( Input.Pressed( "attack2" ) ) OnPick();
+		if ( Input.Pressed( "reload" ) ) OnClear();
 	}
 
 	/// <summary>
@@ -315,8 +329,7 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 		// Without a player there is no undo history to add the entry to, so don't move anything.
 		if ( !Player.IsValid() ) return "align.refuse.no_player";
 
-		var act = AlignHost.Hooks().Act;
-		var result = act is null ? null : act( caller, request );
+		var result = AlignHost.Hooks().Act( caller, request );
 		if ( result is null ) return "align.refuse.unavailable";
 
 		SendConstructs( caller );
@@ -359,11 +372,8 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 	/// </summary>
 	public string RunPick( Connection caller, AlignPickMode mode, GameObject target, Transform localHit )
 	{
-		var pick = AlignHost.Hooks().Pick;
-		if ( pick is null ) return "align.refuse.unavailable";
-
 		var eye = Player.IsValid() ? Player.EyeTransform.Position : WorldPosition;
-		var reason = pick( caller, new AlignPickRequest { Mode = mode, Target = target, LocalHit = localHit, Eye = eye, Constructs = constructs } );
+		var reason = AlignHost.Hooks().Pick( caller, new AlignPickRequest { Mode = mode, Target = target, LocalHit = localHit, Eye = eye, Constructs = constructs } );
 		SendConstructs( caller );
 		return reason;
 	}
@@ -394,10 +404,7 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 	/// </summary>
 	public string RunAverage( Connection caller )
 	{
-		var average = AlignHost.Hooks().Average;
-		if ( average is null ) return "align.refuse.unavailable";
-
-		var reason = average( caller, constructs );
+		var reason = AlignHost.Hooks().Average( caller, constructs );
 		SendConstructs( caller );
 		return reason;
 	}
@@ -429,8 +436,7 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 	{
 		if ( !FireToolAction( ToolInput.Reload ) ) return false;
 
-		var admit = AlignHost.Hooks().Edit;
-		var reason = admit is null ? "align.refuse.unavailable" : admit( caller );
+		var reason = AlignHost.Hooks().Edit( caller );
 		if ( reason is not null )
 		{
 			AlignRefuse.Send( caller, reason );

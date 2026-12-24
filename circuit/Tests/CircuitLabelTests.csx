@@ -24,8 +24,9 @@ public static class CircuitLabelTests
 			{
 				var draft = CircuitCatalogSheet.LiveDraft( part );
 				check.True( draft is not null && draft.Entry == part.CatalogId, "Wire can name fixed gates, chips and configurable parts" );
-				check.True( draft is not null && CircuitCatalogSheet.HasLiveFields( draft ) == (part == camera),
-					"label-only devices do not expose a settings payload" );
+				check.True( draft is not null && CircuitCatalogSheet.HasLiveFields( draft ), "every part offers its tag colour" );
+				check.True( draft is not null && (part == camera || !draft.Settings.Contains( "Wires" )),
+					"label-only devices carry nothing but the tag colour" );
 				var revision = part.WireRevision;
 				var ends = part.WireEnds;
 				part.WireLabel = "  North   gate ";

@@ -1,6 +1,7 @@
 /// <summary>
 /// Every holoCreate overload should produce the same cube when its supplied arguments
-/// match the defaults. Exercise the chip compiler and the first run with the normal policy.
+/// match the defaults. Exercise the chip compiler and the first run with the normal policy, on a
+/// driven clock: the time limits have their own tests (CircuitChipQuotaTests, CircuitChipStartupQuotaTests).
 /// </summary>
 public static class CircuitChipCreateDefaultsTests
 {
@@ -17,6 +18,7 @@ public static class CircuitChipCreateDefaultsTests
 		var rig = new CircuitChipTestRig();
 		try
 		{
+			rig.Circuit.DriveClock( 0.001 );
 			var origin = new Vector3( -2000, -2500, 2400 );
 			var source = "@persist BadIndex BadPath\n"
 				+ "holoCreate(1)\n"

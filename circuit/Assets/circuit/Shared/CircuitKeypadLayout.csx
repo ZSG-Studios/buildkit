@@ -2,6 +2,10 @@
 public static class CircuitKeypadLayout
 {
 	public const int Display = 14;
+	/// <summary>How far the wall keypad's keys sit below the housing centre, leaving room for its name tag. Doors keep theirs centred.</summary>
+	public const float Drop = 0.37f;
+	/// <summary>The wall keypad's readout on the face from <see cref="Surface"/>.</summary>
+	public static readonly Vector3 WallDisplay = new Vector3( 0.335f, 0, 0.342f );
 
 	// Origin on the housing's +X face. Scale is cap depth, housing width and height.
 	public static Transform Surface( GameObject pad )
@@ -17,7 +21,7 @@ public static class CircuitKeypadLayout
 		if ( CircuitField.Uses( pad, "keypad" ) )
 		{
 			var depth = 0.34f * pose.Scale.x;
-			return new Transform( front - pose.Rotation.Forward * depth, pose.Rotation, new Vector3( depth, size.y, size.z ) );
+			return new Transform( front - pose.Rotation.Forward * depth - pose.Rotation.Up * (Drop * pose.Scale.z), pose.Rotation, new Vector3( depth, size.y, size.z ) );
 		}
 		return new Transform( front, pose.Rotation, new Vector3( Math.Min( size.y, size.z ) * 0.022f, size.y, size.z ) );
 	}

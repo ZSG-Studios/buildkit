@@ -16,6 +16,8 @@ public sealed class StackOffsetPanel : Panel
 	bool locked;
 	float moveStep;
 	float turnStep;
+	const int ToggleLock = 0, Zero = 1, MoveDown = 2, MoveUp = 3, TurnDown = 4, TurnUp = 5;
+	readonly Dictionary<Panel, int> buttons = new();
 
 	public void Bind( StackTool target )
 	{
@@ -64,19 +66,9 @@ public sealed class StackOffsetPanel : Panel
 				}
 			}", true );
 		var bar = AddChild<Panel>( "offset-bar" );
-		toggle = Button( bar, "grid-lock", "#stack.setting.grid_lock", "lock_open", () =>
-		{
-			tool.GridLock = !tool.GridLock;
-			Apply();
-		} );
+		toggle = Button( bar, "grid-lock", "#stack.setting.grid_lock", "lock_open", ToggleLock );
 		toggle.Tooltip = "#stack.tip.lock";
-		var reset = Button( bar, "zero", "#stack.axis.reset", "restart_alt", () =>
-		{
-			tool.Offset = Vector3.Zero;
-			tool.Turn = new Angles( 0, 0, 0 );
-			Apply();
-		} );
-
+		var reset = Button( bar, "zero", "#stack.axis.reset", "restart_alt", Zero );
 		reset.Tooltip = "#stack.tip.reset";
 		moveSize = Group( "#stack.setting.offset", "move-grid", false );
 		var move = AddChild<Panel>( "axes" );
@@ -120,7 +112,7 @@ public sealed class StackOffsetPanel : Panel
 		if ( text != label.Text ) label.Text = text;
 	}
 
-	static UIButton Button( Panel row, string name, string title, string icon, System.Action action )
+	UIButton Button( Panel row, string name, string title, string icon, int does )
 	{
 		var button = row.AddChild<UIButton>( name );
 		button.Text = title;
@@ -131,12 +123,52 @@ public sealed class StackOffsetPanel : Panel
 			if ( text != label.Text ) button.Text = text;
 		}
 		button.Icon = icon;
-		button.AddEventListener( "onclick", ( PanelEvent e ) =>
-		{
-			action();
-			e.StopPropagation();
-		} );
+		buttons[button] = does;
 		return button;
+	}
+
+	// Overrides, not listeners: the engine keeps no delegate of ours, so a script reload breaks nothing.
+	protected override void OnEvent( PanelEvent e )
+	{
+		if ( e.Is( "onclick" ) && Click( e.Target ) )
+		{
+			e.StopPropagation();
+			return;
+		}
+
+		if ( e.Target is TextEntry entry )
+		{
+			var i = System.Array.IndexOf( inputs, entry );
+			if ( i >= 0 ) Edited( e.Name, i );
+		}
+
+		base.OnEvent( e );
+	}
+
+	bool Click( Panel target )
+	{
+		for ( var panel = target; panel is not null && panel != this; panel = panel.Parent )
+		{
+			if ( !buttons.TryGetValue( panel, out var does ) ) continue;
+			if ( does == ToggleLock ) { tool.GridLock = !tool.GridLock; Apply(); }
+			else if ( does == Zero ) { tool.Offset = Vector3.Zero; tool.Turn = new Angles( 0, 0, 0 ); Apply(); }
+			else StepGrid( does >= TurnDown, does == MoveUp || does == TurnUp ? 1 : -1 );
+			return true;
+		}
+
+		return false;
+	}
+
+	void Edited( string name, int i )
+	{
+		var input = inputs[i];
+		if ( name == "onsubmit" ) { Commit( i ); input.Blur(); }
+		else if ( name == "onblur" ) Commit( i );
+		else if ( name == "onescape" )
+		{
+			input.Text = Read( i ).ToString();
+			input.Blur();
+		}
 	}
 
 	Label Group( string title, string name, bool angle )
@@ -145,11 +177,11 @@ public sealed class StackOffsetPanel : Panel
 		Phrase( row.AddChild<Label>( "offset-title" ), title );
 		var steps = row.AddChild<Panel>( name );
 		steps.AddClass( "steps" );
-		var down = Button( steps, "decrease", "#stack.axis.smaller", "remove", () => StepGrid( angle, -1 ) );
+		var down = Button( steps, "decrease", "#stack.axis.smaller", "remove", angle ? TurnDown : MoveDown );
 		down.MakeIconOnly();
 		down.Tooltip = Caption( "#stack.axis.smaller", down.Tooltip );
 		var label = steps.AddChild<Label>( "step-value" );
-		var up = Button( steps, "increase", "#stack.axis.larger", "add", () => StepGrid( angle, 1 ) );
+		var up = Button( steps, "increase", "#stack.axis.larger", "add", angle ? TurnUp : MoveUp );
 		up.MakeIconOnly();
 		up.Tooltip = Caption( "#stack.axis.larger", up.Tooltip );
 		return label;
@@ -180,13 +212,6 @@ public sealed class StackOffsetPanel : Panel
 		input.Style.Width = Length.Percent( 100 );
 		input.Tooltip = i < 3 ? "#stack.tip.move" : "#stack.tip.turn";
 		inputs[i] = input;
-		input.AddEventListener( "onsubmit", () => { Commit( i ); input.Blur(); } );
-		input.AddEventListener( "onblur", () => Commit( i ) );
-		input.AddEventListener( "onescape", () =>
-		{
-			input.Text = Read( i ).ToString();
-			input.Blur();
-		} );
 		var slider = cell.AddChild<SliderControl>( "axis-slider" );
 		slider.Style.Width = Length.Percent( 100 );
 		slider.Tooltip = input.Tooltip;

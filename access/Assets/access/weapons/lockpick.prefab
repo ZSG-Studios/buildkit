@@ -24,6 +24,7 @@
         "SlotOrder": 2,
         "HoldBone": "hold_r",
         "HoldType": "pistol",
+        "HoldGraph": "access/hold/keys_hold.ag",
         "Handedness": "Right",
         "UsesAmmo": false,
         "UsesClips": false,

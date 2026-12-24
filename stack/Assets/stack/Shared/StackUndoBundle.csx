@@ -179,8 +179,7 @@ public sealed class StackUndoBundle : Component
 	/// </summary>
 	public void Remove()
 	{
-		var removed = StackHost.Hooks().Removed;
-		if ( removed is null || !removed( this ) ) RemoveMembers();
+		if ( !StackHost.Hooks().Removed( this ) ) RemoveMembers();
 	}
 
 	/// <summary>

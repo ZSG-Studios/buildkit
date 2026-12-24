@@ -5,6 +5,8 @@ public sealed class CircuitServo : CircuitComponent
 	[Property, ClientEditable, Range( 1, 100000 ), Title( "#circuit.setting.torque" )] public float Torque { get; set; } = 10000;
 	[Property, Hide] public List<HingeJoint> Targets { get; set; } = new();
 	[Property, Hide] public bool Selected { get; set; }
+	// Saved, so a copy or a load knows which hinge motors this Servo left on.
+	[Property, Hide] public List<HingeJoint> Driven { get; set; } = new();
 	readonly List<HingeJoint> driving = new();
 	readonly Dictionary<HingeJoint, float> oldTorque = new();
 	readonly Dictionary<HingeJoint, float> oldTarget = new();
@@ -38,6 +40,10 @@ public sealed class CircuitServo : CircuitComponent
 		rotor.WorldTransform = new Transform( WorldTransform.PointToWorld( new Vector3( 0, 0, 0.65f ) ),
 			WorldRotation * Rotation.FromAxis( Vector3.Forward, displayed ), WorldScale );
 	}
+
+	/// <summary>Says what is missing before it can move.</summary>
+	public override string Describe() =>
+		(Targets.Count == 0 ? "No hinge linked: use Link mechanisms in the spawn tool | " : "") + (WireInto( "Angle" ) is null ? "Wire Angle to drive | " : "") + base.Describe();
 
 	protected override void DefinePorts( CircuitPorts ports )
 	{
@@ -97,6 +103,7 @@ public sealed class CircuitServo : CircuitComponent
 		}
 		oldTorque.Remove( joint );
 		oldTarget.Remove( joint );
+		Driven.Remove( joint );
 	}
 
 	protected override void OnDisabled()
@@ -127,6 +134,15 @@ public sealed class CircuitServo : CircuitComponent
 			if ( found.Count == 1 ) Targets.Add( found[0] );
 			if ( found.Count > 0 ) Selected = true;
 		}
+		for ( var i = Driven.Count - 1; i >= 0; i-- )
+		{
+			var joint = Driven[i];
+			if ( driving.Contains( joint ) ) continue;
+			// This motor arrived with a copy or a load. Switch it off so it can be taken up again.
+			if ( joint.IsValid() && Targets.Contains( joint ) && joint.Motor == HingeJoint.MotorMode.TargetAngle )
+				joint.Motor = HingeJoint.MotorMode.Disabled;
+			Driven.RemoveAt( i );
+		}
 		for ( int i = 0; i < Targets.Count; )
 		{
 			var item = Targets[i];
@@ -155,6 +171,7 @@ public sealed class CircuitServo : CircuitComponent
 				oldTarget[joint] = joint.TargetAngle;
 				oldTorque[joint] = joint.MaxTorque;
 				driving.Add( joint );
+				Driven.Add( joint );
 				joint.TargetAngle = joint.Angle;
 				joint.Motor = HingeJoint.MotorMode.TargetAngle;
 			}

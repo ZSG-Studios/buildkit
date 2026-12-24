@@ -3,6 +3,17 @@ new CircuitFeedViewer().Publish();
 /// <summary>Zero-based pages of local, owner-authorized sources. Cache IDs only, never scenes or players.</summary>
 public sealed class CircuitFeedViewer
 {
+	/// <summary>A script reload, as when an add-on's Extender part loads, can leave the published callbacks dead or old,
+	/// so each camera or monitor publishes them again, and every camera keeps them fresh.</summary>
+	public static void Republish() => local.Publish();
+
+	/// <summary>Publishes again once a frame, however many cameras call it. No callback outlives a reload by more.</summary>
+	public static void Renew()
+	{
+		if ( RealTime.Now == local.renewed ) return;
+		local.Publish();
+	}
+
 	// These game-context delegates retain no viewer, camera, player or scene.
 	public void Publish()
 	{
@@ -15,12 +26,15 @@ public sealed class CircuitFeedViewer
 		store.Set( "buildkit.feeds.v1.picture", picture );
 		store.Set( "buildkit.feeds.v1.caption", caption );
 		store.Set( "buildkit.feeds.v1.close", close );
+		renewed = RealTime.Now;
+		store.Set<double>( "buildkit.feeds.v1.at", renewed );
 	}
 
 	static readonly CircuitFeedViewer local = new();
 	readonly List<Guid> ids = new();
 	Guid owner;
 	double next;
+	double renewed = -1;
 
 	public static bool Owned( CircuitFeedCamera feed ) =>
 		CircuitGameItems.Allows( "display.camera" ) && feed.IsValid() && feed.Active && !feed.GameObject.IsDestroyed && feed.Scene == Game.ActiveScene &&

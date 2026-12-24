@@ -142,7 +142,9 @@ public sealed class CircuitWireUndoToken : Component
 			if ( !CircuitWiring.CanRemove( caller, record.Target, record.Wire ) ||
 				(record.Promoted is not null && record.Target.Wires.Contains( record.Promoted ) &&
 					!CircuitWiring.CanRemove( caller, record.Target, record.Promoted, true )) ||
-				(record.Previous is not null && !CircuitWiring.CanRemove( caller, record.Target, record.Previous )) ) return 0;
+				// A replaced wire whose source is gone can't come back, so it mustn't hold up the undo.
+				(record.Previous?.Source is CircuitComponent replaced && replaced.IsValid() &&
+					!CircuitWiring.CanRemove( caller, record.Target, record.Previous )) ) return 0;
 		}
 		var removed = 0;
 		for ( var i = Records.Count - 1; i >= 0; i-- )

@@ -1,0 +1,8 @@
+# The Sandbox the Extender is built from. New-SandboxSnapshot.ps1 fetches it and checks it against these lines.
+repository https://github.com/Facepunch/sbox-public
+path game/addons/sandbox
+commit dcb52f431e8dea2dd2bb12f8f9612e728e98573f
+tree a4599f8b69cb848e760057a042e3bf55215ab844
+artifacts https://artifacts.sbox.game
+files 6763
+checksum 44aed11d81436fc7d02065101f2b6be3e67138f165a1973d64145dd1b4f042fd

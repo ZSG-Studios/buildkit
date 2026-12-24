@@ -21,7 +21,7 @@ public sealed class CircuitMicrophone : CircuitComponent
 			if ( Networking.IsHost && Active )
 			{
 				ResetMatch();
-				CircuitVoice.Hooks().Forget?.Invoke( this );
+				CircuitVoice.Hooks().Forget( this );
 				Report( false, false );
 			}
 		}
@@ -69,7 +69,7 @@ public sealed class CircuitMicrophone : CircuitComponent
 		else if ( (rise & 1) != 0 ) request = "Record";
 		else return;
 		if ( request == "Stop" || request == "Clear" ) ResetMatch();
-		CircuitVoice.Hooks().Request?.Invoke( this, request );
+		CircuitVoice.Hooks().Request( this, request );
 	}
 
 	public void Report( bool recording, bool ready, bool listening = false )
@@ -87,7 +87,7 @@ public sealed class CircuitMicrophone : CircuitComponent
 		Set( "Recording", Recording );
 		Set( "Listening", Listening );
 		Set( "Ready", Ready );
-		CircuitHost.Hooks().Thinking?.Invoke( this, sessionOwner is not null );
+		CircuitHost.Hooks().Thinking( this, sessionOwner is not null );
 	}
 
 	public bool Match( int command )
@@ -115,7 +115,7 @@ public sealed class CircuitMicrophone : CircuitComponent
 	{
 		if ( sessionOwner is null || sessionOwner != Owner || Connection.Find( sessionOwner.Id ) != sessionOwner )
 		{
-			CircuitVoice.Hooks().Forget?.Invoke( this );
+			CircuitVoice.Hooks().Forget( this );
 			Report( false, false );
 			return;
 		}
@@ -128,14 +128,14 @@ public sealed class CircuitMicrophone : CircuitComponent
 	{
 		if ( Networking.IsHost ) Report( false, false );
 		base.OnEnabled();
-		if ( Networking.IsHost ) CircuitHost.Hooks().Thinking?.Invoke( this, sessionOwner is not null );
+		if ( Networking.IsHost ) CircuitHost.Hooks().Thinking( this, sessionOwner is not null );
 	}
 
 	protected override void OnDisabled()
 	{
 		if ( Networking.IsHost )
 		{
-			CircuitVoice.Hooks().Forget?.Invoke( this );
+			CircuitVoice.Hooks().Forget( this );
 			Report( false, false );
 		}
 		base.OnDisabled();

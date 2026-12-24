@@ -141,8 +141,7 @@ public sealed class CircuitPodGraph
 		return true;
 	}
 
-	// Scripting does not expose stock signal descriptors. Skip the common scenery
-	// directly and check the exact serialized identity on other stock components.
+	// Skip the common scenery directly and look the rest up by exact type name.
 	bool Passive( Component c )
 	{
 		if ( c is CircuitTickRunner || c is TextRenderer || c is SkinnedModelRenderer ||
@@ -150,42 +149,8 @@ public sealed class CircuitPodGraph
 			c is Ownable || c is PointLightEntity || c is ModelRenderer || c is PointLight ||
 			c is BoxCollider || c is ScreenPanel || c is Rigidbody || c is ModelCollider ||
 			c is CameraComponent || c is Player || c is PlayerController ) return true;
-		var type = c.Serialize()?["__type"]?.ToString();
-		if ( type is not null && passive.Contains( type ) ) return true;
-		Refusal = type ?? "unknown";
+		if ( CircuitPassiveParts.Known( c ) ) return true;
+		Refusal = CircuitPassiveParts.Name( c );
 		return false;
 	}
-
-	static readonly HashSet<string> passive = new()
-	{
-		"CircuitLookPanels", "AlignTool", "BalloonTool", "BallSocketTool", "BlueprintTool",
-		"BuilderTool", "BuildkitPlayMeter", "ButtonTool", "CameraFeed",
-		"CameraTool", "CameraWeapon", "CircuitChipTool", "CircuitDoorTool",
-		"CircuitGateTool", "CircuitMotionConfiguration", "CircuitSpawnTool", "CircuitWireTool",
-		"ColourTool", "CrowbarWeapon", "DecalTool", "DefaultTonemapping",
-		"DuplicatorTool", "ElasticTool", "EmitterTool", "EyePoser",
-		"FacePoser", "FingerPoser", "HoverballTool", "HydraulicTool",
-		"InflatorTool", "LightTool", "MaterialTool", "MotorTool",
-		"MuscleTool", "NoclipMoveMode", "NoCollideTool", "PhygunViewmodel",
-		"PhygunWorldmodel", "Physgun", "Player", "PlayerCarry",
-		"PlayerDamageIndicators", "PlayerData", "PlayerFallDamage", "PlayerFlashlight",
-		"PlayerInventory", "PlayerLoadout", "PlayerStats", "RemoverTool",
-		"RopeTool", "SafeguardGhostView", "SafeguardHost", "SafeguardPropSafety",
-		"Sandbox.AmbientOcclusion", "Sandbox.BaseWeaponModel", "Sandbox.Bloom",
-		"Sandbox.BoxCollider", "Sandbox.BuilderRadialMenu", "Sandbox.CameraComponent", "Sandbox.CapsuleCollider",
-		"Sandbox.CloudLoadRing", "Sandbox.DirectionalLight", "Sandbox.DragHandler", "Sandbox.Dresser",
-		"Sandbox.EnvmapProbe", "Sandbox.Feed", "Sandbox.Highlight", "Sandbox.HighlightOutline",
-		"Sandbox.HudLayer", "Sandbox.Inventory", "Sandbox.LineRenderer", "Sandbox.ModelCollider",
-		"Sandbox.ModelHitboxes", "Sandbox.ModelRenderer", "Sandbox.Movement.MoveModeLadder", "Sandbox.Movement.MoveModeSwim",
-		"Sandbox.Movement.MoveModeWalk", "Sandbox.Movement.SitMoveMode", "Sandbox.OwnerLabel", "Sandbox.ParticleEffect",
-		"Sandbox.ParticleSphereEmitter", "Sandbox.ParticleSpriteRenderer", "Sandbox.PlayerController", "Sandbox.PointLight",
-		"Sandbox.PressableHud", "Sandbox.Rigidbody", "Sandbox.SandboxVoice", "Sandbox.ScreenPanel",
-		"Sandbox.ScreenSpaceReflections", "Sandbox.SkinnedModelRenderer", "Sandbox.SkyBox2D", "Sandbox.SoundPointComponent",
-		"Sandbox.SpawnMenuHost", "Sandbox.SpawnPoint", "Sandbox.SpotLight", "Sandbox.ThumbnailCamera",
-		"Sandbox.Tonemapping", "Sandbox.ToolInfoPanel", "Sandbox.UI.Nameplate", "Sandbox.UI.Notices",
-		"Sandbox.UI.Scoreboard", "Sandbox.Vignette", "Sandbox.Vitals", "Sandbox.WorldPanel",
-		"SelectTool", "SliderTool", "SpawnerTool", "StackTool",
-		"ThrusterTool", "Toolgun", "TrailTool", "UspWeapon",
-		"ViewModel", "WeldTool", "WheelTool", "WinchTool",
-	};
 }

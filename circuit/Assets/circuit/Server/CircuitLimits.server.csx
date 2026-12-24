@@ -312,7 +312,8 @@ public static class CircuitLimits
 
 	/// <summary>
 	/// Whether <paramref name="caller"/> may press or release <paramref name="button"/> at
-	/// <paramref name="now"/>: under PressesPerSecond, and their pawn within MaxPressDistance of it.
+	/// <paramref name="now"/>: under PressesPerSecond, their pawn within MaxPressDistance of it, and a
+	/// button also in their sight.
 	/// </summary>
 	public static bool CheckPress( CircuitComponent button, Connection caller, double now )
 	{
@@ -323,7 +324,9 @@ public static class CircuitLimits
 		if ( limits.MaxPressDistance <= 0 ) return true;
 
 		var pawn = CircuitChipSystem.PlayerObject( caller );
-		return pawn.IsValid() && pawn.WorldPosition.Distance( button.WorldPosition ) <= limits.MaxPressDistance;
+		if ( !pawn.IsValid() || pawn.WorldPosition.Distance( button.WorldPosition ) > limits.MaxPressDistance ) return false;
+		// Keypads and door fittings aim and trace for themselves.
+		return button is not CircuitButton || CircuitInteract.InSight( pawn, button );
 	}
 
 	/// <summary>

@@ -171,6 +171,24 @@
 		}
 	}
 
+	.copy-field
+	{
+		display: none;
+		width: 100%;
+		flex-shrink: 0;
+		flex-direction: column;
+		gap: 4px;
+
+		padding: 8px;
+		border: 1px solid $ui-text-muted;
+		pointer-events: all;
+		cursor: pointer;
+
+		&.offering { display: flex; }
+		&:focus { border-color: $color-accent; }
+		.copy-hint { color: $ui-text-muted; white-space: normal; }
+	}
+
 	.blueprint-settings
 	{
 		margin-top: $ui-section-gap;

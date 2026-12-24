@@ -5,14 +5,13 @@ public static class BuildkitSafeguardBridge
 {
 	public static void Install()
 	{
-		System.Func<Connection, GameObject, bool, bool> check = ( caller, target, duplicate ) =>
-			Allows( caller, target, duplicate );
-		CircuitServerAdapter.InstallPassive( item => item is SafeguardPropSafety && item.IsValid() &&
-			Host( item.GameObject ).IsValid() );
-		CircuitBuildGuard.Install( check );
-		BlueprintBuildGuard.Install( check );
-		StackBuildGuard.Install( check );
-		AlignBuildGuard.Install( check );
+		CircuitServerAdapter.UsePassive( new BuildkitPassiveRule() );
+		CircuitBuildGuard.Use( new BuildkitCircuitRule() );
+		BlueprintBuildGuard.Use( new BuildkitBlueprintRule() );
+		StackBuildGuard.Use( new BuildkitStackRule() );
+		AlignBuildGuard.Use( new BuildkitAlignRule() );
+		SignBuildGuard.Use( new BuildkitSignRule() );
+		SurfaceBuildGuard.Use( new BuildkitSurfaceRule() );
 	}
 
 	static SafeguardHost Host( GameObject target )
@@ -23,11 +22,55 @@ public static class BuildkitSafeguardBridge
 		return scene.GetSystem<BuildkitSafeguardStartup>()?.Current();
 	}
 
-	static bool Allows( Connection caller, GameObject target, bool duplicate )
+	public static bool Passive( Component item ) =>
+		item is SafeguardPropSafety && item.IsValid() && Host( item.GameObject ).IsValid();
+
+	public static bool Allows( Connection caller, GameObject target, bool duplicate )
 	{
 		var host = Host( target );
 		return host.IsValid() &&
 			host.AllowsExisting( caller, target, duplicate ? SafeguardAction.Duplicate : SafeguardAction.Edit ) &&
 			Host( target ) == host;
 	}
+}
+
+public sealed class BuildkitCircuitRule : CircuitBuildRule
+{
+	public override bool Allows( Connection caller, GameObject target, bool duplicate ) =>
+		BuildkitSafeguardBridge.Allows( caller, target, duplicate );
+}
+
+public sealed class BuildkitBlueprintRule : BlueprintBuildRule
+{
+	public override bool Allows( Connection caller, GameObject target, bool duplicate ) =>
+		BuildkitSafeguardBridge.Allows( caller, target, duplicate );
+}
+
+public sealed class BuildkitStackRule : StackBuildRule
+{
+	public override bool Allows( Connection caller, GameObject target, bool duplicate ) =>
+		BuildkitSafeguardBridge.Allows( caller, target, duplicate );
+}
+
+public sealed class BuildkitAlignRule : AlignBuildRule
+{
+	public override bool Allows( Connection caller, GameObject target, bool duplicate ) =>
+		BuildkitSafeguardBridge.Allows( caller, target, duplicate );
+}
+
+public sealed class BuildkitSignRule : SignBuildRule
+{
+	public override bool Allows( Connection caller, GameObject target, bool duplicate ) =>
+		BuildkitSafeguardBridge.Allows( caller, target, duplicate );
+}
+
+public sealed class BuildkitSurfaceRule : SurfaceBuildRule
+{
+	public override bool Allows( Connection caller, GameObject target, bool duplicate ) =>
+		BuildkitSafeguardBridge.Allows( caller, target, duplicate );
+}
+
+public sealed class BuildkitPassiveRule : CircuitPassiveRule
+{
+	public override bool Passive( Component item ) => BuildkitSafeguardBridge.Passive( item );
 }

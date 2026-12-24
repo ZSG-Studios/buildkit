@@ -44,11 +44,11 @@ public static class CircuitDigitalLabelTests
 					check.True( pool.TextFor( root ) == reading && label.IsValid(), name + " shows the preceding Text reading" );
 					if ( label.IsValid() )
 					{
-						var front = root.WorldTransform.PointToWorld( new Vector3( bounds.Maxs.x, bounds.Center.y, bounds.Center.z ) );
+						var front = root.WorldTransform.PointToWorld( new Vector3( bounds.Maxs.x, bounds.Center.y, bounds.Center.z + 0.55f ) );
 						check.Near( front + rotation.Forward * 0.035f, label.WorldPosition, 0.001f, name + " reading centered in front of the glass" );
 						var extent = label.TextScope.Measure();
 						check.True( extent.x > 0 && extent.y > 0 && extent.x * label.WorldScale.y <= 39.6f * factor + 0.001f &&
-							extent.y * label.WorldScale.z <= 22.1f * factor + 0.001f, name + " reading fits the inner glass" );
+							extent.y * label.WorldScale.z <= 21f * factor + 0.001f, name + " reading fits the inner glass" );
 					}
 					renderer.Enabled = false;
 					Refresh( pool );

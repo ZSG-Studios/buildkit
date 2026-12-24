@@ -35,11 +35,11 @@ public static class CircuitMonitorFitTests
 			var face = CircuitMonitorView.Fit( pose, reference, body.Size, model.Bounds.Center );
 			var front = pose.PointToWorld( new Vector3( model.Bounds.Maxs.x, model.Bounds.Center.y, model.Bounds.Center.z ) );
 			check.Near( surface.Position + surface.Rotation.Forward * (1.5f * factor), front, 0.001f, "glass front from mounting plane" );
-			var expected = front + surface.Rotation.Forward * (0.06f * factor);
+			var expected = front + surface.Rotation.Forward * (0.06f * factor) + surface.Rotation.Up * (0.55f * factor);
 			check.Near( expected, face.Position, 0.001f, "flatscreen front clearance and rise" );
 			check.Near( surface.Rotation.Forward, face.Rotation.Forward, 0.001f, "outward" );
 			check.Near( surface.Rotation.Up, face.Rotation.Up, 0.001f, "upright" );
-			check.Near( Vector3.One * (2.5f * factor), face.Scale, 0.001f, "uniform picture scale" );
+			check.Near( Vector3.One * (7f / 3f * factor), face.Scale, 0.001f, "uniform picture scale" );
 			CheckPictures( check, face, factor );
 			var distance = CircuitMonitorView.DetailDistance( 120f * factor, pose.Scale, reference );
 			check.True( CircuitMonitorView.DetailRange( distance, false ), "equivalent apparent size gets detail" );
@@ -49,8 +49,8 @@ public static class CircuitMonitorFitTests
 		var uneven = new Transform( Vector3.Zero, Rotation.Identity, new Vector3( 0.75f, 1f, 1f ) );
 		var fit = CircuitMonitorView.Fit( uneven, new Vector3( 0.25f, 2f, 0.5f ),
 			new Vector3( 25, 26, 27 ), new Vector3( 4, -3, 2 ) );
-		check.Near( new Vector3( 42.18f, -3f, 2f ), fit.Position, 0.001f, "scaled pivot" );
-		check.Near( Vector3.One * 1.25f, fit.Scale, 0.001f, "narrow fit without stretch" );
+		check.Near( new Vector3( 42.18f, -3f, 3.1f ), fit.Position, 0.001f, "scaled pivot" );
+		check.Near( Vector3.One * (7f / 6f), fit.Scale, 0.001f, "narrow fit without stretch" );
 		CheckPictures( check, fit, 0.5f );
 		check.True( !CircuitMonitorView.DetailRange( CircuitMonitorView.DetailDistance( 200f, uneven.Scale,
 			new Vector3( 0.25f, 2f, 0.5f ) ), false ), "height alone cannot promote a narrow picture" );
@@ -77,8 +77,8 @@ public static class CircuitMonitorFitTests
 				var lens = feed.PhysicalLens();
 				check.Near( surface.Rotation.Forward, lens.Rotation.Forward, 0.001f, "CCTV local +X optical axis" );
 				check.Near( surface.Rotation.Up, lens.Rotation.Up, 0.001f, "CCTV roll" );
-				check.Near( mounted.Position + surface.Rotation.Forward * (3.43f * scale.x), lens.Position, 0.001f,
-					"CCTV physical lens follows only the scaled forward axis" );
+				check.Near( mounted.Position + surface.Rotation.Forward * (3.43f * scale.x) + surface.Rotation.Up * (0.4f * scale.z), lens.Position, 0.001f,
+					"CCTV physical lens sits in its scaled seat" );
 			}
 		}
 		finally { root.Destroy(); }
@@ -145,7 +145,7 @@ public static class CircuitMonitorFitTests
 			check.Near( fit.Rotation.Up, picture.Rotation.Up, 0.001f, label + " keeps roll" );
 			check.Near( detail ? fit.Scale * (5f / 12f) : fit.Scale, picture.Scale, 0.001f, label + " scales uniformly" );
 			var inches = new Vector3( 0f, width * picture.Scale.y / 20f, height * picture.Scale.z / 20f );
-			check.Near( new Vector3( 0f, 40f, 22.5f ) * factor, inches, 0.001f, label + " fits the same visible area" );
+			check.Near( new Vector3( 0f, 112f / 3f, 21f ) * factor, inches, 0.001f, label + " fits the same visible area" );
 		}
 	}
 }

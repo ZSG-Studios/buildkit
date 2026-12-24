@@ -1,0 +1,2 @@
+var door = scene.GetAllObjects( true ).FirstOrDefault( x => x.Tags.Has( Mark ) && x.Name == "door_b.vmdl" );
+return door.IsValid() && !CircuitDoorApi.Locked( door ) ? "ok" : "FAILED the Keys did not unlock the door";

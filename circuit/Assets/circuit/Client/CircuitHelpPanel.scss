@@ -1,0 +1,155 @@
+// The Circuit guide. Colours and sizes come from Sandbox's theme only.
+@import "/UI/Theme.scss";
+
+.circuit-help
+{
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 0;
+	right: 0;
+	justify-content: center;
+	align-items: center;
+	background-color: rgba( 0, 0, 0, 0.45 );
+	pointer-events: all;
+	color: $ui-text;
+	font-size: $ui-settings-font;
+	font-family: $body-font;
+
+	.help-card
+	{
+		width: 78%;
+		// The width at 16:9, so only wider screens are held back and the card stays centred.
+		max-width: 1498px;
+		height: 82%;
+		flex-direction: column;
+		background-color: $ui-popup-bg;
+		border: 1px solid $color-accent;
+		border-radius: $ui-menu-radius;
+		overflow: hidden;
+	}
+
+	.help-header
+	{
+		flex-shrink: 0;
+		align-items: center;
+		gap: 8px;
+		padding: 8px 12px;
+		background-color: $ui-well;
+
+		.help-title { flex-shrink: 0; font-weight: 700; color: $ui-text-strong; white-space: nowrap; }
+		.help-search
+		{
+			@include ui-text-entry;
+			flex-grow: 1;
+			flex-shrink: 1;
+			min-width: 0;
+			height: $ui-menu-control-height;
+			pointer-events: all;
+		}
+	}
+
+	.help-key, .help-close, .help-spawn
+	{
+		flex-shrink: 0;
+		height: $ui-menu-control-height;
+		min-width: $ui-menu-control-height;
+		justify-content: center;
+		align-items: center;
+		gap: 6px;
+		padding: 0 10px;
+		background-color: $ui-control-bg;
+		border-radius: $ui-menu-radius;
+		pointer-events: all;
+		cursor: pointer;
+		&:hover { background-color: $ui-hover-fill; }
+		&.capturing { border: 1px solid $color-accent; }
+	}
+
+	.help-body
+	{
+		flex-grow: 1;
+		flex-basis: 0;
+		min-height: 0;
+		width: 100%;
+	}
+
+	.help-categories, .help-parts, .help-page
+	{
+		flex-direction: column;
+		height: 100%;
+		min-height: 0;
+		overflow-y: scroll;
+		scrollbar-width: auto;
+		scrollbar-color: $color-accent $ui-well;
+		pointer-events: all;
+		padding: 8px;
+		gap: 4px;
+	}
+
+	.help-categories { width: 18%; flex-shrink: 0; background-color: $ui-well; }
+	.help-parts { width: 27%; flex-shrink: 0; border-right: 1px solid $ui-separator; }
+	.help-page { flex-grow: 1; flex-basis: 0; min-width: 0; padding: 12px 16px; gap: 8px; }
+
+	.help-row
+	{
+		width: 100%;
+		flex-shrink: 0;
+		min-height: 34px;
+		align-items: center;
+		gap: 8px;
+		padding: 4px 8px;
+		border: 1px solid transparent;
+		border-radius: $ui-menu-radius;
+		pointer-events: all;
+		cursor: pointer;
+		height: auto;
+		justify-content: flex-start;
+		text-align: left;
+		background-color: transparent;
+		color: $ui-text;
+		&:hover { background-color: $ui-hover-fill; }
+		&.selected { @include ui-selected( $ui-catalog-selected-bg ); color: $ui-selected-text; }
+		.button-right-column { min-width: 0; flex-shrink: 1; justify-content: flex-start; }
+		.button-text { min-width: 0; flex-shrink: 1; white-space: normal; text-align: left; }
+	}
+
+	.help-heading
+	{
+		flex-shrink: 0;
+		align-items: center;
+		gap: 10px;
+		.help-icon { font-family: Material Icons; font-size: 28px; color: $color-accent; flex-shrink: 0; }
+		.help-name { font-size: 24px; font-weight: 700; color: $ui-text-strong; white-space: normal; min-width: 0; }
+	}
+
+	.help-line { flex-direction: column; flex-shrink: 0; width: 100%; }
+	.help-group { color: $ui-text-muted; flex-shrink: 0; }
+	.help-summary, .help-details, .help-empty { width: 100%; flex-shrink: 0; white-space: normal; }
+	.help-summary { color: $ui-text-strong; }
+	.help-section { @include ui-section-header; flex-shrink: 0; margin-top: 6px; }
+
+	.help-port, .help-example
+	{
+		flex-direction: column;
+		flex-shrink: 0;
+		width: 100%;
+		gap: 2px;
+		padding: 6px 8px;
+		background-color: $ui-well;
+		border-radius: $ui-menu-radius;
+		border: 1px solid transparent;
+		pointer-events: all;
+		&:hover { border-color: $color-accent; }
+	}
+
+	.help-port.aimed { border: 1px solid $color-accent; }
+	.help-port-top { align-items: center; gap: 8px; flex-shrink: 0; }
+	.help-port-id { font-weight: 700; color: $ui-text-strong; white-space: normal; flex-shrink: 0; }
+	.help-port-kind { color: $color-accent; flex-shrink: 0; }
+	.help-port-text { width: 100%; white-space: normal; flex-shrink: 0; }
+	.help-fact { width: 100%; gap: 6px; flex-shrink: 0; }
+	.help-fact-name { color: $ui-text-muted; flex-shrink: 0; }
+	.help-fact-value { white-space: normal; flex-shrink: 1; min-width: 0; }
+	.help-spawn { align-self: flex-start; margin-top: 4px; }
+}

@@ -25,6 +25,7 @@ public sealed class SafeguardGhostView : Component
 
 	protected override void OnUpdate()
 	{
+		Scene.GetSystem<SafeguardViewStartup>()?.Rest();
 		if ( RealTime.Now >= nextCheck )
 		{
 			SafeguardCollisionRules.Ensure( Scene );
@@ -59,7 +60,11 @@ public sealed class SafeguardGhostView : Component
 		if ( renderer.IsValid() && renderer.SceneObject != null ) renderer.SceneObject.ColorTint = renderer.Tint;
 	}
 
-	protected override void OnDestroy() => SafeguardMenu.Release( Scene );
+	protected override void OnDestroy()
+	{
+		SafeguardMenu.Release( Scene );
+		if ( Scene.IsValid() ) Scene.GetSystem<SafeguardViewStartup>()?.Arm();
+	}
 
 	protected override void OnDisabled()
 	{

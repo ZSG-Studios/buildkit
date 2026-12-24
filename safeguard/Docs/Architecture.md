@@ -11,7 +11,7 @@ Safeguard gives each scene a host-owned record of builds, grants and physics sta
 | `Client` | Local presentation | Show Utilities controls and apply temporary tint to tagged models. The host controls which props become ghosts. |
 | `Tests` | Buildkit Play or offline test runner | Exercise host decisions, UI contracts and the compiled policy outside the shipped assets. |
 
-Configure ghost tags consistently before the first settings read. Scene systems initialize both listeners automatically. To retrieve them once the scene is active, call `SafeguardGhostView.For( Scene scene )` on every peer and `SafeguardHost.For( Scene scene )` on the host. Bind extensions to the returned ledger for that scene. The host owns its physics hooks and their disposal.
+Configure ghost tags consistently before the first settings read. Scene systems initialize both listeners automatically. To retrieve them once the scene is active, call `SafeguardGhostView.For( Scene scene )` on every peer and `SafeguardHost.For( Scene scene )` on the host. Bind extensions to the returned ledger for that scene. The host ledger component runs the physics step.
 
 ## Authorizing a change
 

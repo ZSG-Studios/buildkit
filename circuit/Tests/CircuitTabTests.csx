@@ -13,7 +13,8 @@ public static class CircuitTabTests
 		{
 			CheckTab( check, tab );
 			check.Equal( 0, panel.Descendants.OfType<Panel>().Count( p => p.HasClass( "circuit-list" ) ), "no duplicate catalogue" );
-			check.Equal( 1, panel.Descendants.OfType<UISheet>().Count(), "one button settings sheet" );
+			check.Equal( 1, panel.Descendants.OfType<UISheet>().Count( x => x.HasClass( "part-fields" ) ), "one button settings sheet" );
+			check.Equal( 1, panel.Descendants.OfType<UISheet>().Count( x => x.HasClass( "part-tag" ) ), "one tag colour row" );
 			var button = CircuitPartSettings.For( part ) as CircuitButtonDraft;
 			if ( button is null ) return "missing button fields";
 			check.Near( 1f, button.OnValue, 0.001f, "button default" );
@@ -42,7 +43,7 @@ public static class CircuitTabTests
 			gate.Choose( "gate.delay" );
 			check.True( CircuitPartSettings.For( gate ) is CircuitDelayGateDraft, "configurable gate" );
 			var count = 0;
-			foreach ( var entry in CircuitCatalog.All() )
+			foreach ( var entry in CircuitCatalog.All().Where( any => !any.IsExtension ) )
 			{
 				var edit = new CircuitPlacer( entry.IsGate );
 				if ( CircuitVoice.Disabled( entry.Id ) ) edit.Entry = entry.Id;
@@ -55,7 +56,7 @@ public static class CircuitTabTests
 				check.True( rows.Count > 0, "editable fields for " + entry.Id );
 			}
 			check.True( CircuitCatalog.Find( "input.camera" ) is null, "no player camera tool" );
-			check.Equal( 33, count, "all configurable gate and component drafts" );
+			check.Equal( 35, count, "all configurable gate and component drafts" );
 			part.Choose( "display.lamp" );
 			var lamp = CircuitPartSettings.For( part ) as CircuitLampDraft;
 			if ( lamp is null ) return "missing lamp settings";
@@ -85,8 +86,9 @@ public static class CircuitTabTests
 		var gates = CircuitCatalog.Gates().Where( entry => CircuitMenu.Visible( entry.Id ) ).ToList();
 		var deviceTitles = devices.Select( entry => CircuitSheetPhrase.Resolve( entry.Title ) ).ToList();
 		var gateTitles = gates.Select( entry => CircuitSheetPhrase.Resolve( entry.Title ) ).ToList();
-		check.Equal( 23, deviceTitles.Count, "23 player-facing device families" );
-		check.Equal( 67, gateTitles.Count, "all 67 gates are directly discoverable" );
+		var added = devices.Count( entry => entry.IsExtension );
+		check.Equal( CircuitVoice.Available() ? 25 : 24, deviceTitles.Count - added, "25 built-in device families" );
+		check.Equal( CircuitVoice.Available() ? 67 : 66, gateTitles.Count, "all 67 gates are directly discoverable" );
 		var actions = new List<string>
 		{
 			CircuitSheetPhrase.Resolve( "#circuit.tool.wire.name" ),
@@ -100,7 +102,7 @@ public static class CircuitTabTests
 			.FirstOrDefault( label => label.HasClass( "ct-name" ) )?.Text ).ToList();
 		check.Equal( 3, topRows.Count, "only Wire, Expression chip and Door are top-level actions" );
 		check.True( topTitles.SequenceEqual( actions ), "top-level actions keep their order" );
-		check.Equal( 90, tab.Descendants.OfType<Panel>().Count( row => row.HasClass( "ct-entry" ) ), "all device families and gate rows" );
+		check.Equal( (CircuitVoice.Available() ? 92 : 90) + added, tab.Descendants.OfType<Panel>().Count( row => row.HasClass( "ct-entry" ) ), "all device families and gate rows" );
 		CheckCategories( check, tab, devices.Concat( gates ), "initial Circuit list" );
 		check.True( tab.Descendants.OfType<Label>().Any( label => label.Text == CircuitSheetPhrase.Resolve( "#circuit.tab.title" ) ),
 			"Circuit heading uses its own tab phrase" );
@@ -115,7 +117,7 @@ public static class CircuitTabTests
 		{
 			filter.Text = term;
 			tab.Tick();
-			CheckRows( check, deviceTitles, RowTitles( tab ), term + " returns the 23 direct device rows" );
+			CheckRows( check, deviceTitles, RowTitles( tab ), term + " returns every direct device row" );
 			CheckCategories( check, tab, devices, term + " headers" );
 		}
 		foreach ( var term in new[] { "gate", "gates" } )
@@ -130,19 +132,16 @@ public static class CircuitTabTests
 		CheckSearch( check, tab, filter, "inspect", "#circuit.tool.wire.name" );
 		CheckSearch( check, tab, filter, "pin", "#circuit.tool.wire.name" );
 		CheckSearch( check, tab, filter, "XOR", CircuitCatalog.Find( "gate.xor" ).Title );
-		if ( CircuitVoice.Pending )
+		if ( !CircuitVoice.Available() )
 		{
 			foreach ( var id in new[] { "input.microphone", "output.voice_speaker", "gate.voice_command" } )
 			{
-				var title = CircuitCatalog.Find( id ).Title;
-				var caption = CircuitSheetPhrase.Resolve( title );
-				CheckSearch( check, tab, filter, caption, title );
-				check.True( tab.Descendants.Any( row => row.HasClass( "voice-pending" ) &&
-					row.Tooltip == CircuitSheetPhrase.Resolve( "#circuit.voice.pending" ) &&
-					row.Descendants.OfType<Label>().Any( text => text.Text == caption ) ), "pending search result " + id );
+				var caption = CircuitSheetPhrase.Resolve( CircuitCatalog.Find( id ).Title );
+				filter.Text = caption;
+				tab.Tick();
+				check.True( !RowTitles( tab ).Contains( caption ), "no tool tab row for " + id );
 			}
 			CheckSearch( check, tab, filter, "sound", "#circuit.component.sound_emitter" );
-			check.True( !tab.Descendants.Any( row => row.HasClass( "voice-pending" ) ), "Sound remains available" );
 		}
 		else CheckSearch( check, tab, filter, "Voice Speaker", "#circuit.component.sound_emitter" );
 		CheckSearch( check, tab, filter, "player filter", CircuitCatalog.Find( "gate.player_filter" )?.Title ?? "#circuit.gate.player_filter" );
@@ -211,7 +210,8 @@ public static class CircuitTabTests
 
 	static void CheckRows( CircuitCheck check, List<string> expected, List<string> actual, string label )
 	{
-		check.Equal( expected.Count, actual.Count, label + " row count" );
+		check.Equal( expected.Count, actual.Count, label + " row count (unexpected: " + string.Join( ", ", actual.Except( expected ) )
+			+ "; repeated: " + string.Join( ", ", actual.Where( text => actual.Count( other => other == text ) > 1 ).Distinct() ) + ")" );
 		foreach ( var title in expected.Distinct() )
 			check.Equal( expected.Count( text => text == title ), actual.Count( text => text == title ),
 				label + " has the expected number of " + title + " rows" );

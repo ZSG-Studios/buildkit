@@ -188,12 +188,12 @@ public sealed class CircuitFadingDoor : CircuitComponent
 				remaining = Seconds;
 				deadline = Time.NowDouble + remaining;
 				IsOpen = true;
-				CircuitHost.Hooks().Thinking?.Invoke( this, true );
+				CircuitHost.Hooks().Thinking( this, true );
 				Set( "IsOpen", true );
 				return;
 			}
 		}
-		if ( !IsOpen && !settling ) CircuitHost.Hooks().Thinking?.Invoke( this, false );
+		if ( !IsOpen && !settling ) CircuitHost.Hooks().Thinking( this, false );
 	}
 
 	protected override void Think( float delta )
@@ -207,7 +207,7 @@ public sealed class CircuitFadingDoor : CircuitComponent
 		}
 		if ( !IsOpen )
 		{
-			CircuitHost.Hooks().Thinking?.Invoke( this, false );
+			CircuitHost.Hooks().Thinking( this, false );
 			return;
 		}
 		if ( float.IsFinite( delta ) && delta > 0 )
@@ -241,7 +241,7 @@ public sealed class CircuitFadingDoor : CircuitComponent
 	bool SameAttachment()
 	{
 		return GameObject.IsValid() && !GameObject.IsDestroyed && Owner is not null && Owner.Id == undoOwner &&
-			CircuitHost.Hooks().CanBuild?.Invoke( Connection.Find( undoOwner ), GameObject ) == true &&
+			CircuitHost.Hooks().CanBuild( Connection.Find( undoOwner ), GameObject ) == true &&
 			GameObject.Components.Get<CircuitFadingDoor>( FindMode.EverythingInSelf ) == this;
 	}
 
@@ -304,7 +304,7 @@ public sealed class CircuitFadingDoor : CircuitComponent
 		ResetClose();
 		IsOpen = false;
 		Passage( false );
-		CircuitHost.Hooks().Thinking?.Invoke( this, false );
+		CircuitHost.Hooks().Thinking( this, false );
 		Set( "IsOpen", false );
 	}
 

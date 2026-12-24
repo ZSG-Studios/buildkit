@@ -1,0 +1,813 @@
+# In-game help for every Circuit part. This is the only place to edit the wording.
+# After a change run tools/CircuitHelp/Generate.ps1, which writes CircuitHelpTextData*.csx
+# and the "help." block of circuit.lang.
+#
+#   !Id|Title            a general guide page, followed by one body line
+#   @part.id             a part, followed by one line saying what it does
+#   < Port|Type|Range|Default|Meaning      an input  (Port may be a comma list)
+#   > Port|Type|Range|Default|Meaning      an output
+#   E text               what the example does
+#   W a.id.Port>b.id.Port; ...             the example's wires ("#2" after an id is a second copy)
+#
+# Types: N number, B on/off, S text, V vector, A angle, E entity, * takes the first wired type.
+
+!wiring|Wiring basics
+Hold the Wire tool, click an output, then click an input on another part. Wires carry a value one way, from the output to the input, and only changes travel. An input with no wire reads its default: 0, off, empty text or no entity. Right-click an input to unwire it.
+!types|Value types
+Number and On/off connect to each other: any number except 0 counts as on, and on reads as 1. Text, Vector, Angle and Entity only connect to the same type. A Vector is X, Y, Z. An Angle is Pitch, Yaw, Roll in degrees. An Entity is one thing in the world, such as a player or a prop.
+!combine|Several wires into one input
+The wiring sheet can combine several outputs into one input. On/off inputs can use Any (on if one source is on) or All (on only if every source is on). Number inputs can use Sum, Min or Max. Text, Vector, Angle, Entity and the untyped If and Select inputs take one wire only.
+!edges|Levels and pulses
+Some inputs act on the level: they do their job the whole time they are on. Others act on the rising edge: once, at the moment they change from off to on. Each part's help says which. A Button held down is a level; a Pulse gate or a Button press makes edges.
+!ownership|Who it works for
+Parts act for their owner. Physics parts only push, weld or move things the owner is allowed to touch, and server limits cap ranges, forces and rates. If a part does nothing to someone else's prop, that is why. The physgun can lift a part off a frozen prop wall; door lock hardware stays fixed. Parts cannot be damaged unless the server owner turns damage on; then a part that takes its health in damage is removed with its wires, and door lock hardware only breaks off its door.
+
+@gate.add
+Adds its inputs together. Wire both A and B and more inputs appear, up to H.
+< A,B|N|any number|0|A number to add.
+< C,D,E,F,G,H|N|any number|0|A further number to add. Appears once the earlier inputs are wired.
+> Out|N|any number|0|The sum of all inputs.
+E Adds two fixed numbers and shows the total.
+W input.constant.Out>gate.add.A; input.constant#2.Out>gate.add.B; gate.add.Out>display.text_screen.Value
+@gate.subtract
+Subtracts B from A.
+< A|N|any number|0|The number to subtract from.
+< B|N|any number|0|The number taken away.
+> Out|N|any number|0|A minus B.
+E Shows how far a counter is below 10.
+W input.constant.Out>gate.subtract.A; gate.counter.Count>gate.subtract.B; gate.subtract.Out>display.text_screen.Value
+@gate.multiply
+Multiplies its inputs. Wire both A and B and more inputs appear, up to H.
+< A,B|N|any number|0|A number to multiply.
+< C,D,E,F,G,H|N|any number|0|A further factor. Appears once the earlier inputs are wired.
+> Out|N|any number|0|The product of all inputs.
+E Doubles a counter before showing it.
+W gate.counter.Count>gate.multiply.A; input.constant.Out>gate.multiply.B; gate.multiply.Out>display.text_screen.Value
+@gate.divide
+Divides A by B. Dividing by 0 gives 0 instead of an error.
+< A|N|any number|0|The number being divided.
+< B|N|any number|0|The number to divide by. 0 gives an output of 0.
+> Out|N|any number|0|A divided by B.
+E Turns a distance into a tenth of itself for a gauge.
+W sensor.ranger.Distance>gate.divide.A; input.constant.Out>gate.divide.B; gate.divide.Out>display.gauge.Value
+@gate.modulo
+The remainder of A divided by B. The result has the sign of B, and B of 0 gives 0.
+< A|N|any number|0|The number being divided.
+< B|N|any number|0|The divisor. 0 gives an output of 0.
+> Out|N|from 0 towards B|0|What is left over.
+E Makes a counter wrap around every 4 counts, to step through choices.
+W gate.counter.Count>gate.modulo.A; input.constant.Out>gate.modulo.B; gate.modulo.Out>gate.select.Index
+@gate.power
+Raises A to the power B. A result that is not a real number gives 0.
+< A|N|any number|0|The base.
+< B|N|any number|0|The exponent. 2 squares, 0.5 takes the square root.
+> Out|N|any number|0|A to the power B.
+E Squares a counter.
+W gate.counter.Count>gate.power.A; input.constant.Out>gate.power.B; gate.power.Out>display.text_screen.Value
+@gate.min
+The smallest of its inputs. Wire both A and B and more inputs appear, up to H.
+< A,B|N|any number|0|A number to compare.
+< C,D,E,F,G,H|N|any number|0|A further number. Appears once the earlier inputs are wired.
+> Out|N|any number|0|The smallest input.
+E Never shows more than a fixed ceiling.
+W sensor.ranger.Distance>gate.min.A; input.constant.Out>gate.min.B; gate.min.Out>display.text_screen.Value
+@gate.max
+The largest of its inputs. Wire both A and B and more inputs appear, up to H.
+< A,B|N|any number|0|A number to compare.
+< C,D,E,F,G,H|N|any number|0|A further number. Appears once the earlier inputs are wired.
+> Out|N|any number|0|The largest input.
+E Keeps a reading from dropping below a floor value.
+W sensor.ranger.Distance>gate.max.A; input.constant.Out>gate.max.B; gate.max.Out>display.text_screen.Value
+@gate.negate
+Flips the sign of A.
+< A|N|any number|0|The number to flip.
+> Out|N|any number|0|Minus A.
+E Turns a climb speed into a descent speed.
+W input.constant.Out>gate.negate.A; gate.negate.Out>physics.hoverball.ZVelocity
+@gate.abs
+The size of A without its sign.
+< A|N|any number|0|Any number.
+> Out|N|0 or more|0|A without a minus sign.
+E Shows how far a prop is tilted, either way.
+W sensor.gyroscope.Roll>gate.abs.A; gate.abs.Out>display.text_screen.Value
+@gate.floor
+Rounds A down to a whole number. -1.5 becomes -2.
+< A|N|any number|0|The number to round down.
+> Out|N|whole numbers|0|The next whole number at or below A.
+E Shows a speed without decimals.
+W sensor.speedometer.Speed>gate.floor.A; gate.floor.Out>display.text_screen.Value
+@gate.ceil
+Rounds A up to a whole number. -1.5 becomes -1.
+< A|N|any number|0|The number to round up.
+> Out|N|whole numbers|0|The next whole number at or above A.
+E Shows seconds started on a timer.
+W gate.timer.Elapsed>gate.ceil.A; gate.ceil.Out>display.text_screen.Value
+@gate.round
+Rounds A to the nearest whole number. Halves round away from zero.
+< A|N|any number|0|The number to round.
+> Out|N|whole numbers|0|The nearest whole number.
+E Shows a rounded distance.
+W sensor.ranger.Distance>gate.round.A; gate.round.Out>display.text_screen.Value
+@gate.sqrt
+The square root of A. A negative A gives 0.
+< A|N|0 or more|0|The number to take the root of.
+> Out|N|0 or more|0|The square root.
+E Shows the square root of a fixed number.
+W input.constant.Out>gate.sqrt.A; gate.sqrt.Out>display.text_screen.Value
+@gate.clamp
+Keeps Value between Min and Max. If Min is larger than Max the output is Min.
+< Value|N|any number|0|The number to limit.
+< Min|N|any number|0|The lowest result. Wire a Constant; unwired it is 0.
+< Max|N|any number|0|The highest result. Wire a Constant; unwired it is 0.
+> Out|N|Min to Max|0|The limited value.
+E Limits a height reading to 0 to 100 for a progress bar.
+W sensor.gps.Z>gate.clamp.Value; input.constant.Out>gate.clamp.Max; gate.clamp.Out>display.progress.Value
+
+@gate.equal
+On when A and B are exactly equal. Round measured numbers first, as tiny differences count.
+< A|N|any number|0|First number.
+< B|N|any number|0|Second number.
+> Out|B|on/off|off|On when A equals B.
+E Lights a lamp when a counter reaches a fixed number.
+W gate.counter.Count>gate.equal.A; input.constant.Out>gate.equal.B; gate.equal.Out>display.lamp.On
+@gate.not_equal
+On when A and B differ.
+< A|N|any number|0|First number.
+< B|N|any number|0|Second number.
+> Out|B|on/off|off|On when A does not equal B.
+E Lights a lamp while the count is not 0.
+W gate.counter.Count>gate.not_equal.A; gate.not_equal.Out>display.lamp.On
+@gate.less
+On when A is smaller than B.
+< A|N|any number|0|The number being tested.
+< B|N|any number|0|The limit.
+> Out|B|on/off|off|On when A < B.
+E Sounds an alarm when something is closer than a set distance.
+W sensor.ranger.Distance>gate.less.A; input.constant.Out>gate.less.B; gate.less.Out>display.sound_emitter.Play
+@gate.less_equal
+On when A is smaller than or equal to B.
+< A|N|any number|0|The number being tested.
+< B|N|any number|0|The limit.
+> Out|B|on/off|off|On when A <= B.
+E Lights a lamp while a count is at most a set number.
+W gate.counter.Count>gate.less_equal.A; input.constant.Out>gate.less_equal.B; gate.less_equal.Out>display.lamp.On
+@gate.greater
+On when A is larger than B.
+< A|N|any number|0|The number being tested.
+< B|N|any number|0|The limit.
+> Out|B|on/off|off|On when A > B.
+E Lights a lamp when a vehicle goes faster than a set speed.
+W sensor.speedometer.Speed>gate.greater.A; input.constant.Out>gate.greater.B; gate.greater.Out>display.lamp.On
+@gate.greater_equal
+On when A is larger than or equal to B.
+< A|N|any number|0|The number being tested.
+< B|N|any number|0|The limit.
+> Out|B|on/off|off|On when A >= B.
+E Opens a fading door once enough button presses are counted.
+W gate.counter.Count>gate.greater_equal.A; input.constant.Out>gate.greater_equal.B; gate.greater_equal.Out>control.fading_door.Open
+
+@gate.and
+On only when every input is on. Wire both A and B and more inputs appear, up to H.
+< A,B|B|on/off|off|A condition that must be on.
+< C,D,E,F,G,H|B|on/off|off|A further condition. Appears once the earlier inputs are wired.
+> Out|B|on/off|off|On when all inputs are on.
+E Welds a prop only while two buttons are both held.
+W input.button.Out>gate.and.A; input.button#2.Out>gate.and.B; gate.and.Out>physics.latch.Weld
+@gate.or
+On when at least one input is on. Wire both A and B and more inputs appear, up to H.
+< A,B|B|on/off|off|A condition.
+< C,D,E,F,G,H|B|on/off|off|A further condition. Appears once the earlier inputs are wired.
+> Out|B|on/off|off|On when any input is on.
+E Lets either of two buttons turn on one lamp.
+W input.button.Out>gate.or.A; input.button#2.Out>gate.or.B; gate.or.Out>display.lamp.On
+@gate.xor
+On when exactly one of A and B is on.
+< A|B|on/off|off|First condition.
+< B|B|on/off|off|Second condition.
+> Out|B|on/off|off|On when the two inputs differ.
+E A two-way switch: either toggle button changes the lamp.
+W input.button.Out>gate.xor.A; input.button#2.Out>gate.xor.B; gate.xor.Out>display.lamp.On
+@gate.not
+Turns on into off and off into on.
+< A|B|on/off|off|The signal to invert.
+> Out|B|on/off|on|On while A is off. An unwired Not gate is on.
+E A lamp that is lit until the button is held.
+W input.button.Out>gate.not.A; gate.not.Out>display.lamp.On
+@gate.nand
+Off only when every input is on. Wire both A and B and more inputs appear, up to H.
+< A,B|B|on/off|off|A condition.
+< C,D,E,F,G,H|B|on/off|off|A further condition. Appears once the earlier inputs are wired.
+> Out|B|on/off|on|Off only when all inputs are on.
+E A warning lamp that goes out only when both checks pass.
+W input.button.Out>gate.nand.A; input.button#2.Out>gate.nand.B; gate.nand.Out>display.lamp.On
+@gate.nor
+On only when every input is off. Wire both A and B and more inputs appear, up to H.
+< A,B|B|on/off|off|A condition.
+< C,D,E,F,G,H|B|on/off|off|A further condition. Appears once the earlier inputs are wired.
+> Out|B|on/off|on|On when no input is on.
+E An idle lamp that shows while neither button is held.
+W input.button.Out>gate.nor.A; input.button#2.Out>gate.nor.B; gate.nor.Out>display.lamp.On
+@gate.xnor
+On when A and B are the same, both on or both off.
+< A|B|on/off|off|First condition.
+< B|B|on/off|off|Second condition.
+> Out|B|on/off|on|On when the two inputs match.
+E Shows whether two toggle buttons agree.
+W input.button.Out>gate.xnor.A; input.button#2.Out>gate.xnor.B; gate.xnor.Out>display.lamp.On
+@gate.player_filter
+Checks one player against allow and block lists. The player list in its settings and the two text inputs both count, and a block always wins. With no list at all nobody is allowed. A malformed list blocks everyone.
+< Player|E|a player|none|The player to check, for example the Target Finder's Target. Anything that is not a connected player gives neither output.
+< AllowList|S|SteamID64s separated by commas or spaces|empty|Players to let through. While this input is wired the player must be in it.
+< BlockList|S|SteamID64s separated by commas or spaces|empty|Players to refuse.
+> Allowed|B|on/off|off|On while the checked player passes.
+> Blocked|B|on/off|off|On while a checked player does not pass.
+E A door that opens only for listed players who come near.
+W sensor.target_finder.Target>gate.player_filter.Player; gate.player_filter.Allowed>control.fading_door.Open
+@gate.voice_command
+It turns on briefly when a Microphone hears its phrase.
+< Enable|B|on/off|off|Listen for matches only while on.
+< Phrase|S|up to 32 characters|empty|One of the Microphone's commands.
+< Mic|E|a Microphone|none|The Microphone's Source output.
+> Matched|B|on/off|off|On briefly when a new match of the phrase arrives.
+E Turns on a lamp when the phrase is heard.
+W input.microphone.Source>gate.voice_command.Mic; input.constant.Text>gate.voice_command.Phrase; gate.voice_command.Matched>display.lamp.On
+
+@gate.latch
+Remembers a number. It copies Data at the moment Store turns on and keeps it.
+< Data|N|any number|0|The value to remember.
+< Store|B|rising edge|off|Each off to on change copies Data.
+< Reset|B|on/off|off|While on, the stored value is 0.
+> Out|N|any number|0|The stored value. Kept when saved or copied.
+E Records the speed at the moment a button is pressed.
+W sensor.speedometer.Speed>gate.latch.Data; input.button.Out>gate.latch.Store; gate.latch.Out>display.text_screen.Value
+@gate.toggle
+Flips between off and on each time In turns on, so one momentary button works as a switch.
+< In|B|rising edge|off|Each off to on change flips the output.
+< Reset|B|on/off|off|While on, the output is forced off.
+> Out|B|on/off|off|The remembered state.
+E Press once for light, press again for dark.
+W input.button.Out>gate.toggle.In; gate.toggle.Out>display.lamp.On
+@gate.counter
+Counts rising edges up and down. The Step setting (default 1, -1000 to 1000) is how much each one adds.
+< Increment|B|rising edge|off|Adds one Step.
+< Decrement|B|rising edge|off|Takes away one Step.
+< Reset|B|on/off|off|While on, the count is 0.
+> Count|N|any number|0|The running total.
+E Counts button presses on a screen.
+W input.button.Out>gate.counter.Increment; input.button#2.Out>gate.counter.Reset; gate.counter.Count>display.text_screen.Value
+
+@gate.timer
+A stopwatch in seconds. It counts while Run is on and holds its value while Run is off.
+< Run|B|on/off|off|Count time while on.
+< Reset|B|on/off|off|While on, the time is 0. Wins over Run.
+> Elapsed|N|seconds, 0 or more|0|Time counted so far.
+E Times how long a button is held.
+W input.button.Out>gate.timer.Run; gate.timer.Elapsed>display.text_screen.Value
+@gate.pulse
+Blinks while Run is on: one short on signal every Interval. The Interval setting is 0.02 to 3600 seconds, default 1.
+< Run|B|on/off|off|Pulse while on. Turning it off stops at once.
+> Out|B|on/off|off|On for one server tick each interval.
+E A counter that counts seconds while a toggle button is on.
+W input.button.Out>gate.pulse.Run; gate.pulse.Out>gate.counter.Increment
+@gate.delay
+Passes a number on after a wait. The Seconds setting is 0 to 60, default 1. Up to 1024 changes can be waiting.
+< In|N|any number|0|The value to delay. Each change is queued.
+> Out|N|any number|0|The value In had Seconds ago.
+E A lamp that follows a button one second late.
+W input.button.Out>gate.delay.In; gate.delay.Out>display.lamp.On
+
+@gate.if
+Sends Then when Condition is on, otherwise Else. The first wire on Then, Else or Out sets what type it carries.
+< Condition|B|on/off|off|Which value to send.
+< Then|*|any one type|0|Sent while Condition is on.
+< Else|*|any one type|0|Sent while Condition is off.
+> Out|*|the wired type|0|The chosen value.
+E Shows one of two messages depending on a button.
+W input.button.Out>gate.if.Condition; input.constant.Text>gate.if.Then; input.constant#2.Text>gate.if.Else; gate.if.Out>display.text_screen.Text
+@gate.select
+Picks one of four inputs by number. The first wire on A to D or Out sets what type it carries.
+< Index|N|1 to 4, rounded|0|1 sends A, 2 B, 3 C, 4 D. Any other number sends the empty value.
+< A,B,C,D|*|any one type|0|A value that can be picked.
+> Out|*|the wired type|0|The picked value.
+E Shows a different message for each count.
+W gate.counter.Count>gate.select.Index; input.constant.Text>gate.select.A; input.constant#2.Text>gate.select.B; gate.select.Out>display.text_screen.Text
+
+@gate.sin
+The sine of an angle given in degrees.
+< A|N|degrees|0|The angle.
+> Out|N|-1 to 1|0|Sine of the angle.
+E A value that swings back and forth with time.
+W gate.timer.Elapsed>gate.sin.A; gate.sin.Out>display.graph.Value
+@gate.cos
+The cosine of an angle given in degrees.
+< A|N|degrees|0|The angle.
+> Out|N|-1 to 1|1|Cosine of the angle.
+E Shows the cosine of a prop's heading.
+W sensor.gyroscope.Yaw>gate.cos.A; gate.cos.Out>display.text_screen.Value
+@gate.tan
+The tangent of an angle given in degrees. It grows very large near 90 and -90.
+< A|N|degrees|0|The angle.
+> Out|N|any number|0|Tangent of the angle.
+E Shows the slope of a tilted prop.
+W sensor.gyroscope.Pitch>gate.tan.A; gate.tan.Out>display.text_screen.Value
+@gate.asin
+The angle in degrees whose sine is A. A is limited to -1 to 1 first.
+< A|N|-1 to 1|0|A sine value.
+> Out|N|-90 to 90 degrees|0|The angle.
+E Turns a sine value back into degrees.
+W input.constant.Out>gate.asin.A; gate.asin.Out>display.text_screen.Value
+@gate.acos
+The angle in degrees whose cosine is A. A is limited to -1 to 1 first.
+< A|N|-1 to 1|0|A cosine value.
+> Out|N|0 to 180 degrees|90|The angle.
+E Gives the angle between two directions from their dot product.
+W gate.vector_dot.Out>gate.acos.A; gate.acos.Out>display.text_screen.Value
+@gate.atan
+The angle in degrees whose tangent is A.
+< A|N|any number|0|A slope or tangent.
+> Out|N|-90 to 90 degrees|0|The angle.
+E Turns a slope into degrees.
+W input.constant.Out>gate.atan.A; gate.atan.Out>display.text_screen.Value
+@gate.atan2
+The direction of a point as an angle in degrees. A is the Y distance, B is the X distance.
+< A|N|any number|0|Y, the sideways part.
+< B|N|any number|0|X, the forward part.
+> Out|N|-180 to 180 degrees|0|The heading towards (B, A).
+E The heading from a split vector, to aim a servo.
+W gate.vector_split.Y>gate.atan2.A; gate.vector_split.X>gate.atan2.B; gate.atan2.Out>physics.servo.Angle
+
+@gate.vector_compose
+Builds a vector from three numbers.
+< X|N|any number|0|Forward and back part.
+< Y|N|any number|0|Left and right part.
+< Z|N|any number|0|Up and down part.
+> Out|V|any vector|0, 0, 0|The vector (X, Y, Z).
+E A button switches an upward thrust. Set the Constant to at least 1000.
+W input.constant.Out>gate.vector_compose.Z; gate.vector_compose.Out>physics.vector_thruster.Force; input.button.Out>physics.vector_thruster.Multiplier
+@gate.vector_split
+Splits a vector into its three numbers.
+< In|V|any vector|0, 0, 0|The vector to split.
+> X|N|any number|0|The X part.
+> Y|N|any number|0|The Y part.
+> Z|N|any number|0|The Z part, which is up and down in the world.
+E Shows the height of a ranger hit.
+W sensor.ranger.Position>gate.vector_split.In; gate.vector_split.Z>display.text_screen.Value
+@gate.vector_add
+Adds two vectors part by part.
+< A,B|V|any vector|0, 0, 0|A vector to add.
+> Out|V|any vector|0, 0, 0|A plus B.
+E Works out the height of a point above the part.
+W sensor.gps.Position>gate.vector_add.A; input.constant.Out>gate.vector_compose.Z; gate.vector_compose.Out>gate.vector_add.B; gate.vector_add.Out>gate.vector_split.In; gate.vector_split.Z>display.text_screen.Value
+@gate.vector_subtract
+Subtracts vector B from vector A, giving the way from B to A.
+< A|V|any vector|0, 0, 0|Usually the target position.
+< B|V|any vector|0, 0, 0|Usually your own position.
+> Out|V|any vector|0, 0, 0|A minus B.
+E The direction from a part to the nearest target.
+W sensor.target_finder.Position>gate.vector_subtract.A; sensor.gps.Position>gate.vector_subtract.B; gate.vector_subtract.Out>gate.vector_normalize.A
+@gate.vector_scale
+Multiplies every part of a vector by a number.
+< Vector|V|any vector|0, 0, 0|The vector to resize.
+< Scale|N|any number|0|The factor. Unwired it is 0, so wire it. A negative number reverses the direction.
+> Out|V|any vector|0, 0, 0|The resized vector.
+E Turns a direction into a thrust of chosen strength.
+W gate.vector_normalize.Out>gate.vector_scale.Vector; input.constant.Out>gate.vector_scale.Scale; gate.vector_scale.Out>physics.vector_thruster.Force
+@gate.vector_length
+The length of a vector.
+< A|V|any vector|0, 0, 0|The vector to measure.
+> Out|N|0 or more|0|Its length.
+E Shows speed from a velocity.
+W sensor.speedometer.Velocity>gate.vector_length.A; gate.vector_length.Out>display.text_screen.Value
+@gate.vector_normalize
+Keeps a vector's direction and makes its length 1. A zero vector stays zero.
+< A|V|any vector|0, 0, 0|The vector to shorten or stretch.
+> Out|V|length 1 or 0|0, 0, 0|The direction only.
+E Turns a velocity into a heading direction.
+W sensor.speedometer.Velocity>gate.vector_normalize.A; gate.vector_normalize.Out>gate.vector_dot.A
+@gate.vector_dot
+The dot product of two vectors. For directions of length 1 it is 1 when they point the same way, 0 at right angles and -1 when opposite.
+< A,B|V|any vector|0, 0, 0|A vector.
+> Out|N|any number|0|The dot product.
+E Lights a lamp when two directions roughly agree.
+W gate.vector_normalize.Out>gate.vector_dot.A; gate.vector_compose.Out>gate.vector_dot.B; gate.vector_dot.Out>gate.greater.A
+@gate.vector_cross
+The cross product: a vector at right angles to both A and B.
+< A,B|V|any vector|0, 0, 0|A vector.
+> Out|V|any vector|0, 0, 0|The cross product A x B.
+E Pushes sideways to the way you are moving.
+W sensor.speedometer.Velocity>gate.vector_cross.A; input.constant.Out>gate.vector_compose.Z; gate.vector_compose.Out>gate.vector_cross.B; gate.vector_cross.Out>physics.vector_thruster.Force
+@gate.vector_distance
+The distance between two positions.
+< A,B|V|any position|0, 0, 0|A position.
+> Out|N|0 or more, in units|0|How far apart they are.
+E Shows how far the part is from the centre of the map.
+W sensor.gps.Position>gate.vector_distance.A; gate.vector_compose.Out>gate.vector_distance.B; gate.vector_distance.Out>display.text_screen.Value
+@gate.angle_compose
+Builds an angle from pitch, yaw and roll.
+< Pitch|N|degrees|0|Nose up and down. Positive looks down.
+< Yaw|N|degrees|0|Heading left and right.
+< Roll|N|degrees|0|Tilt to the side.
+> Out|A|any angle|0, 0, 0|The angle.
+E Pans a camera with a timer.
+W gate.timer.Elapsed>gate.angle_compose.Yaw; gate.angle_compose.Out>display.camera.Angle
+@gate.angle_split
+Splits an angle into pitch, yaw and roll.
+< In|A|any angle|0, 0, 0|The angle to split.
+> Pitch|N|degrees|0|Nose up and down.
+> Yaw|N|degrees|0|Heading.
+> Roll|N|degrees|0|Side tilt.
+E Aims a servo with the way the driver is looking.
+W input.pod.Aim>gate.angle_split.In; gate.angle_split.Yaw>physics.servo.Angle
+
+@gate.string_concat
+Joins two texts, A followed by B. Text is limited to 4096 characters.
+< A|S|text|empty|The first part.
+< B|S|text|empty|The part added after it.
+> Out|S|text|empty|The joined text.
+E Puts a fixed label in front of a number.
+W input.constant.Text>gate.string_concat.A; gate.number_to_string.Out>gate.string_concat.B; gate.string_concat.Out>display.text_screen.Text
+@gate.string_length
+Counts the characters in a text.
+< A|S|text|empty|The text to measure.
+> Out|N|0 to 4096|0|Number of characters.
+E Shows the length of a message.
+W input.constant.Text>gate.string_length.A; gate.string_length.Out>display.text_screen.Value
+@gate.string_upper
+Changes a text to capital letters.
+< A|S|text|empty|The text to change.
+> Out|S|text|empty|The same text in capitals.
+E Shows a constant message in capitals.
+W input.constant.Text>gate.string_upper.A; gate.string_upper.Out>display.text_screen.Text
+@gate.string_lower
+Changes a text to small letters.
+< A|S|text|empty|The text to change.
+> Out|S|text|empty|The same text in small letters.
+E Makes a message lower case before comparing it.
+W input.constant.Text>gate.string_lower.A; gate.string_lower.Out>gate.string_equal.A
+@gate.string_substring
+Takes part of a text. Positions start at 1.
+< Text|S|text|empty|The text to cut from.
+< Start|N|1 or more, rounded down|0|First character to keep. Below 1 means 1.
+< Length|N|rounded down|0|How many characters. 0 or less keeps the rest.
+> Out|S|text|empty|The cut piece.
+E Shows the first five characters of a message.
+W input.constant.Text>gate.string_substring.Text; input.constant.Out>gate.string_substring.Length; gate.string_substring.Out>display.text_screen.Text
+@gate.string_find
+Finds where Search first appears in Text. Capital and small letters count as different.
+< Text|S|text|empty|The text to look in.
+< Search|S|text|empty|What to look for.
+> Out|N|0 or more|0|Position starting at 1, or 0 when it is not there or Search is empty.
+E Lights a lamp when a message contains a word.
+W input.constant.Text>gate.string_find.Text; input.constant#2.Text>gate.string_find.Search; gate.string_find.Out>display.lamp.On
+@gate.string_replace
+Replaces every copy of Find in Text with With. Capital and small letters count as different.
+< Text|S|text|empty|The original text.
+< Find|S|text|empty|What to replace. Empty leaves the text unchanged.
+< With|S|text|empty|What to put in its place. Empty removes the matches.
+> Out|S|text|empty|The new text.
+E Swaps a word in a message before showing it.
+W input.constant.Text>gate.string_replace.Text; input.constant#2.Text>gate.string_replace.Find; gate.string_replace.Out>display.text_screen.Text
+@gate.string_equal
+On when two texts are identical, including capital letters.
+< A|S|text|empty|First text.
+< B|S|text|empty|Second text.
+> Out|B|on/off|on|On when A and B match. Two empty inputs match.
+E Lights a lamp when a chosen message equals a password text.
+W input.constant.Text>gate.string_equal.A; input.constant#2.Text>gate.string_equal.B; gate.string_equal.Out>display.lamp.On
+@gate.number_to_string
+Turns a number into text. The Decimals setting (0 to 10, default 2) is the most digits after the point; trailing zeros are dropped.
+< A|N|any number|0|The number to format.
+> Out|S|text|0|The number as text, with a point as the decimal mark.
+E Writes a counter into a console line.
+W gate.counter.Count>gate.number_to_string.A; gate.number_to_string.Out>display.console_screen.Text
+@gate.string_to_number
+Reads a number from text. Use a point as the decimal mark.
+< A|S|text|empty|Text holding a number. Spaces around it are ignored.
+> Out|N|any number|0|The number, or 0 when the text is not one.
+> Valid|B|on/off|off|On when the text was a number.
+E Turns a constant's text into a number.
+W input.constant.Text>gate.string_to_number.A; gate.string_to_number.Out>display.gauge.Value
+
+@input.button
+A button players press with the Use key. It is momentary (on while held) unless the Toggle setting is on. Anyone close enough may press it unless protection stops them.
+> Out|N|On value or Off value, -1000000 to 1000000|0|The On value (default 1) while pressed or latched, otherwise the Off value (default 0).
+E Press to light a lamp.
+W input.button.Out>display.lamp.On
+@input.constant
+Outputs a fixed number and a fixed text that you type in its settings.
+> Out|N|any number|0|The Value setting.
+> Text|S|up to 4096 characters|empty|The Text setting.
+E Shows a typed sign on a screen.
+W input.constant.Text>display.text_screen.Text
+@input.numpad
+Turns on while its key is held, either your bound key while you control the contraption it is built on, or a Numpad Output with the same pad number. Toggle makes each press flip it.
+> Out|N|0 or On value|0|The On value (default 1) while on, otherwise 0.
+E A keyboard key switches a thruster that already has a Force vector.
+W input.numpad.Out>physics.vector_thruster.Multiplier
+@input.numpad_output
+Presses a numpad number for your own Numpad Inputs, with no wire between them. Pad setting 0 to 9.
+< On|B|on/off|off|Hold the numpad key down while on.
+E A button that presses pad 0 for every Numpad Input of yours set to pad 0.
+W input.button.Out>input.numpad_output.On
+@input.pod
+Reads the controls of the player in the seat of the contraption it is built on. Every key is off and Driver is empty while nobody is in control.
+> Driving|B|on/off|off|On while somebody is in the seat.
+> Forward,Backward,Left,Right|B|on/off|off|On while the driver holds that movement key.
+> Jump,Duck,Run,Walk|B|on/off|off|On while the driver holds that key.
+> Attack1,Attack2|B|on/off|off|On while the driver holds that mouse button.
+> Reload,Use|B|on/off|off|On while the driver holds that key.
+> Aim|A|degrees|0, 0, 0|Where the driver is looking.
+> Driver|E|a player|none|The player in control.
+E Hold forward to push a vehicle. Set the Constant to the thrust you want.
+W input.constant.Out>gate.vector_compose.X; gate.vector_compose.Out>physics.vector_thruster.Force; input.pod.Forward>physics.vector_thruster.Multiplier
+@control.fading_door
+Attached to your own prop, it lets players walk through it for a while. It will not close onto a player. Settings: Activation (Timed, Hold or Toggle) and Seconds (0.25 to 30, default 3, for Timed).
+< Open|B|on/off|off|Timed: each rising edge opens for Seconds. Hold: open while on. Toggle: each rising edge opens or closes.
+< Close|B|on/off|off|While on, closes the door and stops it opening.
+> IsOpen|B|on/off|off|On while the door is passable.
+E A keypad that opens a prop.
+W input.keypad.Grant>control.fading_door.Open
+@control.door
+Lock hardware fitted to a map or prop door with the Door tool: key, keypad or smart reader. Each input acts once when it turns on, and only while the player who owns the wires may use the door. Close and Lock win over Open and Unlock.
+< Open|B|rising edge|off|Opens the door, unless Close or Lock is on.
+< Close|B|rising edge|off|Closes the door.
+< Lock|B|rising edge|off|Locks the door.
+< Unlock|B|rising edge|off|Unlocks the door, unless Lock is on.
+> IsOpen|B|on/off|off|On while the door is open.
+> Locked|B|on/off|off|On while the door is locked.
+> Denied|B|on/off|off|On for half a second after a refused request.
+E A button that opens the door.
+W input.button.Out>control.door.Open
+@input.keypad
+A PIN pad. Type 4 to 6 digits and press OK with the Use key. The owner sets or clears the PIN with the keys on the pad; OK with nothing typed asks for access without a PIN.
+> Grant|B|on/off|off|On for half a second when access is granted.
+> Deny|B|on/off|off|On for half a second when access is refused.
+E Open a fading door with the right code and flash a lamp with a wrong one.
+W input.keypad.Grant>control.fading_door.Open; input.keypad.Deny>display.lamp.On
+@input.microphone
+It records or listens for voice commands after the owner allows it each time.
+< Record|B|rising edge|off|Ask to record a short clip.
+< Listen|B|rising edge|off|Ask to listen for the commands in its settings.
+< Stop|B|rising edge|off|Stop recording or listening.
+< Clear|B|rising edge|off|Erase the clip. Wins over the others.
+> Source|E|this Microphone|none|Wire to a Voice Speaker or a Voice Command gate.
+> Recording|B|on/off|off|On while recording.
+> Listening|B|on/off|off|On while listening.
+> Ready|B|on/off|off|On when a clip is stored.
+> Command|N|0 to 8|0|Number of the command just heard, briefly.
+> Matched|B|on/off|off|On briefly when any command is heard.
+E Shows the number of the command heard.
+W input.microphone.Command>display.text_screen.Value
+
+@display.camera
+A camera whose picture you watch on your own Monitors. Settings: Local (inputs are relative to the part, on by default) and field of view (10 to 150, 0 for normal).
+< Position|V|within 4096 units of the part|at the lens|Where to view from, when wired.
+< Angle|A|degrees|the camera's aim|Which way to look, when wired.
+< Off|B|on/off|off|Stop broadcasting while on.
+> Camera|E|this camera|this camera|Wire to a Monitor. Empty while off.
+E Watch a camera on a monitor.
+W display.camera.Camera>display.monitor.Camera
+@display.monitor
+A screen that shows the picture of one of your own Cameras. Other players do not see the feed.
+< Camera|E|a Camera you own|none|The Camera output of a Camera.
+< Off|B|on/off|off|Blank the screen while on.
+E Watch a camera, switched off with a toggle button.
+W display.camera.Camera>display.monitor.Camera; input.button.Out>display.monitor.Off
+@display.lamp
+A coloured light. Settings cover the colour, radius (16 to 1024, default 256), brightness (0.1 to 10), whether it casts light, and the off and on colours for Level.
+< On|B|on/off|off|Lights the lamp while on.
+< Level|N|Off value to On value, 0 to 1 by default|0|Blends from the off colour (red) to the on colour (green). It does not switch the light on by itself.
+< Color|V|red, green, blue, 0 to 255|0, 0, 0|Sets the colour directly and wins over Level. Unwired and zero uses the Colour setting.
+E A status lamp that turns from red to green as a count rises.
+W input.button.Out>display.lamp.On; gate.counter.Count>display.lamp.Level
+@display.indicator
+A small part that changes colour with a number, without casting light.
+< A|N|Off value to On value, 0 to 1 by default|0|At the Off value it shows the off colour (red), at the On value the on colour (green), blended between.
+E Green while a door is open.
+W control.fading_door.IsOpen>display.indicator.A
+@display.text_screen
+Shows text. When Text is empty it shows Value instead. Settings: colour and text size (4 to 64). Up to 1024 characters, updated at most 8 times a second.
+< Text|S|up to 1024 characters|empty|The message. Takes priority when not empty.
+< Value|N|any number|0|A number to show while Text is empty.
+E A live speed readout.
+W sensor.speedometer.Speed>display.text_screen.Value
+@display.gauge
+A needle between a Minimum and Maximum setting (0 and 100 by default), with a units label of up to 8 characters.
+< Value|N|Minimum to Maximum|0|The reading. Outside the range the needle stops at the end; the number still shows.
+E A speed gauge.
+W sensor.speedometer.Speed>display.gauge.Value
+@display.progress
+A bar that fills between a Minimum and Maximum setting (0 and 100 by default).
+< Value|N|Minimum to Maximum|0|How full the bar is.
+E A countdown bar driven by a timer.
+W gate.timer.Elapsed>display.progress.Value
+@display.graph
+Draws the last 24 readings, one every tenth of a second, between a Minimum and Maximum setting (0 and 100 by default).
+< Value|N|Minimum to Maximum|0|The reading to plot.
+E Graph a vehicle's speed.
+W sensor.speedometer.Speed>display.graph.Value
+@display.digital_screen
+A grid of pixels you paint one at a time. Settings: resolution (1 to 32, default 16) and width (8 to 256). X 0, Y 0 is the top left.
+< X|N|0 to resolution - 1, rounded down|0|Column to paint.
+< Y|N|0 to resolution - 1, rounded down|0|Row to paint.
+< Color|V|red, green, blue, 0 to 255|0, 0, 0|Pixel colour. Black clears the pixel.
+< Draw|B|rising edge|off|Paints the pixel at X, Y.
+< Clear|B|rising edge|off|Blanks the whole screen.
+E Press a button to paint the pixel a counter points at, in red. Set the Constant to 255.
+W gate.counter.Count>display.digital_screen.X; input.constant.Out>gate.vector_compose.X; gate.vector_compose.Out>display.digital_screen.Color; input.button.Out>display.digital_screen.Draw
+@display.console_screen
+A scrolling list of lines. The Lines setting is 1 to 16, default 8; each line is cut at 80 characters.
+< Text|S|text|empty|The line to add. Line breaks make several lines.
+< Write|B|rising edge|off|Adds Text as a new line.
+< Clear|B|rising edge|off|Empties the screen.
+E Logs a message each time a button is pressed.
+W input.constant.Text>display.console_screen.Text; input.button.Out>display.console_screen.Write
+@display.sound_emitter
+Plays a game sound, and says written words. Pick the sound in its settings; Loop repeats it while Play stays on. Speech settings: Words to say, Voice (0 low, 1 normal, 2 high) and Speaking speed (0.6 to 1.6); Mute speech silences it for you only.
+< Play|B|on/off|off|Turning on starts the sound, turning off stops it.
+< Volume|N|0 to 1|1|Loudness. When wired it replaces the Volume setting.
+< Pitch|N|0.5 to 2|1|Speed and pitch. When wired it replaces the Pitch setting.
+< Say|B|rising edge|off|Say the words once. At most one line every two seconds.
+< Text|S|160 characters|Words to say|The words. When wired it replaces the setting.
+E A horn button.
+W input.button.Out>display.sound_emitter.Play
+@output.voice_speaker
+It plays a Microphone's clip at the speaker.
+< Source|E|a Microphone you own|none|The Microphone's Source output.
+< Play|B|rising edge|off|Play the stored clip.
+< Stop|B|rising edge|off|Stop playing.
+< Clear|B|rising edge|off|Forget the clip.
+> Playing|B|on/off|off|On while playing.
+> Ready|B|on/off|off|On when a clip can be played.
+E Replays a recording with a button.
+W input.microphone.Source>output.voice_speaker.Source; input.button.Out>output.voice_speaker.Play
+
+@sensor.gps
+Reports where the part is, how it is turned and how fast it moves. The Local setting makes Velocity relative to the part's facing.
+> Angle|A|degrees|current|The part's rotation.
+> Pitch,Yaw,Roll|N|degrees|current|One part of the rotation.
+> Speed|N|units per second, 0 or more|0|How fast the part moves.
+> Velocity|V|units per second|0, 0, 0|Movement direction and speed.
+> Position|V|world position|current|Where the part is.
+> X,Y,Z|N|world units|current|One part of the position. Z is height.
+E Shows the height of a flying build.
+W sensor.gps.Z>display.text_screen.Value
+@sensor.gyroscope
+Reports how the part is turned.
+> Angle|A|degrees|current|The part's rotation.
+> Pitch,Yaw,Roll|N|degrees|current|One part of the rotation.
+E A warning light when a build rolls further than a set number of degrees.
+W sensor.gyroscope.Roll>gate.abs.A; gate.abs.Out>gate.greater.A; input.constant.Out>gate.greater.B; gate.greater.Out>display.lamp.On
+@sensor.speedometer
+Reports how fast the part moves. The Local setting makes Velocity relative to the part's facing.
+> Speed|N|units per second, 0 or more|0|Total speed.
+> Velocity|V|units per second|0, 0, 0|Movement direction and speed.
+E A speed readout for a vehicle.
+W sensor.speedometer.Speed>display.gauge.Value
+@sensor.ranger
+Measures along a straight beam out of its front, up to 20 times a second. The Range setting is 1 to 4096, default 256.
+< Range|N|above 0, up to 4096 units|0|Beam length. 0 or less uses the Range setting.
+> Hit|B|on/off|off|On when the beam touches something.
+> Distance|N|units|0|How far the hit is, or 0 with no hit.
+> Position|V|world position|0, 0, 0|Where the beam hits.
+> Normal|V|direction of length 1|0, 0, 0|Which way the hit surface faces.
+> Entity|E|anything solid|none|What was hit.
+E A parking sensor.
+W sensor.ranger.Distance>display.text_screen.Value; sensor.ranger.Hit>display.lamp.On
+@sensor.target_finder
+Finds the nearest player or physics prop around it. Settings: Range (1 to 4096, default 512, capped by the server), Players, Props, Through walls (needs server permission) and Trace straight ahead only.
+> Found|B|on/off|off|On when something is found.
+> Target|E|a player or prop|none|The nearest one.
+> Position|V|world position|0, 0, 0|Where the target is.
+> Distance|N|units|0|How far the target is, or 0.
+> Count|N|0 or more|0|How many were found in range.
+E A light and a count when players come near.
+W sensor.target_finder.Found>display.lamp.On; sensor.target_finder.Count>display.text_screen.Value
+
+@physics.forcer
+A force beam that pushes the first prop or entity in front of it, away when positive and towards it when negative. The push is Force times the Strength setting (1 to 10000, default 1000) in units per second squared, capped by the server. The Length setting is 1 to 4096, default 100.
+< Force|N|multiplies the Strength setting; negative pulls|0|How hard to push. 0 is off; a button sends 1, which pushes at Strength. Gravity is 800.
+< Length|N|above 0, up to 4096 units|0|Beam length. 0 or less uses the Length setting.
+> Hit|B|on/off|off|On while the beam is pushing something you may move.
+E Hold a button to push what is in front.
+W input.button.Out>physics.forcer.Force
+@physics.vector_thruster
+Pushes the prop it is welded to, out of its face with the Thrust setting or any way with Force. Local (on by default) reads Force relative to the part; At mount pushes where it sits, so it can turn the build. On the bare world it moves nothing.
+< Force|V|acceleration in units per second squared, capped by the server|unwired: the Thrust setting, -10000 to 10000, default 0|Direction and strength of the push. Unwired, Thrust pushes out of the face, negative into it. Gravity is 800.
+< Multiplier|N|any number|1|Scales Force. Once wired, 0 means off and a negative number reverses it.
+E A toggle button switches a lift thruster. Set the Constant to at least 1000.
+W input.constant.Out>gate.vector_compose.Z; gate.vector_compose.Out>physics.vector_thruster.Force; input.button.Out>physics.vector_thruster.Multiplier
+@physics.hoverball
+Does nothing until On is wired: a toggle button is the usual switch. Holds the prop it is attached to, and everything joined to it, at a height. It takes the current height when switched on. Strength setting 1 to 20, default 5: higher holds harder against knocks.
+< On|B|on/off|off|Hover while on.
+< ZVelocity|N|units per second, up to 1000 either way|0|Raises the target height when positive, lowers it when negative.
+> TargetZ|N|world height|0|The height it is holding.
+> Z|N|world height|0|The height it is at now.
+E A platform you switch on with one button and raise with another. Give the second button an On value of 100.
+W input.button.Out>physics.hoverball.On; input.button#2.Out>physics.hoverball.ZVelocity
+@physics.hydraulic
+Sets the length of hydraulics or winches you link to it with the tool. A lone one on the same build is picked up automatically. Up to 16.
+< Length|N|units, within each hydraulic's own limits|0|The wanted length. Nothing moves until this input is used.
+> Count|N|0 to 16|0|How many are linked.
+E Extend a hydraulic with a fixed length.
+W input.constant.Out>physics.hydraulic.Length
+@physics.servo
+Turns hinges you link to it to an exact angle. A lone hinge on the same build is picked up automatically. Settings: speed (1 to 360 degrees per second, default 90) and torque.
+< Angle|N|-360 to 360 degrees, within the hinge's limits|0|Target angle. Only drives while wired.
+> AngleNow|N|degrees|0|Current angle of the first linked hinge.
+> Reached|B|on/off|off|On when every hinge is within 1 degree of the target.
+> Count|N|0 to 16|0|How many hinges are linked.
+E Steer with the driver's view and light a lamp once on target.
+W input.pod.Aim>gate.angle_split.In; gate.angle_split.Yaw>physics.servo.Angle; physics.servo.Reached>display.lamp.On
+@physics.magnet
+Pulls loose props towards its face and holds them. It never grabs players or what it is built on. Settings: range (up to 512, default 96), strength (default 2000), several props and how many (1 to 8).
+< On|B|on/off|off|Magnet power.
+< Strength|N|0 to 10000, capped by the server|2000|Pull strength. When wired it replaces the setting.
+< Range|N|0 to 512 units|96|Reach. When wired it replaces the setting.
+> Holding|B|on/off|off|On while holding something.
+> Count|N|0 to 8|0|How many props are held.
+E A crane magnet worked by a toggle button.
+W input.button.Out>physics.magnet.On; physics.magnet.Holding>display.lamp.On
+@physics.weight
+Changes the mass of the part itself, to balance or anchor a build. Base mass setting 0.1 to 50000, default 50.
+< Mass|N|above 0, within server limits|0|The wanted mass. 0 or less uses the setting.
+> Mass|N|0.1 to 50000|50|The mass now applied.
+E Make a part heavy while a button is held.
+W input.constant.Out>gate.multiply.A; input.button.Out>gate.multiply.B; gate.multiply.Out>physics.weight.Mass
+@physics.latch
+Welds or stops collision between the build it is on and the prop in front of its face. Range setting 1 to 256, default 32.
+< Weld|B|on/off|off|Joins the prop rigidly while on.
+< NoCollide|B|on/off|off|Lets the two pass through each other while on.
+> Welded|B|on/off|off|On while welded.
+> NoCollided|B|on/off|off|On while collision is off.
+> Target|E|a prop|none|The prop currently held.
+E A toggle button that docks and releases a trailer.
+W input.button.Out>physics.latch.Weld; physics.latch.Welded>display.lamp.On
+
+@comms.radio
+Sends four numbers without wires to other Radios on the same channel. Channel 1 to 9999; only your own radios hear you unless Public is on. One radio at a time can send on each letter.
+< A,B,C,D|N|any number|0|A value to send on that letter.
+> OutA,OutB,OutC,OutD|N|any number|0|The value on that letter from the channel.
+E A remote button: build the second radio somewhere else on the same channel.
+W input.button.Out>comms.radio.A; comms.radio#2.OutA>display.lamp.On
+@comms.plug
+A connector that exchanges four numbers when it is held near a Data socket.
+< A,B,C,D|N|any number|0|Sent to the socket.
+> OutA,OutB,OutC,OutD|N|any number|0|Received from the socket, 0 while unplugged.
+> Connected|B|on/off|off|On while in a socket.
+E A trailer that lights up when plugged in.
+W comms.plug.Connected>display.lamp.On
+@comms.socket
+Catches a nearby Data Connector and exchanges four numbers with it. Settings: range (1 to 128, default 16) and Weld to hold it in place.
+< A,B,C,D|N|any number|0|Sent to the plug.
+< Eject|B|on/off|off|While on, releases the plug and takes no new one.
+> OutA,OutB,OutC,OutD|N|any number|0|Received from the plug, 0 while empty.
+> Connected|B|on/off|off|On while a plug is held.
+E Send a button to whatever is docked and eject with a second button.
+W input.button.Out>comms.socket.A; input.button#2.Out>comms.socket.Eject
+@comms.notifier
+Sends a short on-screen notice to you, and to players who pressed Use on it if you allow others. At most one every 2 seconds per device and 10 in 10 seconds for all of yours; extra ones are dropped.
+< Send|B|rising edge|off|Sends the notice once.
+< Message|S|up to 48 characters|the Notice text setting|Text of the notice. When wired it replaces the setting.
+E Get a notice when somebody comes near.
+W sensor.target_finder.Found>comms.notifier.Send
+@chip
+Runs a program you write in the chip editor. The ports are whatever its @inputs and @outputs lines declare, up to 64 of each, and the editor can add them with buttons. Separate names with spaces or commas; case is ignored and an untyped name is a number. A new chip holds a counter program with these ports.
+< Up|N|any number|0|Counter sample: counts one up each time it turns on.
+< Down|N|any number|0|Counter sample: counts one down each time it turns on.
+< Reset|N|any number|0|Counter sample: sets the count to 0.
+> Count|N|any number|0|Counter sample: the total.
+E Count button presses with the sample program.
+W input.button.Out>chip.Up; input.button#2.Out>chip.Reset; chip.Count>display.text_screen.Value
+@physics.wheel
+A driven wheel. Place it on the side of a prop, or weld it on, and it hangs there on a suspended wheel joint. Settings: top speed (0 to 3000, default 500), torque (default 0: matched to the mass of the build, so it pulls away without lifting; a number sets it exactly, and a high one can flip a light build; a wheel saved with 150000, the old default, still does, so set it to 0), brake torque, max steer (0 to 60 degrees, default 30), grip, suspension, stiffness and reversed. Placed on the world it stays frozen.
+< Throttle|N|-1 to 1|0|Drives toward the prop's forward when positive and back when negative; a wheel on the front or back face drives toward its left.
+< Brake|N|0 to 1|0|Braking strength. Above 0 it overrides Throttle.
+< Steer|N|-1 to 1|0|Turns right when positive. The wheel stays straight while unwired.
+> Speed|N|units per second, signed|0|Speed along the drive direction.
+> Rpm|N|signed|0|How fast the wheel spins.
+> Grounded|B|on/off|off|On while the wheel touches something below.
+E Drives forward while the Constant is 1.
+W input.constant.Out>physics.wheel.Throttle
+@kestrel.turret
+The Kestrel turret mount, from the separate turret add-on. It fires the weapon mounted on it. Arm it with Use. Wire control must be on for these inputs to drive it, and then Enable and Fire both have to be on. It only fires once locked on a target.
+< Enable|B|on/off|off|Power. With Wire control on and any input wired, nothing works unless this is on.
+< Fire|B|on/off|off|Fire while on, once locked.
+< Reload|B|rising edge|off|Reloads the weapon once.
+< Mode|N|0 to 3|0|0 finds targets itself, 1 follows Target, 2 aims at the point Aim, 3 uses Yaw and Pitch. Other values stop it.
+< Target|E|an NPC, or a player if Target players is on|none|Who to shoot in Mode 1.
+< Aim|V|world point within Range|none|Where to point in Mode 2. It locks only on a valid target there.
+< Yaw|N|degrees, wraps at 180|keeps current|Turn from the mount's forward in Mode 3.
+< Pitch|N|-68 to 33 degrees, negative is up|keeps current|Tilt in Mode 3. Outside the range it stops.
+< Range|N|up to 1800|the Range setting; 0 means 1800|How far it looks and aims.
+> Mounted|B|on/off|off|On while a weapon is mounted.
+> Locked|B|on/off|off|On while it holds a lock.
+> Firing|B|on/off|off|On while it shoots.
+> Armed|B|on/off|off|On while armed with Use.
+> Health|N|0 to 250|250|Turret health.
+> Ammo|N|rounds|0|Rounds in the mounted weapon.
+> Target|E|entity|none|What it is aiming at.
+> Position|V|world point|0, 0, 0|The point it is aiming at.
+> Weapon|S|text|empty|Name of the mounted weapon.
+E Mount a weapon, turn Wire control on, arm it with Use, then one button powers the turret and a second one fires.
+W input.button.Out>kestrel.turret.Enable; input.button#2.Out>kestrel.turret.Fire

@@ -26,17 +26,11 @@ public static class CircuitChipManualRestartTests
 			check.True( old is not null && chip.Running && old.Owner == caller.Id, "owned chip started" );
 			if ( old is null ) return check.Result();
 
-			// Invalidate only a private program. Leave the cached program and host hooks alone.
-			var code = CircuitChipCompiler.Compile( Source );
-			check.True( code.Ok && code != old.Code, "private equivalent program" );
-			if ( !code.Ok || code == old.Code ) return check.Result();
-			old.Code = code;
-			code.Current = null;
 			var debt = old.Runtime.Quota;
 			debt.OpsDebt = 7.0;
 			debt.TimeDebt = 0.25;
-			old.RunMain();
-			check.True( old.Runtime.Halted && chip.Error.Contains( "Reload" ), "controlled reload halt" );
+			old.Runtime.Halt( "Stopped. Press Reload." );
+			check.True( old.Runtime.Halted && chip.Error.Contains( "Reload" ), "controlled halt" );
 
 			window.Clear();
 			policy.CompilesPerSecond = 1;

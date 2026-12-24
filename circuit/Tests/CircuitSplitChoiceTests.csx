@@ -6,14 +6,17 @@ public static class CircuitSplitChoiceTests
 		var check = new CircuitCheck();
 		var component = new CircuitPlacer( false );
 		var gate = new CircuitPlacer( true );
-		var ids = CircuitCatalog.All().Select( entry => entry.Id ).ToList();
+		var ids = CircuitCatalog.All().Where( any => !any.IsExtension ).ToList().Select( entry => entry.Id ).ToList();
 		var gateIds = ids.Where( id => id.StartsWith( "gate.", StringComparison.Ordinal ) ).ToList();
 		var componentIds = ids.Except( gateIds ).ToList();
 		check.Equal( 67, gateIds.Count, "the catalog has 67 gates" );
-		check.Equal( 37, componentIds.Count, "the catalog has 37 non-gate placement records" );
+		check.Equal( 39, componentIds.Count, "the catalog has 39 non-gate placement records" );
 		check.True( gateIds.Contains( "gate.player_filter" ), "Player Filter belongs to the Gate catalog" );
 		check.True( gate.Choices.Select( entry => entry.Id ).SequenceEqual( gateIds ), "Gate shows each gate once, in catalog order" );
-		check.True( component.Choices.Select( entry => entry.Id ).SequenceEqual( componentIds ), "Component shows each non-gate once, in catalog order" );
+		// An installed add-on (the test project links the Kestrel turret) adds rows after the built-ins.
+		check.True( component.Choices.Where( entry => !entry.IsExtension ).Select( entry => entry.Id ).SequenceEqual( componentIds ), "Component shows each non-gate once, in catalog order (rows: "
+			+ string.Join( ",", component.Choices.Where( entry => !entry.IsExtension ).Select( entry => entry.Id ) ) + ")" );
+		check.Equal( component.Choices.Count(), component.Choices.Select( entry => entry.Id ).Distinct().Count(), "no Component row is repeated" );
 
 		component.Entry = "gate.counter";
 		component.Settings = "{\"Step\":5}";

@@ -1,8 +1,14 @@
 # Blueprint
 
-[Workshop release](https://steamcommunity.com/sharedfiles/filedetails/?id=3858906846) · [Workshop DEV](https://steamcommunity.com/sharedfiles/filedetails/?id=3860467821) · [API guide](Docs/Architecture.md) · [Host permissions](Docs/Architecture.md#host-permission-hook) · [Changes](CHANGELOG.md)
+**Needs the [Sandbox Extender](https://steamcommunity.com/sharedfiles/filedetails/?id=3862534806). It no longer loads in normal Sandbox.**
 
-Enable one version per session. Use DEV to test upcoming changes on a separate save.
+[Workshop release](https://steamcommunity.com/sharedfiles/filedetails/?id=3858906846) · [Workshop DEV](https://steamcommunity.com/sharedfiles/filedetails/?id=3860467821) · [Release collection](https://steamcommunity.com/sharedfiles/filedetails/?id=3862535585) · [DEV collection](https://steamcommunity.com/sharedfiles/filedetails/?id=3862535472) · [API guide](Docs/Architecture.md) · [Host permissions](Docs/Architecture.md#host-permission-hook) · [Changes](CHANGELOG.md)
+
+Subscribe to the Sandbox Extender and this addon, then start the Sandbox Extender instead of Sandbox. Blueprints, tool settings and presets you
+saved in normal Sandbox stay on your PC but don't show up there.
+
+Playing with friends? Use the same edition on the host and clients, and disable the DEV version of this addon before
+enabling Release. Use DEV to test upcoming changes on a separate save.
 
 Copy, save, share and paste whole contraptions, including their wires and chips. Built on Sandbox's
 own Duplicator: a blueprint is the Duplicator's dupe format plus the spot it was copied from.
@@ -14,7 +20,7 @@ Open **Q → Tools → Building → Blueprint**.
 
 | Input | Does |
 |---|---|
-| Secondary | **Copy.** Normally, the aimed object and everything welded, roped, no-collided, linked or wired to it. With *Copy an area* on, every spawned object whose origin is inside the blue box around the aim point (and, with *Area takes connected*, everything connected to those). Only objects you may change are taken. |
+| Secondary | **Copy.** Normally, the aimed object and everything welded, roped, no-collided, linked or wired to it. With *Copy an area* on, every spawned object whose origin is inside the blue box around the aim point (and, with *Include linked props*, everything connected to those). Only objects you may change are taken. |
 | Primary | **Paste** the blueprint you hold, at the ghost. |
 | Reload | **Clear** the blueprint you hold. |
 
@@ -39,9 +45,9 @@ input modes and make a fresh copy.
 
 ## Settings
 Under the browser in the tool's settings sheet, in this order:
-- **Copy an area**: copy the box around the aim point instead of the aimed object. **Area size**: the box edge. **Area takes connected**.
+- **Copy an area**: copy the box around the aim point instead of the aimed object. **Area size**: the box edge. **Include linked props**.
 - **Paste frozen**: every pasted body starts frozen (on by default).
-- **Paste at original position**: put it back exactly where it was copied, wherever you aim.
+- **Use original position**: put it back exactly where it was copied, wherever you aim.
 - **Keep constraints**: keep welds, ropes, no-collides and other joints (on by default). Wires are always kept.
 
 ## Browser
@@ -64,6 +70,12 @@ The server sets them (`BlueprintPolicy`): 500 objects and 8 million characters o
 between loads, at most 100 downloadable packages per blueprint, pastes within 8192 units of you (every pasted
 object, also at the original position) and area copies centred within 8192 units, and no pasted object scaled
 more than 100 times.
+
+The server owner can also change limits in the console, with
+`extender_set "blueprint.<name> <value>"` and `extender_unset "blueprint.<name>"`: `max_objects`,
+`max_total_objects`, `max_chars`, `max_area_size`, `max_paste_distance`, `paste_cooldown`, `copy_cooldown`
+(seconds), `max_running_pastes` (0 for no limit), `max_packages` and `original_position` (on or off).
+These console settings have not been tried in a running game yet.
 
 ### When several players paste
 Each player can have one paste in progress. The server shares its work budget across players
@@ -149,7 +161,7 @@ so a deadline never forces a burst of destruction or leaves abandoned roots.
 | `ServerTransferCharsPerSecond` | 4,194,304 | server | All copy downloads together, round-robin one chunk per player per turn; it also sets how many players upload at once (rate over per-player rate: 16). |
 | `MaxHeldCharsTotal` | 64,000,000 | server | Characters the host keeps for all players' held blueprints and uploads. |
 | `CopiesPerSecondTotal` | 8 | server, per second | Copies (whole-contraption serializations) the host makes in any one second. |
-| `CopyObjectsPerSecondTotal` | 1000 | server, per second | Root objects all copies together serialize; it saves up to `MaxObjects`, so the largest copy always fits a full allowance. A copy over what is left is refused ("The server is busy"). A 500-prop copy costs about 55 ms. |
+| `CopyObjectsPerSecondTotal` | 1000 | server, per second | Root objects all copies together serialize; it saves up to `MaxObjects`, so the largest copy always fits a full allowance. A copy over what is left is refused ("The server is busy"). |
 | `CopyCooldown` | 0.5 s | per player | Time between copies; a copy also waits for the player's last download. |
 | `PasteCooldown` | 1 s | per player | Time between pastes. |
 | `UploadCooldown` | 1 s | per player | Time between loads. |
@@ -176,33 +188,11 @@ wanting smaller worst cases lowers both; a host allowing bigger contraptions rai
 the bigger single read with it. `ServerReadObjectsPerSecond` and `ReadObjectsPerMinute` still bound how often
 anyone can make the host read at all.
 
-Historical measurements before the current scheduling changes (single editor machine; `Tests/BlueprintCostTests.csx`, `BlueprintCopySliceTests`,
-`BlueprintBudgetTests`, `BlueprintUndoSliceTests`, `BlueprintPasteRequestTests`), warm unless said:
-- 500-prop copy: the RPC (checks and area selection, nothing serialized) 8 to 22 ms warm depending on how
-  full the scene is; before, the whole copy was serialized in the RPC: 48 to 52 ms for the same 500 props.
-  The Copy lane then serializes 32 slices of 16 roots over 63 steps (a step serializes one slice or walks
-  one batch of the merged blueprint for its groups) and holds the blueprint at the end: at 50 Hz the
-  download starts about 1.3 s after the request. The slowest step is the last one, which joins the slices
-  and writes the whole text, 8 to 13 ms warm (Known limits: it grows with the copy); the slice and walk
-  steps stay within the 1 ms limit plus one item, and halving `CopySliceRoots` (8, measured) does not
-  lower the slowest step, only doubles the wait. A 500-prop paste request afterwards: about 12 ms, of
-  which about 10 ms is the one-time shape read of the blueprint (cached on the clip).
-- A 500-prop paste of loose props under the default lanes: 251 steps, 1.9 ms per step on average, the
-  slowest warm step 5.5 ms, the largest single item 5.4 ms (one read slice of 8 objects). Before the
-  sliced reads, the same paste's worst tick was 20.5 to 22.2 ms, and a 500-prop welded group was read in
-  one 334 to 357 ms tick. The first step after a script load compiles the runner's code once: about 270 to
-  300 ms, cold only.
-- Eight players each pasting 20 props (a driven clock, 0.2 ms per item): every owner's first read in the
-  first step, and every step within its limit plus its largest item. On the real clock: 31 steps to read
-  eight 20-root pastes, worst step 5.2 ms, largest item 5.1 ms.
-- Undo of a 200-prop paste: the undo call 4.6 to 4.8 ms (Sandbox's undo plus the hand-over, about 1.1 ms for
-  200 roots, plus the burst within the Removal window); the rest removed over 3 to 4 steps, 0.6 to 0.8 ms of
-  Removal time in all. Before, the undo frame destroyed every root at once: 4.1 to 7.6 ms warm and 61.6 ms cold
-  for 500 props, then up to 16.5 ms in the next frame's real destroy.
-- Shape check 2.8 ms for 500 props, a scene-id snapshot of about 2,500 objects 37 ms, then 200 lookups
-  0.5 ms, joint index 1.3 ms.
+Measured costs on the current scheduling are not recorded here yet.
 
 ## Known limits
+Blueprints with Circuit parts saved before 21 December 2026 can't be pasted. Copy the build again and save it.
+
 Accepted trade-offs, with why:
 - **The ghost is drawn on your machine.** It is white where your aim and the blueprint allow a paste, but
   the server checks more (reach of every object, scale, your spawn limits, Building Blocks), so a white ghost
@@ -213,7 +203,7 @@ Accepted trade-offs, with why:
   first rather than refusing, as before. The host bounds uploads by the per-player rate (faster chunks are
   refused, "too fast") and by how many players upload at once, not by a separate server-wide bucket.
 - **Copy reach.** The 8192-unit copy limit bounds only the centre of an area box (the box reaches half its
-  size past it), and *Area takes connected* follows links to objects at any distance, as a connected copy
+  size past it), and *Include linked props* follows links to objects at any distance, as a connected copy
   does. Everything copied still has to be yours. A server wanting a hard copy radius lowers the area size.
 - **Blocked components are found after reading.** Sandbox's Duplicator checks the JSON for blocked type names;
   scripts can't read type names, so Blueprint reads the objects switched off with scripts disabled and checks
@@ -239,10 +229,10 @@ Accepted trade-offs, with why:
   need more raises the cap and takes the bigger read with it. The walk that finds the components counts each
   root's objects only up to the cap, so a root with thousands of children is refused within the first few,
   not after walking them all.
-- **A copy's last step writes the whole text.** The Copy lane serializes `CopySliceRoots` (16) roots a step
-  and each slice's JSON as it goes, so no step writes the whole blueprint; at the end, one item joins the
-  text and runs the checks. That item grows with the copy's size (about 1.6 million characters for
-  `MaxObjects` 500), bounded by `MaxObjects` and `MaxChars`. The selection scan in the copy RPC looks at
+- **The end of a copy handles the whole blueprint.** The Copy lane serializes `CopySliceRoots` (16) roots a
+  step, then, each in a step of its own, joins the text, reads it as a blueprint, builds the held clip and
+  runs the last checks on every object. Those steps grow with the copy's size, bounded by `MaxObjects` and
+  `MaxChars`. The selection scan in the copy RPC looks at
   every root object in the scene (cheap checks first) rather than a physics query, which would miss objects
   without colliders. Connected copies share an index of every joint in the scene, built again when the joint
   count changes or after a second: a joint whose body was changed in that second (same count) may be followed

@@ -38,9 +38,12 @@ public static class CircuitWireDrawer
 		return skip == 0;
 	}
 
-	public static void DrawHeld( Scene scene )
+	public static void DrawHeld( Scene scene, CircuitDebugCover cover = null )
 	{
 		if ( scene is null || scene != Game.ActiveScene || !scene.Camera.IsValid() ) return;
+		CircuitDebugView.Last().Cover = cover;
+		CircuitDebugView.DrawHeld( scene );
+		CircuitDebugView.Last().Cover = null;
 		var state = CircuitWireRegistry.State();
 		var count = state.Ids.Count;
 		if ( count == 0 ) return;

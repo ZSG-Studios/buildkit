@@ -8,10 +8,18 @@ public sealed class CircuitPortMarkers
 	public static readonly Color Glow = "#7ce38b";
 	public static readonly Color Dimmed = Color.White.WithAlpha( 0.35f );
 
+	// A port name longer than this scrolls at the label screens' speed instead of shrinking or wrapping.
+	public const int NameWindow = 14;
+	public static string NameAt( string id, float time ) =>
+		id.Length <= NameWindow ? id : CircuitLabelScreens.Ticker( id, NameWindow, time );
+	private readonly List<Label> nameLabels = new();
+
 	GameObject surface;
 	Sandbox.WorldPanel panel;
 	Panel body;
 	CircuitPortMarker first;
+	int columnCount;
+	int rowCount;
 	readonly List<Panel> cards = new();
 	readonly List<Panel> signals = new();
 
@@ -34,6 +42,7 @@ public sealed class CircuitPortMarkers
 		first = null;
 		cards.Clear();
 		signals.Clear();
+		nameLabels.Clear();
 	}
 
 	void Open()
@@ -62,6 +71,7 @@ public sealed class CircuitPortMarkers
 		body.SetClass( "wire-motion", layout.Motion );
 		cards.Clear();
 		signals.Clear();
+		nameLabels.Clear();
 		panel.PanelSize = new Vector2( layout.Columns * CircuitPortCardLayout.CellWidth * Density, layout.Rows * CircuitPortCardLayout.CellHeight * Density );
 		var columns = new List<Panel>();
 		for ( var i = 0; i < layout.Columns; i++ )
@@ -85,16 +95,17 @@ public sealed class CircuitPortMarkers
 			CircuitSheetPhrase.Set( card.AddChild<Label>( "wire-direction" ), input ? "#circuit.wire.in" : "#circuit.wire.out" );
 			var name = card.AddChild<Label>( "wire-port-id" );
 			name.Tokenize = false;
-			name.Style.WhiteSpace = WhiteSpace.Normal;
+			name.Style.WhiteSpace = marker.Port.Id.Length > NameWindow ? WhiteSpace.NoWrap : WhiteSpace.Normal;
 			name.Style.WordBreak = WordBreak.BreakAll;
 			name.Style.TextOverflow = TextOverflow.None;
-			name.Text = marker.Port.Id;
-			// Reserve room for four wrapped lines at the 64-character Chip limit.
-			var count = marker.Port.Id.Length;
-			name.Style.FontSize = Length.Pixels( count > 40 ? 12 : count > 20 ? 15 : count > 12 ? 18 : 21 );
+			name.Text = NameAt( marker.Port.Id, Time.Now );
+			nameLabels.Add( name );
+			name.Style.FontSize = Length.Pixels( marker.Port.Id.Length > 12 ? 18 : 21 );
 			card.AddChild<IconPanel>( "wire-linked" ).Text = "link";
 		}
 		first = markers[0];
+		columnCount = layout.Columns;
+		rowCount = layout.Rows;
 	}
 
 	public void Draw( IReadOnlyList<CircuitPortMarker> markers, bool names, CircuitPort hovered, CircuitPortCardLayout layout )
@@ -110,7 +121,7 @@ public sealed class CircuitPortMarkers
 			Open();
 		}
 		surface.WorldTransform = new Transform( layout.Centre, Rotation.LookAt( -layout.View.Forward, layout.View.Up ), layout.Unit * (20f / Density) );
-		if ( first != markers[0] || cards.Count != markers.Count ) Build( markers, layout );
+		if ( first != markers[0] || cards.Count != markers.Count || columnCount != layout.Columns || rowCount != layout.Rows ) Build( markers, layout );
 		body.SetClass( "compact", !names );
 		for ( var i = 0; i < markers.Count; i++ )
 		{
@@ -121,6 +132,7 @@ public sealed class CircuitPortMarkers
 			card.SetClass( "incompatible", marker.Colour == Dimmed );
 			card.SetClass( "compatible", marker.Colour == Glow );
 			signals[i].Style.BackgroundColor = marker.Colour;
+			nameLabels[i].Text = NameAt( marker.Port.Id, Time.Now );
 		}
 	}
 }

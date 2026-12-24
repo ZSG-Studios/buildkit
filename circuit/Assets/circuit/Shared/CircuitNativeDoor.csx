@@ -1,17 +1,19 @@
 /// <summary>Local fallback for owned leaves and verified public map doors. A game claim always takes priority.</summary>
 public static class CircuitNativeDoor
 {
-	static readonly CircuitDoorAdapter adapter = new()
-	{
-		Supported = root => Available( root ),
-		Allowed = (root, caller, action) => Allowed( root, caller, action ),
-		Act = (root, caller, action) => Act( root, caller, action ),
-		Open = root => Open( root ),
-		Locked = root => Locked( root ),
-		Detach = root => Detach( root )
-	};
+	static readonly CircuitDoorAdapter adapter = new();
 
-	public static CircuitDoorAdapter Adapter() => adapter;
+	// Set on every call: a script reload drops stored callbacks, and nothing else would set them again.
+	public static CircuitDoorAdapter Adapter()
+	{
+		adapter.Supported = root => Available( root );
+		adapter.Allowed = (root, caller, action) => Allowed( root, caller, action );
+		adapter.Act = (root, caller, action) => Act( root, caller, action );
+		adapter.Open = root => Open( root );
+		adapter.Locked = root => Locked( root );
+		adapter.Detach = root => Detach( root );
+		return adapter;
+	}
 
 	public static bool Has( GameObject root )
 		=> root.IsValid() && root.GetComponent<Sandbox.Mapping.Door>( true ).IsValid();
@@ -178,7 +180,7 @@ public static class CircuitNativeDoor
 			}
 			child = go;
 		}
-		if ( !found ) return false;
+		if ( !found && !SceneLeaf( root ) ) return false;
 		foreach ( var part in root.GetComponentsInChildren<Component>( true, false ) )
 			if ( part is Ownable || part is Player || part.GameObject.IsProxy ||
 				(part.GameObject.Network.Owner is not null && !part.GameObject.Network.Owner.IsHost) ) return false;
@@ -190,7 +192,80 @@ public static class CircuitNativeDoor
 		if ( !Supported( root ) ) return false;
 		if ( root.GetComponent<Ownable>( true ).IsValid() ) return root.GetComponent<Ownable>()?.Owner is not null;
 		var peer = Partner( root );
+		// Replicated map doors are proxies on guests. Only the host has authoritative
+		// loader flags and may grant installation through LocalMap and Allowed.
+		if ( !Networking.IsHost ) return PreviewLeaf( root ) && (peer is null || PreviewLeaf( peer ));
 		return MapLeaf( root ) && (peer is null || MapLeaf( peer )) && Partner( root ) == peer;
+	}
+
+	static bool PreviewLeaf( GameObject root )
+	{
+		for ( var go = root; go.IsValid() && go != root.Scene; go = go.Parent )
+		{
+			if ( go.GetComponent<Ownable>( true ).IsValid() ) return false;
+			var map = go.GetComponent<MapInstance>( true );
+			if ( map.IsValid() ) return map.Active && map.IsLoaded;
+		}
+		return SceneLeaf( root );
+	}
+
+	// A Workshop map can be the active SceneFile itself. Verify the saved object
+	// chain and the exact native component, never a model name or a runtime child.
+	// Hold only IDs so a cached match cannot keep an unloaded scene alive.
+	static readonly Dictionary<Guid, List<Guid>> authored = new();
+
+	static bool SceneLeaf( GameObject leaf )
+	{
+		var scene = leaf.Scene;
+		var door = leaf.GetComponent<Sandbox.Mapping.Door>();
+		if ( !door.IsValid() || scene.Source is not SceneFile source || source.Id == Guid.Empty ||
+			source.GameObjects is null ) return false;
+
+		if ( authored.TryGetValue( door.Id, out var path ) && path[0] == source.Id && path[1] == scene.Id )
+		{
+			var node = leaf;
+			for ( var i = 2; i < path.Count; i++ )
+			{
+				if ( !node.IsValid() || node == scene || node.Id != path[i] ) return false;
+				node = node.Parent;
+			}
+			return node == scene;
+		}
+
+		try
+		{
+			var saved = SavedObject( leaf, source, 0 );
+			if ( saved is null || saved["Components"] is not System.Text.Json.Nodes.JsonArray components ) return false;
+			var id = door.Id.ToString( "D" );
+			foreach ( var part in components )
+			{
+				if ( part?["__type"]?.ToString() != "Sandbox.Mapping.Door" || part["__guid"]?.ToString() != id ) continue;
+				var ids = new List<Guid> { source.Id, scene.Id };
+				for ( var go = leaf; go.IsValid() && go != scene; go = go.Parent ) ids.Add( go.Id );
+				if ( authored.Count >= 512 ) authored.Clear();
+				authored[door.Id] = ids;
+				return true;
+			}
+		}
+		catch { return false; }
+		return false;
+	}
+
+	static System.Text.Json.Nodes.JsonObject SavedObject( GameObject node, SceneFile source, int depth )
+	{
+		if ( !node.IsValid() || depth >= 64 ) return null;
+		var id = node.Id.ToString( "D" );
+		if ( node.Parent == node.Scene )
+		{
+			foreach ( var root in source.GameObjects )
+				if ( root?["__guid"]?.ToString() == id ) return root;
+			return null;
+		}
+		var parent = SavedObject( node.Parent, source, depth + 1 );
+		if ( parent is null || parent["Children"] is not System.Text.Json.Nodes.JsonArray children ) return null;
+		foreach ( var child in children )
+			if ( child is System.Text.Json.Nodes.JsonObject row && row["__guid"]?.ToString() == id ) return row;
+		return null;
 	}
 
 	public static bool CanFit( GameObject root )

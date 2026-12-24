@@ -6,7 +6,8 @@ public static class CircuitControlLifecycleTests
 		var rig = new CircuitTestRig();
 		var check = new CircuitCheck();
 		var hooks = CircuitHost.Hooks();
-		var press = hooks.Press;
+		var stand = new CircuitHostStand { Next = hooks.Host };
+		hooks.Host = stand;
 		try
 		{
 			var button = (CircuitButton)rig.Spawn( "input.button" );
@@ -14,15 +15,15 @@ public static class CircuitControlLifecycleTests
 			button.OnValue = 4;
 			var sink = rig.Spawn( "gate.add" );
 			check.True( rig.Wire( button, "Out", sink, "A" ) is null, "button wired" );
-			hooks.Press = ( part, caller ) => true;
+			stand.PressRule = ( part, caller ) => true;
 			button.PressFrom( Connection.Local, true );
 			check.True( button.IsOn, "accepted hold" );
-			hooks.Press = ( part, caller ) => false;
+			stand.PressRule = ( part, caller ) => false;
 			button.PressFrom( Connection.Local, false );
 			check.True( !button.IsOn, "can release existing hold after leaving reach" );
 			button.PressFrom( Connection.Local, true );
 			check.True( !button.IsOn, "cannot start hold out of reach" );
-			hooks.Press = press;
+			stand.PressRule = null;
 			button.Push( true );
 			button.Toggle = true;
 			rig.Run( 1, 0.02f );
@@ -89,7 +90,8 @@ public static class CircuitControlLifecycleTests
 		}
 		finally
 		{
-			hooks.Press = press;
+			stand.PressRule = null;
+			hooks.Host = stand.Next;
 			rig.Dispose();
 		}
 		return check.Result();

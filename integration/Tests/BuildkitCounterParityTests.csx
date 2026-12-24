@@ -138,6 +138,8 @@ public static class BuildkitCounterParityTests
 			}
 			check.Equal( 1, BlueprintUndoBundle.Undone( new UndoEvent { Objects = new List<GameObject> { token } } ),
 				label + " targeted undo" );
+			// Undo removes within a time budget; what is left goes in the next steps.
+			BlueprintRemoval.Flush();
 			check.True( BuildkitRig.AllGone( roots ), label + " copied roots removed" );
 			Settle();
 			var alive = seeds.All( x => x.IsValid() && !x.IsDestroyed );

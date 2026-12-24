@@ -22,6 +22,8 @@ public static class BuildkitTabletViewerTests
 			Ownable.Set( feed.GameObject, Connection.Local );
 			feed.GameObject.AddComponent<ModelRenderer>().Model = Model.Load( CircuitField.Root + "cctv.vmdl" );
 			feed.RunEvaluate();
+			// An earlier test may have reloaded scripts. The camera above published fresh functions.
+			hooks = AccessTabletHooks.State();
 			check.True( CircuitMonitorView.Live( feed ), "Owner has a live pose" );
 			hooks.Close( viewer );
 			var count = hooks.Count();

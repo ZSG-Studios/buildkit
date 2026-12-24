@@ -1,5 +1,5 @@
 /// <summary>
-/// Simulated stale captures on private programs. Native hotload is a separate check.
+/// Simulated stale captures. A real reload is driven by ChipReload.ps1.
 /// </summary>
 public static class CircuitChipLiveReloadTests
 {
@@ -16,6 +16,8 @@ public static class CircuitChipLiveReloadTests
 			Probe( check, rig, true );
 			PendingReset( check, rig, false );
 			PendingReset( check, rig, true );
+			OwnError( check, rig );
+			NotPasted( check, rig );
 		}
 		finally { rig.Dispose(); }
 		return check.Result();
@@ -26,29 +28,18 @@ public static class CircuitChipLiveReloadTests
 		const string source = "@outputs Out\nOut = 1\nevent tick() { Out++\nreset() }";
 		var chip = rig.Chip( source );
 		var machine = CircuitChipSystem.Machine( chip );
-		var code = CircuitChipCompiler.Compile( source );
-		check.True( machine is not null && code.Ok && code != machine.Code, "private reset program: " + chip.Error );
-		if ( machine is null || !code.Ok || code == machine.Code ) return;
-		machine.Code = code;
+		check.True( machine is not null, "reset chip installed: " + chip.Error );
+		if ( machine is null ) return;
 		machine.Fire( "tick", null );
 		var state = CircuitChipSystem.State();
-		check.True( state.Resets.Contains( chip ) && !machine.Runtime.Halted, "reset() queued before reload" );
-		check.Equal( 2.0, CircuitTestRig.Number( chip ), "pre-reset output" );
-		var probes = 0;
-		code.Current = () => { probes++; return false; };
-		var quota = machine.Runtime.Quota;
-		var charged = quota.TickOps;
-		var compiles = state.Compiles;
+		check.True( state.Resets.Contains( chip ), "reset() queued before reload" );
+		machine.Code.Current = () => false;
 		if ( dispatchFirst ) machine.RunMain();
 		CircuitChipSystem.Think( chip, 0.015f );
-		check.True( !state.Resets.Contains( chip ), "obsolete reset discarded without waiting for admission" );
-		check.True( machine.Runtime.Halted && chip.Error.Contains( "Reload" ) && chip.Error.Length <= 80,
-			"reset guard gives a visible recovery action" );
-		if ( machine.Runtime.Halted ) CircuitChipSystem.Think( chip, 0.015f );
-		check.Equal( 1, probes, "no second probe after halt" );
-		check.True( CircuitChipSystem.Machine( chip ) == machine && machine.Runtime.Quota == quota &&
-			quota.TickOps == charged && state.Compiles == compiles, "no replacement, replay or quota change" );
-		check.Equal( 2.0, CircuitTestRig.Number( chip ), "queued reset did not publish startup output" );
+		check.True( state.Resets.Contains( chip ) && !machine.Runtime.Halted, "reset kept, chip waits" );
+		if ( !machine.Stale ) CircuitChipSystem.Invalidate();
+		Recover( chip );
+		check.True( !machine.Stale && !machine.Runtime.Halted && string.IsNullOrEmpty( chip.Error ), "recovered by itself" );
 	}
 
 	static void Probe( CircuitCheck check, CircuitChipTestRig rig, bool missing )
@@ -58,45 +49,77 @@ public static class CircuitChipLiveReloadTests
 		check.True( machine is not null && chip.Running, "installed: " + chip.Error );
 		if ( machine is null ) return;
 		var runtime = machine.Runtime;
+		var quota = runtime.Quota;
 		machine.Fire( "tick", null );
 		check.Equal( 2.0, CircuitTestRig.Number( chip ), "current tick publishes exactly once" );
-
-		// Never change the host cache or another machine sharing the same source.
-		var code = CircuitChipCompiler.Compile( Source );
-		check.True( code.Ok && code != machine.Code, "private equivalent program" );
-		if ( !code.Ok || code == machine.Code ) return;
-		machine.Code = code;
-		var probes = 0;
+		var code = machine.Code;
 		if ( missing ) code.Current = null;
-		else code.Current = () =>
-		{
-			probes++;
-			throw new Exception( "The script closure is no longer current. Register a new callback after changing code, bindings or input layout." );
-		};
+		else code.Current = () => { throw new Exception( "Lambda signature has changed." ); };
 		runtime.Timers["armed"] = 3.0;
-		var quota = runtime.Quota;
-		var charged = quota.TickOps;
-		quota.OpsDebt = 7.0;
-		quota.TimeDebt = 0.25;
-		var compiles = CircuitChipSystem.State().Compiles;
-		if ( missing ) machine.RunMain();
-		else machine.Fire( "tick", null );
-		check.True( runtime.Halted && chip.Error.Contains( "Reload" ), "controlled stop with actionable error" );
-		check.True( !machine.Chat( null, "ignored" ) && !machine.RunMain(), "stopped chip ignores chat and main" );
 		machine.Fire( "tick", null );
-		check.Equal( missing ? 0 : 1, probes, "no retry" );
-		check.Equal( compiles, CircuitChipSystem.State().Compiles, "no automatic compilation" );
-		check.Equal( 1.0, CircuitChipTestRig.Number( chip, "Starts" ), "no startup replay" );
-		check.Equal( 2.0, CircuitTestRig.Number( chip, "Out" ), "no event mutation" );
-		check.Equal( 2.0, CircuitTestRig.Number( chip ), "last published output retained" );
-		check.True( quota == runtime.Quota && charged == quota.TickOps && quota.OpsDebt == 7.0 &&
-			quota.TimeDebt == 0.25, "no quota changes" );
-		check.True( runtime.Timers.Count == 0 && !machine.WantsTurn, "normal halt cleanup" );
+		check.True( machine.Stale && !runtime.Halted && string.IsNullOrEmpty( chip.Error ), "waits without stopping" );
+		check.Equal( 2.0, CircuitTestRig.Number( chip ), "nothing runs while it waits" );
+		Recover( chip );
+		check.True( CircuitChipSystem.Machine( chip ) == machine && machine.Runtime == runtime && runtime.Quota == quota &&
+			!machine.Stale && machine.Code != code, "same runtime, new program" );
+		check.Equal( 1.0, CircuitChipTestRig.Number( chip, "Starts" ), "@persist kept, no startup replay" );
+		check.True( runtime.Timers.ContainsKey( "armed" ), "timers kept" );
+		machine.Fire( "tick", null );
+		check.Equal( 3.0, CircuitTestRig.Number( chip ), "runs again" );
+	}
 
-		CircuitChipSystem.Restart( chip );
+	// A program can put a reload's wording in an error of its own. That must stay its own problem.
+	static void OwnError( CircuitCheck check, CircuitChipTestRig rig )
+	{
+		var loud = rig.Chip( "@outputs Out\nOut = 1" );
+		var quiet = rig.Chip( "@outputs Out\nOut = 2" );
+		var machine = CircuitChipSystem.Machine( loud );
+		var other = CircuitChipSystem.Machine( quiet );
+		check.True( machine is not null && other is not null, "both chips installed" );
+		if ( machine is null || other is null ) return;
+		var untouched = other.Code;
+		for ( var run = 0; run < 3; run++ )
+		{
+			var code = CircuitChipCompiler.Compile( "@outputs Out\nOut = 1" );
+			code.Main = frame => { throw new Exception( "Lambda signature has changed." ); };
+			machine.Code = code;
+			machine.RunMain();
+			check.True( !other.Stale && other.Code == untouched && !other.Runtime.Halted, "the other chip is untouched" );
+			Recover( loud );
+		}
+
+		check.True( machine.Runtime.Halted && loud.Error.Contains( "Runtime error" ), "then it stops with its own error" );
+	}
+
+	// A reload is not a paste, whether or not the program's layout still lines up.
+	static void NotPasted( CircuitCheck check, CircuitChipTestRig rig )
+	{
+		var chip = rig.Chip( Source );
+		var machine = CircuitChipSystem.Machine( chip );
+		if ( machine is null ) { check.True( false, "installed: " + chip.Error ); return; }
+		check.True( !machine.Runtime.Duped, "a placed chip is not duped" );
+		CircuitChipSystem.Invalidate();
+		Recover( chip );
+		check.True( !CircuitChipSystem.Machine( chip ).Runtime.Duped, "still not duped after a reload" );
+		var changed = CircuitChipCompiler.Compile( Source );
+		changed.SiteCount++;
+		CircuitChipSystem.Machine( chip ).Code = changed;
+		CircuitChipSystem.Invalidate();
+		Recover( chip );
 		var next = CircuitChipSystem.Machine( chip );
-		check.True( next is not null && next != machine && !next.Runtime.Halted &&
-			string.IsNullOrEmpty( chip.Error ), "explicit reset recovers" );
-		check.Equal( 1.0, CircuitTestRig.Number( chip ), "one fresh startup after reset" );
+		check.True( next is not null && next != machine && !next.Runtime.Duped, "nor when it has to start again" );
+	}
+
+	// One compile a tick: step until this chip's turn has come.
+	static void Recover( CircuitChipComponent chip )
+	{
+		var policy = CircuitChipPolicy.Current();
+		var rate = policy.CompilesPerSecond;
+		policy.CompilesPerSecond = 0;
+		try
+		{
+			for ( var i = 0; i < 64 && CircuitChipSystem.State().Stale.Contains( chip ); i++ ) CircuitChipSystem.Step( 0.015f );
+		}
+		finally { policy.CompilesPerSecond = rate; }
 	}
 }

@@ -12,7 +12,7 @@ public static class BuildkitExtensionRefusalTests
 		var check = new BuildkitCheck();
 		var caller = Connection.Local;
 		var player = Player.FindLocalPlayer();
-		if ( caller is null || !caller.IsHost || !player.IsValid() || CircuitHost.Hooks().Spawn is null )
+		if ( caller is null || !caller.IsHost || !player.IsValid() || CircuitHost.Hooks().Host is null )
 			return "Extension refusal test requires a local Circuit host.";
 		var ids = new[] { Missing, Wrong, Throwing, Replaced };
 		if ( ids.Any( ( string id ) => CircuitCatalog.Find( id ) is not null ) )

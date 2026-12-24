@@ -14,6 +14,13 @@ public sealed class CircuitChipEditor : Panel
 	readonly Panel fileList;
 	readonly Panel problems;
 	readonly Panel suggestions;
+	readonly Panel ports;
+	readonly TextEntry portName;
+	readonly List<UIButton> portTypes = new();
+	readonly Panel actions;
+	readonly Panel types;
+	readonly Panel adds;
+	string portType = "number";
 	CircuitChipLexResult lexed;
 	int shownAnswers = -1;
 	bool showingProgramAnswer;
@@ -53,21 +60,39 @@ public sealed class CircuitChipEditor : Panel
 		cancel.Icon = "close";
 		cancel.Tooltip = Tip( "cancel" );
 		cancel.Text = CircuitSheetPhrase.Resolve( "#circuit.edit.cancel" );
-		cancel.AddEventListener( "onclick", ( PanelEvent e ) => CancelReview() );
 		UpdateReview();
 
-		CircuitPlacementIdentity.Add( this, () => tool.PlacementLabel, value => tool.PlacementLabel = value );
-		CircuitDistrictPicker.Add( this, () => tool.District, value => tool.District = value, style => CircuitField.PathFor( "chip", style ) );
+		CircuitPlacementIdentity.Add( this, new CircuitChipName { Tool = tool } );
+		CircuitDistrictPicker.Add( this, new CircuitChipDistrict { Tool = tool } );
 		nameEntry = AddChild<TextEntry>( "name" );
 		nameEntry.Placeholder = "#circuit.chip.editor.name";
 		nameEntry.Tooltip = Tip( "name" );
 		shownName = tool.FileName ?? "";
 		nameEntry.Text = shownName;
-		var actions = AddChild<Panel>( "row" );
-		AddButton( actions, "fact_check", "check", Check );
-		AddButton( actions, "save", "save", Save );
-		AddButton( actions, "note_add", "new", New );
-		AddButton( actions, "delete", "delete", Delete );
+		actions = AddChild<Panel>( "row" );
+		AddButton( actions, "fact_check", "check" );
+		AddButton( actions, "save", "save" );
+		AddButton( actions, "note_add", "new" );
+		AddButton( actions, "delete", "delete" );
+
+		AddChild<Label>( "ports-heading" ).Text = "#circuit.chip.editor.ports";
+		ports = AddChild<Panel>( "ports" );
+		AddChild<Label>( "port-hint" ).Text = "#circuit.chip.editor.ports_hint";
+		portName = AddChild<TextEntry>( "port-name" );
+		portName.Placeholder = "#circuit.chip.editor.port_name";
+		types = AddChild<Panel>( "port-types" );
+		foreach ( var type in CircuitChipPortScan.TypeNames() )
+		{
+			var button = types.AddChild<UIButton>();
+			button.AddClass( "port-type" );
+			button.Text = type;
+			button.UserData = type;
+			button.SetClass( "selected", type == portType );
+			portTypes.Add( button );
+		}
+		adds = AddChild<Panel>( "port-add" );
+		AddPortButton( adds, "login", "add_input" );
+		AddPortButton( adds, "logout", "add_output" );
 
 		var heading = AddChild<Panel>( "row" );
 		heading.AddChild<Label>( "heading" ).Text = "#circuit.chip.editor.program";
@@ -87,14 +112,110 @@ public sealed class CircuitChipEditor : Panel
 
 	static string Tip( string key ) => CircuitSheetPhrase.Resolve( "#circuit.chip.editor.tip." + key );
 
-	static void AddButton( Panel row, string icon, string action, System.Action<PanelEvent> click )
+	static void AddButton( Panel row, string icon, string action )
 	{
 		var button = row.AddChild<UIButton>();
 		button.AddClass( action );
 		button.Text = "#circuit.chip.editor." + action;
 		button.Icon = icon;
 		button.Tooltip = Tip( action );
-		button.AddEventListener( "onclick", click );
+	}
+
+	static void AddPortButton( Panel row, string icon, string action )
+	{
+		var button = row.AddChild<UIButton>();
+		button.AddClass( action );
+		button.Text = "#circuit.chip.editor." + action;
+		button.Icon = icon;
+	}
+
+	// Overridden, not subscribed: a script reload drops or kills a stored listener. The list the clicked
+	// panel sits in says what it does.
+	protected override void OnClick( MousePanelEvent e )
+	{
+		for ( var p = e.Target; p != null && p != this; p = p.Parent )
+		{
+			var list = p.Parent;
+			if ( list == layoutReview && p.HasClass( "layout-cancel" ) ) { CancelReview(); return; }
+			if ( list != actions && list != types && list != adds && list != suggestions && list != fileList &&
+				!(list == problems && p.HasClass( "jump" )) ) continue;
+
+			e.StopPropagation();
+			if ( list == types ) PickType( p.UserData as string );
+			else if ( list == adds ) AddPort( p.HasClass( "add_input" ) );
+			else if ( list == suggestions ) Complete( p as Label );
+			else if ( list == fileList )
+			{
+				if ( p.HasClass( "sample" ) ) OpenSample( p.UserData as string );
+				else OpenFile( p.UserData as string );
+			}
+			else if ( list == problems ) JumpTo( p.UserData );
+			else if ( p.HasClass( "check" ) ) Check();
+			else if ( p.HasClass( "save" ) ) Save();
+			else if ( p.HasClass( "new" ) ) New();
+			else if ( p.HasClass( "delete" ) ) DeleteProgram();
+			return;
+		}
+	}
+
+	void PickType( string type )
+	{
+		if ( type is null ) return;
+		portType = type;
+		foreach ( var button in portTypes ) button.SetClass( "selected", button.UserData as string == type );
+	}
+
+	// Writes the port into the program's own directive line, so the text stays the only truth.
+	void AddPort( bool input )
+	{
+		var name = (portName.Text ?? "").Trim();
+		if ( name.Length > 0 ) name = char.ToUpperInvariant( name[0] ) + name.Substring( 1 );
+		var changed = CircuitChipPortScan.Add( source.Text, input, name, portType );
+		if ( changed is null || changed.Length > CircuitChipPolicy.Current().MaxSourceChars )
+		{
+			CircuitNotice.Show( "circuit.chip.editor.bad_port" );
+			return;
+		}
+
+		source.Text = changed;
+		tool.Source = changed;
+		portName.Text = "";
+		RefreshPorts( changed );
+	}
+
+	void RefreshPorts( string text )
+	{
+		ports.DeleteChildren( true );
+		var problems = new List<string>();
+		var declared = CircuitChipPortScan.Ports( text, problems );
+		PortList( declared, true );
+		PortList( declared, false );
+		foreach ( var problem in problems ) PortLine( "port-problem", problem );
+	}
+
+	void PortList( List<CircuitChipPort> declared, bool input )
+	{
+		var title = ports.AddChild<Label>( "port-side" );
+		title.Text = input ? "#circuit.chip.editor.inputs" : "#circuit.chip.editor.outputs";
+		var native = 0;
+		var shown = 0;
+		foreach ( var port in declared )
+		{
+			if ( port.IsInput != input ) continue;
+			shown++;
+			// The first Number/Bool ports also work with stock Sandbox wiring.
+			var signal = port.CanBeNative && native < CircuitChipPortSpec.NativeSlots ? $"  ({(input ? "In" : "Out")}{++native})" : "";
+			PortLine( "port-row", $"{port.Name} : {port.Type.ToString().ToLowerInvariant()}{signal}" );
+		}
+
+		if ( shown == 0 ) ports.AddChild<Label>( "port-none" ).Text = "#circuit.chip.editor.no_ports";
+	}
+
+	void PortLine( string name, string text )
+	{
+		var line = ports.AddChild<Label>( name );
+		line.Tokenize = false;
+		line.Text = text;
 	}
 
 	public void CancelReview()
@@ -139,6 +260,7 @@ public sealed class CircuitChipEditor : Panel
 		{
 			analysed = shownSource;
 			lexed = CircuitChipLexer.Lex( analysed, "", true );
+			RefreshPorts( analysed );
 			if ( !tool.HasProgramAnswer && lexed.Diagnostics.Count > 0 ) ShowProblems( lexed.Diagnostics );
 		}
 		if ( analysed == shownSource && lexed is not null )
@@ -181,19 +303,13 @@ public sealed class CircuitChipEditor : Panel
 			var option = suggestions.AddChild<Label>( "completion" );
 			option.Tokenize = false;
 			option.Text = word;
-			if ( CircuitChipSuggestions.Disabled( word ) ) MarkPending( option );
-			else
-			{
-				option.Tooltip = hint ??= Tip( "complete" );
-				option.AddEventListener( "onclick", Complete );
-			}
+			option.Tooltip = hint ??= Tip( "complete" );
 		}
 	}
 
-	void Complete( PanelEvent e )
+	void Complete( Label item )
 	{
-		e.StopPropagation();
-		if ( e.Target is not Label item || CircuitChipSuggestions.Disabled( item.Text ) ||
+		if ( item is null ||
 			source.Text != analysed || source.HasRange() ||
 			source.CaretPosition != shownCaret || string.IsNullOrEmpty( prefix ) ||
 			!item.Text.StartsWith( prefix, StringComparison.Ordinal ) ) return;
@@ -220,9 +336,8 @@ public sealed class CircuitChipEditor : Panel
 		return false;
 	}
 
-	void New( PanelEvent e )
+	void New()
 	{
-		e.StopPropagation();
 		if ( !Confirm( "new", false ) ) return;
 
 		tool.InvalidateProgramAnswer();
@@ -235,9 +350,8 @@ public sealed class CircuitChipEditor : Panel
 		status.Text = "";
 	}
 
-	void Save( PanelEvent e )
+	void Save()
 	{
-		e.StopPropagation();
 		var path = CircuitChipFiles.CleanPath( nameEntry.Text );
 		var refusal = path is null ? "circuit.chip.refuse.bad_name" : files.Save( path, source.Text, CircuitChipPolicy.Current().MaxSourceChars );
 		if ( refusal is not null )
@@ -254,9 +368,8 @@ public sealed class CircuitChipEditor : Panel
 		RefreshFiles();
 	}
 
-	void Delete( PanelEvent e )
+	void DeleteProgram()
 	{
-		e.StopPropagation();
 		if ( !Confirm( "delete:" + nameEntry.Text, true ) ) return;
 
 		var refusal = files.Delete( nameEntry.Text );
@@ -271,9 +384,8 @@ public sealed class CircuitChipEditor : Panel
 		RefreshFiles();
 	}
 
-	void Check( PanelEvent e )
+	void Check()
 	{
-		e.StopPropagation();
 		tool.Source = source.Text;
 		showingProgramAnswer = false;
 		problems.DeleteChildren( true );
@@ -305,54 +417,37 @@ public sealed class CircuitChipEditor : Panel
 
 		foreach ( var name in CircuitChipSamples.Names )
 		{
-			AddEntry( "auto_awesome", name, false, OpenSample, sampleHint, CircuitChipSamples.Disabled( name ) );
+			if ( !CircuitChipSamples.Disabled( name ) ) AddEntry( "auto_awesome", name, false, "sample", sampleHint );
 		}
 
 		var fileHint = Tip( "file" );
 		foreach ( var path in files.List() )
 		{
 			var file = path;
-			AddEntry( "description", file, file == tool.FileName, OpenFile, fileHint );
+			AddEntry( "description", file, file == tool.FileName, "file", fileHint );
 		}
 	}
 
-	string EntryName( PanelEvent e )
+	void OpenSample( string sample )
 	{
-		e.StopPropagation();
-		for ( var p = e.Target; p != null && p != fileList; p = p.Parent )
-			if ( p.HasClass( "entry" ) ) return p.UserData as string;
-		return null;
-	}
-
-	void OpenSample( PanelEvent e )
-	{
-		var sample = EntryName( e );
 		if ( sample is not null && !CircuitChipSamples.Disabled( sample ) ) Open( "", CircuitChipSamples.Find( sample ) );
 	}
 
-	void OpenFile( PanelEvent e )
+	void OpenFile( string file )
 	{
-		var file = EntryName( e );
 		if ( file is not null ) Open( file, files.Load( file ) );
 	}
 
-	static void MarkPending( Panel option )
-	{
-		option.AddClass( "voice-pending" );
-		option.Tooltip = CircuitSheetPhrase.Resolve( "#circuit.voice.pending" );
-	}
-
-	void AddEntry( string icon, string text, bool isSelected, System.Action<PanelEvent> action, string hint, bool disabled = false )
+	void AddEntry( string icon, string text, bool isSelected, string kind, string hint )
 	{
 		var entry = fileList.AddChild<Panel>( "entry" );
+		entry.AddClass( kind );
 		entry.SetClass( "selected", isSelected );
 		entry.AddChild<IconPanel>( "icon" ).Text = icon;
 		entry.AddChild<Label>( "text" ).Text = text;
 		entry.AddChild<IconPanel>( "check" ).Text = "check";
 		entry.UserData = text;
 		entry.Tooltip = hint;
-		if ( disabled ) MarkPending( entry );
-		else entry.AddEventListener( "onclick", action );
 	}
 
 	void RefreshProblems()
@@ -381,19 +476,15 @@ public sealed class CircuitChipEditor : Panel
 			{
 				row.AddClass( "jump" );
 				row.Tooltip = Tip( "jump" );
-				row.AddEventListener( "onclick", JumpTo );
 			}
 			else if ( found.File.Length > 0 ) row.Tooltip = Tip( "include" );
 		}
 	}
 
-	void JumpTo( PanelEvent e )
+	void JumpTo( object found )
 	{
-		e.StopPropagation();
 		if ( source.Text != shownSource || (tool.Source ?? "") != shownSource ) return;
-		var row = e.Target;
-		while ( row != null && row != problems && !row.HasClass( "problem" ) ) row = row.Parent;
-		if ( row?.UserData is not CircuitChipDiagnostic diagnostic ) return;
+		if ( found is not CircuitChipDiagnostic diagnostic ) return;
 		if ( diagnostic.File.Length > 0 || diagnostic.Line <= 0 ) return;
 
 		source.Focus();

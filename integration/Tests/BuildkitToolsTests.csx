@@ -1,6 +1,6 @@
 /// <summary>
-/// All eight modes must register and remain selectable. Only Blueprint, Stack and Align
-/// expose native Tools settings. The five Circuit settings sheets belong to the Circuit tab.
+/// All eight modes must register and remain selectable, and each has native Tools settings,
+/// without which the spawn menu never builds its sheet.
 /// </summary>
 public static class BuildkitToolsTests
 {
@@ -43,9 +43,8 @@ public static class BuildkitToolsTests
 				for ( var i = 0; i < names.Length; i++ )
 				{
 					var item = made[i];
-					var native = item is BlueprintTool || item is StackTool || item is AlignTool;
 					check.True( item is ICustomSettingsSheet, names[i] + " exposes a custom settings sheet" );
-					check.Equal( native, ToolsTab.HasSettings( item ), names[i] + " native Tools settings" );
+					check.True( ToolsTab.HasSettings( item ), names[i] + " has native Tools settings" );
 					selector.SetToolMode( names[i] );
 					check.True( selector.GetCurrentMode() == item && item.Enabled && !item.Active &&
 						made.Count( mode => mode.Enabled ) == 1, names[i] + " selects exactly its own mode" );
@@ -88,7 +87,8 @@ public static class BuildkitToolsTests
 			}
 
 			// Phrases each addon hands to the engine carry its own prefix.
-			foreach ( var entry in CircuitCatalog.All() )
+			// Parts another package registers carry that package's own titles.
+			foreach ( var entry in CircuitCatalog.Builtins() )
 				check.True( entry.Title is not null && entry.Title.StartsWith( "#circuit." ), "a Circuit catalogue title is a Circuit phrase: " + entry.Title );
 			foreach ( var type in Enum.GetValues<CircuitType>() )
 				check.True( CircuitTypes.Phrase( type ).StartsWith( "#circuit." ), "a Circuit type name is a Circuit phrase" );

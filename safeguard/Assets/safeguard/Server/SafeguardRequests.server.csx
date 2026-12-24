@@ -1,17 +1,17 @@
 new SafeguardRequests().Bind();
 
 /// <summary>Each live connection can trigger eight policy evaluations per second.</summary>
-public sealed class SafeguardRequests
+public sealed class SafeguardRequests : SafeguardMenuApi
 {
 	readonly Dictionary<Guid, int> counts = new();
 	double reset;
 
 	public void Bind()
 	{
-		SafeguardMenu.Hooks().Handle = Handle;
+		SafeguardMenu.Hooks().Host = this;
 	}
 
-	string Handle( Connection caller, SafeguardRequest request )
+	public override string Handle( Connection caller, SafeguardRequest request )
 	{
 		if ( !Networking.IsHost || !SafeguardGrants.Online( caller ) ) return null;
 		var now = RealTime.Now;

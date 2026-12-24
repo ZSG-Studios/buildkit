@@ -52,7 +52,7 @@ public static class SafeguardMenu
 		string wire;
 		try
 		{
-			wire = hooks.Handle == null ? Denied : hooks.Handle( actor, new SafeguardRequest
+			wire = hooks.Host == null ? Denied : hooks.Host.Handle( actor, new SafeguardRequest
 			{
 				Op = op, Target = target, Recipient = recipient, Key = key, Value = value
 			} );

@@ -10,9 +10,40 @@
 public sealed class CircuitChipSystemState
 {
 	/// <summary>
-	/// Returns the library captured in the same script generation as the program cache.
+	/// Returns the library captured in the same script generation as the program cache. A script reload drops
+	/// it with every compiled callback; the canary notices, and all are built again.
 	/// </summary>
-	public Func<CircuitChipFunctions> LibraryForGeneration { get; set; }
+	[SkipHotload] public Func<CircuitChipFunctions> LibraryForGeneration { get; set; }
+
+	/// <summary>
+	/// A program that is never run. When its capture stops answering, scripts were reloaded.
+	/// </summary>
+	public CircuitChipCompiled Canary { get; set; }
+
+	/// <summary>
+	/// Chips to compile again from their saved source after a script reload.
+	/// </summary>
+	public HashSet<CircuitChipComponent> Stale { get; set; } = new();
+
+	/// <summary>
+	/// Chips that were placed or programmed here, not pasted or loaded.
+	/// </summary>
+	public HashSet<CircuitChipComponent> Placed { get; set; } = new();
+
+	/// <summary>
+	/// Placed chips waiting to be tried again after a script reload, so they don't count as pasted.
+	/// </summary>
+	public HashSet<CircuitChipComponent> Unpasted { get; set; } = new();
+
+	/// <summary>
+	/// Chips recovered after a script reload (lifetime), for tests and diagnostics.
+	/// </summary>
+	public long Recovered { get; set; }
+
+	/// <summary>
+	/// Times every chip was marked stale at once.
+	/// </summary>
+	public long Invalidations { get; set; }
 
 	/// <summary>
 	/// The machine of each running chip.

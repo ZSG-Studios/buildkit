@@ -1,0 +1,61 @@
+// Host only, loaded when the server runs the Sandbox Extender: fills {web} on signs.
+// The owner allows a site with: extender_web_allow "sign example.com"
+using Buildkit.Extender;
+
+Addons.Release( "sign" );
+SignWeb.Hooks().Source = new SignWebFetch();
+
+public sealed class SignExtenderHost { }
+
+public sealed class SignWebPage
+{
+	public string Text { get; set; } = "";
+	public float Next { get; set; }
+	public float Used { get; set; }
+	public bool Waiting { get; set; }
+	public bool Told { get; set; }
+}
+
+public sealed class SignWebFetch : SignWebSource
+{
+	const float Interval = 60f;
+	const int MaxPages = 8;
+
+	// Off: only the host's screens with an address the host chose fetch. extender_set "sign.web_anyone 1" lets every player's screens fetch.
+	readonly Setting anyone = Settings.Declare( "sign.web_anyone", "0" );
+	readonly Dictionary<string, SignWebPage> pages = new();
+
+	// One request per address, however many screens show it.
+	public override string Read( SignScreen screen, string address )
+	{
+		var owner = screen.GameObject.GetComponent<Ownable>()?.Owner;
+		if ( !anyone.Bool() && (owner is null || owner != Connection.Host || screen.WebByGuest) ) return "";
+
+		if ( !pages.TryGetValue( address, out var page ) )
+		{
+			foreach ( var old in pages.Where( x => !x.Value.Waiting && RealTime.Now - x.Value.Used > Interval * 2f ).Select( x => x.Key ).ToList() )
+				pages.Remove( old );
+			if ( pages.Count >= MaxPages ) return "";
+			page = new SignWebPage();
+			pages[address] = page;
+		}
+
+		page.Used = RealTime.Now;
+		if ( !page.Waiting && RealTime.Now >= page.Next ) _ = Fetch( address, page, owner );
+		return page.Text;
+	}
+
+	async System.Threading.Tasks.Task Fetch( string address, SignWebPage page, Connection owner )
+	{
+		page.Waiting = true;
+		page.Next = RealTime.Now + Interval;
+		var answer = await Web.Get( "sign", address );
+		page.Waiting = false;
+		page.Text = answer.Ok ? SignWeb.Line( answer.Body ) : "";
+
+		// Say once why nothing shows: a refusal names the line the server owner has to type.
+		if ( answer.Ok || page.Told ) return;
+		page.Told = true;
+		HostNotices.Send( "sign", owner, answer.Error ?? $"{address}: {answer.Status}", 10f );
+	}
+}

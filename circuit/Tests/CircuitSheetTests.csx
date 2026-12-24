@@ -1,6 +1,6 @@
 using Sandbox.UI;
 
-/// <summary>Only the Circuit tab builds these tool settings, including live readings and the Chip editor.</summary>
+/// <summary>The Circuit tab and the spawn menu's Tools tab both build these tool sheets, including live readings and the Chip editor.</summary>
 public static class CircuitSheetTests
 {
 	public static string Run()
@@ -19,7 +19,7 @@ public static class CircuitSheetTests
 
 			var door = holder.AddComponent<CircuitDoorTool>( false );
 			foreach ( var mode in new ToolMode[] { spawn, gate, chip, wire, door } )
-				check.True( !ToolsTab.HasSettings( mode ), "no duplicate settings in Sandbox Tools for " + mode.Name );
+				check.True( ToolsTab.HasSettings( mode ), "Sandbox Tools builds the sheet for " + mode.Name );
 
 			Catalog( check, spawn, spawn.Place, "sensors", false );
 			Catalog( check, gate, gate.Place, "timer", true );

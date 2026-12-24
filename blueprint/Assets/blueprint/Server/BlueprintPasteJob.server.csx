@@ -204,7 +204,7 @@ public sealed class BlueprintPasteJob
 			Refusal = reason;
 			if ( Admission?.Job == this ) Admission.Job = null;
 			Cancel();
-			if ( owner is not null && Connection.Find( OwnerId ) == owner ) BlueprintRefuse.Send( owner, Refusal );
+			if ( owner is not null && Connection.Find( OwnerId ) == owner ) BlueprintOnce.Refuse( owner, Refusal );
 		}
 		return true;
 	}
@@ -233,7 +233,7 @@ public sealed class BlueprintPasteJob
 		// The regular bundle sweep retires the undo holder once its members are gone.
 		BlueprintRemoval.Take( Roots, OwnerId, null, 0 );
 		if ( owner is not null && owner.Id == OwnerId && Connection.Find( OwnerId ) == owner )
-			BlueprintRefuse.Send( owner, TimeoutReason );
+			BlueprintOnce.Refuse( owner, TimeoutReason );
 	}
 
 	/// <summary>

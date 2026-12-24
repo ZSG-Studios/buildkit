@@ -10,9 +10,24 @@
 /// return the property from <see cref="NativeOutput"/>.
 /// </summary>
 [Icon( "memory" )]
-public class CircuitComponent : Component
+public class CircuitComponent : Component, IPhysgunEvent
 {
 	string wireLabel = "";
+
+	CircuitPartMount.Lifted lifted;
+
+	/// <summary>The host's reach for the range guide (<see cref="CircuitRangeSync"/>).</summary>
+	[Sync( SyncFlags.FromHost )] public float GuideReach { get; set; }
+
+	/// <summary>The physgun took hold: a part welded to a frozen support comes free.</summary>
+	public void OnPhysgunPickup() => lifted = CircuitPartMount.Release( this );
+
+	/// <summary>The physgun let go: a part that was never moved goes back on its weld.</summary>
+	public void OnPhysgunDrop()
+	{
+		CircuitPartMount.Restore( this, lifted );
+		lifted = null;
+	}
 
 	/// <summary>Optional device name, independent of Chip source and wire topology.</summary>
 	[Property, Hide, Sync( SyncFlags.FromHost )]
@@ -21,6 +36,10 @@ public class CircuitComponent : Component
 		get => wireLabel;
 		set => wireLabel = CleanLabel( value );
 	}
+
+	/// <summary>The strip on the part's nameplate. Clear keeps the district's own accent.</summary>
+	[Property, ClientEditable, Title( "#circuit.setting.tag_color" ), Sync( SyncFlags.FromHost )]
+	public Color TagColor { get; set; }
 
 	/// <summary>A paste receives the new object's identity. Never serialize the original ID as a label.</summary>
 	public string WireUUID => GameObject.Id.ToString( "D" );
@@ -41,7 +60,9 @@ public class CircuitComponent : Component
 			}
 			if ( ch == '<' || ch == '>' || (ch == '#' && text.Length == 0) ||
 				(ch >= '\u202a' && ch <= '\u202e') || (ch >= '\u2066' && ch <= '\u2069') ||
-				ch == '\u200e' || ch == '\u200f' || ch == '\ufeff' || char.IsLowSurrogate( ch ) ) continue;
+				ch == '\u200e' || ch == '\u200f' || ch == '\ufeff' ||
+				// Invisible on their own: a tag of only these would leave a blank nameplate.
+				ch == '\u200b' || ch == '\u2060' || ch == '\u00ad' || char.IsLowSurrogate( ch ) ) continue;
 			var pair = char.IsHighSurrogate( ch );
 			if ( pair && (i + 1 == value.Length || !char.IsLowSurrogate( value[i + 1] )) ) continue;
 			if ( text.Length + (space ? 1 : 0) + (pair ? 2 : 1) > 48 ) break;
@@ -132,6 +153,18 @@ public class CircuitComponent : Component
 	/// Whether <see cref="Think"/> should run every tick (timers, pulses, delays).
 	/// </summary>
 	public virtual bool Thinks => false;
+
+	/// <summary>
+	/// Another addon's part states the nameplate modelled into its casing, in the space of its root model:
+	/// x is the recess floor, y across, z up. Circuit's own casings need no statement.
+	/// </summary>
+	public virtual Vector3 NameplateCentre => default;
+
+	/// <summary>The nameplate's clear width and height. Zero means no nameplate, and so no name tag.</summary>
+	public virtual Vector2 NameplateSize => default;
+
+	/// <summary>Degrees the recess leans back, so that it faces up as well as out. Zero faces straight along x.</summary>
+	public virtual float NameplatePitch => 0f;
 
 	/// <summary>
 	/// Whether any output is native (a stock Sandbox signal), so the host re-sends it every tick.
@@ -472,7 +505,7 @@ public class CircuitComponent : Component
 
 		port.Value = converted;
 		Emit( port );
-		CircuitHost.Hooks().OutputChanged?.Invoke( this, port );
+		CircuitHost.Hooks().OutputChanged( this, port );
 	}
 
 	/// <summary>
@@ -533,7 +566,7 @@ public class CircuitComponent : Component
 
 	void Receive( string id, CircuitValue value )
 	{
-		if ( Accept( id, value ) ) CircuitHost.Hooks().InputChanged?.Invoke( this );
+		if ( Accept( id, value ) ) CircuitHost.Hooks().InputChanged( this );
 	}
 
 	/// <summary>
@@ -542,7 +575,7 @@ public class CircuitComponent : Component
 	/// </summary>
 	protected void Refresh()
 	{
-		if ( Networking.IsHost ) CircuitHost.Hooks().InputChanged?.Invoke( this );
+		if ( Networking.IsHost ) CircuitHost.Hooks().InputChanged( this );
 	}
 
 	/// <summary>
@@ -550,7 +583,7 @@ public class CircuitComponent : Component
 	/// owner's and the server's per-tick budget. Counts it when allowed. Call from <see cref="Think"/>;
 	/// when refused, keep the outputs as they are.
 	/// </summary>
-	protected bool MayQuery() => CircuitHost.Hooks().Query?.Invoke( this ) ?? true;
+	protected bool MayQuery() => CircuitHost.Hooks().Query( this );
 
 	/// <summary>
 	/// Whether something rate limited to <paramref name="perSecond"/> times a second, last done at
@@ -611,8 +644,15 @@ public class CircuitComponent : Component
 		CircuitWireRegistry.Register( this );
 		// The client panel pool draws parts' names and screens' faces near the camera.
 		panelPool = CircuitLookPanels.Ensure( GameObject.Scene );
+		CircuitHelpDriver.Ensure( GameObject.Scene );
 		if ( panelPool.IsValid() ) FirstPanelRefresh = panelPool.NextRefresh;
-		if ( Networking.IsHost ) CircuitHost.Hooks().Attach?.Invoke( this );
+		// Every part wears a name board.
+		CircuitLabelScreens.Ensure( GameObject.Scene );
+		if ( Networking.IsHost )
+		{
+			CircuitHost.Hooks().Attached( this );
+			CircuitDamageHooks.State().Attach( this );
+		}
 	}
 
 	protected override void OnDisabled()
@@ -620,7 +660,7 @@ public class CircuitComponent : Component
 		if ( panelPool.IsValid() ) panelPool.Retire( GameObject.Id, Id );
 		panelPool = null;
 		CircuitWireRegistry.Forget( this );
-		if ( Networking.IsHost ) CircuitHost.Hooks().Detach?.Invoke( this );
+		if ( Networking.IsHost ) CircuitHost.Hooks().Detach( this );
 
 		base.OnDisabled();
 	}

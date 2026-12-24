@@ -77,6 +77,10 @@ public sealed class CircuitHydraulicController : CircuitComponent
 	/// </summary>
 	public bool Driving => driven || WireInto( "Length" ) is not null;
 
+	/// <summary>Says what is missing before it can move.</summary>
+	public override string Describe() =>
+		(Targets().Count == 0 ? "No hydraulic linked: use Link mechanisms in the spawn tool | " : "") + (!Driving ? "Wire Length to drive | " : "") + base.Describe();
+
 	protected override void DefinePorts( CircuitPorts ports )
 	{
 		ports.Input( "Length", CircuitType.Number );

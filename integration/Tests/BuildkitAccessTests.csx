@@ -9,9 +9,8 @@ public static class BuildkitAccessTests
 		if ( !Networking.IsHost || caller is null || !player.IsValid() || player.Network.Owner != caller )
 			return "Optional Access tests require a disposable solo host pawn.";
 		var bridge = AccessDoorBridge.State();
-		if ( bridge.Resolve is null || bridge.Locked is null || bridge.Allowed is null ||
-			bridge.Unlock is null || bridge.Stamp is null )
-			return "Canonical integration fixture requires the optional five-delegate Access bridge.";
+		if ( bridge.Host is null )
+			return "Canonical integration fixture requires the optional Access door bridge.";
 		var scene = Game.ActiveScene;
 		var objects = new List<GameObject>();
 		try

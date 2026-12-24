@@ -49,6 +49,11 @@ public static class CircuitModernPhysicsTests
 			servo.Toggle( hinge );
 			check.True( hinge.Motor == HingeJoint.MotorMode.Disabled, "release on unlink" );
 
+			var ball = (CircuitHoverball)rig.Spawn( "physics.hoverball", at + Vector3.Up * 150 );
+			check.True( ball.Describe().StartsWith( "Wire On to hover" ), "an unwired hoverball says what it waits for" );
+			rig.Feed( ball, "On", 1.0 );
+			check.True( !ball.Describe().StartsWith( "Wire On" ), "the hint goes once On is wired" );
+
 			var origin = at + Vector3.Up * 300;
 			var magnet = (CircuitMagnet)rig.Spawn( "physics.magnet", origin );
 			Ownable.Set( magnet.GameObject, Connection.Local );

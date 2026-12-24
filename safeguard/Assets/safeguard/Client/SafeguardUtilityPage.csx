@@ -115,18 +115,39 @@ public sealed class SafeguardUtilityPage : UtilityPage
 		body = AddChild<Panel>( "sg-block" );
 	}
 
-	Panel Button( Panel parent, string text, Action action, bool selected, string tip = null )
+	SafeguardPageButton Button( Panel parent, string text, string act, bool selected, string tip = null, string key = "", int value = 0 )
 	{
-		var button = parent.AddChild<Panel>( "sg-btn" );
+		var button = parent.AddChild<SafeguardPageButton>( "sg-btn" );
+		button.Page = this;
+		button.Act = act;
+		button.Key = key;
+		button.Value = value;
 		button.SetClass( "selected", selected );
 		button.Tooltip = tip ?? SafeguardPhrase.Resolve( text + "_tip" );
 		button.AddChild<Label>( "sg-caption" ).Text = SafeguardPhrase.Resolve( text );
-		button.AddEventListener( "onclick", e =>
-		{
-			e.StopPropagation();
-			if ( !pending && button.Parent != null ) action();
-		} );
 		return button;
+	}
+
+	// The button holds what to do as data: a listener added here would not survive a script reload.
+	public void Press( SafeguardPageButton button )
+	{
+		if ( pending || button.Parent == null ) return;
+		switch ( button.Act )
+		{
+			case "section": AdminSection( button.Value ); break;
+			case "player": player = button.Player; confirm = false; Render(); break;
+			case "clear":
+				if ( confirm ) Send( "clear", "", 0 );
+				else { confirm = true; Render(); }
+				break;
+			case "cancel": confirm = false; Render(); break;
+			case "danger":
+				if ( !removal ) { removal = true; Render(); }
+				else Send( "rule", button.Key, button.Value );
+				break;
+			case "apply": Apply( button ); break;
+			default: Send( button.Act, button.Key, button.Value ); break;
+		}
 	}
 
 	public void Section( string text ) { body.AddChild<Label>( "sg-title" ).Text = SafeguardPhrase.Resolve( text ); }
@@ -183,20 +204,20 @@ public sealed class SafeguardUtilityPage : UtilityPage
 		else if ( !sharing && section < 0 ) section = 0;
 		if ( !IsPageVisible() ) return;
 		var nav = body.AddChild<Panel>( "sg-line" );
-		if ( sharing ) Button( nav, "#safeguard.page.sharing", () => AdminSection( -1 ), section < 0 ).AddClass( "sg-player" );
-		if ( Admin() ) Button( nav, "#safeguard.page.server", () => AdminSection( 0 ), section >= 0 ).AddClass( "sg-admin" );
-		Button( nav, "#safeguard.page.refresh", () => Send( "read", "", 0 ), false );
+		if ( sharing ) Button( nav, "#safeguard.page.sharing", "section", section < 0, value: -1 ).AddClass( "sg-player" );
+		if ( Admin() ) Button( nav, "#safeguard.page.server", "section", section >= 0 ).AddClass( "sg-admin" );
+		Button( nav, "#safeguard.page.refresh", "read", false );
 		status = body.AddChild<Label>( "sg-copy" );
 		data.TryGetValue( "result", out var result );
 		status.Text = SafeguardPhrase.Resolve( result == "ok" ? "#safeguard.page.ready" : result == "busy" ? "#safeguard.page.busy" :
 			result == "missing" ? "#safeguard.page.missing" : pending ? "#safeguard.page.wait" : "#safeguard.page.denied" );
 		if ( section < 0 ) { if ( sharing ) Sharing(); return; }
 		var tabs = body.AddChild<Panel>( "sg-line" );
-		Button( tabs, "#safeguard.page.grants", () => AdminSection( 0 ), section == 0 );
-		Button( tabs, "#safeguard.page.motion", () => AdminSection( 1 ), section == 1 );
-		Button( tabs, "#safeguard.page.damage", () => AdminSection( 2 ), section == 2 );
-		Button( tabs, "#safeguard.page.guards", () => AdminSection( 3 ), section == 3 );
-		Button( tabs, "#safeguard.page.pickups", () => AdminSection( 4 ), section == 4 );
+		Button( tabs, "#safeguard.page.grants", "section", section == 0, value: 0 );
+		Button( tabs, "#safeguard.page.motion", "section", section == 1, value: 1 );
+		Button( tabs, "#safeguard.page.damage", "section", section == 2, value: 2 );
+		Button( tabs, "#safeguard.page.guards", "section", section == 3, value: 3 );
+		Button( tabs, "#safeguard.page.pickups", "section", section == 4, value: 4 );
 		SafeguardUtilityRules.Build( this, data, section );
 	}
 
@@ -211,7 +232,8 @@ public sealed class SafeguardUtilityPage : UtilityPage
 			if ( other == Connection.Local || other.Id == Guid.Empty ) continue;
 			var id = other.Id;
 			count++;
-			var pick = Button( body, "", () => { player = id; confirm = false; Render(); }, player == id, SafeguardPhrase.Resolve( "#safeguard.page.builder_tip" ) );
+			var pick = Button( body, "", "player", player == id, SafeguardPhrase.Resolve( "#safeguard.page.builder_tip" ) );
+			pick.Player = id;
 			pick.AddClass( "sg-builder" );
 			var name = pick.Children.OfType<Label>().FirstOrDefault();
 			if ( name == null ) continue;
@@ -230,12 +252,8 @@ public sealed class SafeguardUtilityPage : UtilityPage
 		}
 		Section( "#safeguard.page.reset" );
 		Note( "#safeguard.page.clearhint" );
-		Button( body, confirm ? "#safeguard.page.confirm" : "#safeguard.page.clear", () =>
-		{
-			if ( confirm ) Send( "clear", "", 0 );
-			else { confirm = true; Render(); }
-		}, confirm ).AddClass( "sg-clear" );
-		if ( confirm ) Button( body, "#safeguard.page.cancel", () => { confirm = false; Render(); }, false );
+		Button( body, confirm ? "#safeguard.page.confirm" : "#safeguard.page.clear", "clear", confirm ).AddClass( "sg-clear" );
+		if ( confirm ) Button( body, "#safeguard.page.cancel", "cancel", false );
 	}
 
 	void Permissions( string op )
@@ -259,8 +277,7 @@ public sealed class SafeguardUtilityPage : UtilityPage
 			if ( grantEnd == 0 || received + seconds < grantEnd ) grantEnd = received + seconds;
 		}
 		if ( active ) tip += " " + SafeguardPhrase.Resolve( "#safeguard.page.revoke_tip" );
-		Button( line, active ? "#safeguard.page.revoke" : "#safeguard.page.grant",
-			() => Send( op, key, active ? 0 : 1 ), active, tip );
+		Button( line, active ? "#safeguard.page.revoke" : "#safeguard.page.grant", op, active, tip, key, active ? 0 : 1 );
 	}
 
 	public void Rule( Dictionary<string,string> values, string key, string title, int step, int minimum = 0, int maximum = 1 )
@@ -273,12 +290,9 @@ public sealed class SafeguardUtilityPage : UtilityPage
 		var line = box.AddChild<Panel>( "sg-line" );
 		if ( step <= 0 )
 		{
-			Button( line, step == 0 ? "#safeguard.page.off" : "#safeguard.page.freeze", () => Send( "rule", key, 0 ), value == 0, tip );
-			Button( line, step == 0 ? "#safeguard.page.on" : removal ? "#safeguard.page.danger" : "#safeguard.page.remove", () =>
-			{
-				if ( step < 0 && value == 0 && !removal ) { removal = true; Render(); }
-				else Send( "rule", key, 1 );
-			}, value == 1, tip );
+			Button( line, step == 0 ? "#safeguard.page.off" : "#safeguard.page.freeze", "rule", value == 0, tip, key, 0 );
+			Button( line, step == 0 ? "#safeguard.page.on" : removal ? "#safeguard.page.danger" : "#safeguard.page.remove",
+				step < 0 && value == 0 ? "danger" : "rule", value == 1, tip, key, 1 );
 			return;
 		}
 		var entry = line.AddChild<TextEntry>( "sg-input" );
@@ -287,26 +301,55 @@ public sealed class SafeguardUtilityPage : UtilityPage
 		var hint = box.AddChild<Label>( "sg-copy" );
 		hint.Text = range;
 		entry.Tooltip = tip + " " + range;
-		Button( line, "#safeguard.page.apply", () =>
+		var apply = Button( line, "#safeguard.page.apply", "apply", false, entry.Tooltip, key );
+		apply.Values = values;
+		apply.Entry = entry;
+		apply.Hint = hint;
+		apply.Minimum = minimum;
+		apply.Maximum = maximum;
+	}
+
+	void Apply( SafeguardPageButton button )
+	{
+		var range = button.Minimum + " – " + button.Maximum;
+		if ( !int.TryParse( button.Entry.Text, out var number ) || number < button.Minimum || number > button.Maximum )
 		{
-			if ( !int.TryParse( entry.Text, out var number ) || number < minimum || number > maximum )
+			button.Hint.Text = SafeguardPhrase.Resolve( "#safeguard.page.number" ) + " " + range;
+			return;
+		}
+		if ( button.Key == "MaxThrowSpeed" || button.Key == "FreezeThrowAbove" )
+		{
+			if ( !button.Values.TryGetValue( "MaxThrowSpeed", out var a ) || !int.TryParse( a, out var cap ) ||
+				!button.Values.TryGetValue( "FreezeThrowAbove", out var b ) || !int.TryParse( b, out var freeze ) ) return;
+			if ( button.Key == "MaxThrowSpeed" ) cap = number;
+			else freeze = number;
+			if ( freeze > 0 && freeze < cap )
 			{
-				hint.Text = SafeguardPhrase.Resolve( "#safeguard.page.number" ) + " " + range;
+				button.Hint.Text = SafeguardPhrase.Resolve( "#safeguard.page.threshold" ) + " " + range;
 				return;
 			}
-			if ( key == "MaxThrowSpeed" || key == "FreezeThrowAbove" )
-			{
-				if ( !values.TryGetValue( "MaxThrowSpeed", out var a ) || !int.TryParse( a, out var cap ) ||
-					!values.TryGetValue( "FreezeThrowAbove", out var b ) || !int.TryParse( b, out var freeze ) ) return;
-				if ( key == "MaxThrowSpeed" ) cap = number;
-				else freeze = number;
-				if ( freeze > 0 && freeze < cap )
-				{
-					hint.Text = SafeguardPhrase.Resolve( "#safeguard.page.threshold" ) + " " + range;
-					return;
-				}
-			}
-			Send( "rule", key, number );
-		}, false, entry.Tooltip );
+		}
+		Send( "rule", button.Key, number );
+	}
+}
+
+/// <summary>One page button. What it does is data, so it still works after a script reload.</summary>
+public sealed class SafeguardPageButton : Panel
+{
+	public SafeguardUtilityPage Page;
+	public string Act = "";
+	public string Key = "";
+	public int Value;
+	public Guid Player;
+	public Dictionary<string,string> Values;
+	public TextEntry Entry;
+	public Label Hint;
+	public int Minimum;
+	public int Maximum;
+
+	protected override void OnClick( MousePanelEvent e )
+	{
+		e.StopPropagation();
+		Page?.Press( this );
 	}
 }

@@ -27,7 +27,7 @@ public static class CircuitExtensionMenuTests
 			check.True( tab.Descendants.OfType<Label>().Any( x => x.HasClass( "ct-section" ) && x.Text == "Extra devices" ), "extension category" );
 			place.Choose( id );
 			sheet.Tick();
-			check.Equal( 1, sheet.Descendants.OfType<UISheet>().Count(), "settings sheet" );
+			check.Equal( 1, sheet.Descendants.OfType<UISheet>().Count( x => x.HasClass( "part-fields" ) ), "settings sheet" );
 			check.True( !sheet.Descendants.Any( x => x.HasClass( "circuit-district" ) ), "single model" );
 			var draft = CircuitPartSettings.For( place ) as CircuitButtonDraft;
 			if ( draft is null ) return "extension draft missing";

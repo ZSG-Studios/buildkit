@@ -14,7 +14,7 @@ public static class CircuitDoorToolTests
 			holder.Enabled = false;
 			var tool = holder.AddComponent<CircuitDoorTool>( false );
 			check.Equal( "key", tool.Hardware, "default lock" );
-			var options = new string[] { "key", "keypad", "smart" };
+			var options = new string[] { "handle", "key", "keypad", "smart" };
 			foreach ( var id in options )
 			{
 				tool.Hardware = id;
@@ -37,7 +37,7 @@ public static class CircuitDoorToolTests
 					check.True( CircuitDoorMount.PartModel( id, count, district ) is null, "no extra handle " + label );
 				}
 			}
-			foreach ( var invalid in new string[] { "bare", "handle", "unknown", "", null } )
+			foreach ( var invalid in new string[] { "bare", "unknown", "", null } )
 			{
 				tool.Hardware = "smart";
 				tool.Hardware = invalid;
@@ -49,7 +49,7 @@ public static class CircuitDoorToolTests
 			if ( sheet is null ) return "missing door sheet";
 			var hardware = sheet.Descendants.First( p => p.HasClass( "door-hardware" ) );
 			var rows = hardware.Descendants.Where( p => p.HasClass( "door-model" ) ).ToList();
-			if ( rows.Count != options.Length ) return "expected three integrated lock options";
+			if ( rows.Count != options.Length ) return "expected four door hardware options";
 			check.True( hardware.Descendants.Any( p => p.HasClass( "door-hint" ) ), "automatic fitting hint" );
 			check.True( !hardware.Descendants.Any( p => p is SliderControl || p is TextEntry ||
 				p.HasClass( "door-button" ) ), "no manual placement controls" );
@@ -65,7 +65,7 @@ public static class CircuitDoorToolTests
 				check.Equal( options[i], tool.Hardware, "sheet preserves " + options[i] );
 				check.Equal( 3, tool.District, "switching locks preserves the selected style" );
 				check.Equal( 1, hardware.Descendants.Count( p => p.HasClass( "circuit-district" ) ), "one standard Model picker" );
-				check.Equal( 3, hardware.Descendants.Count( p => p.HasClass( "door-asset" ) ), "all lock thumbnails follow the style" );
+				check.Equal( 4, hardware.Descendants.Count( p => p.HasClass( "door-asset" ) ), "all hardware thumbnails follow the style" );
 				check.True( row.HasClass( "selected" ) && rows.Count( p => p.HasClass( "selected" ) ) == 1, "one selected lock" );
 			}
 			var modes = sheet.Descendants.OfType<Panel>().First( p => p.HasClass( "door-line" ) )

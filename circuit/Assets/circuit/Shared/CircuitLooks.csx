@@ -174,17 +174,19 @@ public static class CircuitLooks
 		["sensor.target_finder"] = new CircuitLookEntry { Id = "sensor.target_finder", Name = "Target Finder", NameSize = 16 },
 		// Physics
 		["physics.forcer"] = new CircuitLookEntry { Id = "physics.forcer", Name = "Forcer", NameSize = 16 },
-		["physics.vector_thruster"] = new CircuitLookEntry { Id = "physics.vector_thruster", Name = "Thruster", NameSize = 14 },
+		["physics.vector_thruster"] = new CircuitLookEntry { Id = "physics.vector_thruster", Name = "Vector Thruster", NameSize = 11 },
 		["physics.hoverball"] = new CircuitLookEntry { Id = "physics.hoverball", Name = "Hoverball", NameSize = 16 },
 		["physics.hydraulic"] = new CircuitLookEntry { Id = "physics.hydraulic", Name = "Hydraulic", NameSize = 16 },
 		["physics.weight"] = new CircuitLookEntry { Id = "physics.weight", Name = "Weight", NameSize = 16 },
 		["physics.servo"] = new CircuitLookEntry { Id = "physics.servo", Name = "Servo", NameSize = 16 },
 		["physics.magnet"] = new CircuitLookEntry { Id = "physics.magnet", Name = "Magnet", NameSize = 16 },
 		["physics.latch"] = new CircuitLookEntry { Id = "physics.latch", Name = "Weld Latch", NameSize = 16 },
+		["physics.wheel"] = new CircuitLookEntry { Id = "physics.wheel", Name = "Wheel", NameSize = 16 },
 		// Comms
 		["comms.radio"] = new CircuitLookEntry { Id = "comms.radio", Name = "Radio", NameSize = 14 },
 		["comms.plug"] = new CircuitLookEntry { Id = "comms.plug", Name = "Plug", NameSize = 14 },
 		["comms.socket"] = new CircuitLookEntry { Id = "comms.socket", Name = "Socket", NameSize = 14 },
+		["comms.notifier"] = new CircuitLookEntry { Id = "comms.notifier", Name = "Notifier", NameSize = 14 },
 
 	};
 

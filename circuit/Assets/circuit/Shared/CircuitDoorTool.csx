@@ -7,6 +7,8 @@ using Sandbox.UI;
 [HiddenToolMode]
 public sealed class CircuitDoorTool : ToolMode, ICustomSettingsSheet
 {
+	protected override IEnumerable<ToolHint> ExtraHints => CircuitHelpKey.Hints();
+
 	readonly CircuitActionCaptions actionCaptions = new();
 
 	protected override void OnDisabled()
@@ -24,6 +26,8 @@ public sealed class CircuitDoorTool : ToolMode, ICustomSettingsSheet
 	}
 	public int District { get; set; }
 	int unlockSeconds = 5;
+	// A visible property is what makes the spawn menu build this tool's sheet.
+	[Property]
 	public int UnlockSeconds
 	{
 		get => unlockSeconds;
@@ -33,7 +37,6 @@ public sealed class CircuitDoorTool : ToolMode, ICustomSettingsSheet
 	public bool Fading { get; set; }
 	public bool EditingFade { get => Fade.Editing; set => Fade.Editing = value; }
 	public readonly CircuitPlacer Fade = new CircuitPlacer( false ) { Entry = "control.fading_door" };
-	CircuitPlaceHooks hooks;
 
 	bool ForwardFireToolAction( ToolInput input ) => FireToolAction( input );
 	bool ForwardCanTarget( ToolMode.SelectionPoint point ) => CanTarget( point );
@@ -44,9 +47,9 @@ public sealed class CircuitDoorTool : ToolMode, ICustomSettingsSheet
 	void ForwardPost( ToolInput input ) => FirePostToolAction( input );
 	CircuitPlaceHooks Wiring()
 	{
-		if ( hooks is not null ) return hooks;
+		// Made for each call: a script reload would leave cached callbacks dead.
 
-		hooks = new CircuitPlaceHooks();
+		var hooks = new CircuitPlaceHooks();
 		hooks.FireToolAction = ForwardFireToolAction;
 		hooks.CanTarget = ForwardCanTarget;
 		hooks.Apply = ForwardApply;
@@ -83,7 +86,11 @@ public sealed class CircuitDoorTool : ToolMode, ICustomSettingsSheet
 
 	public static bool Offers( string id ) => CircuitDoorInstall.Valid( id );
 
-	public void BuildSettingsSheet( Panel body ) => body.AddChild( new CircuitDoorSheet( this ) );
+	public void BuildSettingsSheet( Panel body )
+	{
+		CircuitHelpPanel.AddButton( body, this );
+		body.AddChild( new CircuitDoorSheet( this ) );
+	}
 
 	void CopyFade()
 	{
@@ -121,7 +128,7 @@ public sealed class CircuitDoorTool : ToolMode, ICustomSettingsSheet
 			return;
 		}
 		var edit = CircuitDoorInstall.Hooks().EditFade;
-		var issue = edit is null ? "circuit.refuse.unavailable" : edit( new CircuitFadeEdit
+		var issue = CircuitDoorInstall.Hooks().Host is null ? "circuit.refuse.unavailable" : edit( new CircuitFadeEdit
 		{
 			Caller = caller, Door = door, Previous = (CircuitDoorActivation)previous, PreviousSeconds = seconds, Settings = settings
 		} );
@@ -138,12 +145,47 @@ public sealed class CircuitDoorTool : ToolMode, ICustomSettingsSheet
 	string CopyHint() => Fading ? "#circuit.hint.copy" : null;
 	string ResetHint() => Fading ? "#circuit.hint.reset_settings" : null;
 
+	// Overrides, not RegisterAction: the engine keeps no delegate of ours, so a script reload breaks nothing.
+	// Set where the actions would be registered, so nothing fires or shows before the tool has started.
+	bool actions;
+
+	public override string PrimaryAction => actions ? InstallHint() : null;
+	public override string SecondaryAction => actions ? CopyHint() : null;
+	public override string ReloadAction => actions ? ResetHint() : null;
+
+	void RunActions()
+	{
+		if ( !actions ) return;
+		if ( Input.Pressed( "attack1" ) ) Place();
+		if ( Input.Pressed( "attack2" ) ) CopyFade();
+		if ( Input.Pressed( "reload" ) ) ResetFade();
+	}
+
 	protected override void OnStart()
 	{
 		base.OnStart();
-		RegisterAction( ToolInput.Primary, InstallHint, Place );
-		RegisterAction( ToolInput.Secondary, CopyHint, CopyFade );
-		RegisterAction( ToolInput.Reload, ResetHint, ResetFade );
+		actions = !IsProxy;
+	}
+
+	// Match normal Use on compound map bodies. Keep the first physical hit and let
+	// the toolgun perform its normal selection veto on the exact door.
+	protected override SceneTraceResult RunSelectionTrace( SceneTrace trace )
+	{
+		var hit = trace.Run();
+		if ( !Fading && hit.Hit && hit.Collider.IsValid() )
+			hit.GameObject = DoorHit( hit.GameObject, hit.Collider.GameObject );
+		return hit;
+	}
+
+	public static GameObject DoorHit( GameObject body, GameObject collider )
+	{
+		if ( body == collider || !body.IsValid() || !collider.IsValid() || body.Root != collider.Root ||
+			body.Tags.Has( "player" ) || CircuitNativeDoor.Has( body ) ) return body;
+		var leaf = CircuitDoorApi.Resolve( collider );
+		if ( !CircuitNativeDoor.Has( leaf ) ) return body;
+		for ( var node = leaf.Parent; node.IsValid() && node != leaf.Scene; node = node.Parent )
+			if ( node == body ) return leaf;
+		return body;
 	}
 
 	public override void OnControl()
@@ -155,6 +197,7 @@ public sealed class CircuitDoorTool : ToolMode, ICustomSettingsSheet
 		IsValidState = Fading ? (EditingFade ? Attached( point ).IsValid() : Fade.Validity( point ))
 			: eligible && CircuitDoorMount.Available( Hardware, District );
 		base.OnControl();
+		RunActions();
 		if ( Fading ) { if ( !IsProxy ) Fade.Ghost( this, point, IsValidState ); return; }
 		if ( !IsProxy && IsValidState && root.IsValid() )
 			CircuitDoorMount.Preview( root, Hardware, IsValidState, District );
@@ -198,7 +241,10 @@ public sealed class CircuitDoorTool : ToolMode, ICustomSettingsSheet
 		var root = CircuitDoorApi.Resolve( point.GameObject );
 		if ( !root.IsValid() || !CircuitDoorApi.CanInstall( root ) )
 		{
-			CircuitFixedNotice.Send( caller, "circuit.refuse.door_fit" );
+			var issue = "circuit.refuse.door_fit";
+			if ( CircuitDoorApi.Host().Host is null ) issue = "circuit.refuse.unavailable";
+			else if ( root.IsValid() && CircuitNativeDoor.Fitting( root ).IsValid() ) issue = "circuit.refuse.door_same";
+			CircuitFixedNotice.Send( caller, issue );
 			return;
 		}
 
@@ -209,8 +255,7 @@ public sealed class CircuitDoorTool : ToolMode, ICustomSettingsSheet
 		}
 
 		// Native doors can authorize use independently of prop ownership.
-		var apply = CircuitDoorInstall.Hooks().Apply;
-		var result = apply?.Invoke( new CircuitDoorRequest
+		var result = CircuitDoorInstall.Hooks().Fit( new CircuitDoorRequest
 		{
 			Target = root, Caller = caller, Hardware = id, District = district, UnlockSeconds = id == "key" ? 5 : unlockSeconds,
 			Label = label

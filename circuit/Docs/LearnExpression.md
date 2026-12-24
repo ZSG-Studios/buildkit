@@ -155,7 +155,7 @@ event chat(Who:entity, Text:string, Team:number) {
 
 </details>
 
-Open the sample and find `event chat(Who:entity, Text:string, Team:number)`. This block runs when a player chats. `if (Who != owner()) { exit() }` ignores other players. s’s chat messages and leaves ordinary conversation alone.
+Open the sample and find `event chat(Who:entity, Text:string, Team:number)`. This block runs when a player chats. `if (Who != owner()) { exit() }` ignores other players’ chat messages and leaves ordinary conversation alone.
 
 Notice `@outputs Light Said:string`. **Light** is a number and **Said** is text. When wiring, choose a destination that accepts that type.
 

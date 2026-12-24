@@ -3,35 +3,31 @@
 // Every Stack rule and action is decided here. Startup code below plugs it into StackHost.
 //
 
-new StackHostAdapter().Bind();
+StackHost.Hooks().Host = new StackHostAdapter();
 
 /// <summary>
-/// Bind one stateless instance so every startup hook uses a named instance method.
+/// One stateless object that answers for the host side; it survives a hotload with the hooks that hold it.
 /// </summary>
-public sealed class StackHostAdapter
+public sealed class StackHostAdapter : StackHostApi
 {
-	public void Bind()
-	{
-		var hooks = StackHost.Hooks();
-		hooks.Start = Start;
-		hooks.MaxPerStack = MaxPerStack;
-		hooks.Removed = Removed;
-	}
-
 	/// <summary>
 	/// Forward the complete request for host admission.
 	/// </summary>
-	public StackRefusal Start( StackStart start ) => StackServerHost.Start( start.Caller, start.Target, start.Request, start.Events );
+	public override StackRefusal Start( StackStart start ) => StackServerHost.Start( start.Caller, start.Target, start.Request, start.Events );
 
 	/// <summary>
 	/// Read the current policy on every update.
 	/// </summary>
-	public int MaxPerStack() => StackRequest.PlayerLimit( StackServerHost.Policy().MaxPerStack );
+	public override int MaxPerStack()
+	{
+		StackExtenderLoader.Apply( StackServerHost.Policy() );
+		return StackRequest.PlayerLimit( StackServerHost.Policy().MaxPerStack );
+	}
 
 	/// <summary>
 	/// Return whether the host handled the undo bundle.
 	/// </summary>
-	public bool Removed( StackUndoBundle bundle ) => StackServerHost.Removed( bundle );
+	public override bool Removed( StackUndoBundle bundle ) => StackServerHost.Removed( bundle );
 }
 
 /// <summary>
@@ -107,6 +103,7 @@ public static class StackServerHost
 	{
 		source = null;
 		placements = null;
+		StackExtenderLoader.Apply( state.Policy );
 		if ( caller is null || request is null ) return StackRefusal.Of( "stack.refuse.unavailable" );
 		if ( !StackRequest.Permitted( request.Weld, request.NoCollide ) ) return StackRefusal.Of( "stack.refuse.unavailable" );
 		if ( !target.IsValid() ) return StackRefusal.Of( "stack.refuse.no_target" );

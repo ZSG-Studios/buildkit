@@ -28,6 +28,12 @@ public sealed class CircuitChipComponent : CircuitComponent
 	public List<CircuitChipInclude> Includes { get; set; } = new();
 
 	/// <summary>
+	/// Whether someone other than the host uploaded the current program. Saved with it; web requests need it.
+	/// </summary>
+	[Property, Hide]
+	public bool CodeFromGuest { get; set; }
+
+	/// <summary>
 	/// The declared ports (see <see cref="CircuitChipPortSpec"/>). Saved so wires find their
 	/// ports before the program is compiled again, and synced so clients can wire the chip.
 	/// </summary>
@@ -313,13 +319,13 @@ public sealed class CircuitChipComponent : CircuitComponent
 		if ( name is not null ) Receive( name, value );
 	}
 
-	protected override void Evaluate() => CircuitChipHost.Hooks().Evaluate?.Invoke( this );
+	protected override void Evaluate() => CircuitChipHost.Hooks().Evaluate( this );
 
-	protected override void Think( float delta ) => CircuitChipHost.Hooks().Think?.Invoke( this, delta );
+	protected override void Think( float delta ) => CircuitChipHost.Hooks().Think( this, delta );
 
 	protected override void OnDisabled()
 	{
-		if ( Networking.IsHost ) CircuitChipHost.Hooks().Removed?.Invoke( this );
+		if ( Networking.IsHost ) CircuitChipHost.Hooks().Removed( this );
 
 		label.Clear();
 		base.OnDisabled();

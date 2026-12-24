@@ -296,7 +296,7 @@ public sealed class CircuitLamp : CircuitComponent
 		waiting = pendingIndicator != IndicatorActive || lit != Lit || tint != Tint;
 		pendingLit = lit;
 		pendingTint = tint;
-		if ( !Send( Time.NowDouble ) && waiting ) CircuitHost.Hooks().Thinking?.Invoke( this, true );
+		if ( !Send( Time.NowDouble ) && waiting ) CircuitHost.Hooks().Thinking( this, true );
 	}
 
 	/// <summary>
@@ -307,7 +307,7 @@ public sealed class CircuitLamp : CircuitComponent
 	{
 		if ( !waiting || !Networking.IsHost ) return false;
 		if ( !sends.Take( now, CircuitHost.Limits().IndicatorUpdatesPerSecond ) ) return false;
-		if ( !(CircuitHost.Hooks().Display?.Invoke( this, 4 ) ?? true) ) return false;
+		if ( !CircuitHost.Hooks().Display( this, 4 ) ) return false;
 
 		IndicatorActive = pendingIndicator;
 		if ( Lit != pendingLit ) Lit = pendingLit;
@@ -321,7 +321,7 @@ public sealed class CircuitLamp : CircuitComponent
 	protected override void Think( float delta )
 	{
 		Send( Time.NowDouble );
-		if ( !waiting ) CircuitHost.Hooks().Thinking?.Invoke( this, false );
+		if ( !waiting ) CircuitHost.Hooks().Thinking( this, false );
 	}
 
 	protected override void OnUpdate() => Show();

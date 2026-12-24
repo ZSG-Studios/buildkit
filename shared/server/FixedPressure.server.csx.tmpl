@@ -6,12 +6,17 @@
 public sealed class {{Prefix}}FixedPressure
 {
 	System.IDisposable startHook, endHook;
+	Scene hooked;
+	// Real time, not the addon clock, which tests move by hand.
+	readonly System.Diagnostics.Stopwatch sinceStart = new();
 	double start, previous, gap, completed;
-	bool open, observed;
+	bool open, observed, unmeasured;
 
 	public void Attach( Scene scene )
 	{
 		if ( startHook is not null || !Networking.IsHost ) return;
+		hooked = scene;
+		sinceStart.Restart();
 		startHook = scene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, -10000, Start, "{{Prefix}}", "Start fixed sample" );
 		endHook = scene.AddHook( GameObjectSystem.Stage.FinishFixedUpdate, 10000, Finish, "{{Prefix}}", "Finish fixed sample" );
 	}
@@ -21,12 +26,15 @@ public sealed class {{Prefix}}FixedPressure
 		startHook?.Dispose();
 		endHook?.Dispose();
 		startHook = endHook = null;
-		open = observed = false;
+		hooked = null;
+		open = observed = unmeasured = false;
 		start = previous = gap = completed = 0;
 	}
 
 	void Start()
 	{
+		sinceStart.Restart();
+		unmeasured = false;
 		var now = {{Prefix}}Clock.Now();
 		var fresh = !open && observed && now >= start + completed;
 		previous = fresh ? completed : 0;
@@ -49,8 +57,22 @@ public sealed class {{Prefix}}FixedPressure
 		return elapsed < 0 || elapsed >= interval * 0.8 || prior >= interval * 0.8 || separation >= interval * 1.5;
 	}
 
+	// A script reload leaves the engine holding hooks that no longer call anything. The caller's own fixed
+	// update survives it, so a sample with no start for a second takes new hooks. Until one of them calls, the step
+	// is not measured and work goes on in its normal small amounts: a dead sample must never hold it for good.
+	void Rehook()
+	{
+		if ( hooked is null || !hooked.IsValid() || sinceStart.ElapsedMilliseconds < 1000 ) return;
+		var scene = hooked;
+		Detach();
+		Attach( scene );
+		unmeasured = true;
+	}
+
 	public bool Busy()
 	{
+		Rehook();
+		if ( unmeasured ) return false;
 		if ( !open ) return true;
 		observed = true;
 		return Pressured( {{Prefix}}TickMeter.State().IntervalMs, {{Prefix}}Clock.Now() - start, previous, gap );

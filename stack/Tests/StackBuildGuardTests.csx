@@ -4,6 +4,8 @@ public static class StackBuildGuardTests
 	{
 		var check = new StackCheck();
 		var saved = StackBuildGuard.Current();
+		var rule = StackBuildGuard.Rule();
+		StackBuildGuard.Use( null );
 		var caller = Connection.Local;
 		var source = StackFixture.Prop();
 		var hit = new GameObject( source, true, "stack_guard_hit" );
@@ -58,6 +60,7 @@ public static class StackBuildGuardTests
 		finally
 		{
 			StackBuildGuard.Install( saved );
+			StackBuildGuard.Use( rule );
 			foreach ( var job in jobs ) StackFixture.Destroy( job.Copies() );
 			StackFixture.Destroy( source );
 			StackFixture.ResetHost();

@@ -145,7 +145,9 @@ public sealed class CircuitNativeResetPairs
 				if ( item is BuilderProp || (item is Prop prop && StockProp( prop )) ) continue;
 				if ( item is not CircuitComponent && item is not ButtonEntity )
 				{
-					if ( CircuitServerAdapter.Passive( item ) ) continue;
+					// No signal output, so it can't be the source of a wire. A wire into it is still found above, by its link
+					// or by the row on this part.
+					if ( CircuitPassiveParts.Known( item ) || CircuitServerAdapter.Passive( item ) ) continue;
 					return "unknown producer";
 				}
 				producers.Add( item );

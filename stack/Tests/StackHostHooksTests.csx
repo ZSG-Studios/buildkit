@@ -1,5 +1,5 @@
 /// <summary>
-/// The host side of Stack is plugged in: both hooks are set and reflect the policy.
+/// The host side of Stack is plugged in: the host object is set and reflects the policy.
 /// </summary>
 public static class StackHostHooksTests
 {
@@ -7,9 +7,8 @@ public static class StackHostHooksTests
 	{
 		var check = new StackCheck();
 		var hooks = StackHost.Hooks();
-		check.True( hooks.Start is not null, "Start hook set on the host" );
-		check.True( hooks.MaxPerStack is not null, "MaxPerStack hook set on the host" );
-		if ( hooks.MaxPerStack is null ) return check.Result();
+		check.True( hooks.Host is not null, "host side set on the host" );
+		if ( hooks.Host is null ) return check.Result();
 
 		var policy = StackServerHost.Policy();
 		try

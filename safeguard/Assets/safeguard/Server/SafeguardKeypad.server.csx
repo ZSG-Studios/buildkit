@@ -5,9 +5,11 @@ public sealed class SafeguardKeypad
 {
 	public void Publish()
 	{
-		System.Func<Connection, GameObject, bool> grant = ( Connection caller, GameObject target ) => Check( caller, target );
+		System.Func<Connection, GameObject, bool> grant = ( Connection caller, GameObject target ) => Allows( caller, target );
 		Game.Scripting.Globals.Set( "buildkit.safeguard.v1.keypad", grant );
 	}
+
+	bool Allows( Connection caller, GameObject target ) => Check( caller, target );
 
 	static bool Check( Connection caller, GameObject target )
 	{

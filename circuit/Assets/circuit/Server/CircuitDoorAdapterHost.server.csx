@@ -1,13 +1,8 @@
 var doors = CircuitDoorAdapterHost.State();
-CircuitDoorApi.Host().Supported = doors.Supported;
-CircuitDoorApi.Host().Allowed = doors.Allowed;
-CircuitDoorApi.Host().Open = doors.Open;
-CircuitDoorApi.Host().Locked = doors.Locked;
-CircuitDoorApi.Host().Act = doors.Act;
-CircuitDoorApi.Host().Detach = doors.Detach;
+CircuitDoorApi.Host().Host = doors;
 
 /// <summary>One host dispatch path for physical controls, Wire and tool admission.</summary>
-public sealed class CircuitDoorAdapterHost
+public sealed class CircuitDoorAdapterHost : CircuitDoorHostApi
 {
 	static readonly CircuitDoorAdapterHost state = new();
 	public static CircuitDoorAdapterHost State() => state;
@@ -29,7 +24,7 @@ public sealed class CircuitDoorAdapterHost
 			: CircuitDoorApi.SandboxPanel( root );
 	}
 
-	public bool Supported( GameObject root )
+	public override bool Supported( GameObject root )
 	{
 		if ( !Networking.IsHost || !CircuitDoorApi.ValidRoot( root ) ) return false;
 		var game = External( root );
@@ -39,7 +34,7 @@ public sealed class CircuitDoorAdapterHost
 		return game.Allowed is not null && game.Open is not null && game.Locked is not null && game.Act is not null;
 	}
 
-	public bool Open( GameObject root )
+	public override bool Open( GameObject root )
 	{
 		if ( !Networking.IsHost || !CircuitDoorApi.ValidRoot( root ) ) return false;
 		var game = External( root );
@@ -47,7 +42,7 @@ public sealed class CircuitDoorAdapterHost
 		return (root.GetComponent<CircuitDoorMotion>( true )?.Turn ?? 0) != 0;
 	}
 
-	public bool Locked( GameObject root )
+	public override bool Locked( GameObject root )
 	{
 		if ( !Networking.IsHost || !CircuitDoorApi.ValidRoot( root ) ) return true;
 		var game = External( root );
@@ -88,14 +83,46 @@ public sealed class CircuitDoorAdapterHost
 		return !open;
 	}
 
-	public bool Allowed( GameObject root, Connection caller, string action )
+	public override bool Allowed( GameObject root, Connection caller, string action )
 	{
 		if ( !Networking.IsHost || !CircuitDoorApi.ValidRoot( root ) || caller is null || caller.Id == Guid.Empty ) return false;
 		return Permit( root, caller, action, External( root ) );
 	}
 
-	public bool Act( GameObject root, Connection caller, string action )
+	public override bool Act( GameObject root, Connection caller, string action )
 		=> Perform( root, caller, action, null );
+
+	public override bool Pick( GameObject root, Connection caller, bool commit )
+	{
+		if ( busy || !Networking.IsHost || !CircuitDoorApi.ValidRoot( root ) || caller is null || caller.Id == Guid.Empty ) return false;
+		var door = root.GetComponent<CircuitDoorDevice>( true );
+		var owner = door.IsValid() ? door.Owner : null;
+		// Only another player's fitted door: map doors and doors a game claims keep their own rules.
+		// Sandbox's Prop Protection refuses through HasAccess; Safeguard answers through its own function.
+		bool Fits() => LocalFitting( door ) && !CircuitNativeDoor.Has( root ) && door.Owner == owner &&
+			External( root ) is null && (door.Hardware == "key" || door.Hardware == "smart" || door.Hardware == "keypad") &&
+			(!door.AutomaticLock || CircuitDoorInstall.ValidSeconds( door.UnlockSeconds )) &&
+			CircuitDoorTarget.OwnedBy( root, owner.Id ) && OwnableExtensions.HasAccess( root, caller ) && Locked( root );
+		if ( owner is null || owner == caller || !Fits() ) return false;
+		busy = true;
+		try
+		{
+			var guard = Game.Scripting.Globals.Get<System.Func<Connection, GameObject, bool>>( "buildkit.safeguard.v1.pick", null );
+			if ( (guard is not null && !guard( caller, root )) || !Fits() ) return false;
+			if ( !commit ) return true;
+			var automatic = door.AutomaticLock;
+			var seconds = door.UnlockSeconds;
+			if ( !Apply( root, caller, "unlock" ) ) return false;
+			// An automatic lock locks itself again for its owner, as after a PIN.
+			if ( automatic )
+			{
+				door.UnlockUntil = Time.NowDouble + seconds;
+				door.RelockPending = true;
+			}
+			return true;
+		}
+		finally { busy = false; }
+	}
 
 	// Receipt release and rollback must never switch to a game handler or queue a future lock.
 	internal bool SetFittingLock( CircuitDoorDevice device, Connection caller, bool locked )
@@ -110,6 +137,11 @@ public sealed class CircuitDoorAdapterHost
 		{
 			var game = External( root );
 			if ( expected is not null && game == CircuitDoorApi.Hooks() ) return false;
+			if ( game != CircuitDoorApi.Hooks() && (action == "lock" || action == "unlock") )
+			{
+				var plain = CircuitNativeDoor.Fitting( root );
+				if ( plain.IsValid() && plain.Hardware == "handle" ) return false;
+			}
 			if ( !Permit( root, caller, action, game ) ) return false;
 			if ( expected is not null && (!LocalFitting( expected ) || Controller( expected ) != caller ||
 				Open( root ) || External( root ) != game || (action == "unlock" && !expected.HoldsLock( caller ))) )
@@ -208,6 +240,8 @@ public sealed class CircuitDoorAdapterHost
 	{
 		if ( !LocalFitting( door ) || caller is null || Controller( door ) != caller ) return false;
 		var root = door.GameObject;
+		// A plain handle has no lock to arm.
+		if ( door.Hardware == "handle" ) return true;
 		if ( Open( root ) )
 		{
 			if ( !CircuitNativeDoor.CanFit( root ) || !Allowed( root, caller, "install" ) ) return false;
@@ -296,7 +330,7 @@ public sealed class CircuitDoorAdapterHost
 		return true;
 	}
 
-	public bool Detach( GameObject root )
+	public override bool Detach( GameObject root )
 	{
 		if ( busy || !Networking.IsHost || !CircuitDoorApi.ValidRoot( root ) ) return false;
 		var game = External( root );

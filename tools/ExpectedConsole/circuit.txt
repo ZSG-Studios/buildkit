@@ -1,0 +1,2 @@
+# CircuitExtenderTests loads a chip library that throws, to see that the rest still loads.
+^\[Generic\] Warn: Circuit: chip library test did not load\. broken on purpose$

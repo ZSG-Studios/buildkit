@@ -17,7 +17,7 @@
   },
   "Metadata": {
     "StartupScene": "scenes/testing_scene.scene",
-    "ParentPackage": "facepunch.sandbox",
+    "ParentPackage": "zsg.sandbox_extender",
     "WorkshopId": 3858906846
   }
 }

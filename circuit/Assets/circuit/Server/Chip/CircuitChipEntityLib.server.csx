@@ -75,6 +75,8 @@ public static class CircuitChipEntityLib
 		var limit = runtime.Policy.MaxAcceleration * Math.Max( body.Mass, 0.001f );
 		if ( force.Length > limit ) force = force.Normal * limit;
 		runtime.LastForce = force;
+		// A far point would turn a small force into an enormous torque.
+		if ( offset ) at = body.GameObject.GetBounds().ClosestPoint( at );
 
 		if ( torque ) body.ApplyTorque( force );
 		else if ( offset ) body.ApplyForceAt( at, force );

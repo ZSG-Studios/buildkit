@@ -1,0 +1,14 @@
+{
+  "Title": "Extender Example | Announcer",
+  "Type": "addon",
+  "Org": "local",
+  "Ident": "example_announcer",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": "announcer/*\nannouncer/*/*\n*.csx",
+  "PublishUsedAssetsOnly": false,
+  "PackageReferences": [],
+  "Metadata": {
+    "ParentPackage": "local.sandbox_extender"
+  }
+}

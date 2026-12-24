@@ -302,6 +302,9 @@ public static class CircuitScaleTests
 		var many = new List<CircuitComponent>();
 		for ( var i = 0; i < 500; i++ ) many.Add( rig.Spawn( "gate.add", new Vector3( i * 4, 640, 0 ) ) );
 		CircuitSystem.Step( 0 );
+		var chips = CircuitChipSystem.State();
+		var before = ChipCounts( chips );
+		var recent = state.Recent.Count;
 		var watch = System.Diagnostics.Stopwatch.StartNew();
 		for ( var i = 0; i < 50; i++ ) CircuitSystem.Step( 0.02f );
 		var perTick = watch.Elapsed.TotalMilliseconds / 50;
@@ -311,8 +314,28 @@ public static class CircuitScaleTests
 		for ( var i = 0; i < 50; i++ ) CircuitSystem.Step( 0.02f );
 		var fullSweep = watch.Elapsed.TotalMilliseconds / 50;
 		policy.PruneComponentsPerTick = new CircuitPolicySettings().PruneComponentsPerTick;
-		check.True( perTick < 2, $"an idle tick with {state.Live.Count} live components took {perTick:0.000} ms ({fullSweep:0.000} ms sweeping all of them every tick)" );
+		// Read only when the check is about to fail, to say where the time went.
+		var detail = perTick < 2 ? "" : Detail( state, chips, before, recent );
+		check.True( perTick < 2, $"an idle tick with {state.Live.Count} live components took {perTick:0.000} ms ({fullSweep:0.000} ms sweeping all of them every tick){detail}" );
 		foreach ( var component in many ) component.GameObject.Enabled = false;
+	}
+
+	static string ChipCounts( CircuitChipSystemState chips ) =>
+		$"invalidations {chips.Invalidations}, compiles {chips.Compiles}, recovered {chips.Recovered}, stale {chips.Stale.Count}, loads {chips.Loads.Count}, failed {chips.Failed.Count}, machines {chips.Machines.Count}";
+
+	static string Detail( CircuitSystemState state, CircuitChipSystemState chips, string before, int recent )
+	{
+		var lanes = $"last tick ms: gates {state.Gates.Spent:0.00}, removal {state.Removal.Spent:0.00}, grouping {state.Grouping.Spent:0.00}, chips {chips.Chips.Spent:0.00}, work {state.Work}";
+		var sets = $"thinkers {state.Thinkers.Count}, emitters {state.Emitters.Count}, deferred {state.Deferred.Count}, departed {state.Departed.Count}, inert {state.Inert.Count}, grouping queue {state.GroupQueue.Count}, removed last tick {state.Removal.Items}";
+		var after = ChipCounts( chips );
+		var remaining = state.Recent.Count;
+
+		// New unowned parts are rechecked for an owner every tick for RecentTicks. Time the tick again once that is over.
+		for ( var i = 0; i <= CircuitSystem.RecentTicks + 16; i++ ) CircuitSystem.Step( 0.02f );
+		var watch = System.Diagnostics.Stopwatch.StartNew();
+		for ( var i = 0; i < 50; i++ ) CircuitSystem.Step( 0.02f );
+		var settled = watch.Elapsed.TotalMilliseconds / 50;
+		return $". Before the loops: {before}, rechecking {recent}. After: {after}, rechecking {remaining}. {lanes}; {sets}. With no parts left to recheck ({state.Recent.Count}): {settled:0.000} ms";
 	}
 
 	// Readouts go to watchers only, cut to MaxReadoutChars, and watching is rate limited.

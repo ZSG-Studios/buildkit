@@ -24,6 +24,7 @@
         "SlotOrder": 4,
         "HoldBone": "hold_r",
         "HoldType": "pistol",
+        "HoldGraph": "access/hold/tablet_hold.ag",
         "Handedness": "Right",
         "UsesAmmo": false,
         "UsesClips": false,

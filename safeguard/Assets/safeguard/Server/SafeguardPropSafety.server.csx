@@ -1,7 +1,7 @@
 /// <summary>
 /// Host-only state for one player-made root, added by <see cref="SafeguardPhysics"/> (never saved, cloned or networked).
-/// Hears the physgun and carry events Sandbox sends to the held root, accepts collision counts from a host adapter and clamps
-/// throws. The ghost itself is the networked tag <see cref="SafeguardPhysics.GhostTag"/>, so clients need no copy of this.
+/// Hears the physgun and carry events Sandbox sends to the held root and clamps throws. Collisions are fed to it:
+/// Steam's scripts cannot name the engine's collision type. The ghost itself is the networked tag <see cref="SafeguardPhysics.GhostTag"/>, so clients need no copy of this.
 /// </summary>
 
 public sealed class SafeguardPropSafety : Component, IPhysgunEvent, ICarryEvent
@@ -46,7 +46,23 @@ public sealed class SafeguardPropSafety : Component, IPhysgunEvent, ICarryEvent
 		if ( Holders > 0 && DamageBlame.GetThrownVelocity( GameObject ) is null ) Holders = 0;
 	}
 
-	/// <summary>Call once per collision start from a host adapter that receives physics events.</summary>
+	/// <summary>Collisions of this object in the current window, and how many were with each other root.</summary>
+	public int Own;
+	public readonly Dictionary<GameObject, int> Touched = new();
+
+	/// <summary>Count one collision start of this object with another.</summary>
+	public void Collided( GameObject other )
+	{
+		if ( !Networking.IsHost || !Active || Scene != Game.ActiveScene || Own == int.MaxValue ) return;
+		Own++;
+		if ( !other.IsValid() ) return;
+		if ( Touched.Count >= 256 ) Touched.Clear();
+		Touched.TryGetValue( other.Root, out var count );
+		Touched[other.Root] = count + 1;
+	}
+
+	/// <summary>Optional feed from a host game that hears collisions itself. It is checked whether or not
+	/// CollisionSpam is on, and replaces this object's own count.</summary>
 	public void RecordCollision()
 	{
 		if ( Networking.IsHost && Active && Scene == Game.ActiveScene && Collisions < int.MaxValue ) Collisions++;

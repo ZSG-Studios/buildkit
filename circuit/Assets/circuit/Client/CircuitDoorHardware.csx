@@ -12,6 +12,38 @@ public sealed class CircuitDoorHardware
 	GameObject back;
 	GameObject frontKeys;
 	GameObject backKeys;
+	GameObject frontGrip;
+	GameObject backGrip;
+	bool open;
+	double pressedAt = -1;
+
+	// Both shafts turn down in their own local frame. Preserve the spindle,
+	// plate, keys and press volumes at their original transforms.
+	public static float Depression( double elapsed )
+	{
+		if ( elapsed <= 0 || elapsed >= 0.42 ) return 0;
+		var t = (float)Math.Clamp( elapsed < 0.11 ? elapsed / 0.11 : (0.42 - elapsed) / 0.24, 0, 1 );
+		return 26f * t * t * (3 - 2 * t);
+	}
+
+	public static Rotation GripRotation( bool reverse, float angle )
+	{
+		return Rotation.FromAxis( Vector3.Forward, reverse ? 180f - angle : angle );
+	}
+
+	void Animate()
+	{
+		if ( !frontGrip.IsValid() || !backGrip.IsValid() ) return;
+		var now = Time.NowDouble;
+		var moving = CircuitDoorApi.Open( owner.GameObject );
+		if ( moving && !open ) pressedAt = now;
+		open = moving;
+		if ( pressedAt < 0 ) return;
+		var angle = Depression( now - pressedAt );
+		frontGrip.LocalRotation = GripRotation( reversed, angle );
+		backGrip.LocalRotation = GripRotation( !reversed, angle );
+		if ( now - pressedAt >= 0.42 ) pressedAt = -1;
+	}
 
 	public void SyncKeys()
 	{
@@ -41,6 +73,14 @@ public sealed class CircuitDoorHardware
 			}
 			visible.RemoveAt( i );
 		}
+	}
+
+	// The drawn fitting on one face of a door, for anything that has to ride on it.
+	public static GameObject Fitting( Component device, bool back )
+	{
+		foreach ( var slot in visible )
+			if ( slot.owner == device && slot.Complete() ) return back ? slot.back : slot.front;
+		return null;
 	}
 
 	public static CircuitDoorHardware Update( Component device, string hardware, int district = 0 )
@@ -83,6 +123,7 @@ public sealed class CircuitDoorHardware
 				}
 				slot.holder.WorldTransform = pose;
 				slot.back.WorldTransform = rear;
+				slot.Animate();
 				return slot;
 			}
 			if ( visible.Count < Limit ) continue;
@@ -113,6 +154,7 @@ public sealed class CircuitDoorHardware
 			root.Destroy();
 			return null;
 		}
+		created.open = CircuitDoorApi.Open( device.GameObject );
 		visible.Add( created );
 		return created;
 	}
@@ -138,6 +180,21 @@ public sealed class CircuitDoorHardware
 			{
 				if ( isBack ) back = go;
 				else front = go;
+				{
+					var body = CircuitLooks.Model( CircuitDistrict.Path( CircuitField.Root + "door_" + kind + "_base.vmdl", finish ) );
+					var lever = CircuitLooks.Model( CircuitDistrict.Path( CircuitField.Root + "door_grip.vmdl", finish ) );
+					if ( body is null || lever is null || body.IsError || lever.IsError ) return false;
+					renderer.Model = body;
+					var grip = new GameObject( go, true, "circuit_door_grip" );
+					grip.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked | GameObjectFlags.Hidden;
+					grip.NetworkMode = NetworkMode.Never;
+					grip.LocalPosition = Vector3.Zero;
+					grip.LocalScale = Vector3.One;
+					grip.LocalRotation = GripRotation( reverse, 0 );
+					grip.AddComponent<ModelRenderer>().Model = lever;
+					if ( isBack ) backGrip = grip;
+					else frontGrip = grip;
+				}
 				CircuitDoorDevice.AddPressTarget( owner, go, part, isBack );
 				// Idle keys follow their casting as the leaf moves or changes thickness.
 				parent = go;

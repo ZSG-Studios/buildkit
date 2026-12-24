@@ -44,3 +44,39 @@ public sealed class BlueprintResult
 	/// </summary>
 	public static BlueprintResult Refuse( string reason ) => new() { Reason = reason };
 }
+
+/// <summary>
+/// Host only. A refusal a player keeps running into is said once while its line is still on their screen.
+/// </summary>
+public static class BlueprintOnce
+{
+	/// <summary>
+	/// How long a refusal line stays up, in seconds.
+	/// </summary>
+	public const float Seconds = 3f;
+
+	static readonly Dictionary<string, double> sent = new();
+
+	/// <summary>
+	/// True if <paramref name="line"/> has not been said to <paramref name="player"/> within
+	/// <see cref="Seconds"/>, and marks it said.
+	/// </summary>
+	public static bool Fresh( Connection player, string line )
+	{
+		if ( player is null ) return false;
+		var key = player.Id + " " + line;
+		double now = RealTime.Now;
+		if ( sent.TryGetValue( key, out var at ) && now >= at && now - at < Seconds ) return false;
+		sent[key] = now;
+		return true;
+	}
+
+	/// <summary>
+	/// <see cref="BlueprintRefuse.Send"/>, unless the same line is still up.
+	/// </summary>
+	public static void Refuse( Connection player, string reason, Dictionary<string, string> tokens = null )
+	{
+		var line = tokens is null ? reason : reason + " " + string.Join( " ", tokens.Values );
+		if ( Fresh( player, line ) ) BlueprintRefuse.Send( player, reason, tokens );
+	}
+}

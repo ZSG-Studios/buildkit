@@ -1,7 +1,7 @@
 /// <summary>
 /// Chip quotas: an endless loop halts the chip with an error (shown on it) instead of stalling
 /// the host, other chips and the next tick still run, the CPU-time quota and the soft (averaged)
-/// quota halt too, deep recursion halts cleanly, and a reset brings a halted chip back.
+/// quota halt too, a stall of the host doesn't halt a chip, deep recursion halts cleanly, and a reset brings a halted chip back.
 /// </summary>
 public static class CircuitChipQuotaTests
 {
@@ -73,6 +73,8 @@ public static class CircuitChipQuotaTests
 			check.True( CircuitChipTestRig.Error( slow ).Contains( "Soft CPU" ), "sustained CPU use halts: " + CircuitChipTestRig.Error( slow ) );
 			policy.Reset();
 
+			Stalls( check, rig );
+
 			// Many short runs in one tick (chat) don't add up to a halt.
 			var listener = rig.Chip( "@persist N\nevent chat(Who:entity, Said:string, T:number) { for (I = 1, 10) { N++ } }" );
 			rig.Run( 1 );
@@ -127,5 +129,81 @@ public static class CircuitChipQuotaTests
 		}
 
 		return check.Result();
+	}
+
+	// The run limit is wall-clock time, so a stall of the host during a run counts too. It doesn't
+	// halt the chip; three such runs close together do, and so does work that is slow all along.
+	static void Stalls( CircuitCheck check, CircuitChipTestRig rig )
+	{
+		var policy = new CircuitChipPolicy();
+		var clock = CircuitClock.State();
+		var chip = rig.Chip( "@persist N\nevent tick() {\nfor (I = 1, 100) { N++ }\n}" );
+		var machine = CircuitChipSystem.Machine( chip );
+		check.True( machine is not null, "the stalled chip compiles: " + chip.Error );
+		if ( machine is null ) return;
+
+		var previous = clock.Override;
+		var now = 1000.0;
+		try
+		{
+			clock.Override = () => now;
+			var stalled = new CircuitChipQuota();
+			for ( var run = 1; run <= 2; run++ )
+			{
+				stalled.Start();
+				now += 1;
+				check.Equal( null, stalled.Spend( CircuitChipQuota.CheckEvery, policy ), "a run starts within its time" );
+				now += 1500;
+				check.Equal( null, stalled.Spend( CircuitChipQuota.CheckEvery, policy ), $"stall {run} doesn't halt the chip" );
+				now += 1;
+				check.Equal( null, stalled.Spend( CircuitChipQuota.CheckEvery, policy ), "nor does the rest of that run" );
+				stalled.Stop();
+				check.Equal( null, stalled.EndTick( policy ), "nor does the soft quota" );
+				check.Equal( run, stalled.SlowRuns, "a stalled run counts once" );
+			}
+			check.True( stalled.TimeDebt <= 2 * CircuitChipQuota.MaxStretchMs, $"two 1.5 s stalls build little debt ({stalled.TimeDebt:0.0} ms)" );
+
+			stalled.Start();
+			now += 6;
+			check.True( (stalled.Spend( CircuitChipQuota.CheckEvery, policy ) ?? "").Contains( "Run time quota" ), "the third slow run halts" );
+			stalled.Stop();
+
+			var calm = new CircuitChipQuota { SlowRuns = 2 };
+			for ( var i = 1; i < CircuitChipQuota.ForgiveTicks; i++ ) calm.EndTick( policy );
+			check.Equal( 2, calm.SlowRuns, "slow runs are kept for a while" );
+			calm.EndTick( policy );
+			check.Equal( 1, calm.SlowRuns, "then one is forgiven" );
+
+			// 1 ms between checks: over 5 ms at the sixth, and over it without its longest stretch at the seventh.
+			var heavy = new CircuitChipQuota();
+			heavy.Start();
+			var checks = 0;
+			string reason = null;
+			while ( reason is null && checks < 20 )
+			{
+				now += 1;
+				checks++;
+				reason = heavy.Spend( CircuitChipQuota.CheckEvery, policy );
+			}
+			heavy.Stop();
+			check.Equal( 7, checks, "work that is slow all along halts in its first run, one check past the limit" );
+
+			// The same through a real chip: 500 ms pass before its first time check.
+			var runtime = machine.Runtime;
+			clock.Override = () => runtime.Quota.TickOps < CircuitChipQuota.CheckEvery ? 1000.0 : 1500.0;
+			for ( var run = 1; run <= 2; run++ )
+			{
+				machine.Fire( "tick", null );
+				check.True( !runtime.Halted, $"the chip survives stall {run}: " + chip.Error );
+				check.Equal( 100.0 * run, CircuitChipTestRig.Number( chip, "N" ), "and finishes that run" );
+				check.True( machine.EndTick( 0.02f ), "and its tick" );
+			}
+			machine.Fire( "tick", null );
+			check.True( runtime.Halted && CircuitChipTestRig.Error( chip ).Contains( "Run time quota" ), "the third in a row halts it: " + chip.Error );
+		}
+		finally
+		{
+			clock.Override = previous;
+		}
 	}
 }

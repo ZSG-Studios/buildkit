@@ -1,24 +1,22 @@
 using Sandbox.UI;
 
 /// <summary>The name belongs to the placement draft. Only a placed object has a UUID.</summary>
-public sealed class CircuitPlacementIdentity : Panel
+public sealed class CircuitPlacementIdentity : CircuitClickPanel
 {
-	Func<string> read;
-	Action<string> write;
+	CircuitTextValue value;
 	TextEntry entry;
 	string observed;
 
-	public static Panel Add( Panel parent, Func<string> read, Action<string> write )
+	public static CircuitPlacementIdentity Add( Panel parent, CircuitTextValue name )
 	{
 		var panel = parent.AddChild<CircuitPlacementIdentity>( "placement-identity" );
-		panel.Bind( read, write );
+		panel.Bind( name );
 		return panel;
 	}
 
-	void Bind( Func<string> source, Action<string> change )
+	void Bind( CircuitTextValue name )
 	{
-		read = source;
-		write = change;
+		value = name;
 		StyleSheet.Parse( @"
 			@import ""/UI/Theme.scss"";
 			@mixin component-theme {
@@ -74,28 +72,35 @@ public sealed class CircuitPlacementIdentity : Panel
 		entry.MaxLength = 48;
 		entry.Placeholder = CircuitSheetPhrase.Resolve( "#circuit.wire.label_hint" );
 		entry.Tooltip = header.Tooltip;
-		entry.Text = observed = read() ?? "";
-		entry.AddEventListener( "onchange", () => Commit( false ) );
-		entry.AddEventListener( "onsubmit", () => Commit( true ) );
-		entry.AddEventListener( "onblur", () => Commit( true ) );
+		entry.Text = observed = value.Read() ?? "";
+		On( entry, new CircuitClick { Act = "change", Event = "onchange" } );
+		On( entry, new CircuitClick { Act = "commit", Event = "onsubmit" } );
+		On( entry, new CircuitClick { Act = "commit", Event = "onblur" } );
 		var clear = line.AddChild<Panel>( "placement-clear" );
 		clear.Tooltip = CircuitSheetPhrase.Resolve( "#circuit.wire.clear_label" );
 		clear.AddChild<IconPanel>().Text = "clear";
-		clear.AddEventListener( "onclick", e =>
+		On( clear, new CircuitClick { Act = "clear", Stop = true } );
+	}
+
+	protected override void Run( CircuitClick click )
+	{
+		if ( click.Act == "change" ) Commit( false );
+		else if ( click.Act == "commit" ) Commit( true );
+		else if ( click.Act == "clear" )
 		{
-			e.StopPropagation();
 			if ( !this.IsValid() || !entry.IsValid() ) return;
 			entry.Text = "";
 			Commit( true );
-		} );
+		}
+		else if ( click.Act == "ports" ) TogglePorts( click );
 	}
 
 	void Commit( bool normalize )
 	{
-		if ( !this.IsValid() || !entry.IsValid() || (read() ?? "") != observed ) return;
+		if ( !this.IsValid() || !entry.IsValid() || (value.Read() ?? "") != observed ) return;
 		var clean = CircuitComponent.CleanLabel( entry.Text );
-		if ( observed != clean ) write( clean );
-		observed = read() ?? "";
+		if ( observed != clean ) value.Write( clean );
+		observed = value.Read() ?? "";
 		if ( normalize && entry.Text != observed ) entry.Text = observed;
 	}
 
@@ -103,12 +108,12 @@ public sealed class CircuitPlacementIdentity : Panel
 	{
 		base.Tick();
 		if ( !entry.IsValid() ) return;
-		var current = read() ?? "";
+		var current = value.Read() ?? "";
 		if ( current != observed ) entry.Text = observed = current;
 	}
 
 	// Only inspect built-ins on demand. No extension callbacks or active preview entities.
-	public static void Ports( Panel box, CircuitCatalogEntry catalog )
+	public static void Ports( CircuitPlacementIdentity box, CircuitCatalogEntry catalog )
 	{
 		if ( catalog is null || catalog.IsExtension ) return;
 		var button = box.AddChild<Panel>( "placement-ports" );
@@ -116,38 +121,73 @@ public sealed class CircuitPlacementIdentity : Panel
 		var icon = button.AddChild<IconPanel>();
 		icon.Text = "expand_more";
 		CircuitSheetPhrase.Set( button.AddChild<Label>(), "#circuit.placement.ports" );
-		Panel body = null;
-		button.AddEventListener( "onclick", e =>
-		{
-			e.StopPropagation();
-			if ( !button.IsValid() || CircuitCatalog.IsExcluded( catalog.Id ) ) return;
-			if ( body.IsValid() )
-			{
-				body.Delete( true );
-				body = null;
-				icon.Text = "expand_more";
-				return;
-			}
-			var root = new GameObject( false, "Circuit placement ports" );
-			try
-			{
-				root.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked | GameObjectFlags.Hidden;
-				root.NetworkMode = NetworkMode.Never;
-				var part = catalog.Create( root );
-				if ( !part.IsValid() ) return;
-				part.CatalogId = catalog.Id;
-				var layout = part.Ports;
-				var lines = new List<string>();
-				if ( layout.Inputs.Count > 0 ) lines.Add( CircuitSheetPhrase.Resolve( "#circuit.placement.inputs" ) + "\n" +
-					string.Join( "\n", layout.Inputs.Select( p => p.Id + " · " + p.Type ) ) );
-				if ( layout.Outputs.Count > 0 ) lines.Add( CircuitSheetPhrase.Resolve( "#circuit.placement.outputs" ) + "\n" +
-					string.Join( "\n", layout.Outputs.Select( p => p.Id + " · " + p.Type ) ) );
-				var summary = box.AddChild<Label>( "placement-summary" );
-				summary.Text = string.Join( "\n\n", lines );
-				body = summary;
-				icon.Text = "expand_less";
-			}
-			finally { root.DestroyImmediate(); }
-		} );
+		box.On( button, new CircuitClick { Act = "ports", Stop = true, Entry = catalog, Icon = icon } );
 	}
+
+	void TogglePorts( CircuitClick click )
+	{
+		var catalog = click.Entry;
+		if ( CircuitCatalog.IsExcluded( catalog.Id ) ) return;
+		// The list stays with the button's click once it is shown.
+		if ( click.Other.IsValid() )
+		{
+			click.Other.Delete( true );
+			click.Other = null;
+			click.Icon.Text = "expand_more";
+			return;
+		}
+		var root = new GameObject( false, "Circuit placement ports" );
+		try
+		{
+			root.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked | GameObjectFlags.Hidden;
+			root.NetworkMode = NetworkMode.Never;
+			var part = catalog.Create( root );
+			if ( !part.IsValid() ) return;
+			part.CatalogId = catalog.Id;
+			var layout = part.Ports;
+			var lines = new List<string>();
+			if ( layout.Inputs.Count > 0 ) lines.Add( CircuitSheetPhrase.Resolve( "#circuit.placement.inputs" ) + "\n" +
+				string.Join( "\n", layout.Inputs.Select( p => p.Id + " Â· " + p.Type ) ) );
+			if ( layout.Outputs.Count > 0 ) lines.Add( CircuitSheetPhrase.Resolve( "#circuit.placement.outputs" ) + "\n" +
+				string.Join( "\n", layout.Outputs.Select( p => p.Id + " Â· " + p.Type ) ) );
+			var summary = AddChild<Label>( "placement-summary" );
+			summary.Text = string.Join( "\n\n", lines );
+			click.Other = summary;
+			click.Icon.Text = "expand_less";
+		}
+		finally { root.DestroyImmediate(); }
+	}
+}
+
+/// <summary>A name a box shows and changes, as an object rather than callbacks.</summary>
+public class CircuitTextValue
+{
+	public virtual string Read() => "";
+	public virtual void Write( string text ) { }
+}
+
+/// <summary>The name in a placement draft, for as long as it still places the same part.</summary>
+public sealed class CircuitPlacerName : CircuitTextValue
+{
+	public CircuitPlacer Place { get; set; }
+	public string Entry { get; set; }
+	public override string Read() => Place.PlacementLabel;
+	public override void Write( string text )
+	{
+		if ( Place.Entry == Entry && !Place.Editing && !Place.Linking ) Place.PlacementLabel = text;
+	}
+}
+
+public sealed class CircuitChipName : CircuitTextValue
+{
+	public CircuitChipTool Tool { get; set; }
+	public override string Read() => Tool.PlacementLabel;
+	public override void Write( string text ) => Tool.PlacementLabel = text;
+}
+
+public sealed class CircuitDoorName : CircuitTextValue
+{
+	public CircuitDoorTool Tool { get; set; }
+	public override string Read() => Tool.PlacementLabel;
+	public override void Write( string text ) => Tool.PlacementLabel = text;
 }

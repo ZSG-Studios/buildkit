@@ -24,6 +24,7 @@
         "SlotOrder": 3,
         "HoldBone": "hold_r",
         "HoldType": "pistol",
+        "HoldGraph": "access/hold/hackpad_hold.ag",
         "Handedness": "Right",
         "UsesAmmo": false,
         "UsesClips": false,

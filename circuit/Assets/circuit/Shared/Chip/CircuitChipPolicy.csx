@@ -1,3 +1,10 @@
+/// <summary>A game's rule for who may use Chip.</summary>
+public class CircuitChipRule
+{
+	/// <summary>Null allows; otherwise a refusal reason code.</summary>
+	public virtual string Refuses( Connection caller ) => "circuit.refuse.unavailable";
+}
+
 /// <summary>
 /// Chip's limits: how many chips a player may have, how big a program may be, how much work a
 /// chip may do per tick and what its library functions may do to the world. The host reads them
@@ -53,11 +60,13 @@ public sealed class CircuitChipPolicy
 
 	/// <summary>
 	/// The most wall-clock time, in milliseconds, one run of a chip (its main body or one event)
-	/// may take. Going over halts it at once. A backstop for slow library calls with plenty of
-	/// headroom: the time includes garbage collection and a busy host, so it is measured per run
-	/// (several chat messages in one tick don't add up). This is the bound on the one run a step
-	/// always admits: the first run of a step always fits the time budgets, so the chip lane can pass
-	/// ServerTimePerTickMs by at most this much (12 before the 64-player budgets; a host may raise it).
+	/// may take. A backstop for slow library calls, measured per run (several chat messages in one
+	/// tick don't add up). The time includes garbage collection and a busy host, so the longest stretch
+	/// between two time checks is judged apart: over the limit without it, the run halts at once; over
+	/// it only because of that stretch, the run goes on and the third such run halts (see
+	/// CircuitChipQuota). The first run of a step always fits the time budgets, so the chip lane can
+	/// pass ServerTimePerTickMs by this much plus such a stretch (12 before the 64-player budgets; a
+	/// host may raise it).
 	/// </summary>
 	public float TimePerRunMs { get; set; } = 5;
 
@@ -252,7 +261,52 @@ public sealed class CircuitChipPolicy
 	/// An extra rule for who may use Chip at all: null to allow everyone, or a function that
 	/// returns null to allow a player or a refusal reason code to refuse them.
 	/// </summary>
-	public System.Func<Connection, string> Allow { get; set; }
+	public System.Func<Connection, string> Allow
+	{
+		get => Held;
+		set
+		{
+			Held = value;
+			installed = value is not null;
+			probe = value is null ? null : Probe();
+		}
+	}
+
+	/// <summary>The same rule as an object, which a script reload keeps. <see cref="Allow"/> overrides it.</summary>
+	public CircuitChipRule Rule
+	{
+		get => HeldRule;
+		set
+		{
+			HeldRule = value;
+			ruled = value is not null;
+		}
+	}
+
+	internal System.Func<Connection, string> Held { get; set; }
+	internal CircuitChipRule HeldRule { get; set; }
+	System.Func<Connection, string> probe;
+	bool installed;
+	bool ruled;
+
+	static System.Func<Connection, string> Probe() => caller => "ok";
+
+	/// <summary>
+	/// Why <paramref name="caller"/> may not use Chip, or null. A rule that was installed and can no longer
+	/// answer refuses everyone.
+	/// </summary>
+	public string Refusal( Connection caller )
+	{
+		const string lost = "circuit.refuse.chip_rule_lost";
+		try
+		{
+			if ( installed )
+				return Held is null || probe is null || probe( caller ) != "ok" ? lost : Held( caller );
+			if ( !ruled ) return null;
+			return HeldRule is null ? lost : HeldRule.Refuses( caller );
+		}
+		catch ( System.Exception ) { return lost; }
+	}
 
 	/// <summary>
 	/// The most chunks one upload may take at these sizes.
@@ -311,5 +365,6 @@ public sealed class CircuitChipPolicy
 		HideOthersChat = fresh.HideOthersChat;
 		ChunkChars = fresh.ChunkChars;
 		Allow = null;
+		Rule = null;
 	}
 }

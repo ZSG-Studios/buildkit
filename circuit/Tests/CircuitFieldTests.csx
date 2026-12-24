@@ -14,12 +14,12 @@ public static class CircuitFieldTests
 		var pose = new Transform( camera.WorldPosition + camera.WorldRotation.Forward * 90f, Rotation.LookAt( -camera.WorldRotation.Forward, camera.WorldRotation.Up ) );
 		try
 		{
-			foreach ( var item in CircuitCatalog.All() )
+			foreach ( var item in CircuitCatalog.All().Where( any => !any.IsExtension ).ToList() )
 			{
 				if ( item.Id == "chip" || item.Id == "control.fading_door" ) continue;
 				check.True( CircuitLooks.Find( item.Id )?.Field == true, item.Id + " has field art" );
 			}
-			foreach ( var option in CircuitCatalog.All() )
+			foreach ( var option in CircuitCatalog.All().Where( any => !any.IsExtension ).ToList() )
 				if ( CircuitTvSize.Screen( option.Id ) )
 					check.True( CircuitLooks.Find( option.Id ).Model() == CircuitLooks.Find( "display.monitor" ).Model(), "single housing " + option.Id );
 			check.True( CircuitLooks.Find( "input.numpad_output" ).Model() == CircuitLooks.Find( "input.numpad" ).Model(), "one numpad housing" );
@@ -70,7 +70,7 @@ public static class CircuitFieldTests
 			var seen = false;
 			foreach ( var label in scene.GetAllComponents<TextRenderer>() )
 				if ( label == grant && label.Active && label.GameObject.Root.Name == "circuit_keypad_face" && label.TextScope.Text == "GRANTED" )
-					seen = label.WorldPosition.Distance( pad.WorldTransform.PointToWorld( new Vector3( 0.8166f, 0, 3.68f ) ) ) < 0.05f;
+					seen = label.WorldPosition.Distance( pad.WorldTransform.PointToWorld( new Vector3( 0.7639f, 0, 3.05f ) ) ) < 0.05f;
 			check.True( seen, "host grant on the KP-01 glass" );
 			CircuitKeypadFace.Release( keypad );
 		}

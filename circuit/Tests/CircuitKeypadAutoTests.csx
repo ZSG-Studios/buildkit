@@ -26,7 +26,8 @@ public static class CircuitKeypadAutoTests
 
 		var rig = new CircuitTestRig();
 		var hooks = CircuitHost.Hooks();
-		var press = hooks.Press;
+		var stand = new CircuitHostStand { Next = hooks.Host };
+		hooks.Host = stand;
 		var previous = CircuitKeypadAccess.Current();
 		try
 		{
@@ -36,7 +37,7 @@ public static class CircuitKeypadAutoTests
 			Ownable.Set( root, caller );
 			var door = root.AddComponent<CircuitDoorDevice>();
 			door.Configure( "keypad" );
-			hooks.Press = ( CircuitComponent part, Connection who ) => who == caller && (part == pad || part == door);
+			stand.PressRule = ( CircuitComponent part, Connection who ) => who == caller && (part == pad || part == door);
 			var box = pad.GameObject.AddComponent<BoxCollider>();
 			box.Scale = new Vector3( 2, 14, 20 );
 			Position( box, player );
@@ -68,12 +69,13 @@ public static class CircuitKeypadAutoTests
 			var managed = rig.Object( "circuit_test_keypad_managed" );
 			var guestDoor = managed.AddComponent<CircuitDoorDevice>();
 			guestDoor.Configure( "keypad" );
-			hooks.Press = ( CircuitComponent part, Connection who ) => who == caller && part == guestDoor;
+			stand.PressRule = ( CircuitComponent part, Connection who ) => who == caller && part == guestDoor;
 			Door( check, player, guestDoor, entry );
 		}
 		finally
 		{
-			hooks.Press = press;
+			stand.PressRule = null;
+			hooks.Host = stand.Next;
 			CircuitKeypadAccess.Install( previous );
 			rig.Dispose();
 		}

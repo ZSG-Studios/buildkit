@@ -39,7 +39,7 @@ public sealed class CircuitChipCompiled
 	/// <summary>
 	/// The main body.
 	/// </summary>
-	public System.Func<CircuitChipFrame, int> Main { get; set; }
+	[SkipHotload] public System.Func<CircuitChipFrame, int> Main { get; set; }
 
 	/// <summary>
 	/// How many local slots the main body needs.

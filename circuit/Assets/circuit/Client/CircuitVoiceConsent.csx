@@ -6,6 +6,11 @@ public sealed class CircuitVoiceConsent : Panel
 	GameObject holder;
 	CircuitVoiceClient client;
 	bool interactive;
+	// What the shown buttons answer: the ticket and saved clip they were built for.
+	Guid ticket, clip;
+	double after;
+	Panel allowButton, stopButton, revokeButton;
+	bool armed;
 
 	public static CircuitVoiceConsent Open( CircuitVoiceClient owner )
 	{
@@ -27,20 +32,24 @@ public sealed class CircuitVoiceConsent : Panel
 		catch { go.Destroy(); throw; }
 	}
 
-	public void ShowState( string status, CircuitMicrophone source, CircuitComponent device, System.Action allow,
-		System.Action stop, System.Action revoke )
+	public void ShowState( string status, CircuitMicrophone source, CircuitComponent device, Guid shownTicket,
+		Guid shownClip, bool allow, bool stop, bool revoke )
 	{
 		DeleteChildren( true );
-		interactive = stop is not null;
+		ticket = shownTicket;
+		clip = shownClip;
+		after = RealTime.Now + 0.4;
+		armed = false;
+		interactive = stop;
 		var card = AddChild<Panel>( "voice-card" );
 		card.SetClass( "live", status == "#circuit.voice.recording" || status == "#circuit.voice.listening" );
 		card.AddChild<Label>( "voice-title" ).Text = status;
 		Endpoint( card, "#circuit.component.microphone", source );
 		if ( device != source ) Endpoint( card, "#circuit.component.voice_speaker", device );
 		var actions = card.AddChild<Panel>( "voice-row" );
-		if ( stop is not null ) ButtonFor( actions, allow is null ? "#circuit.voice.stop" : "#circuit.voice.deny", stop );
-		if ( revoke is not null ) ButtonFor( actions, "#circuit.voice.revoke", revoke );
-		if ( allow is not null ) ButtonFor( actions, "#circuit.voice.allow", allow, true );
+		stopButton = stop ? ButtonFor( actions, allow ? "#circuit.voice.deny" : "#circuit.voice.stop" ) : null;
+		revokeButton = revoke ? ButtonFor( actions, "#circuit.voice.revoke" ) : null;
+		allowButton = allow ? ButtonFor( actions, "#circuit.voice.allow" ) : null;
 	}
 
 	void Endpoint( Panel card, string key, CircuitComponent device )
@@ -50,19 +59,35 @@ public sealed class CircuitVoiceConsent : Panel
 		row.AddChild<Label>( "voice-id" ).Text = device.WireUUID;
 	}
 
-	void ButtonFor( Panel row, string key, System.Action click, bool approval = false )
+	UIButton ButtonFor( Panel row, string key )
 	{
 		var button = row.AddChild<UIButton>( "voice-button" );
 		button.Text = CircuitSheetPhrase.Resolve( key );
-		var after = RealTime.Now + 0.4;
-		bool armed = false;
-		button.AddEventListener( "onmousedown", ( PanelEvent e ) => { armed = RealTime.Now >= after; } );
-		button.AddEventListener( "onclick", ( PanelEvent e ) =>
+		return button;
+	}
+
+	// Overridden, not subscribed: a script reload drops or kills a stored listener.
+	// Allow also needs the press to have begun on it a moment after it appeared.
+	protected override void OnMouseDown( MousePanelEvent e )
+	{
+		armed = false;
+		for ( var p = e.Target; p != null && p != this; p = p.Parent )
+			if ( p == allowButton ) armed = RealTime.Now >= after;
+	}
+
+	protected override void OnClick( MousePanelEvent e )
+	{
+		for ( var p = e.Target; p != null && p != this; p = p.Parent )
 		{
+			if ( !p.HasClass( "voice-button" ) ) continue;
 			e.StopPropagation();
-			if ( !approval || (armed && button.HasHovered && IsVisible) ) click();
+			var ready = armed && p.HasHovered && IsVisible;
 			armed = false;
-		} );
+			if ( p == stopButton ) client?.Stop( ticket );
+			else if ( p == revokeButton ) client?.Revoke( ticket, clip );
+			else if ( p == allowButton && ready ) client?.Allow( ticket );
+			return;
+		}
 	}
 
 	public override bool WantsMouseInput() => interactive;

@@ -7,7 +7,7 @@ public static class CircuitDoorIntegrationTests
 		var caller = Connection.Local;
 		var player = Player.FindLocalPlayer();
 		var apply = CircuitDoorInstall.Hooks().Apply;
-		if ( caller is null || !player.IsValid() || apply is null ) return "requires a local pawn and the host door install hook";
+		if ( caller is null || !player.IsValid() || CircuitDoorInstall.Hooks().Host is null ) return "requires a local pawn and the host door install hook";
 
 		var rig = new CircuitTestRig();
 		try
@@ -59,7 +59,19 @@ public static class CircuitDoorIntegrationTests
 			request.Hardware = "bare";
 			CheckRejectedInstall( check, rig, root, apply( request ), "bare is not an installable handle" );
 			request.Hardware = "handle";
-			CheckRejectedInstall( check, rig, root, apply( request ), "plain handle is not an installable option" );
+			var plain = apply( request );
+			KeepSeparate( rig, root, plain );
+			var handle = root.GetComponent<CircuitDoorDevice>( true );
+			check.True( plain.Ok && handle.IsValid() && handle.Hardware == "handle", "a plain handle installs" );
+			if ( plain.Ok && handle.IsValid() )
+			{
+				check.True( !CircuitDoorApi.Locked( root ), "a plain handle leaves the door unlocked" );
+				check.True( !CircuitDoorApi.Act( root, caller, "lock" ) && !CircuitDoorApi.Locked( root ), "a plain handle has no lock" );
+				check.True( CircuitDoorExtension.Stamp( root ) is null, "lock tools find no lock" );
+				CircuitTickRunner.Ensure( root.Scene ).OnUndone( new UndoEvent { Objects = new List<GameObject> { plain.Object } } );
+				plain.Object.Destroy();
+				check.True( !root.GetComponent<CircuitDoorDevice>( true ).IsValid(), "undo takes the handle off" );
+			}
 			request.Hardware = "smart";
 			request.District = 4;
 			CheckRejectedInstall( check, rig, root, apply( request ), "unknown model style" );

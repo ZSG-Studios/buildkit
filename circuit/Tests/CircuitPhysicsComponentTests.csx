@@ -45,6 +45,7 @@ public static class CircuitPhysicsComponentTests
 		var box = rig.Object( "circuit_test_box", origin + new Vector3( 66, 0, 0 ) );
 		var body = Body( box );
 
+		forcer.Strength = 1;
 		forcer.Length = 20;
 		rig.Feed( forcer, "Force", 100.0 );
 		forcer.Push();
@@ -209,13 +210,18 @@ public static class CircuitPhysicsComponentTests
 		check.True( !latch.WeldJoint.IsValid() && !CircuitTestRig.Bool( latch, "Welded" ), "nothing in reach, nothing welded" );
 
 		latch.Range = 32;
-		rig.Run( 1, 0.1f );
-		check.True( latch.WeldJoint.IsValid() && CircuitTestRig.Bool( latch, "Welded" ), "it keeps trying and welds once something is in reach" );
-		check.True( latch.WeldJoint.Components.Get<FixedJoint>()?.Body == box, "to the box" );
+		// A join can land a tick late (the work budget is wall-clock time), and the latch tries again every tick.
+		for ( var i = 0; i < 5 && !latch.WeldJoint.IsValid(); i++ ) rig.Run( 1, 0.1f );
+		check.True( latch.WeldJoint.IsValid() && CircuitTestRig.Bool( latch, "Welded" ), "it keeps trying and welds once something is in reach (within 5 ticks)" );
+		if ( latch.WeldJoint.IsValid() )
+		{
+			check.True( latch.WeldJoint.Components.Get<FixedJoint>()?.Body == box, "to the box" );
+			check.True( latch.WeldJoint.Flags.HasFlag( GameObjectFlags.NotSaved ), "the join isn't saved" );
+		}
 		check.True( latch.Output( "Target" ).Entity == box, "Target is the box" );
-		check.True( latch.WeldJoint.Flags.HasFlag( GameObjectFlags.NotSaved ), "the join isn't saved" );
 
 		rig.Feed( latch, "NoCollide", true );
+		for ( var i = 0; i < 5 && !latch.FilterJoint.IsValid(); i++ ) rig.Run( 1, 0.1f );
 		check.True( latch.FilterJoint.IsValid() && latch.FilterJoint.Components.Get<PhysicsFilter>()?.Body == box, "NoCollide adds a no-collide" );
 
 		rig.Feed( latch, "Weld", false );

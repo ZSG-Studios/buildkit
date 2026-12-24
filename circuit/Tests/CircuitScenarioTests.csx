@@ -6,7 +6,8 @@ public static class CircuitScenarioTests
 		var check = new CircuitCheck();
 		var rig = new CircuitTestRig();
 		var hooks = CircuitHost.Hooks();
-		var previous = hooks.Press;
+		var stand = new CircuitHostStand { Next = hooks.Host };
+		hooks.Host = stand;
 		try
 		{
 			Reverse( rig, check );
@@ -38,7 +39,7 @@ public static class CircuitScenarioTests
 			var pad = (CircuitKeypad)rig.Spawn( "input.keypad", go.WorldPosition + Vector3.Left * 95 );
 			var user = Connection.Local;
 			Ownable.Set( pad.GameObject, user );
-			hooks.Press = ( CircuitComponent part, Connection caller ) => part == pad && caller == user;
+			stand.PressRule = ( CircuitComponent part, Connection caller ) => part == pad && caller == user;
 			var submit = CircuitKeypadHost.Hooks().Submit;
 			check.True( rig.Wire( pad, "Grant", door, "Open" ) is null, "Grant wired to door" );
 			submit( new CircuitKeypadRequest { Pad = pad, Caller = user, Action = CircuitKeypad.Configure, Entry = 12345 } );
@@ -57,7 +58,8 @@ public static class CircuitScenarioTests
 		}
 		finally
 		{
-			hooks.Press = previous;
+			stand.PressRule = null;
+			hooks.Host = stand.Next;
 			rig.Dispose();
 		}
 		return check.Result();

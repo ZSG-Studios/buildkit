@@ -1,0 +1,90 @@
+What a SpawnFilter rule refuses is not loaded or spawned, and a refused tool cannot be chosen or handed out; sandbox.toolswitch asks before a tool is chosen. With no rule, Sandbox behaves as before.
+Sandbox-SHA256: d85aea9b33c87d97c3dd39f7007f371012c0ecafee5a1d737e6619ac4aca79c5 Code/Weapons/ToolGun/Toolgun.cs
+Sandbox-SHA256: 9f40a722d3a8e536d22f09f20fc6748360853780148b9da55681b17018fefdb9 Code/Player/PlayerInventory.cs
+Sandbox-SHA256: aa659188697606e7135e682ed7febe0a01662429a571cc9f0df5f4c3d1d966fc Code/GameLoop/GameManager.Spawn.cs
+diff --git a/Code/GameLoop/GameManager.Spawn.cs b/Code/GameLoop/GameManager.Spawn.cs
+index 273c49a..b2b2a4e 100644
+--- a/Code/GameLoop/GameManager.Spawn.cs
++++ b/Code/GameLoop/GameManager.Spawn.cs
+@@ -36,6 +36,9 @@ public sealed partial class GameManager
+ 		var player = Player.FindForConnection( Rpc.Caller );
+ 		if ( player is null ) return;
+ 
++		// Before anything is loaded or downloaded for it.
++		if ( Buildkit.Extender.SpawnFilterBridge.Refused( ident, Rpc.Caller ) ) return;
++
+ 		var eyes = player.EyeTransform;
+ 
+ 		var trace = Game.SceneTrace.Ray( eyes.Position, eyes.Position + eyes.Forward * 2048 )
+diff --git a/Code/Player/PlayerInventory.cs b/Code/Player/PlayerInventory.cs
+index 4ae8914..b0e2015 100644
+--- a/Code/Player/PlayerInventory.cs
++++ b/Code/Player/PlayerInventory.cs
+@@ -53,6 +53,11 @@ public sealed partial class PlayerInventory : BaseInventoryComponent, Local.IPla
+ 			return;
+ 		}
+ 
++		if ( Buildkit.Extender.SpawnFilterBridge.RefusesSwitch( name, Rpc.Caller ) ) return;
++
++		// A refused tool gets no toolgun handed out for it.
++		if ( Buildkit.Extender.SpawnFilterBridge.Refused( "tool", Game.TypeLibrary.GetType<ToolMode>( name )?.TargetType.Name, Network.Owner ) ) return;
++
+ 		if ( !HasWeapon<Toolgun>() )
+ 		{
+ 			Pickup( "weapons/toolgun/toolgun.prefab", false );
+diff --git a/Code/Weapons/ToolGun/Toolgun.cs b/Code/Weapons/ToolGun/Toolgun.cs
+index de19eae..fed750c 100644
+--- a/Code/Weapons/ToolGun/Toolgun.cs
++++ b/Code/Weapons/ToolGun/Toolgun.cs
+@@ -39,7 +39,7 @@ public partial class Toolgun : ScreenWeapon
+ 
+ 		foreach ( var mode in Game.TypeLibrary.GetTypes<ToolMode>() )
+ 		{
+-			if ( mode.IsAbstract ) continue;
++			if ( mode.IsAbstract || Buildkit.Extender.SpawnFilter.RefusesForAll( "tool", mode.TargetType.Name ) ) continue;
+ 
+ 			if ( Components.Get( mode.TargetType, FindMode.EverythingInSelf ) is null )
+ 			{
+@@ -47,8 +47,8 @@ public partial class Toolgun : ScreenWeapon
+ 			}
+ 		}
+ 
+-		if ( GetCurrentMode() is null )
+-			GetMode<RopeTool>().Enabled = true;
++		if ( GetCurrentMode() is null && ExtenderDefaultMode() is { } first )
++			first.Enabled = true;
+ 
+ 		Network.Refresh( GameObject );
+ 	}
+@@ -131,6 +131,11 @@ public partial class Toolgun : ScreenWeapon
+ 		}
+ 	}
+ 
++	// Rope, unless a spawn rule refuses it: then the first mode none does.
++	private ToolMode ExtenderDefaultMode() => GetComponents<ToolMode>( true )
++		.Where( x => Buildkit.Extender.SpawnFilter.Check( "tool", x.GetType().Name, Network.Owner ) is null )
++		.OrderByDescending( x => x is RopeTool ).FirstOrDefault();
++
+ 	[Rpc.Host]
+ 	public void SetToolMode( string name )
+ 	{
+@@ -143,6 +148,9 @@ public partial class Toolgun : ScreenWeapon
+ 			return;
+ 		}
+ 
++		if ( Buildkit.Extender.SpawnFilterBridge.RefusesSwitch( name, Rpc.Caller ) ) return;
++		if ( Buildkit.Extender.SpawnFilterBridge.Refused( "tool", targetMode.TargetType.Name, Network.Owner ) ) return;
++
+ 		var newMode = GetMode( targetMode );
+ 		if ( newMode == null )
+ 		{
+@@ -178,6 +186,9 @@ public partial class Toolgun : ScreenWeapon
+ 		var inventory = player.GetComponent<PlayerInventory>();
+ 		if ( !inventory.IsValid() ) return;
+ 
++		if ( Buildkit.Extender.SpawnFilterBridge.Refused( "tool", nameof( SpawnerTool ), Rpc.Caller )
++			|| Buildkit.Extender.SpawnFilterBridge.Refused( $"{type}:{path}", Rpc.Caller ) ) return;
++
+ 		ISpawner s = ISpawner.Create( type, path, metadata: metadata );
+ 		if ( s is null ) return;
+ 

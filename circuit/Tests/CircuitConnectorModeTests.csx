@@ -5,7 +5,7 @@ public static class CircuitConnectorModeTests
 	{
 		var check = new CircuitCheck();
 		var caller = Connection.Local;
-		if ( !Networking.IsHost || caller is null || CircuitHost.Hooks().Edit is null )
+		if ( !Networking.IsHost || caller is null || CircuitHost.Hooks().Host is null )
 			return "local host edit hook required";
 		Change( check, caller, true );
 		Change( check, caller, false );
