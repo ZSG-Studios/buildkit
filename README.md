@@ -4,6 +4,8 @@ Addons for the [Sandbox Extender](https://steamcommunity.com/sharedfiles/filedet
 
 Get everything at once: [Buildkit Collection](https://steamcommunity.com/sharedfiles/filedetails/?id=3862535585) or [[DEV] Buildkit Collection](https://steamcommunity.com/sharedfiles/filedetails/?id=3862535472).
 
+**Making your own addon?** [Sandbox Extender API (for developers)](extender/API.md): everything an addon can call, with examples.
+
 **New to scripting?** [Learn Expression Chip](circuit/Docs/LearnExpression.md) by wiring a button to a counter, editing it in place and controlling a light from chat. See the [language and function reference](circuit/Docs/Chip.md) for syntax and examples.
 
 | Addon | What it does | Folder |
@@ -25,6 +27,7 @@ The [Sandbox Extender](https://steamcommunity.com/sharedfiles/filedetails/?id=38
 
 | Addon | Developer guide | Regular | Development |
 |---|---|---|---|
+| **Sandbox Extender** | [API](extender/API.md) | [Release](https://steamcommunity.com/sharedfiles/filedetails/?id=3862534806) | [DEV](https://steamcommunity.com/sharedfiles/filedetails/?id=3862505330) |
 | Access | [API](access/Api.md) | [Release](https://steamcommunity.com/sharedfiles/filedetails/?id=3860442624) | [DEV](https://steamcommunity.com/sharedfiles/filedetails/?id=3860469667) |
 | Align | [API](align/Docs/Architecture.md) | [Release](https://steamcommunity.com/sharedfiles/filedetails/?id=3858907548) | [DEV](https://steamcommunity.com/sharedfiles/filedetails/?id=3860466968) |
 | Blueprint | [API](blueprint/Docs/Architecture.md) | [Release](https://steamcommunity.com/sharedfiles/filedetails/?id=3858906846) | [DEV](https://steamcommunity.com/sharedfiles/filedetails/?id=3860467821) |
