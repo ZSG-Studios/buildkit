@@ -145,14 +145,20 @@ scene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, walk, "Workshop", "Wa
 return Done();
 '@
 
+$script:Where = 'return (int)player.WorldPosition.x + " " + (int)player.WorldPosition.y;'
+
 function Save-Movements( [string] $Item, [string] $Other ) {
 	Use-Item $Item; Start-Sleep -Seconds 2
 	Step-Picture "${Item}_stand" { Invoke-HoldScene $script:StartSpot | Out-Null; Use-Item $Item; Start-Sleep -Seconds 2; Save-Views "${Item}_default_stand" -Whole }
 	Step-Picture "${Item}_walk" {
 		Use-Item $Item; Start-Sleep -Seconds 1
+		$from = Invoke-HoldScene $script:Where
 		Invoke-HoldScene $script:Walk | Out-Null
 		Start-Sleep -Milliseconds 1400
-		Save-Views "${Item}_default_walk"
+		$a = $from -split ' '; $b = ( Invoke-HoldScene $script:Where ) -split ' '
+		$walked = [int] [Math]::Sqrt( [Math]::Pow( [int] $b[0] - [int] $a[0], 2 ) + [Math]::Pow( [int] $b[1] - [int] $a[1], 2 ) )
+		Write-Host "  walked $walked units"
+		if ( $walked -lt 50 ) { throw "The player only moved $walked units." }		Save-Views "${Item}_default_walk"
 	}
 	Step-Picture "${Item}_crouch" {
 		Invoke-HoldScene $script:StartSpot | Out-Null; Use-Item $Item; Start-Sleep -Seconds 1
