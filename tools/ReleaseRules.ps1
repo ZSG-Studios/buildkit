@@ -4,11 +4,6 @@
 # What both channels load in.
 $ReleaseParent = 'facepunch.sandbox'
 
-# The dropped Extender's two items. Only for status, and for taking them off pages and collections, until they are gone.
-$ReleaseExtender = @{
-	Release = @{ Ident = 'sandbox_extender'; Title = 'Sandbox Extender'; Item = 3862534806L }
-	Dev     = @{ Ident = 'sandbox_extender_dev'; Title = '[DEV] Sandbox Extender'; Item = 3862505330L }
-}
 $ReleaseOrg = 'zsg'
 
 $ReleaseItems = [ordered]@{
@@ -35,7 +30,6 @@ function Get-ReleaseOwners {
 	foreach ( $name in $ReleaseItems.Keys ) {
 		foreach ( $channel in 'Release', 'Dev' ) { if ( $ReleaseItems[$name][$channel] ) { [pscustomobject]@{ Item = $ReleaseItems[$name][$channel]; Name = $name; Channel = $channel } } }
 	}
-	foreach ( $channel in 'Release', 'Dev' ) { if ( $ReleaseExtender[$channel].Item ) { [pscustomobject]@{ Item = $ReleaseExtender[$channel].Item; Name = 'sandbox_extender'; Channel = $channel } } }
 }
 
 # Throws unless this number may go into this project's copy of this channel. 0 is a new item.

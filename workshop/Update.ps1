@@ -213,7 +213,7 @@ function Invoke-Update( [string[]] $names, [string] $channel, [switch] $Apply, [
 		$local = Get-LocalPage $name $channel
 		Open-Steam
 		try {
-			# The page takes the Extender off only once Steam lists the upload for Sandbox, which can lag a moment.
+			# Steam can lag a moment in listing the upload's game, which is read back.
 			for ( $try = 1; ; $try++ ) {
 				$live = Read-Live $id
 				if ( ( Get-Game $live ) -eq $ReleaseParent -or $try -ge 12 ) { break }

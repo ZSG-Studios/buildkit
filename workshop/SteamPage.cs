@@ -167,6 +167,7 @@ public static class SteamPage
 				Updated = BitConverter.ToUInt32( details, 8172 )
 			};
 
+
 			var tags = SteamAPI_ISteamUGC_GetQueryUGCNumTags( ugc, query, 0 );
 			for ( uint i = 0; i < tags; i++ )
 			{

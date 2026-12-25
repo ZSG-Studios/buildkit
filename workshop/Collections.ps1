@@ -70,7 +70,7 @@ try {
 			$ordered = ( $mine -join ',' ) -eq ( $want -join ',' )
 			"  live ($id): '$( $page.Title )', visibility $( $visibilities[$page.Visibility] ), $( $mine.Count ) of ours; title $( if ( $page.Title -ceq $title ) { 'same' } else { 'CHANGES' } ), text $( if ( ( Get-Flat $page.Description ) -ceq $text ) { 'same' } else { 'CHANGES' } ), addons and order $( if ( $ordered ) { 'right' } else { 'CHANGE' } )"
 			$out = @( $mine | Where-Object { $want -notcontains $_ } )
-			if ( $out ) { "  taken out: $( @( $out | ForEach-Object { "$_$( if ( @( $ReleaseExtender.Release.Item, $ReleaseExtender.Dev.Item ) -contains $_ ) { ' (the dropped Extender)' } )" } ) -join ', ' )" }
+			if ( $out ) { "  taken out: $( $out -join ', ' )" }
 			$in = @( $want | Where-Object { $mine -notcontains $_ } )
 			if ( $in ) { "  put in: $( $in -join ', ' )" }
 			if ( $other ) { "  not ours, left alone: $( $other -join ', ' )" }

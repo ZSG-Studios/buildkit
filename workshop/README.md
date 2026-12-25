@@ -49,17 +49,7 @@ Show-only compares pictures by size; `-Apply` compares them byte for byte with t
 
 ## Required items
 
-The addons need nothing but Sandbox. A page write or `update` takes the dropped Sandbox Extender (either channel's
-item, `tools/ReleaseRules.ps1`) off an addon's "Required items" once the content on Steam is for `facepunch.sandbox`,
-and reads the list back. Nothing else is removed. `-Parts required` does only that, without waiting for the upload, so
-leave off `-Apply` to look first:
-
-```powershell
-.\workshop\Workshop.ps1 page -Name all -Channel Dev -Parts required
-```
-
-The preview names what `-Apply` would remove. The Extender's own two items are only shown by `status`; the other
-commands leave them alone.
+The addons need nothing but Sandbox.
 
 The game an item is listed for (its `target_ident` tag) is set by the publisher from the project's `ParentPackage`,
 and an upload replaces all tags. It changes only with a content upload (`update`), never with a page write.
@@ -128,5 +118,5 @@ until then the next build of the copies is refused.
 
 `Descriptions.ps1` writes the description of the eight addons of one channel, leaves pages that
 already match and reads each written one back. `Collections.ps1` keeps the two Buildkit collections (numbers in
-`collections.json`): title, text, cover and our addons in order; the Extender items are taken out. Both only show without `-Apply`; with it they ask
+`collections.json`): title, text, cover and our addons in order. Both only show without `-Apply`; with it they ask
 you to type one line before writing. The collections: [Release](https://steamcommunity.com/sharedfiles/filedetails/?id=3862535585) and [DEV](https://steamcommunity.com/sharedfiles/filedetails/?id=3862535472).

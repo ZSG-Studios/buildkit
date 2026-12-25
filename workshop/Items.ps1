@@ -4,11 +4,9 @@
 $WorkshopRoot = Split-Path -Parent $PSScriptRoot
 . ( Join-Path $WorkshopRoot 'tools/ReleaseRules.ps1' )
 
-# In upload order: Circuit before the turret that is wired with it. The dropped Extender is listed for status only, until
-# its two items are gone.
+# In upload order: Circuit before the turret that is wired with it.
 # Page is the name of Docs/Workshop/<Page>.md and Docs/Icons/<Page>.
 $WorkshopItems = [ordered]@{
-	sandbox_extender = 'Extender'
 	access           = 'Access'
 	align            = 'Align'
 	blueprint        = 'Blueprint'
@@ -32,7 +30,6 @@ function Get-SavedIds {
 }
 
 function Get-RecordedId( [string] $Name, [string] $Channel ) {
-	if ( $Name -eq 'sandbox_extender' ) { return [long] $ReleaseExtender[$Channel].Item }
 	return [long] $ReleaseItems[$Name][$Channel]
 }
 

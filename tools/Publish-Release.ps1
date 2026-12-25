@@ -4,11 +4,13 @@
 # -From <name> continues there.
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tools/Publish-Release.ps1
-#   powershell -NoProfile -ExecutionPolicy Bypass -File tools/Publish-Release.ps1 -Go [-Channel Dev] [-From align] [-RemoveOthers circuit,access]
+#   powershell -NoProfile -ExecutionPolicy Bypass -File tools/Publish-Release.ps1 -Go [-Channel Dev] [-From align] [-Only circuit,align] [-RemoveOthers circuit,access]
 param(
 	[ValidateSet( 'Release', 'Dev' )][string] $Channel = 'Release',
 	[switch] $Go,
 	[string] $From,
+	# Only these items, in the usual order.
+	[string[]] $Only = @(),
 	# Items whose new pictures are in: their other live gallery pictures are removed. 'all' for every one.
 	[string[]] $RemoveOthers = @()
 )
@@ -27,6 +29,12 @@ if ( $From ) {
 	$at = [array]::IndexOf( $order, $From )
 	if ( $at -lt 0 ) { throw "-From: one of $( $order -join ', ' )." }
 	$order = $order[$at..( $order.Count - 1 )]
+}
+
+$Only = @( $Only -split ',' | Where-Object { $_ } )
+if ( $Only.Count ) {
+	foreach ( $one in $Only ) { if ( $order -notcontains $one ) { throw "-Only: unknown item '$one', or before -From." } }
+	$order = @( $order | Where-Object { $Only -contains $_ } )
 }
 
 function Get-Note( [string] $name ) {
@@ -54,7 +62,6 @@ function Read-Back( [string] $name ) {
 	$wrong = @()
 	if ( $visibility -ne 'public' ) { $wrong += "visibility is $visibility" }
 	if ( ( Get-Game $live ) -ne $ReleaseParent ) { $wrong += "parent is $( Get-Game $live )" }
-	if ( @( $local.Unwanted | Where-Object { $live.Required -contains [uint64] $_ } ).Count ) { $wrong += 'the Extender is still a required item' }
 	if ( $null -ne $local.Description -and ( Get-Flat $local.Description ) -cne ( Get-Flat $live.Description ) ) { $wrong += 'the description is not the one here' }
 	@{ Line = "item $id, $visibility, parent $( Get-Game $live ), required $( $live.Required -join ',' ), updated $( Get-Updated $live ), copy $files files"; Wrong = $wrong }
 }
