@@ -113,7 +113,6 @@ public sealed class CircuitSpawnTool : ToolMode, ICustomSettingsSheet
 
 	public bool AimingCamera => cameraView.Active;
 	public CircuitFeedCamera AimCamera { get; private set; }
-	public Rotation AimRotation => cameraView.Direction;
 	public override bool AbsorbMouseInput => AimingCamera;
 
 	protected override void OnDestroy()

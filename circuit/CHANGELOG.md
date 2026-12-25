@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The leftover files of the removed Microphone, Voice Command gate and Speaker Voice mode are gone: their models, pictures and materials.
+- An old part of these in a save now looks like an unlit Indicator named **Removed**. It keeps its wires. (not yet checked in game)
+
+## 24 December 2026
+
 - Runs in normal Sandbox again and needs nothing else. What you saved in Sandbox Extender, such as chip programs, Wire tool keys, the guide key and the speech mute, stays on your PC but does not show up in normal Sandbox.
 - Removed, because normal Sandbox cannot do them: the **Microphone**, the **Voice Command** gate, the Speaker's **Voice** mode and the **Voice Controls** sample; reading web pages from a chip; weapon and explosion damage to parts; and your computer's own voices for the Speaker, which says words with its recorded clips.
 - Saves and dupes that hold a removed part still load. The old part keeps its wires, is named **Removed** and does nothing. A chip that used a removed function says which one to take out. (not yet checked in game)
@@ -42,7 +47,7 @@
 - Clicking a part with the physgun without moving it no longer releases its weld and drops it. (not yet checked in game)
 - Long port names scroll on the **Wire** cards, and the **Wire** sheet has a button for the part guide. (not yet checked in game)
 
-## Current Workshop build
+## Earlier Workshop build
 
 - Set device labels before placement, preview starting ports and press Reload with Wire idle to configure a device directly.
 - Rename or clear labels directly in the Wire inspector, including on devices without other settings. UUIDs remain read-only.

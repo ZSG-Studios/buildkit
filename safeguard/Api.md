@@ -157,7 +157,7 @@ The scene's host ledger owns `ledger.Physics`. Use its public methods from trust
 
 Configure the same ghost settings on every peer before the first read. Each peer can retrieve its local view through `SafeguardGhostView.For( Scene )`. The host controls physics decisions. Visual opacity alone never grants a permission.
 
-Sandbox addons cannot hear collisions. A host that does may call `SafeguardPropSafety.RecordCollision()` once per start, and a root over `CollisionSpamPerSecond` is frozen. The compiled `SafeguardProp` receives collision starts directly.
+Sandbox gives addons no collision events, so a host game which has them, such as DarkRP Next, calls `SafeguardPropSafety.RecordCollision()` once per collision start, and a root over `CollisionSpamPerSecond` is frozen. The compiled `SafeguardProp` receives collision starts directly.
 
 ## Compiled game hosts
 

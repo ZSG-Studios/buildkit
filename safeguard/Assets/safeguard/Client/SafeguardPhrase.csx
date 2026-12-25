@@ -16,8 +16,6 @@ public static class SafeguardPhrase
             case "#safeguard.page.clear": return "Revoke all";
             case "#safeguard.page.clear_tip": return "Review the option to revoke every permission you granted to every builder.";
             case "#safeguard.page.clearhint": return "Remove all prop grants and trusted builders for your builds.";
-            case "#safeguard.page.collisions": return "Collisions";
-            case "#safeguard.page.collisions_tip": return "Allow changes to how props collide with other objects.";
             case "#safeguard.page.confirm": return "Confirm revoke all";
             case "#safeguard.page.confirm_tip": return "Immediately revoke all your individual prop grants and trusted builder permissions.";
             case "#safeguard.page.damage": return "Damage";
@@ -34,8 +32,6 @@ public static class SafeguardPhrase
             case "#safeguard.page.guards_tip": return "Protect fixtures, cap unfrozen props and choose how to respond to slow frames.";
             case "#safeguard.page.keypad": return "Keypad";
             case "#safeguard.page.keypad_tip": return "Allow automatic entry on supported keypads without showing the code.";
-            case "#safeguard.page.locks": return "Axis locks";
-            case "#safeguard.page.locks_tip": return "Allow changes to movement and rotation locks.";
             case "#safeguard.page.loose_body": return "Refused: a loose body with no owner was added to this build. Remove it to carry on.";
             case "#safeguard.page.missing": return "Aim at your prop and refresh.";
             case "#safeguard.page.motion": return "Movement";
@@ -55,7 +51,7 @@ public static class SafeguardPhrase
             case "#safeguard.page.retry": return "No reply. Refresh to reconnect.";
             case "#safeguard.page.revoke": return "Revoke";
             case "#safeguard.page.revoke_tip": return "Remove this grant. The other scope can still allow access.";
-            case "#safeguard.page.scope": return "Grant permissions separately. Keypad allows automatic code entry without revealing the code.";
+            case "#safeguard.page.scope": return "Sharing Keypad allows automatic code entry without revealing the code.";
             case "#safeguard.page.server": return "Server";
             case "#safeguard.page.server_tip": return "Manage server-wide sharing and physics rules. Changing a rule affects everyone in this session.";
             case "#safeguard.page.sharing": return "Sharing";
@@ -96,7 +92,7 @@ public static class SafeguardPhrase
             case "#safeguard.rule.help11": return "Released props";
             case "#safeguard.rule.help12": return "Above the freeze threshold, the prop stops. Set the threshold to 0 to use only the speed cap.";
             case "#safeguard.rule.help13": return "World fixtures";
-            case "#safeguard.rule.help14": return "Tagged fixtures resist damage and physgun grabs.";
+            case "#safeguard.rule.help14": return "Tagged fixtures resist physgun grabs, and tagged NPCs take no damage.";
             case "#safeguard.rule.help15": return "Physics guards";
             case "#safeguard.rule.help16": return "Freeze excess unfrozen props. Set a limit to 0 to disable it.";
             case "#safeguard.rule.help17": return "Slow frames";
@@ -146,7 +142,7 @@ public static class SafeguardPhrase
             case "#safeguard.rule.propprotection_off": return "Sandbox Prop Protection is off. Turn on sandbox.ownership.checks to cover the context menu too.";
             case "#safeguard.rule.propprotection_on": return "Sandbox Prop Protection is on. It also covers the context menu.";
             case "#safeguard.rule.protectfixtures": return "Protect fixtures";
-            case "#safeguard.rule.protectfixtures_tip": return "Protect tagged world fixtures from damage and physics gun grabs.";
+            case "#safeguard.rule.protectfixtures_tip": return "Protect tagged world fixtures from physics gun grabs, and tagged NPCs from damage.";
             case "#safeguard.rule.protection": return "Protect builds";
             case "#safeguard.rule.protection_tip": return "Other players cannot physgun, tool or carry your build. The host and admins can.";
             case "#safeguard.rule.pushspeed": return "Push speed (units/s)";

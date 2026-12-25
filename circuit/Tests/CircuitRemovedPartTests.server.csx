@@ -19,14 +19,18 @@ public static class CircuitRemovedPartTests
 			{
 				check.True( CircuitCatalog.Find( id ) is null, id + " is not in the catalogue" );
 				check.True( !CircuitSpawner.Spawn( new CircuitSpawnRequest { Caller = Connection.Local, Entry = id } ).Ok, id + " cannot be placed" );
-				check.True( CircuitLooks.Find( id )?.Model() is { IsError: false }, id + " keeps its model" );
+				check.Equal( CircuitField.RemovedBody, CircuitLooks.Find( id )?.Model()?.Name, id + " has the shared body" );
+				check.Equal( "Removed", CircuitLooks.Metadata( id )?.Name, id + " is named Removed" );
 			}
 
-			var mic = Restore( rig, "CircuitMicrophone", Ids[0], new JsonObject { ["Commands"] = "open hatch" } );
-			var speaker = Restore( rig, "CircuitVoiceSpeaker", Ids[1], null );
-			var gate = Restore( rig, "CircuitVoiceCommandGate", Ids[2], null );
+			var mic = Restore( rig, "CircuitMicrophone", Ids[0], new JsonObject { ["Commands"] = "open hatch" }, "microphone_commercial", null );
+			var speaker = Restore( rig, "CircuitVoiceSpeaker", Ids[1], null, "sound_emitter_commercial", null );
+			var gate = Restore( rig, "CircuitVoiceCommandGate", Ids[2], null, "gate_underground", "gate_voice_command" );
 			check.True( mic is CircuitRemovedPart && speaker is CircuitRemovedPart && gate is CircuitRemovedPart, "old parts load from saved data" );
 			if ( mic is null || speaker is null || gate is null ) return check.Result();
+			Wears( check, mic, 2, "the Microphone, whose own model is gone" );
+			Wears( check, speaker, 2, "the Voice Speaker" );
+			Wears( check, gate, 3, "the Voice Command gate" );
 
 			var button = rig.Spawn( "input.constant" );
 			var lamp = rig.Spawn( "display.lamp" );
@@ -63,16 +67,36 @@ public static class CircuitRemovedPartTests
 		finally { rig.Dispose(); }
 	}
 
-	// As a save holds it: the component by its class name, with a setting that no longer exists.
-	static CircuitComponent Restore( CircuitTestRig rig, string type, string id, JsonObject extra )
+	static void Wears( CircuitCheck check, CircuitComponent part, int district, string name )
+	{
+		var renderer = part.GameObject.GetComponent<ModelRenderer>( true );
+		var box = part.GameObject.GetComponent<BoxCollider>( true );
+		check.Equal( CircuitDistrict.Path( CircuitField.RemovedBody, district ), renderer?.Model?.Name, name + " wears the shared body in its own style" );
+		check.True( renderer?.Model is { IsError: false }, name + " shows no error model" );
+		check.True( string.IsNullOrEmpty( renderer?.MaterialGroup ), name + " keeps no old face" );
+		check.True( box.IsValid() && renderer?.Model is not null && box.Scale.AlmostEqual( renderer.Model.Bounds.Size, 0.01f ), name + " has a collider of the same size" );
+	}
+
+	// As a save holds it: the component by its class name, with a setting that no longer exists, on its old body.
+	static CircuitComponent Restore( CircuitTestRig rig, string type, string id, JsonObject extra, string body, string face )
 	{
 		var component = new JsonObject { ["__type"] = type, ["__guid"] = JsonValue.Create( Guid.NewGuid() ), ["__enabled"] = true, ["CatalogId"] = id };
 		if ( extra is not null )
 			foreach ( var field in extra ) component[field.Key] = field.Value?.DeepClone();
+		var look = new JsonObject
+		{
+			["__type"] = "Sandbox.ModelRenderer", ["__guid"] = JsonValue.Create( Guid.NewGuid() ), ["__enabled"] = true,
+			["Model"] = CircuitField.Root + body + ".vmdl", ["MaterialGroup"] = face
+		};
+		var box = new JsonObject
+		{
+			["__type"] = "Sandbox.BoxCollider", ["__guid"] = JsonValue.Create( Guid.NewGuid() ), ["__enabled"] = true,
+			["Center"] = "0,0,0", ["Scale"] = "3,6,9"
+		};
 		var saved = new JsonObject
 		{
 			["__guid"] = JsonValue.Create( Guid.NewGuid() ), ["Name"] = "circuit_test_old_part", ["Enabled"] = true,
-			["Components"] = new JsonArray( component ), ["Children"] = new JsonArray()
+			["Components"] = new JsonArray( look, box, component ), ["Children"] = new JsonArray()
 		};
 		var root = rig.Keep( new GameObject( false, "circuit_test_old_part" ) );
 		root.Deserialize( saved );

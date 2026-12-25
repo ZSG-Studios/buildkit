@@ -4,7 +4,7 @@
 
 - Runs in normal Sandbox again and needs nothing else. The Sandbox Extender is dropped.
 - Removed: changing Blueprint's limits from the console. The built-in limits are unchanged.
-- A blueprint holding Circuit's removed Microphone, Voice Command gate or Voice Speaker pastes without that part and its wires.
+- A blueprint holding Circuit's removed Microphone, Voice Command gate or Voice Speaker still pastes. The part keeps its wires, is named Removed and does nothing.
 - A copy leaves out objects a protection addon keeps from your toolgun, with their joints and wires, and says so.
 - Blueprints saved in the Sandbox Extender don't show up in Sandbox; the [readme](README.md) says how to copy them over.
 - Fixed an error when copying a single target.

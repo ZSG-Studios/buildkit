@@ -1,12 +1,11 @@
-"""Seamless sound and motion parts: microphone, sound emitter, notifier and wheel. Built by Seamless.py."""
+"""Seamless sound and motion parts: sound emitter, notifier and wheel. Built by Seamless.py."""
 from math import asin, cos, hypot, pi, sin
 
 from Seamless import (ACCENT, EDGE, FRAME, INSERT, PLATE_DEPTH, PLATE_H, PLATE_W, RUBBER, SCREEN, SHELL, STEEL, TRIM,
-                      body_outline, bolt, casing, cut, fuse, inset, lathe, loft, move, nameplate, outline, plate,
+                      body_outline, bolt, casing, cut, fuse, inset, lathe, loft, move, nameplate, plate,
                       recess, rounded, soften, solid, turn)
 
 CONE, LENS = 7, 11
-ANGULAR = ('commercial', 'underground')
 
 
 def pill(w, h, n=5):
@@ -19,17 +18,6 @@ def pill(w, h, n=5):
             a = start + pi * j / (2 * n)
             points.append((k * cos(a) + (shift if w > h else 0), k * sin(a) + (0 if w > h else shift)))
     return points
-
-
-def dome(points, base, height, reach, tile, steps=6):
-    """Rings of an outline that curve in to a gently crowned front."""
-    return [(inset(points, reach * (1 - cos(j / steps * pi / 2))), base + height * sin(j / steps * pi / 2), tile)
-            for j in range(steps + 1)]
-
-
-def bulge(rings):
-    """A solid from (points, d, tile of the band that starts here)."""
-    return loft([(p, d) for p, d, _ in rings], [rings[0][2]] + [t for _, _, t in rings])
 
 
 def band(r, half, a0, a1, n=20, cap=6):
@@ -70,52 +58,6 @@ def seated(body, u, v, d, style, r):
 
 def rivet(u, v, d, r):
     return lathe(u, v, [(r, d - .06, STEEL), (r, d + .02, STEEL), (r * .8, d + .07, STEEL), (r * .4, d + .1, STEEL)], 20, .07)
-
-
-def microphone(style):
-    """A pill-shaped grille capsule in a U yoke on the coloured panel, then the name plate."""
-    back, face, cv = -1.5, .14, .78
-    body = casing(body_outline(style, 6, 9, .5), back, face, min(.2, EDGE[style]))
-    panel = outline(4.7, 6.3, ('cut', 1.3)) if style in ANGULAR else pill(4.7, 6.3, 24)
-    cut(body, recess(move(panel, 0, cv), face - .07, face + 1, ACCENT, ACCENT))
-    side_marks(body, style, 2.61, cv, 2.6, face)
-    soften(body)
-    nameplate(body, 0, -3.5, face)
-    corner_bolts(body, style, 2.36, -3.95, 3.9, face)
-    floor = face - .07
-
-    # The yoke: one bent band with round ends, and a thumb screw on each arm.
-    arm, half, low = 1.91, .15, cv - .95
-    yoke = [(arm + half, low), (arm + half, cv)] + [(arm + half * cos(a), cv + half * sin(a)) for a in [pi * j / 8 for j in range(1, 8)]]
-    yoke += [(arm - half, cv), (arm - half, low)] + [((arm - half) * cos(a), low + (arm - half) * sin(a)) for a in [-pi * j / 26 for j in range(1, 26)]]
-    yoke += [(half - arm, low), (half - arm, cv)] + [(-arm + half * cos(a), cv + half * sin(a)) for a in [pi * j / 8 for j in range(1, 8)]]
-    yoke += [(-arm - half, cv), (-arm - half, low)] + [((arm + half) * cos(a), low + (arm + half) * sin(a)) for a in [pi + pi * j / 26 for j in range(1, 26)]]
-    fuse(body, loft([(yoke, floor - .05), (yoke, .62), (inset(yoke, .02), .67), (inset(yoke, .06), .69)], [STEEL] * 5))
-
-    # The capsule: dark shell, steel rim and a crowned grille with slots cut right through to the dark.
-    shape = lambda grow: move(pill(3.1 + 2 * grow, 5.0 + 2 * grow, 14), 0, cv)
-    rings = [(shape(0), floor - .05, INSERT), (shape(0), .72, INSERT), (shape(-.03), .75, STEEL), (shape(-.03), .92, STEEL)]
-    rings += [(shape(-.03 - .1 * (1 - cos(a))), .92 + .1 * sin(a), STEEL) for a in (pi / 6, pi / 3, pi / 2)]
-    rings += [(shape(-.19), 1.02, RUBBER), (shape(-.22), .95, RUBBER), (shape(-.27), .95, STEEL)]
-    rings += [(p, d, STEEL) for p, d, _ in dome(shape(-.27), 1.0, .42, .95, STEEL)]
-    capsule = bulge(rings)
-    pitch, tall = .34, .18
-    for k in range(-5, 6):
-        v = k * pitch
-        reach = max(0, abs(v) + tall / 2 - .95)
-        wide = (1.1 ** 2 - reach ** 2) ** .5
-        for side in (-1, 1):
-            start = {0: .5, 1: .4}.get(abs(k), .12)
-            slot = move(pill(wide - start, tall, 3), side * (wide + start) / 2, cv + v)
-            cut(capsule, recess(slot, .86, 2, RUBBER))
-    soften(capsule, .018, 1)
-    fuse(capsule, lathe(0, cv, [(.36, 1.3, STEEL)] + rounded(.36, 1.47, .04, STEEL, 3)
-                        + [(.27, 1.47, ACCENT), (.255, 1.45, ACCENT), (.2, 1.475, ACCENT), (.1, 1.495, ACCENT), (.03, 1.5, ACCENT)], 32))
-    fuse(body, capsule)
-    for side in (-1, 1):
-        fuse(body, lathe(side * arm, cv, [(.29, floor - .05, INSERT), (.29, .84, INSERT)] + rounded(.29, .92, .07, INSERT, 3)
-                         + [(.13, .92, STEEL), (.12, .95, STEEL)], 32))
-    return body
 
 
 def sound_emitter(style):
@@ -252,4 +194,4 @@ def wheel(style):
     return body
 
 
-FAMILIES = {'microphone': microphone, 'sound_emitter': sound_emitter, 'notifier': notifier, 'wheel': wheel}
+FAMILIES = {'sound_emitter': sound_emitter, 'notifier': notifier, 'wheel': wheel}

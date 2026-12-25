@@ -1,4 +1,4 @@
-# The nine addons of one channel, one after another (Docs/Workshop/Release-Run.md).
+# The nine addons of one channel, one after another (Docs/Workshop/Publishing.md).
 # Without -Go it only shows. With -Go each item goes through workshop/Workshop.ps1 update, with all of its checks and
 # typed confirmations (content, then page: two per item), and is then read back from Steam. It stops at the first failure;
 # -From <name> continues there.

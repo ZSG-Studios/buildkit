@@ -12,6 +12,6 @@ public static class CircuitHelpTextTopics
 		list.Add( new CircuitHelpTopic( "edges", "Levels and pulses",
 			"Some inputs act on the level: they do their job the whole time they are on. Others act on the rising edge: once, at the moment they change from off to on. Each part's help says which. A Button held down is a level; a Pulse gate or a Button press makes edges." ) );
 		list.Add( new CircuitHelpTopic( "ownership", "Who it works for",
-			"Parts act for their owner. Physics parts only push, weld or move things the owner is allowed to touch, and server limits cap ranges, forces and rates. If a part does nothing to someone else's prop, that is why. The physgun can lift a part off a frozen prop wall; door lock hardware stays fixed. Parts cannot be damaged unless the server owner turns damage on; then a part that takes its health in damage is removed with its wires, and door lock hardware only breaks off its door." ) );
+			"Parts act for their owner. Physics parts only push, weld or move things the owner is allowed to touch, and server limits cap ranges, forces and rates. If a part does nothing to someone else's prop, that is why. The physgun can lift a part off a frozen prop wall; door lock hardware stays fixed." ) );
 	}
 }

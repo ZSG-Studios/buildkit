@@ -271,63 +271,7 @@ public static class Covers
 		}
 	}
 
-	const string ExtenderLine = "MORE POWER FOR ADDONS", ExtenderColour = "C3D4F0";
-
-	static void Extender( string root )
-	{
-		var source = Path.Combine( root, "source" );
-		var dir = Path.Combine( root, "Extender" );
-		Directory.CreateDirectory( dir );
-
-		var art = Path.Combine( source, "extender.png" );
-		{
-			// Release in the folder the upload names, DEV beside it.
-			foreach ( bool dev in new[] { false, true } )
-			{
-				var to = dev ? Path.Combine( dir, "DEV" ) : dir;
-				Directory.CreateDirectory( to );
-				Cover( art, Path.Combine( to, "thumb-square.png" ), 1024, 1024, 1f, new[] { "SANDBOX EXTENDER" }, 930, ExtenderLine, ExtenderColour, dev );
-				Cover( art, Path.Combine( to, "thumb-wide.png" ), 910, 512, 0.6f, new[] { "SANDBOX EXTENDER" }, 930, ExtenderLine, ExtenderColour, dev );
-				Cover( art, Path.Combine( to, "thumb-tall.png" ), 510, 910, 0.5f, new[] { "SANDBOX", "EXTENDER" }, 880, ExtenderLine, ExtenderColour, dev );
-			}
-		}
-
-		// Loading picture: as plain as Sandbox's, the render and the name. The engine adds its own title card and vignette.
-		// The menu cover-fits it: the name stays inside the middle that 4:3 and 32:9 screens keep.
-		using ( var scene = new Bitmap( Path.Combine( source, "extender_loading.png" ) ) )
-		using ( var loading = new Bitmap( 3840, 2160 ) )
-		{
-			using ( var g = Canvas( loading ) )
-			{
-				g.DrawImage( scene, 0, 0, 3840, 2160 );
-				Label( g, "SANDBOX EXTENDER", 620, 560, 2600, 270, "FFFFFF", "Impact", 0f, 0 );
-			}
-			var jpeg = ImageCodecInfo.GetImageEncoders().First( e => e.FormatID == ImageFormat.Jpeg.Guid );
-			using ( var quality = new EncoderParameters( 1 ) )
-			{
-				quality.Param[0] = new EncoderParameter( System.Drawing.Imaging.Encoder.Quality, 92L );
-				loading.Save( Path.Combine( dir, "loading.jpg" ), jpeg, quality );
-			}
-		}
-
-		using ( var sheet = new Bitmap( 1840, 2056 ) )
-		{
-			using ( var g = Canvas( sheet ) )
-			{
-				g.Clear( C( "202020" ) );
-				var places = new[] { new Rectangle( 0, 0, 1024, 1024 ), new Rectangle( 1032, 0, 808, 455 ), new Rectangle( 1032, 463, 314, 561 ), new Rectangle( 1354, 463, 486, 273 ) };
-				var names = new[] { "thumb-square.png", "thumb-wide.png", "thumb-tall.png", "loading.jpg" };
-				for ( int i = 0; i < names.Length; i++ )
-					{
-						using ( var im = new Bitmap( Path.Combine( dir, names[i] ) ) ) g.DrawImage( im, places[i] );
-						if ( i < 3 ) using ( var im = new Bitmap( Path.Combine( dir, "DEV", names[i] ) ) ) g.DrawImage( im, places[i].X, places[i].Y + 1032, places[i].Width, places[i].Height );
-					}
-			}
-			sheet.Save( Path.Combine( dir, "Review.png" ), ImageFormat.Png );
-		}
-	}
-
-	// Every cover but the Extender's: name, what it does, its one colour, the name's width.
+	// Every cover: name, what it does, its one colour, the name's width.
 	static readonly string[][] List =
 	{
 		new[] { "Circuit", "WIRE CONTROLS & LOGIC", "2EF08C", "780" },
@@ -342,7 +286,7 @@ public static class Covers
 	};
 
 	// <name>/Release.png and DEV.png from source/<name>.png, a render made with cover_scene.py.
-	// name picks one addon; null does all of them and the Extender.
+	// name picks one addon; null does all of them.
 	public static void All( string root, string name = null )
 	{
 		foreach ( var item in List.Where( x => name == null || x[0] == name ) )
@@ -352,15 +296,13 @@ public static class Covers
 			foreach ( bool dev in new[] { false, true } )
 				Cover( art, Path.Combine( root, item[0], dev ? "DEV.png" : "Release.png" ), 1024, 1024, 1f, new[] { item[0].ToUpperInvariant() }, int.Parse( item[3] ), item[1], item[2], dev );
 		}
-		if ( name != null && name != "Extender" ) return;
-		Extender( root );
 		if ( name == null ) Review( root );
 	}
 
-	// Review.png: all ten, DEV above Release.
+	// Review.png: all of them, DEV above Release.
 	static void Review( string root )
 	{
-		var names = new[] { "Extender", "Circuit", "Access", "Blueprint", "Stack", "Align", "Surface", "Sign", "Safeguard", "Kestrel" };
+		var names = new[] { "Circuit", "Access", "Blueprint", "Stack", "Align", "Surface", "Sign", "Safeguard", "Kestrel" };
 		const int tile = 400, gap = 12, pair = tile * 2 + gap;
 		using ( var sheet = new Bitmap( 5 * tile + 6 * gap, 2 * pair + 3 * gap * 2 + 2 * ( 128 + gap ) + gap ) )
 		{
@@ -371,9 +313,7 @@ public static class Covers
 					for ( int row = 0; row < 2; row++ )
 					{
 						bool dev = row == 0;
-						var file = names[i] == "Extender"
-							? Path.Combine( root, "Extender", dev ? "DEV/thumb-square.png" : "thumb-square.png" )
-							: Path.Combine( root, names[i], dev ? "DEV.png" : "Release.png" );
+						var file = Path.Combine( root, names[i], dev ? "DEV.png" : "Release.png" );
 						using ( var im = new Bitmap( file ) )
 							g.DrawImage( im, gap + i % 5 * ( tile + gap ), gap * 2 + i / 5 * ( pair + gap * 3 ) + row * ( tile + gap ), tile, tile );
 					}
@@ -384,10 +324,8 @@ public static class Covers
 					for ( int row = 0; row < 2; row++ )
 					{
 						bool dev = row == 0;
-						var file = names[i] == "Extender"
-							? Path.Combine( root, "Extender", dev ? "DEV/thumb-square.png" : "thumb-square.png" )
-							: Path.Combine( root, names[i], dev ? "DEV.png" : "Release.png" );
-						int across = ( sheet.Width - 10 * 128 - 9 * gap ) / 2;
+						var file = Path.Combine( root, names[i], dev ? "DEV.png" : "Release.png" );
+						int across = ( sheet.Width - names.Length * 128 - ( names.Length - 1 ) * gap ) / 2;
 						using ( var im = new Bitmap( file ) )
 							g.DrawImage( im, across + i * ( 128 + gap ), 2 * pair + 3 * gap * 2 + row * ( 128 + gap ), 128, 128 );
 					}

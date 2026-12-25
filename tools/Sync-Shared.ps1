@@ -28,10 +28,11 @@ $addons = @(
 	@{ Folder = 'circuit';   Prefix = 'Circuit';   Addon = 'Circuit';   Skip = @() }
 	@{ Folder = 'blueprint'; Prefix = 'Blueprint'; Addon = 'Blueprint'; Skip = @() }
 	@{ Folder = 'stack';     Prefix = 'Stack';     Addon = 'Stack';     Skip = @() }
-	# Align removes nothing in bulk and serves one request at a time, so it has no removal queue or owner ring.
-	@{ Folder = 'align';     Prefix = 'Align';     Addon = 'Align';     Skip = @( 'Removal.server.csx.tmpl', 'RemovalQueue.server.csx.tmpl', 'OwnerRing.server.csx.tmpl', 'RemovalTests.csx.tmpl', 'OwnerRingTests.csx.tmpl' ) }
-	@{ Folder = 'sign';   Prefix = 'Sign';   Addon = 'Sign';   Skip = @() }
-	@{ Folder = 'surface';    Prefix = 'Surface';    Addon = 'Surface';    Skip = @() }
+	# Align removes nothing in bulk and serves one request at a time, so it has no removal queue, owner ring or tick meter.
+	@{ Folder = 'align';     Prefix = 'Align';     Addon = 'Align';     Skip = @( 'Removal.server.csx.tmpl', 'RemovalQueue.server.csx.tmpl', 'OwnerRing.server.csx.tmpl', 'RemovalTests.csx.tmpl', 'OwnerRingTests.csx.tmpl', 'TickMeter.server.csx.tmpl', 'TickMeterTests.csx.tmpl' ) }
+	# Sign and Surface never remove in bulk and have no host work to budget: no removal queue, owner ring, tick budget or clock.
+	@{ Folder = 'sign';   Prefix = 'Sign';   Addon = 'Sign';   Skip = @( 'Removal.server.csx.tmpl', 'RemovalQueue.server.csx.tmpl', 'OwnerRing.server.csx.tmpl', 'TickBudget.server.csx.tmpl', 'TickMeter.server.csx.tmpl', 'Clock.server.csx.tmpl', 'RemovalTests.csx.tmpl', 'OwnerRingTests.csx.tmpl', 'TickBudgetTests.csx.tmpl', 'TickMeterTests.csx.tmpl' ) }
+	@{ Folder = 'surface';    Prefix = 'Surface';    Addon = 'Surface';    Skip = @( 'Removal.server.csx.tmpl', 'RemovalQueue.server.csx.tmpl', 'OwnerRing.server.csx.tmpl', 'TickBudget.server.csx.tmpl', 'TickMeter.server.csx.tmpl', 'Clock.server.csx.tmpl', 'RemovalTests.csx.tmpl', 'OwnerRingTests.csx.tmpl', 'TickBudgetTests.csx.tmpl', 'TickMeterTests.csx.tmpl', 'Owners.server.csx.tmpl', 'OwnersTests.csx.tmpl' ) }
 	@{ Folder = 'access'; Prefix = 'Access'; Addon = 'Access'; ItemsOnly = $true; Skip = @() }
 	@{ Folder = 'safeguard'; Prefix = 'Safeguard'; Addon = 'Safeguard'; TestsOnly = $true; Skip = @() }
 	# Not an addon: cross-addon tests, which get the test helpers only.

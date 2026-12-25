@@ -47,7 +47,7 @@ SafeguardMenu.Request( "read", Guid.Empty, Guid.Empty, "", 0 );
 | `clear` | Revoke the caller’s grants in both scopes. |
 | `rule` | Require Sandbox admin permission and validate the setting and value. |
 
-For `prop` and `trust`, use `locks`, `collisions` or `keypad` with `1` to grant or `0` to revoke. The transport derives the acting connection from the RPC or local host session. Only the requester receives the reply. Read `SafeguardMenu.State().Reply` when `Revision` changes. The newline-separated `key=value` snapshot includes `result`, `target` and `admin`. Large replies abbreviate repeated recipient prefixes on the wire and restore them before exposing the snapshot. Only admins receive rule values. Treat this snapshot as display data and use the host ledger for authorization.
+For `prop` and `trust`, use `keypad` with `1` to grant or `0` to revoke. The transport derives the acting connection from the RPC or local host session. Only the requester receives the reply. Read `SafeguardMenu.State().Reply` when `Revision` changes. The newline-separated `key=value` snapshot includes `result`, `target` and `admin`. Large replies abbreviate repeated recipient prefixes on the wire and restore them before exposing the snapshot. Only admins receive rule values. Treat this snapshot as display data and use the host ledger for authorization.
 
 ## Compiled hosts
 

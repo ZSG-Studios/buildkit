@@ -1,1 +1,5 @@
 # Blueprint tests run offline and expect no cloud warnings.
+# BlueprintRemovedPartTests pastes an old blueprint whose three parts name models that are gone on purpose. The engine names each file once, before Circuit gives the part a body.
+BlueprintRemovedPartTests => ^\[engine/ResourceSystem\] Warn: Error loading resource file "models/circuit/microphone\.vmdl_c" \(Error: ERROR_FILEOPEN: File not found\)$
+BlueprintRemovedPartTests => ^\[engine/ResourceSystem\] Warn: Error loading resource file "models/circuit/gate_voice_command_commercial\.vmdl_c" \(Error: ERROR_FILEOPEN: File not found\)$
+BlueprintRemovedPartTests => ^\[engine/ResourceSystem\] Warn: Error loading resource file "models/circuit/voice_speaker_underground\.vmdl_c" \(Error: ERROR_FILEOPEN: File not found\)$

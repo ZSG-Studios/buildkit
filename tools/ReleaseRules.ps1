@@ -78,3 +78,41 @@ function Set-ProjectValue( [string] $Path, [string] $Key, $Value ) {
 	$null = $text | ConvertFrom-Json
 	[IO.File]::WriteAllText( $Path, $text, [Text.UTF8Encoding]::new( $bom ) )
 }
+
+# Features that went with the Extender (Fixes.md 96). A copy that still has a file or a word of one is refused.
+# A bare "voice" is not one: the Speaker's Voice pitch, its clip w_voice.wav and engine types such as Sandbox.Voice stay.
+$RemovedWords = 'microphone|voice[ _.-]?(command|matched|speaker|mode|controls|record|listen|permission|adapter|prompt|choice|tap)|CircuitVoice|extender|httpRequest|httpGet|\bHttp\.|web ?page|web ?request|\{web\}|turns damage on|(weapon|part) ?damage|collision ?guard|CollisionSpam|RecordCollision|frozen_collisions|\[\s*Con(Var|Cmd)\b'
+
+# The only places that may still say one, and why. File is matched against the path inside the copy, Text against the
+# line; only the matched text is let through, so anything else on the same line still counts.
+$RemovedAllowed = @(
+	@{ File = '/CircuitRemovedPart\.csx$'; Text = '.+'; Why = 'the "Removed" components that old saves load' }
+	@{ File = '\.csx$'; Text = 'Circuit(Microphone|VoiceSpeaker|VoiceCommandGate)\b|"(input\.microphone|gate\.voice_command|output\.voice_speaker)"'; Why = "a removed part's class or id, as old saves and blueprints hold it" }
+	@{ File = '/BlueprintData\.csx$'; Text = 'Circuit parts that only ran in the Sandbox Extender'; Why = "Blueprint's list of removed parts" }
+	@{ File = '/CircuitChipLibrary\.server\.csx$'; Text = '.*was removed from Circuit.*|name is ("\w+"( or )?)+'; Why = 'what a chip that calls a removed function is told' }
+	@{ File = '/SignText\.csx$'; Text = '\{web\}'; Why = 'screens saved with {web} show a dash' }
+	# DarkRP Next uses Safeguard's collision guard. Its Axis locks and Collisions grants match no removed word.
+	@{ File = 'safeguard/Server/SafeguardPropSafety\.server\.csx$'; Text = '\bRecordCollision\b'; Why = 'DarkRP Next calls RecordCollision' }
+	@{ File = 'safeguard/Server/Safeguard(PhysicsRules|MotionGuards)\.server\.csx$'; Text = '\bCollisionSpamPerSecond\b'; Why = 'DarkRP Next sets CollisionSpamPerSecond' }
+	@{ File = 'safeguard/(Server/SafeguardMotionGuards\.server\.csx|Client/SafeguardPhrase\.csx|safeguard\.lang(_c)?)$'; Text = '\bfrozen_collisions(_many)?\b'; Why = 'the collision guard DarkRP Next calls tells the owner what it froze' }
+)
+# Every removed-feature name in a built copy, by file name and by content. Empty when the copy is clean.
+function Find-Removed( [string] $Copy ) {
+	$root = ( Resolve-Path -LiteralPath $Copy ).Path.TrimEnd( '\' )
+	foreach ( $file in Get-ChildItem -LiteralPath $root -Recurse -File ) {
+		$path = $file.FullName.Substring( $root.Length + 1 ).Replace( '\', '/' )
+		$allowed = @( $RemovedAllowed | Where-Object { $path -match $_.File } )
+		# Names of sounds, pictures and source meshes; their bytes hold no words. Compiled files are read for the names inside.
+		$lines = @( $path )
+		if ( $file.Extension -notin '.wav', '.vsnd_c', '.png', '.jpg', '.fbx' ) { $lines += [IO.File]::ReadAllLines( $file.FullName, [Text.Encoding]::UTF8 ) }
+		for ( $at = 0; $at -lt $lines.Count; $at++ ) {
+			$line = $lines[$at]
+			if ( $line -notmatch $RemovedWords ) { continue }
+			foreach ( $rule in $allowed ) { $line = $line -replace $rule.Text, '' }
+			$hit = [regex]::Match( $line, $RemovedWords, 'IgnoreCase' )
+			if ( -not $hit.Success ) { continue }
+			$start = [Math]::Max( 0, $hit.Index - 30 )
+			[pscustomobject]@{ File = $path; Line = $at; Word = $hit.Value; Text = ( $line.Substring( $start, [Math]::Min( 90, $line.Length - $start ) ) -replace '[^ -~]', '.' ) }
+		}
+	}
+}

@@ -15,17 +15,14 @@ Pictures, in `Exports/Workshop/new`: `sign_screens.png` (first), `sign_panel.png
 ## Change notes (release)
 
 ```text
-Runs in normal Sandbox again and needs nothing else.
-What you saved in Sandbox Extender stays on your PC but doesn't show up in normal Sandbox.
-Removed: {web} text and its web address setting. A screen saved with {web} shows a dash there.
+Clean-up: code the addon never used is gone. Nothing changes for you.
 ```
 
 ## Change notes (DEV)
 
 ```text
-Development build. Runs in normal Sandbox again and needs nothing else.
-What you saved in Sandbox Extender stays on your PC but doesn't show up in normal Sandbox.
-Removed: {web} text and its web address setting. A screen saved with {web} shows a dash there.
+Development build.
+Clean-up: code the addon never used is gone. Nothing changes for you.
 ```
 
 ## Page description (release)

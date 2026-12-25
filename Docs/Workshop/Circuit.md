@@ -3,27 +3,16 @@
 ## Change notes (release)
 
 ```text
-Runs in normal Sandbox again and needs nothing else.
-What you saved in Sandbox Extender, such as chip programs, stays on your PC but doesn't show up in normal Sandbox.
-Removed: the Microphone, the Voice Command gate, the Speaker's Voice mode, reading web pages from a chip and weapon damage to parts. The Speaker still says words, with its recorded clips.
-Saved builds with a removed part still load. That part does nothing.
-- With Buildkit | Access, the Lockpick and Hackpad can open locks other players fitted. The owner gets a message. With Buildkit | Safeguard, server owners can turn this off.
-- Keys now says when a fitted lock is already locked or unlocked, instead of refusing.
-- With Buildkit | Safeguard, nobody can wire, change or fit parts on someone else's build. Buttons and keypads still work for everyone.
-- Fixed: changing a Wire panel key gave an error.
+- An old Microphone, Voice Command gate or Voice Speaker in a saved build now looks like an unlit Indicator named Removed. It keeps its wires and does nothing.
+- The leftover files of those removed parts are gone.
 ```
 
 ## Change notes (DEV)
 
 ```text
-Development build. Runs in normal Sandbox again and needs nothing else.
-What you saved in Sandbox Extender, such as chip programs, stays on your PC but doesn't show up in normal Sandbox.
-Removed: the Microphone, the Voice Command gate, the Speaker's Voice mode, reading web pages from a chip and weapon damage to parts. The Speaker still says words, with its recorded clips.
-Saved builds with a removed part still load. That part does nothing.
-- With Buildkit | Access, the Lockpick and Hackpad can open locks other players fitted. The owner gets a message. With Buildkit | Safeguard, server owners can turn this off.
-- Keys now says when a fitted lock is already locked or unlocked, instead of refusing.
-- With Buildkit | Safeguard, nobody can wire, change or fit parts on someone else's build. Buttons and keypads still work for everyone.
-- Fixed: changing a Wire panel key gave an error.
+Development build.
+- An old Microphone, Voice Command gate or Voice Speaker in a saved build now looks like an unlit Indicator named Removed. It keeps its wires and does nothing.
+- The leftover files of those removed parts are gone.
 ```
 
 ## Page description (release)

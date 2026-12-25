@@ -18,10 +18,7 @@ public sealed class StackHostAdapter : StackHostApi
 	/// <summary>
 	/// Read the current policy on every update.
 	/// </summary>
-	public override int MaxPerStack()
-	{
-		return StackRequest.PlayerLimit( StackServerHost.Policy().MaxPerStack );
-	}
+	public override int MaxPerStack() => StackRequest.PlayerLimit( StackServerHost.Policy().MaxPerStack );
 
 	/// <summary>
 	/// Return whether the host handled the undo bundle.

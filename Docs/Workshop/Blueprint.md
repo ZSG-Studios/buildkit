@@ -3,23 +3,16 @@
 ## Change notes (release)
 
 ```text
-Runs in normal Sandbox again and needs nothing else. The Sandbox Extender is dropped.
-Removed: changing limits from the console.
-Blueprints saved in the Extender don't show up in Sandbox; the page says how to copy them over.
-- Fixed an error when copying a single target.
-- Where a protection addon such as Buildkit | Safeguard guards a build, a copy leaves out what belongs to others.
-- Game makers: check permissions with `BlueprintBuildGuard.Use( rule )`.
+A blueprint with an old Microphone, Voice Command gate or Voice Speaker now pastes that part as Removed, with its wires.
+Clean-up: code the addon never used is gone.
 ```
 
 ## Change notes (DEV)
 
 ```text
-Development build. Runs in normal Sandbox again and needs nothing else. The Sandbox Extender is dropped.
-Removed: changing limits from the console.
-Blueprints saved in the Extender don't show up in Sandbox; the page says how to copy them over.
-- Fixed an error when copying a single target.
-- Where a protection addon such as Buildkit | Safeguard guards a build, a copy leaves out what belongs to others.
-- Game makers: check permissions with `BlueprintBuildGuard.Use( rule )`.
+Development build.
+A blueprint with an old Microphone, Voice Command gate or Voice Speaker now pastes that part as Removed, with its wires.
+Clean-up: code the addon never used is gone.
 ```
 
 ## Page description (release)
@@ -55,7 +48,7 @@ On a shared server, make sure the addons your build uses are installed. Large pa
 
 Blueprints with Circuit parts saved before 21 December 2026 can't be pasted. Copy the build again and save it.
 
-Circuit's Microphone, Voice Command gate and Voice Speaker are gone. A blueprint holding one pastes without that part and its wires.
+Circuit's Microphone, Voice Command gate and Voice Speaker are gone. A blueprint holding one still pastes: the part keeps its wires, is named Removed and does nothing.
 
 [b]Playing with friends?[/b] Use the same edition on the host and clients. Disable the DEV version of this addon before enabling Release.
 
@@ -104,7 +97,7 @@ On a shared server, make sure the addons your build uses are installed. Large pa
 
 Blueprints with Circuit parts saved before 21 December 2026 can't be pasted. Copy the build again and save it.
 
-Circuit's Microphone, Voice Command gate and Voice Speaker are gone. A blueprint holding one pastes without that part and its wires.
+Circuit's Microphone, Voice Command gate and Voice Speaker are gone. A blueprint holding one still pastes: the part keeps its wires, is named Removed and does nothing.
 
 [b]Playing with friends?[/b] Use the same edition on the host and clients. Disable the DEV version of this addon before enabling Release.
 

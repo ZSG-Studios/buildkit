@@ -1,15 +1,13 @@
 # One editor at a time on the linked addon folders, and joining players that really got our files.
 #
-# A compiled .vmat_c or .lang_c stores the ident of the project that built it. Play, the Extender and DarkRP Next link
+# A compiled .vmat_c or .lang_c stores the ident of the project that built it. Play and DarkRP Next link
 # the same addon folders, so two of their editors open together each see the other's build as outdated and rebuild it
 # without end. A player joining meanwhile asks for a file that has just changed, and goes without it: no texts, no
 # materials (Docs/Team/Fixes.md item 63).
 #
 # Needs Harness.ps1 loaded first. Reads other editors' command lines and links only; never touches them.
 
-# Both editors can host at once. Play keeps the engine's port; the Extender gets its own, so nobody joins the wrong one.
 $script:PlayPort = 55333
-$script:ExtenderPort = 55334
 
 $script:SharedAddons = 'access', 'align', 'blueprint', 'circuit', 'safeguard', 'sign', 'stack', 'surface'
 $script:SharedRoots = @( $script:SharedAddons | ForEach-Object { Join-Path $script:BuildkitRoot "$_\Assets" } ) +
@@ -45,7 +43,7 @@ function Assert-OnlySharedEditor( [string] $Project ) {
 # engine's default port, which is Play's too: whichever hosts first has it, and a joining game would land there.
 function Get-OurHost( [int] $Port ) {
 	$owners = @( Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue | ForEach-Object OwningProcess | Sort-Object -Unique )
-	if ( -not $owners ) { throw "Nobody hosts on port $Port. Start hosting in our editor first. Play uses $script:PlayPort, the Extender $script:ExtenderPort." }
+	if ( -not $owners ) { throw "Nobody hosts on port $Port. Start hosting in our editor first. Play uses $script:PlayPort." }
 	foreach ( $id in $owners ) {
 		$editor = Get-CimInstance Win32_Process -Filter "ProcessId = $id"
 		$project = [regex]::Match( "$( $editor.CommandLine )", '(?i)-project\s+"([^"]+)"' ).Groups[1].Value
@@ -56,18 +54,10 @@ function Get-OurHost( [int] $Port ) {
 	return $project
 }
 
-# The addon folders a project really hosts: what it links, and its own copies (the Extender's).
-function Get-HostedAddons( [string] $Project ) {
-	$assets = Join-Path ( Split-Path -Parent $Project ) 'Assets'
-	$copies = @( @( $script:SharedAddons ) + 'turret' + 'entity\circuit' | ForEach-Object { Join-Path $assets $_ } |
-		Where-Object { ( Test-Path -LiteralPath $_ ) -and -not ( Get-Item -LiteralPath $_ -Force ).LinkType } )
-	@( Get-SharedLinks $Project ) + $copies
-}
-
 # Before anyone joins: one editor on the folders, every source compiled, and nothing being compiled right now.
 function Wait-SharedAssets( [string] $Project, [int] $TimeoutSeconds = 60 ) {
 	Assert-OnlySharedEditor $Project
-	$roots = @( Get-HostedAddons $Project )
+	$roots = @( Get-SharedLinks $Project )
 	if ( -not $roots ) { return }
 	$absent = @( $script:SharedAddons | Where-Object { $addon = $_; -not ( $roots | Where-Object { ( Split-Path -Leaf $_ ) -eq $addon -and ( Get-ChildItem -LiteralPath $_ -Recurse -File -Filter *.lang_c -ErrorAction SilentlyContinue ) } ) } )
 	if ( $absent ) { throw "$( [IO.Path]::GetFileNameWithoutExtension( $Project ) ) lacks these addons or their texts, so nobody may join it: $( $absent -join ', ' )" }
@@ -129,8 +119,7 @@ function Wait-GuestAnswer( [int] $GameId, [string] $Code, [string] $Expect, [int
 }
 
 # Play is an addon project: its host never sends the files, a player needs the package "local.buildkit_play". Without
-# this a joined game runs our scripts with no texts, styles, sounds or models, and no failed download says so. The
-# Extender is a game project and sends its files itself.
+# this a joined game runs our scripts with no texts, styles, sounds or models, and no failed download says so.
 function Add-PlayToGuest( [int] $GameId, [int] $TimeoutSeconds = 120 ) {
 	$project = Join-Path $script:BuildkitRoot 'play\play.sbproj'
 	Wait-GuestAnswer $GameId 'return Sandbox.Networking.IsClient && !Sandbox.Networking.IsConnecting && Sandbox.FileSystem.Mounted.FindFile( "/", "*.csx", true ).Any() ? "guest-ready" : "waiting";' 'guest-ready' $TimeoutSeconds

@@ -234,7 +234,7 @@ If Blueprint is installed, include the devices and any props supporting wire ben
 
 Only current-format Circuit parts and wires can be pasted. If a build mixes supported and unsupported Circuit data, Blueprint refuses the whole paste before placing anything. The original file stays intact. There is no automatic conversion. Keep the original and rebuild unsupported parts with the current tools.
 
-The **Microphone**, the **Voice Command** gate and the Speaker's **Voice** mode are gone. Saves and dupes that hold one still load: the old part stays with its wires, is named **Removed** and does nothing. Blueprint leaves it out when it pastes. A chip that used a voice or web function stops and names the function to take out.
+The **Microphone**, the **Voice Command** gate and the Speaker's **Voice** mode are gone. Saves and dupes that hold one still load: the old part stays with its wires, is named **Removed** and does nothing. The same goes for a blueprint that holds one. A chip that used a voice or web function stops and names the function to take out.
 
 ## With Sandbox wires
 Number and on/off ports show up in Sandbox's own wiring, so you can drive a light, thruster or door from a gate, or feed a button into a gate, with the normal Sandbox link tool. The Circuit wire tool connects Circuit components to each other.

@@ -197,7 +197,6 @@ wire.copy_hint
 camera.look
 camera.set
 camera.leave
-camera.aim
 component.feed_camera
 component.gauge
 component.graph
@@ -278,12 +277,10 @@ sheet.unwired
 sheet.step_pick
 tool.wire.name
 route.edit
-route.hide
 route.move
 route.move_hint
 route.remove
 route.save
-route.show
 route.width
 setting.activation
 setting.advanced

@@ -81,11 +81,6 @@ public sealed class CircuitNumpadInput : CircuitChannelComponent, IPlayerControl
 	[Property, Sync( SyncFlags.FromHost ), Hide, SignalOutput.Analog]
 	public SignalOutput Out { get; set; } = new();
 
-	/// <summary>
-	/// Reads its owner's key even without a seat when the key is bound to the creator.
-	/// </summary>
-	public bool HasCreatorInput => Key.UsesCreator;
-
 	protected override void DefinePorts( CircuitPorts ports )
 	{
 		ports.Output( "Out", CircuitType.Number, native: true );

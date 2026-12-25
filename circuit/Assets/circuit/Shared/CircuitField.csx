@@ -2,6 +2,8 @@
 public static class CircuitField
 {
 	public const string Root = "circuit/field/";
+	/// <summary>The body of every part Circuit no longer has: the Indicator's, dark and without any lettering.</summary>
+	public const string RemovedBody = Root + "indicator.vmdl";
 	static readonly Dictionary<string,CircuitLookEntry> resolved = new();
 
 	public static string Reading( CircuitComponent c )
@@ -29,10 +31,10 @@ public static class CircuitField
 	public static string PathFor( string id )
 	{
 		if ( CircuitExtensions.Find( id ) is not null || CircuitLooks.Metadata( id ) is null ) return null;
+		if ( id == "input.microphone" || id == "output.voice_speaker" || id == "gate.voice_command" ) return RemovedBody;
 		if ( id.StartsWith( "gate." ) ) return Root + "gate.vmdl";
 		if ( CircuitTvSize.Screen( id ) ) return Root + "monitor.vmdl";
 		if ( id == "display.camera" ) return Root + "cctv.vmdl";
-		if ( id == "output.voice_speaker" ) return Root + "sound_emitter.vmdl";
 		if ( id == "input.numpad_output" ) return Root + "numpad.vmdl";
 		if ( id == "chip" ) return Root + "chip.vmdl";
 		return Root + id.Substring( id.IndexOf( '.' ) + 1 ) + ".vmdl";

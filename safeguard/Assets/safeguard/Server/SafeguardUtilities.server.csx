@@ -79,10 +79,8 @@ public static class SafeguardUtilities
 		if ( op == "prop" && (!root.IsValid() || target == Guid.Empty || target != root.Id) ) return "missing";
 		var peer = Connection.Find( recipient );
 		if ( !SafeguardGrants.Online( peer ) || peer.Id != recipient ) return "missing";
-		var action = key == "locks" ? SafeguardAction.AxisLocks :
-			key == "keypad" ? SafeguardAction.Keypad : SafeguardAction.Collisions;
-		var changed = op == "prop" ? host.SetGrant( caller, root, peer, action, value == 1 )
-			: host.Trust( caller, peer, action, value == 1 );
+		var changed = op == "prop" ? host.SetGrant( caller, root, peer, SafeguardAction.Keypad, value == 1 )
+			: host.Trust( caller, peer, SafeguardAction.Keypad, value == 1 );
 		return changed ? "ok" : "denied";
 	}
 }

@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-Takes the Safeguard sharing picture, the only Workshop picture that needs a second player.
+Takes Safeguard's sharing picture, gallery 03, at 1920x1080 and puts it in workshop/pictures/safeguard/gallery.
+Look at it before committing. It needs a second player.
 
 .DESCRIPTION
 Needs the Buildkit Play editor open and stopped, Steam running, and memory for one more game instance.
@@ -15,7 +16,8 @@ $script:Guest = $null
 Invoke-PictureSession 'workshop-sharing' {
 	try {
 		Step-Picture 'sharing' {
-			Invoke-HarnessTool 'network_start_hosting' | Out-Null
+			# Play may host by itself already.
+			if ( -not ( Invoke-HarnessTool 'network_status' | ConvertFrom-Json ).IsActive ) { Invoke-HarnessTool 'network_start_hosting' | Out-Null }
 			$script:Guest = & ( Join-Path $script:BuildkitRoot 'tools/Join-Guest.ps1' ) -TimeoutSeconds 240 | Select-Object -Last 1
 			for ( $i = 0; $i -lt 30 -and ( Invoke-PictureScene 'guest' ) -ne 'here'; $i++ ) { Start-Sleep -Seconds 2 }
 			if ( ( Invoke-PictureScene 'guest' ) -ne 'here' ) { throw 'The guest has no player.' }
@@ -33,4 +35,14 @@ Invoke-PictureSession 'workshop-sharing' {
 		if ( $script:Guest ) { Stop-Process -Id $script:Guest -ErrorAction SilentlyContinue; Start-Sleep -Seconds 2 }
 		if ( ( Invoke-HarnessTool 'network_status' | ConvertFrom-Json ).IsActive ) { Invoke-HarnessTool 'network_disconnect' | Out-Null }
 	}
+}
+
+if ( $script:Taken.Contains( 'safeguard_sharing' ) ) {
+	Add-Type -AssemblyName System.Drawing
+	$codec = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
+	$options = New-Object Drawing.Imaging.EncoderParameters 1
+	$options.Param[0] = New-Object Drawing.Imaging.EncoderParameter ( [Drawing.Imaging.Encoder]::Quality ), ( [long]92 )
+	$image = [Drawing.Image]::FromFile( ( Join-Path $script:PictureFolder 'safeguard_sharing.png' ) )
+	$image.Save( ( Join-Path $script:BuildkitRoot 'workshop/pictures/safeguard/gallery/03-sharing.jpg' ), $codec, $options )
+	$image.Dispose()
 }

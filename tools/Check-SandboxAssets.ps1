@@ -1,6 +1,6 @@
-# The Extender's release and the public copy may hold only our code and our own assets (Fixes.md item 65). Lists every
+# A release copy and the public copy may hold only our code and our own assets (Fixes.md item 65). Lists every
 # file under -Folder that is not code and is Sandbox's: the same content, or the same path with other content, source or
-# compiled. Compared with the fetched Sandbox at the locked commit and, read only, with the Steam install's.
+# compiled. Compared with the fetched and engine Sandboxes and, read only, with the Steam install's.
 # Exits 1 when anything is left that SandboxAssets-Allowed.txt does not allow; with -Report it only prints.
 #
 #   tools/Check-SandboxAssets.ps1 -Folder <release copy, unpacked snapshot or publish preview> [-Report] [-List <file>]
@@ -16,16 +16,11 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 if (!$Allowed) { $Allowed = Join-Path $PSScriptRoot 'SandboxAssets-Allowed.txt' }
-$pinFile = Join-Path $repo 'extender/SandboxBase.txt'
-$fetched = Join-Path (Split-Path -Parent $repo) 'SandboxBase'
 if ($Sandbox) { $references = @($Sandbox) }
-elseif (Test-Path -LiteralPath $pinFile) {
-	$pin = ((Get-Content -LiteralPath $pinFile | Where-Object { $_ -match '^commit\s' }) -split '\s+')[1]
-	$references = @(Join-Path $fetched "$($pin.Substring(0, 9))/addons/sandbox")
-}
 else {
-	# Without the pin: every Sandbox fetched earlier, and the engine's own.
+	# Every Sandbox fetched earlier beside the repository, and the engine's own.
 	. (Join-Path $PSScriptRoot 'Engine.ps1')
+	$fetched = Join-Path (Split-Path -Parent $repo) 'SandboxBase'
 	$references = @(Get-ChildItem -Path "$fetched/*/addons/sandbox" -Directory -ErrorAction SilentlyContinue | ForEach-Object FullName)
 	$own = Join-Path (Get-MasterEngine) 'addons/sandbox'
 	if (Test-Path -LiteralPath $own) { $references += $own }
@@ -61,7 +56,7 @@ function Get-Files([string]$root) {
 $paths = @{}
 $contents = @{}
 $sources = @($references)
-if (Test-Path -LiteralPath $Steam) { $sources += $Steam } else { Write-Warning "No Steam Sandbox at $Steam; compared with the fetched one only." }
+if (Test-Path -LiteralPath $Steam) { $sources += $Steam } else { Write-Warning "No Steam Sandbox at $Steam; compared with the others only." }
 foreach ($source in $sources) {
 	foreach ($f in Get-Files $source) {
 		if ($f.Path -match $code) { continue }
@@ -92,7 +87,7 @@ $seen = 0
 foreach ($f in Get-Files $Folder) {
 	$seen++
 	if ($f.Path -match $code) { continue }
-	# The path as it is, or any tail of it that still names a folder (a copy may sit below extender/ or similar).
+	# The path as it is, or any tail of it that still names a folder (a copy may sit below another folder).
 	$parts = $f.Path.Split('/')
 	$match = $null
 	for ($i = 0; $i -lt $parts.Count; $i++) {

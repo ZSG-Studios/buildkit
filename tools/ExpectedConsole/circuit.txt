@@ -1,0 +1,2 @@
+# CircuitRemovedPartTests loads a saved Microphone whose own model is gone on purpose. The engine names that file once, before the part can put on the shared body.
+CircuitRemovedPartTests => ^\[engine/ResourceSystem\] Warn: Error loading resource file "circuit/field/microphone_commercial\.vmdl_c" \(Error: ERROR_FILEOPEN: File not found\)$

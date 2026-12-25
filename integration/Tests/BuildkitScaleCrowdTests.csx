@@ -73,7 +73,6 @@ public static class BuildkitScaleCrowdTests
 			CircuitTickMeter.State().DetectCatchUp = false;
 			BlueprintTickMeter.State().DetectCatchUp = false;
 			StackTickMeter.State().DetectCatchUp = false;
-			AlignTickMeter.State().DetectCatchUp = false;
 
 			// ---- The build (not measured): the crowd world, owner by owner, on an 8-wide grid. ----
 			var probe = rig.Chip( new CircuitChipBundle { Source = BusyProgram( 100, 0 ) }, Vector3.Zero, "bk_crowd_probe" );
@@ -387,10 +386,7 @@ public static class BuildkitScaleCrowdTests
 				driver.Tick( pasteCatch );
 				BlueprintTickMeter.EndTick();
 
-				AlignTickMeter.BeginTick( interval );
-				AlignTickMeter.EndTick();
-
-				var total = CircuitTickMeter.State().LastMs + StackTickMeter.State().LastMs + BlueprintTickMeter.State().LastMs + AlignTickMeter.State().LastMs;
+				var total = CircuitTickMeter.State().LastMs + StackTickMeter.State().LastMs + BlueprintTickMeter.State().LastMs;
 
 				// The wiring burst: one wire a tick per wiring owner, gate to gate across their plates.
 				if ( tick > burstStart && tick <= burstStart + WireBurst )
@@ -558,7 +554,6 @@ public static class BuildkitScaleCrowdTests
 			CircuitTickMeter.State().DetectCatchUp = true;
 			BlueprintTickMeter.State().DetectCatchUp = true;
 			StackTickMeter.State().DetectCatchUp = true;
-			AlignTickMeter.State().DetectCatchUp = true;
 			CircuitChipPolicy.Current().Reset();
 			StackServerHost.Policy().Reset();
 			BlueprintPolicy.Current().Reset();

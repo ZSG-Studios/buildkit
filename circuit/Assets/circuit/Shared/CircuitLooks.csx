@@ -193,8 +193,6 @@ public static class CircuitLooks
 	static readonly Dictionary<string, Model> models = new();
 	static readonly Dictionary<string, CircuitLookEntry> extensions = new();
 
-	public static readonly Color NameColor = "#f2f2f2";
-
 	public static CircuitLookEntry Metadata( string id )
 	{
 		if ( string.IsNullOrEmpty( id ) ) return null;

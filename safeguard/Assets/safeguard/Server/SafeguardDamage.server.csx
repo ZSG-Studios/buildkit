@@ -6,7 +6,7 @@ public static class SafeguardDamage
 		if ( e is null || e.Cancelled || !Networking.IsHost ) return;
 		if ( !e.Victim.IsValid() ) return;
 
-		// A city fixture (business NPC, counter, shelf) takes no damage of any kind: it cannot be killed.
+		// A tagged NPC cannot be hurt. Sandbox raises this event only for players and NPCs, so tagged props still take damage.
 		if ( current.FixturesOn && e.Victim.Root.Tags.Has( SafeguardPhysicsTags.FixtureTag() ) && e.Victim.Components.Get<Player>() is null )
 		{
 			e.Cancelled = true;

@@ -26,8 +26,8 @@ public static class SafeguardGameItemsTests
 				check.True( read.Contains( "admin=1" ) && read.Contains( "target=\n" ) && !read.Contains( "prop." ) &&
 					!read.Contains( "trust." ), "No sharing snapshot" );
 				check.True( SafeguardUtilities.Handle( actor, "clear", empty, empty, "", 0 ) == SafeguardMenu.Denied &&
-					SafeguardUtilities.Handle( actor, "prop", Guid.NewGuid(), Guid.NewGuid(), "locks", 1 ) == SafeguardMenu.Denied &&
-					SafeguardUtilities.Handle( actor, "trust", empty, Guid.NewGuid(), "collisions", 0 ) == SafeguardMenu.Denied,
+					SafeguardUtilities.Handle( actor, "prop", Guid.NewGuid(), Guid.NewGuid(), "keypad", 1 ) == SafeguardMenu.Denied &&
+					SafeguardUtilities.Handle( actor, "trust", empty, Guid.NewGuid(), "keypad", 0 ) == SafeguardMenu.Denied,
 					"All sharing requests denied before targeting" );
 				var restoreBoth = SafeguardGameItems.Restrict( new[] { "server" } );
 				try

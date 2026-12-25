@@ -452,5 +452,5 @@ Removal needs the door closed and unlocked and the caller allowed to install. An
 
 ## Removed parts
 
-`CircuitMicrophone`, `CircuitVoiceSpeaker` and `CircuitVoiceCommandGate` remain only as empty components in [CircuitRemovedPart](../Assets/circuit/Shared/Components/CircuitRemovedPart.csx). They keep their class names and ports so an old save, dupe or blueprint loads with its wires. They have no catalogue entry, so no menu, tool or spawn offers them. `CircuitChipLibrary.Removed( name )` holds what a chip is told when it calls a removed function.
+`CircuitMicrophone`, `CircuitVoiceSpeaker` and `CircuitVoiceCommandGate` remain only as empty components in [CircuitRemovedPart](../Assets/circuit/Shared/Components/CircuitRemovedPart.csx). They keep their class names and ports so an old save, dupe or blueprint loads with its wires. They have no catalogue entry, so no menu, tool or spawn offers them. Their own models are gone: when one loads, it takes the Indicator's body (`CircuitField.RemovedBody`) in the style it had, with the nameplate **Removed**. `CircuitChipLibrary.Removed( name )` holds what a chip is told when it calls a removed function.
 

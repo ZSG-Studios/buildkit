@@ -1,19 +1,6 @@
-/// <summary>Only Circuit-owned wires are modified. Refuse an operation with unresolved native links.</summary>
+/// <summary>Only Circuit-owned wires are modified.</summary>
 public static class CircuitDisconnect
 {
-	public static bool HasNative( CircuitComponent part )
-	{
-		if ( part.NativeLinked() ) return true;
-		foreach ( var link in part.GameObject.Root.GetComponentsInChildren<ManualLink>( true, true ) )
-		{
-			if ( link.SignalSource == part || link.SignalTarget == part ) return true;
-			if ( !link.Body.IsValid() ) continue;
-			var pair = link.Body.GetComponent<ManualLink>( true );
-			if ( pair.IsValid() && (pair.SignalSource == part || pair.SignalTarget == part) ) return true;
-		}
-		return false;
-	}
-
 	public static void All( CircuitComponent part )
 	{
 		if ( !Networking.IsHost || !part.IsValid() ) return;

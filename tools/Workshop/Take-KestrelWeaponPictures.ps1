@@ -1,8 +1,8 @@
 <#
 Gallery pictures of the Kestrel turret for its Workshop page: shotgun, sniper and RPG on the mount, following a
-target and firing. Run in an open Extender test copy:
-    $env:BUILDKIT_PICTURE_PID = <pid>; .\tools\Workshop\Take-KestrelWeaponPictures.ps1
-Pictures.ps1 picks the test copy's map. Writes workshop/pictures/circuit_turret/gallery/03..07-*.jpg.
+target and firing:
+    .\tools\Workshop\Take-KestrelWeaponPictures.ps1
+Writes workshop/pictures/circuit_turret/gallery/03..07-*.jpg.
 07-firing-a..d are four takes of one moment: keep the best.
 -Only takes some of them: shotgun, sniper, rpg, target (06 and 07).
 #>

@@ -130,7 +130,7 @@ copy waits while one is being made ("Your last copy is still arriving").
 everything under them, out of every selection), the undo-history entry goes as usual and the next undo reaches
 the older entry at once. The Removal lane rotates between owners. Each owner's oldest batch goes
 first, newest root first within that batch. The lane keeps the existing object and time budgets.
-The host tracks a 120-second cleanup target. Overdue work stays queued under sustained load
+Cleanup has a 120-second target. Late work stays queued under sustained load
 so a deadline never forces a burst of destruction or leaves abandoned roots.
 32 roots or more show a "Removing n objects" notice. They still count toward Sandbox's prop limits until gone.
 

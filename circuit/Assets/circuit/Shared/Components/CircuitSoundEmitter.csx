@@ -171,8 +171,6 @@ public sealed class CircuitSoundEmitter : CircuitComponent
 	/// <summary>How many lines the host has had it say.</summary>
 	public int Spoken { get; set; }
 
-	/// <summary>Clips this machine started for the last line.</summary>
-	public int SpeechClips => voice.Clips;
 	public bool Speaking => voice.Speaking;
 
 	/// <summary>

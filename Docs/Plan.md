@@ -1,7 +1,7 @@
 # Buildkit for s&box
 
 ## Context
-Six independent addons extend Facepunch Sandbox. Circuit, Blueprint, Stack and Align share building conventions. [Access](../access/README.md) provides Keys, the Lockpick, Hackpad and Camera Tablet. [Safeguard](../safeguard/README.md) provides host permissions and prop protection. Games can [exclude individual items and actions](GameItems.md). The table records references for the four building addons.
+Eight independent addons extend Facepunch Sandbox. Circuit, Blueprint, Stack and Align share building conventions. [Access](../access/README.md) provides Keys, the Lockpick, Hackpad and Camera Tablet. [Safeguard](../safeguard/README.md) provides host permissions and prop protection. [Sign](../sign/README.md) puts text screens in the world and [Surface](../surface/README.md) changes how a prop's material looks. Games can [exclude individual items and actions](GameItems.md). The table records references for the four building addons.
 
 | Addon | Replaces (GMod) | Reference license | How we use it |
 |---|---|---|---|
@@ -19,7 +19,7 @@ The family name is **Buildkit**. Our code is original and MIT-licensed, and `THI
 
 ### Prop physics
 
-Safeguard owns standalone [prop physics](../safeguard/Physics.md) and temporary ghosting. Use one physics implementation per game. Keep it independent of the optional BuildGuard adapter and any roleplay project. Verify host-controlled ghost tags, matching player collision rules and presentation by default at 45% of the current renderer alpha. Clearing the tag must reveal the latest tint without changing saved paint. Test an ordinary prop, a tinted prop and a tagged hierarchy. Circuit Fading Doors separately use 25% of their original opacity when open.
+Safeguard owns standalone [prop physics](../safeguard/Physics.md) and temporary ghosting. Use one physics implementation per game. Keep it independent of the optional BuildGuard adapter and any roleplay project. Verify host-controlled ghost tags, matching player collision rules and presentation by default at 45% of the current renderer alpha. Clearing the tag must reveal the latest tint without changing saved paint. Test an ordinary prop, a tinted prop and a tagged hierarchy. Circuit Fading Doors separately use 55% of their original opacity when open.
 
 ## Sandbox integration references
 | Question | Answer | Evidence |
@@ -39,7 +39,7 @@ Safeguard owns standalone [prop physics](../safeguard/Physics.md) and temporary 
 ## Addon rules
 1. **Never edit Sandbox.** Extend only its public surface: `ToolMode`, `IToolActionEvents`, Signals attributes, `DuplicationData`, undo, `Ownable`/`HasAccess`, `ICustomSettingsSheet`, Theme.
 2. **Same layout in every addon:** `Assets/<addon>/{Shared,Server,Client}/`. Execution and policy go in `*.server.csx`, which runs only on the host. Client code only presents things and sends requests. **The host validates every action** (actor, ownership, limits, rate), and a refusal returns a **reason code** that the client shows as one short English line.
-3. **Naming:** types are prefixed per addon (`Circuit*`, `Blueprint*`, `Stack*`, `Align*`, `Access*`, `Safeguard*`). Commands are lowercase (`circuit_*`, `blueprint_*`, `stack_*`, `align_*`, `access_*`, `safeguard_*`). Localization keys look like `circuit.tool.wire.name` in `Assets/<addon>/<addon>.lang`. Preferences are `buildkit.<addon>.*`. Types are PascalCase and private fields camelCase. Port ids, class names and `[Property]` names don't change once released, because saves and dupes depend on them.
+3. **Naming:** types are prefixed per addon (`Circuit*`, `Blueprint*`, `Stack*`, `Align*`, `Access*`, `Safeguard*`, `Sign*`, `Surface*`). Commands are lowercase (`circuit_*`, `blueprint_*`, `stack_*`, `align_*`, `access_*`, `safeguard_*`, `sign_*`, `surface_*`). Localization keys look like `circuit.tool.wire.name` in `Assets/<addon>/<addon>.lang`. Preferences are `buildkit.<addon>.*`. Types are PascalCase and private fields camelCase. Port ids, class names and `[Property]` names don't change once released, because saves and dupes depend on them.
 4. **Unified UI built from data:** plain tool settings are `[Property]` on the `ToolMode`, rendered by the host: Sandbox's tool menu and presets today, DarkRP Next's tool sheet later. Custom panels exist only where data alone can't work: the wire port picker, Chip editor, Blueprint browser and Align construct list, via `ICustomSettingsSheet`. One shared look:
    - The same hint row, ghost tint (valid/invalid), selection outline, status chip and refusal toast.
    - Colours come only from Sandbox Theme tokens, never inline.
@@ -63,11 +63,13 @@ buildkit/
   align/        align.sbproj, Assets/align/, Tests/
   access/       access.sbproj, Assets/access/, Tests/
   safeguard/    safeguard.sbproj, Assets/safeguard/, Assets/Code/Core/, Tests/
+  sign/         sign.sbproj, Assets/sign/, Tests/
+  surface/      surface.sbproj, Assets/surface/, Tests/
 ```
 Each addon uses `ParentPackage: facepunch.sandbox`. Keep references between addon types in optional host adapters and integration tests. Blueprint carries Circuit wires and Chip source through serialized `[Property]` data.
 
 ## Phase 0: Scaffold and smoke test
-- Verify all six project manifests, shared templates and links in the canonical Play project.
+- Verify all eight project manifests, shared templates and links in the canonical Play project.
 - Check independent loading separately from the combined mount.
 - Confirm the expected tool entries, Access inventory items and one host Safeguard listener. Check script diagnostics and run the smoke tests.
 

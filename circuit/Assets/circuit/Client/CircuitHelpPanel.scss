@@ -125,7 +125,7 @@
 
 	.help-line { flex-direction: column; flex-shrink: 0; width: 100%; }
 	.help-group { color: $ui-text-muted; flex-shrink: 0; }
-	.help-summary, .help-details, .help-empty { width: 100%; flex-shrink: 0; white-space: normal; }
+	.help-summary, .help-empty { width: 100%; flex-shrink: 0; white-space: normal; }
 	.help-summary { color: $ui-text-strong; }
 	.help-section { @include ui-section-header; flex-shrink: 0; margin-top: 6px; }
 

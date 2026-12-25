@@ -42,7 +42,6 @@
 { _class = "MaterialGroup" name = "gate_if" remaps = [ { from = "circuit/field/gate_and.vmat" to = "circuit/field/gate_if.vmat" } ] },
 { _class = "MaterialGroup" name = "gate_select" remaps = [ { from = "circuit/field/gate_and.vmat" to = "circuit/field/gate_select.vmat" } ] },
 { _class = "MaterialGroup" name = "gate_player_filter" remaps = [ { from = "circuit/field/gate_and.vmat" to = "circuit/field/gate_player_filter.vmat" } ] },
-{ _class = "MaterialGroup" name = "gate_voice_command" remaps = [ { from = "circuit/field/gate_and.vmat" to = "circuit/field/gate_voice_command.vmat" } ] },
 { _class = "MaterialGroup" name = "gate_sin" remaps = [ { from = "circuit/field/gate_and.vmat" to = "circuit/field/gate_sin.vmat" } ] },
 { _class = "MaterialGroup" name = "gate_cos" remaps = [ { from = "circuit/field/gate_and.vmat" to = "circuit/field/gate_cos.vmat" } ] },
 { _class = "MaterialGroup" name = "gate_tan" remaps = [ { from = "circuit/field/gate_and.vmat" to = "circuit/field/gate_tan.vmat" } ] },

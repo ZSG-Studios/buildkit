@@ -9,9 +9,9 @@ nothing is listed in Steam's server browser. Key and Click go through the engine
 for the game window's own picture, never the desktop. Stop closes the game this script started.
 
 .EXAMPLE
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/Compare-Game.ps1 Client -Port 55334 -ShotsWhileLoading Exports/Compare/extender-loading
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/Compare-Game.ps1 Client -ShotsWhileLoading Exports/Compare/loading
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/Compare-Game.ps1 Key -Key KEY_ESCAPE
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/Compare-Game.ps1 Shot -Out Exports/Compare/extender-pause.png
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/Compare-Game.ps1 Shot -Out Exports/Compare/pause.png
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/Compare-Game.ps1 Stop
 #>
 param(

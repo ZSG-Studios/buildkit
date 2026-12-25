@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Removed: the Axis locks and Collisions choices under Sharing, which changed nothing in Sandbox. Game makers can still grant and check them.
+- Corrected the tagged fixtures hint: they resist physgun grabs, and only tagged NPCs take no damage.
+
+## 24 December 2026
+
 - Runs in normal Sandbox again and needs nothing else.
 - Gone with the Sandbox Extender: stopping damage and breaking of your props, saving rules with console commands, and the automatic collision guard.
 - Other players can't physgun, tool or carry your build. On by default, with a Protect builds switch; the host and admins are exempt. (not yet checked with a second player)
@@ -9,12 +14,11 @@
 - Rules the server owner changes in Utilities are saved and stay after restarts and map changes. (not yet checked in game)
 - Fixed: a prop you had welded or roped could not be shared with other players.
 - Fixed: the menu buttons and prop protection keep working after another addon loads.
-- When the collision guard freezes several of your props at once, one message says how many instead of one for each. (not yet checked in game)
 - Game makers: a permission check that fails with an error is now logged once; it still refuses.
 - A ground pickup is no longer removed when its expiry record fails or was lost.
 - Game makers: hooks can be installed as objects. The delegate forms still work.
 
-## Current Workshop build
+## Earlier Workshop build
 
 - Hooks installed by a game can now be objects. The delegate forms still work.
 - A ground pickup is no longer removed when its expiry record fails or was lost.

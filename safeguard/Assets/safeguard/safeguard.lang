@@ -3,9 +3,6 @@
   "refuse": {
     "en": "You do not have permission to change this build."
   },
-  "page.name": {
-    "en": "Safeguard"
-  },
   "page.retry": {
     "en": "No reply. Refresh to reconnect."
   },
@@ -52,7 +49,7 @@
     "en": "Choose a builder"
   },
   "page.scope": {
-    "en": "Grant permissions separately. Keypad allows automatic code entry without revealing the code."
+    "en": "Sharing Keypad allows automatic code entry without revealing the code."
   },
   "page.solo": {
     "en": "Another player must join before you can share."
@@ -84,14 +81,8 @@
   "page.cancel": {
     "en": "Cancel"
   },
-  "page.locks": {
-    "en": "Axis locks"
-  },
   "page.keypad": {
     "en": "Keypad"
-  },
-  "page.collisions": {
-    "en": "Collisions"
   },
   "page.revoke": {
     "en": "Revoke"
@@ -238,7 +229,7 @@
     "en": "Protect fixtures"
   },
   "rule.help14": {
-    "en": "Tagged fixtures resist damage and physgun grabs."
+    "en": "Tagged fixtures resist physgun grabs, and tagged NPCs take no damage."
   },
   "rule.help15": {
     "en": "Physics guards"
@@ -344,12 +335,6 @@
   "page.cancel_tip": {
     "en": "Keep all current permissions and close the confirmation."
   },
-  "page.locks_tip": {
-    "en": "Allow changes to movement and rotation locks."
-  },
-  "page.collisions_tip": {
-    "en": "Allow changes to how props collide with other objects."
-  },
   "page.keypad_tip": {
     "en": "Allow automatic entry on supported keypads without showing the code."
   },
@@ -417,7 +402,7 @@
     "en": "Freeze a released prop above this speed. Use zero for speed limiting alone or a value at least as high as the cap."
   },
   "rule.protectfixtures_tip": {
-    "en": "Protect tagged world fixtures from damage and physics gun grabs."
+    "en": "Protect tagged world fixtures from physics gun grabs, and tagged NPCs from damage."
   },
   "rule.guards_tip": {
     "en": "Enable unfrozen prop limits and the slow-frame response."

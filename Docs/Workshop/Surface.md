@@ -15,21 +15,14 @@ Pictures, in `Exports/Workshop/new`: `surface_eyedropper.png`. `surface_before.p
 ## Change notes (release)
 
 ```text
-- Runs in normal Sandbox again and needs nothing else: Sandbox Extender is no longer needed.
-- Glow now works on materials with a fine detail layer, such as the wooden chair.
-- Texture scale now works on blended materials, such as brick walls.
-- The tool tells you when a material can't show a setting.
-- Fixed: the eyedropper's messages showed a code name instead of a sentence.
+Clean-up: code the addon never used is gone. Nothing changes for you.
 ```
 
 ## Change notes (DEV)
 
 ```text
-- Runs in normal Sandbox again and needs nothing else: Sandbox Extender is no longer needed.
-- Glow now works on materials with a fine detail layer, such as the wooden chair.
-- Texture scale now works on blended materials, such as brick walls.
-- The tool tells you when a material can't show a setting.
-- Fixed: the eyedropper's messages showed a code name instead of a sentence.
+Development build.
+Clean-up: code the addon never used is gone. Nothing changes for you.
 ```
 
 ## Page description (release)
@@ -61,7 +54,7 @@ Glow and texture scale work on most materials. Blend materials take only texture
 [*]Save your settings as named presets with Sandbox's tool presets.
 [/list]
 
-You can change props you are allowed to use, never players or the map. Server owners can limit changes or turn the tool off.
+You can change props you are allowed to use, never players or the map. A game can limit changes or turn the tool off with its own script.
 
 Idea credit: material-editor-tool for Garry's Mod by CFC Servers. None of its code is used.
 
@@ -108,7 +101,7 @@ Glow and texture scale work on most materials. Blend materials take only texture
 [*]Save your settings as named presets with Sandbox's tool presets.
 [/list]
 
-You can change props you are allowed to use, never players or the map. Server owners can limit changes or turn the tool off.
+You can change props you are allowed to use, never players or the map. A game can limit changes or turn the tool off with its own script.
 
 Idea credit: material-editor-tool for Garry's Mod by CFC Servers. None of its code is used.
 

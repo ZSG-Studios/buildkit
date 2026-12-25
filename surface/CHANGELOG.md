@@ -1,12 +1,12 @@
 # Changelog
 
-## Unreleased
+## 24 December 2026 (normal Sandbox version)
 
 - Runs in normal Sandbox again and needs nothing else: Sandbox Extender is no longer needed.
 - Glow now works on materials that have a detail texture, such as the wooden chair.
 - Texture scale now works on blend materials.
 - The tool says so when a material can't show a setting.
-- The eyedropper's messages show as text, not as phrase keys (the public version very likely has this fault too).
+- The eyedropper's messages show as text, not as phrase keys.
 
 ## 1.0.0 (24 December 2026)
 

@@ -187,6 +187,7 @@ public sealed class BlueprintTestWorld
 
 		FinishCopy( result );
 		LastCount = BlueprintCallers.For( Caller )?.Clip?.Data?.Count ?? 0;
+		LastText = BlueprintCallers.For( Caller )?.Clip?.Data?.Text;
 		return result.Reason;
 	}
 

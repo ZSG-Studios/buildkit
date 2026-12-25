@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Takes the Workshop pictures that Docs/Workshop/Publishing.md lists as missing, in one run at 1920x1080.
+Takes the main Workshop pictures of the addons in one run at 1920x1080.
 
 .DESCRIPTION
 Needs the Buildkit Play editor open and stopped. Pictures go to Exports/Workshop/new. Afterwards Play is stopped and

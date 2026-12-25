@@ -51,7 +51,7 @@ def mesh_of(part):
         return "gate"
     if part in SCREENS:
         return "monitor"
-    return {"display.camera": "cctv", "output.voice_speaker": "sound_emitter", "input.numpad_output": "numpad",
+    return {"display.camera": "cctv", "input.numpad_output": "numpad",
             "chip": "chip"}.get(part, part.split(".")[-1])
 
 

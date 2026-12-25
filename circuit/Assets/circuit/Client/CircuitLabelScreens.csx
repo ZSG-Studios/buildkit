@@ -69,7 +69,7 @@ public sealed class CircuitLabelScreens : Component
 	static TextRendering.Scope Style( string text, Color colour ) => new TextRendering.Scope( text, colour, FontSize ) { FontWeight = 700 };
 	const string Gap = "   ";
 
-	// Nameplates modelled into the casings (Buildkit · Models, tools/Circuit/Nameplates.py): the
+	// Nameplates modelled into the casings (Buildkit · Models, tools/Circuit/Seamless.py): the
 	// recessed face's centre, width and height in mesh units, the same in every district variant.
 	// x, y, z, width, height.
 	static readonly Dictionary<string, float[]> Plates = new()
@@ -101,7 +101,6 @@ public sealed class CircuitLabelScreens : Component
 		["lamp"] = new[] { -0.63f, 0, -3.29f, 3.2f, 1f },
 		["latch"] = new[] { 0.79f, 0, 2.5f, 3.2f, 1f },
 		["magnet"] = new[] { -0.14f, 0, -4.2f, 3.2f, 1f },
-		["microphone"] = new[] { 0.06f, 0, -3.5f, 3.2f, 1f },
 		["monitor"] = new[] { 0.67f, 0, -10.86f, 3.2f, 1f },
 		["notifier"] = new[] { 0.005f, 0, -3.35f, 3.2f, 1f },
 		["numpad"] = new[] { 0.68f, 0, -1.71f, 3.2f, 1f },

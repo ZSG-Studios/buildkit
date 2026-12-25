@@ -1,13 +1,10 @@
 # Sandbox files that may stay, for tools/Check-SandboxAssets.ps1. One per line: the path in the checked folder
 # (wildcards allowed), optionally "sha1:<hex>" for the only content allowed there (of the file with LF line ends),
 # then "#" and why.
-extender/LICENSE.sandbox sha1:5011bc8663153484a6dab1167e9c5e302ebae340  # licence text, MIT requires it
 LICENSE.sandbox sha1:5011bc8663153484a6dab1167e9c5e302ebae340  # licence text, MIT requires it
 Assets/licenses/Sandbox-LICENSE.txt sha1:5011bc8663153484a6dab1167e9c5e302ebae340  # licence text, MIT requires it
 THIRD_PARTY_NOTICES sha1:d0971aa0d73f7c22260b7c57f5a3f3eb001a243f  # Sandbox's third-party notices, their licences require them
-extender/THIRD_PARTY_NOTICES sha1:d0971aa0d73f7c22260b7c57f5a3f3eb001a243f  # Sandbox's third-party notices, their licences require them
 Assets/licenses/Sandbox-THIRD_PARTY_NOTICES.txt sha1:d0971aa0d73f7c22260b7c57f5a3f3eb001a243f  # Sandbox's third-party notices, their licences require them
-extender/presentation/description.md  # our own text, only the same path
 Localization/*  # release copy only: Sandbox's translations, texts its code looks up; DarkRP Next's releases ship them too
 ProjectSettings/*.config  # release copy only: input, collision and network settings the code is built on; DarkRP Next's releases ship them too
 presentation/description.md  # our own text, only the same path

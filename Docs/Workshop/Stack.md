@@ -3,19 +3,14 @@
 ## Change notes (release)
 
 ```text
-Runs in normal Sandbox again and needs nothing else.
-What you saved in Sandbox Extender stays on your PC but doesn't show up in normal Sandbox.
-Removed: the Stack limits a server owner could set from the console. The built-in limits stay.
-- Game makers: check permissions with `StackBuildGuard.Use( rule )`.
+Clean-up: code the addon never used is gone. Nothing changes for you.
 ```
 
 ## Change notes (DEV)
 
 ```text
-Development build. Runs in normal Sandbox again and needs nothing else.
-What you saved in Sandbox Extender stays on your PC but doesn't show up in normal Sandbox.
-Removed: the Stack limits a server owner could set from the console. The built-in limits stay.
-- Game makers: check permissions with `StackBuildGuard.Use( rule )`.
+Development build.
+Clean-up: code the addon never used is gone. Nothing changes for you.
 ```
 
 ## Page description (release)

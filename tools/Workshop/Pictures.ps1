@@ -90,35 +90,21 @@ function Invoke-PictureSession( [string] $Owner, [scriptblock] $Pictures ) {
 }
 
 # Takes the editor's lock, starts Play at 1920x1080, runs the pictures and puts everything back.
-# BUILDKIT_PICTURE_PID takes them in that open Extender test copy instead: its scripts are fixed and its scene stays.
 function Invoke-PictureRun( [string] $Owner, [scriptblock] $Pictures ) {
 	$env:FACEPUNCH_ENGINE = Get-MasterEngine
 	New-Item -ItemType Directory -Force $script:PictureFolder | Out-Null
-	$copy = [int] $env:BUILDKIT_PICTURE_PID
-	if ( -not $copy ) { Enter-Harness "test:$Owner" 1200 }
+	Enter-Harness "test:$Owner" 1200
 	$scenePath = $null
 	$view = $null
 	try {
-		if ( $copy ) {
-			$script:HarnessEditorId = $copy
-			if ( ( Invoke-HarnessTool 'editor_status' | ConvertFrom-Json ).IsPlaying ) { Invoke-HarnessTool 'play_stop' | Out-Null; Start-Sleep -Seconds 2 }
-		}
-		else { Confirm-HarnessEditor }
+		Confirm-HarnessEditor
 		$status = Invoke-HarnessTool 'editor_status' | ConvertFrom-Json
 		if ( $status.IsPlaying ) { throw 'Someone is in Play. Stop it first.' }
 		if ( $status.SceneHasUnsavedChanges ) { throw 'The open scene has unsaved changes.' }
 		$scenePath = $status.ActiveScenePath
-		$compile = @( if ( -not $copy ) { Update-HarnessScripts } )
+		$compile = @( Update-HarnessScripts )
 		if ( $compile.Count ) { throw "The scripts do not compile: $( $compile -join ' | ' )" }
-		if ( $copy ) {
-			# Its own start map is a dark hall. The bright flat one, set each time: an earlier run may have left another.
-			$code = Join-Path ( [IO.Path]::GetTempPath() ) "buildkit-picture-map-$PID.cs"
-			'var s = ResourceLibrary.Get<SceneFile>( "scenes/extender_start.scene" ); if ( s is null ) return "no scene"; Editor.EditorScene.OpenScene( s ); LaunchArguments.Map = "maps/dev/preview_flat.vpk"; return "ok";' | Set-Content -LiteralPath $code -Encoding ascii
-			$answer = "$( Invoke-HarnessTool 'run_csharp' @{ path = $code.Replace( '\', '/' ) } )"
-			Remove-Item -LiteralPath $code
-			if ( $answer -notmatch '\bok\b' ) { throw "The map was not set: $answer" }
-		}
-		else { Open-HarnessTestScene }
+		Open-HarnessTestScene
 		$view = ( Invoke-PictureScript 'view.cs' @{ COMMAND = 'read' } ).view
 		$since = Get-HarnessConsoleCursor
 		$script:PlayStarted = $true
@@ -131,7 +117,7 @@ function Invoke-PictureRun( [string] $Owner, [scriptblock] $Pictures ) {
 		Invoke-PictureScript 'names.cs' @{ COMMAND = 'hide' } | Out-Null
 		Invoke-PictureScene 'quiet' | Out-Null
 		& $Pictures
-		$script:Edited = @( if ( -not $copy ) { Get-HarnessChangedScripts } )
+		$script:Edited = @( Get-HarnessChangedScripts )
 		$problems = @( Get-HarnessConsoleProblems $since )
 		if ( $problems.Count ) { Write-Host "Console:`n$( $problems -join "`n" )" }
 	}
@@ -147,7 +133,7 @@ function Invoke-PictureRun( [string] $Owner, [scriptblock] $Pictures ) {
 				if ( $view -and $now -ne $view ) { throw "The view was $view and is now $now." }
 			}
 		}
-		if ( -not $copy -and $scenePath -and $scenePath -ne 'scenes/testing_scene.scene' ) {
+		if ( $scenePath -and $scenePath -ne 'scenes/testing_scene.scene' ) {
 			$restore['open scene'] = { Invoke-HarnessTool 'open_scene' @{ path = $scenePath } | Out-Null }
 		}
 		try {
@@ -155,7 +141,7 @@ function Invoke-PictureRun( [string] $Owner, [scriptblock] $Pictures ) {
 				try { & $restore[$what] } catch { $script:Failed.Add( "Putting back the $what`: $( "$_" -replace '\s+', ' ' )" ) }
 			}
 		}
-		finally { if ( -not $copy ) { Exit-Harness } }
+		finally { Exit-Harness }
 	}
 	Write-Host "`n$( $script:Taken.Count ) pictures in $script:PictureFolder"
 	if ( $script:Failed.Count ) { throw "Not done:`n$( $script:Failed -join "`n" )" }

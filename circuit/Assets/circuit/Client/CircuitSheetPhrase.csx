@@ -42,7 +42,6 @@ public static class CircuitSheetPhrase
             case "#circuit.batch.stale": label.Text = "Connections or ports changed. Refresh before connecting."; return;
             case "#circuit.batch.target": label.Text = "Click up to four destination devices"; return;
             case "#circuit.batch.target_limit": label.Text = "Four targets maximum. Remove one to add another."; return;
-            case "#circuit.camera.aim": label.Text = "Aim camera"; return;
             case "#circuit.camera.leave": label.Text = "Leave view"; return;
             case "#circuit.camera.look": label.Text = "Move mouse to aim"; return;
             case "#circuit.camera.set": label.Text = "Set camera"; return;
@@ -198,12 +197,10 @@ public static class CircuitSheetPhrase
             case "#circuit.route.add_hint": label.Text = "Right-click a surface to add a point"; return;
             case "#circuit.route.destination": label.Text = "Change destination"; return;
             case "#circuit.route.edit": label.Text = "Edit"; return;
-            case "#circuit.route.hide": label.Text = "Hide outside the Wire tool"; return;
             case "#circuit.route.move": label.Text = "Move point"; return;
             case "#circuit.route.move_hint": label.Text = "Right-click the new position"; return;
             case "#circuit.route.remove": label.Text = "Remove point"; return;
             case "#circuit.route.save": label.Text = "Save wire"; return;
-            case "#circuit.route.show": label.Text = "Show during play"; return;
             case "#circuit.route.source": label.Text = "Change source"; return;
             case "#circuit.route.width": label.Text = "Cable thickness"; return;
             case "#circuit.setting.activation": label.Text = "Activation"; return;

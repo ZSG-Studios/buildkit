@@ -35,7 +35,7 @@ reads as pitched up. Read `chassis()` for the vehicle's own angles.
    front wheels only.
 6. Sit in the chair.
 
-The programs are also in `Assets/circuit/Shared/CircuitDroneSamples.csx`.
+The programs are also in `circuit/Tests/CircuitDroneSamples.csx`.
 
 ## Flying
 

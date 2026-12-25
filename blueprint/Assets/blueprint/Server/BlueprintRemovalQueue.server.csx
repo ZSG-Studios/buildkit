@@ -1,8 +1,7 @@
 // Blueprint owns this host queue because later undos must not overtake earlier batches.
-// Each handover keeps its own timestamp and releases roots in reverse creation order.
+// Each handover releases its roots in reverse creation order.
 public sealed class BlueprintRemovalBatch
 {
-	public readonly double StartedMs = BlueprintClock.Now();
 	public readonly List<GameObject> Roots = new();
 }
 
@@ -89,23 +88,6 @@ public sealed class BlueprintRemovalQueue
 	/// Owners with roots waiting.
 	/// </summary>
 	public int OwnerCount => ring.Count;
-
-	/// <summary>Age of the oldest pending handover, including skipped steps.</summary>
-	public double OldestElapsedSeconds
-	{
-		get
-		{
-			if ( pending.Count == 0 ) return 0;
-			var now = BlueprintClock.Now();
-			var oldest = now;
-			foreach ( var batches in byOwner.Values )
-				if ( batches.Count > 0 ) oldest = Math.Min( oldest, batches.Peek().StartedMs );
-			return (now - oldest) / 1000.0;
-		}
-	}
-
-	/// <summary>The deadline is diagnostic only. All removals still use the same lane.</summary>
-	public bool Overdue => OldestElapsedSeconds >= BlueprintPolicy.MaxRemovalSeconds;
 
 	/// <summary>
 	/// Snapshot mass cleanup membership using native collections. Reserve each root once,

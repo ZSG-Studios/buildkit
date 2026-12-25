@@ -50,8 +50,8 @@ A paste whose Circuit classes are not registered on the host is refused `bluepri
 An upload runs this check only while a Circuit catalog ID is excluded, and then reports any failure as
 `blueprint.refuse.not_allowed`. Otherwise an unsupported save loads and is refused when pasted.
 
-`BlueprintData` leaves out the parts Circuit no longer has (`CircuitMicrophone`, `CircuitVoiceCommandGate`,
-`CircuitVoiceSpeaker`) and the wires from them when it reads a save, so it pastes without them. The file is not changed.
+Parts Circuit no longer has (`CircuitMicrophone`, `CircuitVoiceCommandGate`, `CircuitVoiceSpeaker`) paste like any
+other part, with their wires. Circuit keeps their classes, names them Removed and gives them a shared body.
 
 ### Saved Circuit wires
 

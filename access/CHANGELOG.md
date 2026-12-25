@@ -1,6 +1,6 @@
 # Access changelog
 
-## Unreleased
+## 24 December 2026
 
 - Runs in normal Sandbox again and needs nothing else.
 - The Lockpick and Hackpad now also open a lock another player fitted to their own door, and that player is told. Keys and lock settings stay with the owner. (not yet checked in game)
@@ -14,7 +14,7 @@
 - The Camera Tablet's title and hint bars no longer cover the camera feeds.
 - Game makers: hooks can be installed as objects. The delegate forms still work.
 
-## Current Workshop build
+## Earlier Workshop build
 
 - Hooks installed by a game can now be objects. The delegate forms still work.
 

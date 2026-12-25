@@ -3,19 +3,14 @@
 ## Change notes (release)
 
 ```text
-Runs in normal Sandbox again and needs nothing else.
-What you saved in Sandbox Extender stays on your PC but doesn't show up in normal Sandbox.
-- Fixed: players who join a server now get the list of constructs.
-- Game makers: check permissions with `AlignBuildGuard.Use( rule )`.
+Clean-up: code the addon never used is gone. Nothing changes for you.
 ```
 
 ## Change notes (DEV)
 
 ```text
-Development build. Runs in normal Sandbox again and needs nothing else.
-What you saved in Sandbox Extender stays on your PC but doesn't show up in normal Sandbox.
-- Fixed: players who join a server now get the list of constructs.
-- Game makers: check permissions with `AlignBuildGuard.Use( rule )`.
+Development build.
+Clean-up: code the addon never used is gone. Nothing changes for you.
 ```
 
 ## Page description (release)

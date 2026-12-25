@@ -8,6 +8,8 @@ only the copy gets the channel's title and the channel's own Workshop item. A nu
 to another addon is refused, also when an earlier copy holds it: the publisher writes a new item's number into
 the copy, so record it in ReleaseRules.ps1 before building again.
 
+A copy that still holds a file or a word of a removed feature is refused (Find-Removed in ReleaseRules.ps1).
+
 .EXAMPLE
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/New-AddonRelease.ps1 -Channel Dev
 #>
@@ -80,4 +82,9 @@ foreach ( $entry in $plan ) {
 	$files = @( Get-ChildItem -LiteralPath ( Split-Path -Parent $project ) -Recurse -File ).Count
 	"$( $entry.Name ): '$( $json.Title )' item $( Get-ProjectItem $project ) loads in $( $json.Metadata.ParentPackage ), $files files"
 }
+# Fixes.md 96: nothing of a removed feature goes up. The list and its few allowed places are in ReleaseRules.ps1.
+$left = foreach ( $entry in $plan ) {
+	foreach ( $hit in Find-Removed ( Join-Path $Out $entry.Name ) ) { "  $( $entry.Name ): $( $hit.File )$( if ( $hit.Line ) { ":$( $hit.Line )" } ) has '$( $hit.Word )'" }
+}
+if ( $left ) { throw "Refused: the copies in $Out still hold removed features:`n$( $left -join "`n" )" }
 "== built in $Out. Nothing was published."

@@ -46,7 +46,7 @@ public sealed class SafeguardPropSafety : Component, IPhysgunEvent, ICarryEvent
 		if ( Holders > 0 && DamageBlame.GetThrownVelocity( GameObject ) is null ) Holders = 0;
 	}
 
-	/// <summary>Call once per collision start from a host game that hears collisions itself.</summary>
+	/// <summary>Sandbox gives addons no collision events: a host game that has them, such as DarkRP Next, calls this once per collision start.</summary>
 	public void RecordCollision()
 	{
 		if ( Networking.IsHost && Active && Scene == Game.ActiveScene && Collisions < int.MaxValue ) Collisions++;

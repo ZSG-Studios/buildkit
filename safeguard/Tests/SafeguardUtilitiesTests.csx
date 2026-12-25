@@ -53,12 +53,12 @@ public static class SafeguardUtilitiesTests
 			var denied = SafeguardUtilities.Handle( null, "rule", empty, empty, "Seconds", seconds == 1 ? 2 : 1 );
 			check.True( Has( denied, "admin=0" ) && Has( denied, "result=denied" ) &&
 				!denied.Contains( "Seconds=" ) && host.Seconds == seconds, "unauthenticated request cannot change or read rules" );
-			check.True( Has( SafeguardUtilities.Handle( actor, "trust", empty, actor.Id, "locks", 1 ), "result=denied" ) &&
+			check.True( Has( SafeguardUtilities.Handle( actor, "trust", empty, actor.Id, "keypad", 1 ), "result=denied" ) &&
 				Has( SafeguardUtilities.Handle( actor, "clear", empty, actor.Id, "", 0 ), "result=denied" ),
 				"no self grants or clearing another subject" );
 			var absent = Guid.NewGuid();
-			check.True( Has( SafeguardUtilities.Handle( actor, "prop", Guid.NewGuid(), absent, "locks", 1 ), "result=missing" ) &&
-				Has( SafeguardUtilities.Handle( actor, "trust", empty, absent, "collisions", 1 ), "result=missing" ),
+			check.True( Has( SafeguardUtilities.Handle( actor, "prop", Guid.NewGuid(), absent, "keypad", 1 ), "result=missing" ) &&
+				Has( SafeguardUtilities.Handle( actor, "trust", empty, absent, "keypad", 1 ), "result=missing" ),
 				"stale target and disconnected recipient refuse" );
 			check.True( Has( SafeguardUtilities.Handle( actor, "rule", empty, empty, "Seconds", 1 ), "result=ok" ) &&
 				host.Seconds == 1 && Has( SafeguardUtilities.Handle( actor, "rule", empty, empty, "Seconds", 86400 ), "Seconds=86400" ) &&
@@ -96,20 +96,18 @@ public static class SafeguardUtilitiesTests
 		check.True( !SafeguardMenu.Valid( "clear", empty, actor, "", 0 ) &&
 			!SafeguardMenu.Valid( "read", root, empty, "", 0 ) &&
 			!SafeguardMenu.Valid( "admin", empty, empty, "", 0 ), "no alternate caller or arbitrary command" );
-		check.True( SafeguardMenu.Valid( "prop", root, actor, "locks", 1 ) &&
-			SafeguardMenu.Valid( "trust", empty, actor, "collisions", 0 ), "grant and revoke shapes" );
 		check.True( SafeguardMenu.Valid( "prop", root, actor, "keypad", 1 ) &&
 			SafeguardMenu.Valid( "trust", empty, actor, "keypad", 0 ) &&
 			!SafeguardMenu.Valid( "trust", root, actor, "keypad", 1 ) &&
 			!SafeguardMenu.Valid( "prop", root, actor, "keypad", 2 ), "Keypad scopes and values" );
-		check.True( !SafeguardMenu.Valid( "prop", empty, actor, "locks", 1 ) &&
-			!SafeguardMenu.Valid( "prop", root, empty, "locks", 1 ) &&
-			!SafeguardMenu.Valid( "trust", root, actor, "collisions", 1 ) &&
-			!SafeguardMenu.Valid( "trust", empty, empty, "locks", 1 ), "no missing or surplus targets" );
+		check.True( !SafeguardMenu.Valid( "prop", empty, actor, "keypad", 1 ) &&
+			!SafeguardMenu.Valid( "prop", root, empty, "keypad", 1 ) &&
+			!SafeguardMenu.Valid( "trust", root, actor, "keypad", 1 ) &&
+			!SafeguardMenu.Valid( "trust", empty, empty, "keypad", 1 ), "no missing or surplus targets" );
 		check.True( !SafeguardMenu.Valid( "prop", root, actor, "edit", 1 ) &&
 			!SafeguardMenu.Valid( "trust", empty, actor, "delete", 0 ) &&
-			!SafeguardMenu.Valid( "prop", root, actor, "locks", 2 ) &&
-			!SafeguardMenu.Valid( "trust", empty, actor, "locks", -1 ), "only narrow boolean actions" );
+			!SafeguardMenu.Valid( "prop", root, actor, "collisions", 1 ) &&
+			!SafeguardMenu.Valid( "trust", empty, actor, "keypad", -1 ), "only narrow boolean actions" );
 		check.True( SafeguardMenu.Valid( "rule", empty, empty, "Seconds", 300 ) &&
 			!SafeguardMenu.Valid( "rule", root, empty, "Seconds", 300 ) &&
 			!SafeguardMenu.Valid( "rule", empty, actor, "Seconds", 300 ) &&

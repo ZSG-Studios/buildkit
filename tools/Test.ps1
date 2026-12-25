@@ -99,7 +99,14 @@ try {
 		$file = Join-Path $BuildkitRoot "tools/ExpectedConsole/$addon.txt"
 		if ( Test-Path $file ) { Get-Content $file | Where-Object { $_ -and $_ -notmatch '^\s*#' } }
 	} )
+	# "SomeTests => expression" counts only when that test ran, and only for a line logged once.
+	$tied = @( foreach ( $line in $expected | Where-Object { $_ -match '^\w+ => ' } ) {
+		$test, $pattern = $line -split ' => ', 2
+		if ( $selected | Where-Object { $report.$_.PSObject.Properties.Name -contains $test } ) { $pattern }
+	} )
+	$expected = @( $expected | Where-Object { $_ -notmatch '^\w+ => ' } )
 	foreach ( $problem in Get-HarnessConsoleProblems $cursor ) {
+		if ( $tied | Where-Object { $problem -match $_ } ) { Write-Host "EXPECTED console: $problem"; continue }
 		if ( $expected | Where-Object { ( $problem -replace ' \(x\d+\)$', '' ) -match $_ } ) { Write-Host "EXPECTED console: $problem"; continue }
 		Write-Host "FAIL console: $problem"; $failed++
 	}
