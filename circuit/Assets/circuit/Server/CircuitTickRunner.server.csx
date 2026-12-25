@@ -39,16 +39,8 @@ public sealed class CircuitTickRunner : Component, IChatEvent, Global.IUndoEvent
 		Pressure.Attach( Scene );
 	}
 
-	protected override void OnStart()
-	{
-		base.OnStart();
-		// Before the first tick, so chips compile with the Extender's functions.
-		CircuitExtenderLoader.Load();
-	}
-
 	protected override void OnDisabled()
 	{
-		CircuitVoiceHost.Current().Reset();
 		Pressure.Detach();
 		base.OnDisabled();
 	}
@@ -57,7 +49,7 @@ public sealed class CircuitTickRunner : Component, IChatEvent, Global.IUndoEvent
 	{
 		if ( !Networking.IsHost ) return;
 
-		// A script reload, as when an Extender part loads, leaves the door services published before it behind.
+		// A script reload leaves the door services published before it behind.
 		if ( Time.NowDouble >= publishDoorsAt )
 		{
 			publishDoorsAt = Time.NowDouble + 1;
@@ -71,7 +63,6 @@ public sealed class CircuitTickRunner : Component, IChatEvent, Global.IUndoEvent
 		var defer = Pressure.Busy() || catchUp;
 		try
 		{
-			CircuitVoiceHost.Current().Sweep();
 			CircuitSystem.TickIfDue( defer, Pressure );
 			if ( !defer && Time.NowDouble >= publishReachAt )
 			{

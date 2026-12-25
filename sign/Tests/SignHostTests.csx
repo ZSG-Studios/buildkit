@@ -37,18 +37,6 @@ public static class SignHostTests
 			check.Equal( "New", screen.Current().Lines[0].Text, "the new text" );
 			check.Equal( "sign.refuse.no_screen", SignServerHost.Update( SignFixture.Request( prop, SignFixture.Design( "x" ) ) ).Reason, "not a screen" );
 
-			// The host chose the address, then a mark a guest left stays until the address changes. A guest itself needs a second connection.
-			var addressed = SignFixture.Design( "{web}" );
-			addressed.Web = "https://example.com/a";
-			SignServerHost.Update( SignFixture.Request( placed.Screen, addressed ) );
-			check.True( !screen.WebByGuest, "the host chose the address" );
-			screen.WebByGuest = true;
-			SignServerHost.Update( SignFixture.Request( placed.Screen, addressed ) );
-			check.True( screen.WebByGuest, "the same address keeps who chose it" );
-			addressed.Web = "https://example.com/b";
-			SignServerHost.Update( SignFixture.Request( placed.Screen, addressed ) );
-			check.True( !screen.WebByGuest, "a new address is the host's" );
-
 			check.Equal( "sign.refuse.empty", SignServerHost.Place( SignFixture.Request( prop, SignFixture.Design( "  " ) ) ).Reason, "nothing written" );
 			var broken = SignFixture.Request( prop, null );
 			broken.Design = "nonsense";

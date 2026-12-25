@@ -17,7 +17,6 @@ $ErrorActionPreference = 'Stop'
 
 # The order on the page. The turret and DarkRP Next stay out (user, 2026-12-24).
 $order = [ordered]@{
-	sandbox_extender = 'Sandbox Extender', 'the base every Buildkit addon runs in. Start here.'
 	circuit          = 'Circuit', 'wire up buttons, lights, doors, cameras and chips.'
 	access           = 'Access', 'keys, a lockpick, a hackpad and a camera tablet for your doors.'
 	blueprint        = 'Blueprint', 'save a build and place it again on another map.'
@@ -70,6 +69,10 @@ try {
 			$other = @( $have | Where-Object { $ours -notcontains $_ } )
 			$ordered = ( $mine -join ',' ) -eq ( $want -join ',' )
 			"  live ($id): '$( $page.Title )', visibility $( $visibilities[$page.Visibility] ), $( $mine.Count ) of ours; title $( if ( $page.Title -ceq $title ) { 'same' } else { 'CHANGES' } ), text $( if ( ( Get-Flat $page.Description ) -ceq $text ) { 'same' } else { 'CHANGES' } ), addons and order $( if ( $ordered ) { 'right' } else { 'CHANGE' } )"
+			$out = @( $mine | Where-Object { $want -notcontains $_ } )
+			if ( $out ) { "  taken out: $( @( $out | ForEach-Object { "$_$( if ( @( $ReleaseExtender.Release.Item, $ReleaseExtender.Dev.Item ) -contains $_ ) { ' (the dropped Extender)' } )" } ) -join ', ' )" }
+			$in = @( $want | Where-Object { $mine -notcontains $_ } )
+			if ( $in ) { "  put in: $( $in -join ', ' )" }
 			if ( $other ) { "  not ours, left alone: $( $other -join ', ' )" }
 		}
 		else { '  no collection yet: -Apply makes it' }
@@ -85,7 +88,7 @@ try {
 			$mine = @(); $ordered = $false
 		}
 		if ( -not $ordered ) {
-			foreach ( $child in $mine ) { [SteamCollection]::Remove( $id, $child ) }
+			foreach ( $child in $mine ) { [SteamPage]::RemoveRequired( $id, $child ) }
 			foreach ( $child in $want ) { [SteamPage]::AddRequired( $id, $child ) }
 		}
 		$cover = Join-Path $PSScriptRoot "cover-$( if ( $dev ) { 'DEV' } else { 'Release' } ).jpg"

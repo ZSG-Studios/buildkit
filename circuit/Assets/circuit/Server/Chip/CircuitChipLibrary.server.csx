@@ -2,12 +2,6 @@
 // Host only. The Chip function table.
 //
 
-/// <summary>A library added from outside this folder's fixed list. An object, so a script reload keeps it.</summary>
-public class CircuitChipExtension
-{
-	public virtual void Register( CircuitChipFunctions t ) { }
-}
-
 /// <summary>
 /// Every library function chips may call, built once per script generation (one file per area,
 /// each with a <c>Register</c> method). This table is the only way player code reaches the
@@ -15,21 +9,6 @@ public class CircuitChipExtension
 /// </summary>
 public static class CircuitChipLibrary
 {
-	static readonly Dictionary<string, CircuitChipExtension> extensions = new();
-
-	/// <summary>
-	/// Adds an optional library, such as the web functions of the Extender part. The same name replaces it.
-	/// A chip pasted or loaded as the first Circuit part compiles before the Extender part is there, so failed
-	/// chips get another try.
-	/// </summary>
-	public static void Extend( string library, CircuitChipExtension extension )
-	{
-		extensions[library] = extension;
-		CircuitChipSystem.State().LibraryForGeneration = null;
-		CircuitChipSystem.ClearCache();
-		CircuitChipSystem.RetryFailed();
-	}
-
 	/// <summary>
 	/// Check a side-effect-free capture before trusting either set of compiled callbacks.
 	/// Never probe or retry player code. Live machines keep their own state.
@@ -53,6 +32,16 @@ public static class CircuitChipLibrary
 		CircuitChipSystem.ClearCache();
 		state.LibraryForGeneration = () => table;
 		return table;
+	}
+
+	/// <summary>What to tell a chip that calls a function Circuit no longer has; null for every other name.</summary>
+	public static string Removed( string name )
+	{
+		if ( name is "httpRequest" or "httpCanRequest" or "httpPending" or "httpStatus" or "httpBody" or "httpError" )
+			return $"{name}() was removed from Circuit: a chip can no longer read web pages. Take it out of the program.";
+		if ( name is "voiceCommand" or "voiceMatched" )
+			return $"{name}() was removed from Circuit, with the Microphone. Take it out of the program.";
+		return null;
 	}
 
 	static CircuitChipFunctions Build()
@@ -85,17 +74,8 @@ public static class CircuitChipLibrary
 		CircuitChipFindLib.Register( functions );
 		functions.Library = "sound";
 		CircuitChipSoundLib.Register( functions );
-		functions.Library = "voice";
-		CircuitChipVoiceLib.Register( functions );
 		functions.Library = "drone";
 		CircuitDroneLib.Register( functions );
-
-		foreach ( var extension in extensions )
-		{
-			functions.Library = extension.Key;
-			try { extension.Value.Register( functions ); }
-			catch ( Exception e ) { Log.Warning( $"Circuit: chip library {extension.Key} did not load. {e.Message}" ); }
-		}
 
 		return functions;
 	}

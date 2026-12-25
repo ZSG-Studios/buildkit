@@ -15,14 +15,9 @@ public static class SignTextTests
 		check.Equal( "{players}", SignText.Resolve( "{owner}", context ), "an owner's name isn't expanded" );
 		check.Equal( "{nope}", SignText.Resolve( "{nope}", context ), "unknown stays" );
 		check.Equal( "", SignText.Resolve( null, context ), "null text" );
-		check.Equal( "{web}", SignText.Resolve( "{web}", context ), "without the Extender {web} stays" );
-		context.Web = "{owner}";
-		check.Equal( "{owner} flat {owner}", SignText.Resolve( "{web} {map} {web}", context ), "fetched text isn't expanded" );
-		check.Equal( "a b", SignWeb.Line( " a\nb \n" ), "fetched text is one line" );
-		check.Equal( SignWeb.Chars, SignWeb.Line( new string( 'x', 500 ) ).Length, "fetched text is cut" );
-		var design = SignDesign.Default();
-		design.Web = " https://example.com/a ";
-		check.Equal( "https://example.com/a", SignDesign.Read( design.Write() ).Web, "the address is saved" );
+		check.Equal( "- flat -", SignText.Resolve( "{web} {map} {web}", context ), "a screen saved with {web} shows a dash" );
+		var old = SignDesign.Default().Write().Replace( "\"lines\"", "\"web\":\"https://example.com/a\",\"lines\"" );
+		check.Equal( "Hello", SignDesign.Read( old )?.Lines[0].Text, "a design saved with a web address still loads" );
 		check.Equal( "23:59", SignText.Clock( -1 ), "clock wraps" );
 		return check.Result();
 	}

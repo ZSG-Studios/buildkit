@@ -33,8 +33,6 @@ public static class SignSheetTests
 			check.Equal( 11, fields.Count, "the line sheet has every setting" );
 			var screenFields = Game.TypeLibrary.GetSerializedObject( screen ).Where( p => UISheet.PropertiesAndButtons( p ) ).ToList();
 			check.Equal( 10, screenFields.Count, "and the screen sheet" );
-			var webFields = Game.TypeLibrary.GetSerializedObject( new SignWebSettings( tool ) ).Where( p => UISheet.PropertiesAndButtons( p ) ).ToList();
-			check.Equal( 1, webFields.Count, "and the web address" );
 
 			// The panel itself, as the tool menu builds it: a script error in there fails this test.
 			var sheet = new SignSheet();

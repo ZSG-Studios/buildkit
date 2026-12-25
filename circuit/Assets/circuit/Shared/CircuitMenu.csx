@@ -20,7 +20,6 @@ public static class CircuitMenu
 			case "sensor.gyroscope":
 			case "sensor.speedometer": return "sensor.gps";
 			case "display.indicator": return "display.lamp";
-			case "output.voice_speaker": return "display.sound_emitter";
 			case "display.gauge":
 			case "display.progress":
 			case "display.graph":
@@ -31,7 +30,7 @@ public static class CircuitMenu
 		}
 	}
 
-	public static bool Visible( string id ) => !CircuitCatalog.IsExcluded( id ) && !CircuitVoice.Disabled( id ) && id != "chip" && id != "control.fading_door" && id == Family( id );
+	public static bool Visible( string id ) => !CircuitCatalog.IsExcluded( id ) && id != "chip" && id != "control.fading_door" && id == Family( id );
 
 	public static string Mode( string id )
 	{
@@ -41,8 +40,6 @@ public static class CircuitMenu
 			case "input.numpad_output": return "#circuit.mode.send";
 			case "comms.plug": return "#circuit.mode.plug";
 			case "comms.socket": return "#circuit.mode.socket";
-			case "display.sound_emitter": return "#circuit.mode.sound_mode";
-			case "output.voice_speaker": return "#circuit.mode.voice";
 			case "display.text_screen": return "#circuit.mode.text";
 			case "display.console_screen": return "#circuit.mode.console";
 			case "display.digital_screen": return "#circuit.mode.digital";

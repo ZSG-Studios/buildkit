@@ -50,7 +50,7 @@ public static class BlueprintServerHost
 
 			// A root waiting for removal (any addon's undo or cancel) is out of reach.
 			if ( BlueprintSelector.IsLeaving( request.Target ) ) return BlueprintResult.Refuse( "blueprint.refuse.no_target" );
-			if ( !canAccess( request.Target ) || !BlueprintBuildGuard.Allows( caller, request.Target, true ) ) return BlueprintResult.Refuse( "blueprint.refuse.not_yours" );
+			if ( !canAccess( request.Target ) || !BlueprintBuildGuard.Allows( caller, request.Target, true ) || !BlueprintLeftOut.Selectable( request.Target, caller ) ) return BlueprintResult.Refuse( "blueprint.refuse.not_yours" );
 		}
 
 		// One copy coming back at a time: a cooldown alone would let downloads pile up. That also goes
@@ -73,12 +73,23 @@ public static class BlueprintServerHost
 		// Typed and assigned apart: the script runtime may take a conditional's type from its null arm.
 		Dictionary<GameObject, List<GameObject>> links = null;
 		if ( !request.Area || request.AreaConnected ) links = driver.JointLinks();
-		var objects = request.Area
-			? BlueprintSelector.Area( Game.ActiveScene, BlueprintSelector.AreaBox( request.Point, request.AreaSize, policy.MaxAreaSize ), request.AreaConnected, canAccess, cap, links )
-			: BlueprintSelector.Connected( request.Target, canAccess, cap, links );
+		// Remembers that something was someone else's, so the player can be told.
+		var others = false;
+		bool Mine( GameObject go )
+		{
+			var allowed = canAccess( go );
+			if ( !allowed ) others = true;
+			return allowed;
+		}
 
-		if ( objects.Count == 0 ) return BlueprintResult.Refuse( "blueprint.refuse.nothing_selected" );
+		var objects = request.Area
+			? BlueprintSelector.Area( Game.ActiveScene, BlueprintSelector.AreaBox( request.Point, request.AreaSize, policy.MaxAreaSize ), request.AreaConnected, Mine, cap, links )
+			: BlueprintSelector.Connected( request.Target, Mine, cap, links );
+
 		if ( objects.Count > policy.MaxObjects ) return BlueprintResult.Refuse( "blueprint.refuse.too_many" );
+		// Asked after the cap, so a refused copy never asks more than it may hold.
+		if ( objects.RemoveAll( x => !BlueprintLeftOut.Selectable( x, caller ) ) > 0 ) others = true;
+		if ( objects.Count == 0 ) return BlueprintResult.Refuse( others ? "blueprint.refuse.not_yours" : "blueprint.refuse.nothing_selected" );
 
 		// Serializing costs the host by the object: all players' copies together serialize only so many
 		// objects a second.
@@ -89,7 +100,7 @@ public static class BlueprintServerHost
 		// is being made, and watches its progress like a paste's. The build guard is asked about each collected
 		// object there, a slice at a time: asking for all of them here made a big copy's request slow.
 		var origin = BlueprintPlacement.Origin( request.Point, request.Yaw );
-		var job = new BlueprintCopyJob( Game.ActiveScene, session, caller, objects, origin, request.Send ) { Access = canAccess };
+		var job = new BlueprintCopyJob( Game.ActiveScene, session, caller, objects, origin, request.Send ) { Access = canAccess, LeftOut = others };
 		session.CopyJob = job;
 		driver.EnqueueCopy( job );
 

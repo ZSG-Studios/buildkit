@@ -17,6 +17,6 @@
   },
   "Metadata": {
     "StartupScene": "scenes/testing_scene.scene",
-    "ParentPackage": "zsg.sandbox_extender"
+    "ParentPackage": "facepunch.sandbox"
   }
 }

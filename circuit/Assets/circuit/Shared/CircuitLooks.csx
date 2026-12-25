@@ -99,7 +99,7 @@ public static class CircuitLooks
 		["gate.nand"] = new CircuitLookEntry { Id = "gate.nand", Name = "Nand", NameSize = 14 },
 		["gate.nor"] = new CircuitLookEntry { Id = "gate.nor", Name = "Nor", NameSize = 14 },
 		["gate.xnor"] = new CircuitLookEntry { Id = "gate.xnor", Name = "Xnor", NameSize = 14 },
-		["gate.voice_command"] = new CircuitLookEntry { Id = "gate.voice_command", Name = "Voice Command", NameSize = 12 },
+		["gate.voice_command"] = new CircuitLookEntry { Id = "gate.voice_command", Name = "Removed", NameSize = 12 },
 		// Memory
 		["gate.latch"] = new CircuitLookEntry { Id = "gate.latch", Name = "Latch", NameSize = 14 },
 		["gate.toggle"] = new CircuitLookEntry { Id = "gate.toggle", Name = "Toggle", NameSize = 14 },
@@ -147,7 +147,7 @@ public static class CircuitLooks
 		["chip"] = new CircuitLookEntry { Id = "chip", Name = "Chip", NameSize = 14 },
 		// Inputs
 		["input.keypad"] = new CircuitLookEntry { Id = "input.keypad", Name = "Keypad", NameSize = 11 },
-		["input.microphone"] = new CircuitLookEntry { Id = "input.microphone", Name = "Microphone", NameSize = 11 },
+		["input.microphone"] = new CircuitLookEntry { Id = "input.microphone", Name = "Removed", NameSize = 11 },
 		["display.camera"] = new CircuitLookEntry { Id = "display.camera", Name = "CCTV", NameSize = 13 },
 		["display.monitor"] = new CircuitLookEntry { Id = "display.monitor", Name = "Flatscreen", NameSize = 10 },
 		["input.button"] = new CircuitLookEntry { Id = "input.button", Name = "Button", NameSize = 16 },
@@ -165,7 +165,7 @@ public static class CircuitLooks
 		["display.digital_screen"] = new CircuitLookEntry { Id = "display.digital_screen", Name = "Digital Screen", NameSize = 10, Face = CircuitLookFace.Digital, FaceColor = "#ffb347" },
 		["display.console_screen"] = new CircuitLookEntry { Id = "display.console_screen", Name = "Console", NameSize = 10, Face = CircuitLookFace.Console, FaceColor = "#54c46f" },
 		["display.sound_emitter"] = new CircuitLookEntry { Id = "display.sound_emitter", Name = "Sound Emitter", NameSize = 16 },
-		["output.voice_speaker"] = new CircuitLookEntry { Id = "output.voice_speaker", Name = "Voice Speaker", NameSize = 12 },
+		["output.voice_speaker"] = new CircuitLookEntry { Id = "output.voice_speaker", Name = "Removed", NameSize = 12 },
 		// Sensors
 		["sensor.gps"] = new CircuitLookEntry { Id = "sensor.gps", Name = "GPS", NameSize = 16 },
 		["sensor.gyroscope"] = new CircuitLookEntry { Id = "sensor.gyroscope", Name = "Gyroscope", NameSize = 16 },

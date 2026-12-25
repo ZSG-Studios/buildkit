@@ -36,11 +36,6 @@ public static class CircuitToolTests
 			check.Equal( "gate.add", gate.Chosen?.Id, "Gate starts on Add" );
 			foreach ( var entry in CircuitCatalog.All() )
 			{
-				if ( CircuitVoice.Disabled( entry.Id ) )
-				{
-					check.True( !spawn.Offers( entry.Id ) && !gate.Offers( entry.Id ), $"{entry.Id} disabled in both tools" );
-					continue;
-				}
 				check.True( spawn.Offers( entry.Id ) == !entry.IsGate && gate.Offers( entry.Id ) == entry.IsGate,
 					$"{entry.Id} belongs to exactly one tool" );
 			}

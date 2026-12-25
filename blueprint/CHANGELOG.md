@@ -2,7 +2,11 @@
 
 ## 24 December 2026
 
-- This addon now needs [Sandbox Extender](https://steamcommunity.com/sharedfiles/filedetails/?id=3862534806). It no longer loads in normal Sandbox.
+- Runs in normal Sandbox again and needs nothing else. The Sandbox Extender is dropped.
+- Removed: changing Blueprint's limits from the console. The built-in limits are unchanged.
+- A blueprint holding Circuit's removed Microphone, Voice Command gate or Voice Speaker pastes without that part and its wires.
+- A copy leaves out objects a protection addon keeps from your toolgun, with their joints and wires, and says so.
+- Blueprints saved in the Sandbox Extender don't show up in Sandbox; the [readme](README.md) says how to copy them over.
 - Fixed an error when copying a single target.
 - Game makers: check permissions with a rule object, `BlueprintBuildGuard.Use( rule )`. `Install( func )` still works.
 - Known limit, also in the earlier Workshop build: blueprints with Circuit parts saved before 21 December 2026 can't be pasted (the save has no format marker). Copy the build again.
@@ -11,7 +15,6 @@
 
 - A notice that is still on screen is not shown again below itself.
 - Circuit's Wheel and Remote Notifier are on the list of parts a copy can carry.
-- Server owners can change limits from the console.
 - Changes so that copy, paste, the browser and server limits keep working after a script reload, and so that Blueprint pauses and says why if its permission check is lost.
 
 ## Earlier Workshop build

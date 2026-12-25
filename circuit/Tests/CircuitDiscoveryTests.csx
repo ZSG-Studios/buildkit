@@ -35,13 +35,9 @@ public static class CircuitDiscoveryTests
 			Search( check, sheet, search, "CCTV flatscreen", "display.text_screen" );
 			Search( check, sheet, search, "Console screen", "display.text_screen" );
 			Search( check, sheet, search, "Digital screen", "display.text_screen" );
-			if ( CircuitVoice.Available() ) Search( check, sheet, search, "Voice speaker", "display.sound_emitter" );
-			else
-			{
-				search.Text = "Voice speaker";
-				sheet.Tick();
-				check.Equal( 0, Count( sheet, "circuit-row" ), "no Voice speaker without an adapter" );
-			}
+			search.Text = "Voice speaker";
+			sheet.Tick();
+			check.Equal( 0, Count( sheet, "circuit-row" ), "the removed Voice speaker is not found" );
 			Search( check, sheet, search, "Speaker", "display.sound_emitter" );
 			search.Text = "GPS";
 			sheet.Tick();

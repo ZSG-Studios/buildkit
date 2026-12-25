@@ -149,8 +149,6 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	{
 		base.OnStart();
 		actions = !IsProxy;
-		// Last: code after a load may still run in the old script generation.
-		BlueprintExtenderLoader.Load();
 	}
 
 	public override string PrimaryAction => actions ? PrimaryHint() : null;

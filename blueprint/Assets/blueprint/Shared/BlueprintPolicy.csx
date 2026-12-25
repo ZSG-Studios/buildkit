@@ -1,10 +1,3 @@
-/// <summary>Limits a server owner saved outside this policy. Set <see cref="BlueprintPolicy.Saved"/> to have
-/// them written over it whenever it is read.</summary>
-public class BlueprintSavedLimits
-{
-	public virtual void Apply( BlueprintPolicy policy ) { }
-}
-
 /// <summary>
 /// Blueprint's limits. The host reads them for every copy, transfer and paste, and the tool mirrors
 /// the transfer limits to its owner so uploads are cut to the host's sizes. Permissive by default;
@@ -23,14 +16,7 @@ public sealed class BlueprintPolicy
 	/// <summary>
 	/// The policy every Blueprint action is checked against.
 	/// </summary>
-	public static BlueprintPolicy Current()
-	{
-		current.Saved?.Apply( current );
-		return current;
-	}
-
-	/// <summary>The server owner's saved limits, null without any. <see cref="Reset"/> leaves it set.</summary>
-	public BlueprintSavedLimits Saved { get; set; }
+	public static BlueprintPolicy Current() => current;
 
 	/// <summary>
 	/// The most root objects one blueprint may hold, for copies, uploads and pastes.

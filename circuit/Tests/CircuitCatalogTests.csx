@@ -9,7 +9,7 @@ public static class CircuitCatalogTests
 		var check = new CircuitCheck();
 		var all = CircuitCatalog.All().Where( any => !any.IsExtension ).ToList();
 
-		check.Equal( 106, all.Count, "67 gates and 39 placement records including modes" );
+		check.Equal( 103, all.Count, "66 gates and 37 placement records including modes" );
 		check.Equal( all.Count, all.Select( x => x.Id ).Distinct().Count(), "ids are unique" );
 		check.True( CircuitCatalog.Find( "gate.add" )?.Title == "#circuit.gate.add", "find by id" );
 		check.True( CircuitCatalog.Find( "nope" ) is null && CircuitCatalog.Find( null ) is null, "unknown ids find nothing" );

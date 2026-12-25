@@ -417,7 +417,7 @@ public sealed class CircuitChipEditor : Panel
 
 		foreach ( var name in CircuitChipSamples.Names )
 		{
-			if ( !CircuitChipSamples.Disabled( name ) ) AddEntry( "auto_awesome", name, false, "sample", sampleHint );
+			AddEntry( "auto_awesome", name, false, "sample", sampleHint );
 		}
 
 		var fileHint = Tip( "file" );
@@ -430,7 +430,7 @@ public sealed class CircuitChipEditor : Panel
 
 	void OpenSample( string sample )
 	{
-		if ( sample is not null && !CircuitChipSamples.Disabled( sample ) ) Open( "", CircuitChipSamples.Find( sample ) );
+		if ( sample is not null ) Open( "", CircuitChipSamples.Find( sample ) );
 	}
 
 	void OpenFile( string file )

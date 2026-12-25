@@ -231,8 +231,7 @@ shows a chip's ops and CPU time for its last tick at the start of its readout.
 
 ## Samples
 
-The editor's sample list has three programs (also used by the tests), plus **Voice Controls** on a
-server with the voice adapter. The three:
+The editor's sample list has three programs (also used by the tests):
 
 - **Counter** - `Up`, `Down` and `Reset` inputs, a `Count` output. Wire buttons to it.
 - **Hologram Spinner** - a hologram above the chip spinning at `Speed` degrees per second.
@@ -544,9 +543,6 @@ world only affect things the chip's owner may change.
 | `number entity:mass()` | Mass in kg |
 | `string entity:name()` | Object name |
 | `string entity:wireName()` | Wire label on this entity’s Circuit device, or `""` if unset or missing. Independent of the object name and Chip `@name`. |
-| `number entity:voiceCommand()` | The command number a Circuit Microphone on the entity last matched, during its match pulse (0 otherwise). Microphones need the voice adapter |
-| `number entity:voiceMatched()` | 1 while that Microphone reports a matched command |
-| `number entity:voiceMatched(number)` | 1 when the matched command is that number |
 | `string entity:wireUUID()` | UUID of this Circuit device’s game object, or `""` for a missing entity or ordinary prop. Renaming a device keeps its UUID. |
 | `number entity:isPlayer()` | 1 for players |
 | `entity entity:owner()` | The owner's player |
@@ -619,32 +615,10 @@ world only affect things the chip's owner may change.
 | `number soundPlay(string, number)` | Play a .sound file at the chip (optionally with a volume 0..1); 1 when it played |
 | `number soundCanPlay()` | 1 when a sound is allowed now (limited per second) |
 
-### web (Sandbox Extender only)
-
-In Sandbox Extender a chip can read web pages. The server owner chooses the sites, by typing
-`extender_web_allow "circuit example.com"` in the server console; with nothing allowed every request fails and
-`httpError()` says what to type. By default only a chip that the host owns and whose program the host uploaded may
-ask; `extender_set "circuit.web_anyone 1"` lets every player's chips ask. Without the Extender these functions do not exist and a chip using them does not compile.
-
-| Function | What it does |
-| --- | --- |
-| `number httpRequest(string)` | Ask for a page; 1 when the request was sent. One at a time per chip, 6 a minute per player, 30 a minute for all chips |
-| `number httpCanRequest()` | 1 when this chip may send one now |
-| `number httpPending()` | 1 while the answer is on its way |
-| `number httpStatus()` | The answer's status code, 0 when refused or failed |
-| `string httpBody()` | The answer's text, cut to the longest string a chip may hold |
-| `string httpError()` | Why it failed, empty otherwise |
-
-When the answer arrives the chip runs with `clk("http")`:
-
-```
-@persist Text:string
-if (first()) { httpRequest("https://example.com/") }
-if (clk("http")) { Text = httpBody() }
-```
-
 ## Differences from Expression 2
 
+- The web functions (`httpRequest` and the rest) and `entity:voiceCommand()`, `entity:voiceMatched()` were removed. A
+  chip that still calls one stops and names it.
 - Only the libraries above exist; there are no `owner():...` player-input functions, no
   `entity:setPos`, no wirelinks, no `#ifdef`, no lambdas, no `try`/`catch`.
 - Angles and vectors use s&box's conventions: `vec(Angle)` / `ang(Vector)` copy components,

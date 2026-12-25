@@ -905,6 +905,7 @@ public sealed class CircuitWireToolSheet : Panel
 				: action == CircuitWireKeys.Keep && tool.Locked ? "#circuit.wire.key_release" : $"#circuit.wire.key_{action}";
 			label.Text = string.Format( CircuitSheetPhrase.Resolve( phrase ), CircuitWireKeys.Name( action ) );
 			button.SetClass( "wire-selected", rebinding == action || action == CircuitWireKeys.Keep && tool.Locked );
+			if ( CircuitWireKeys.FromGame( action ) ) continue;
 			button.Tooltip = CircuitSheetPhrase.Resolve( "#circuit.wire.key_rebind" );
 			On( button, new CircuitWireCommand { Act = "key", Name = action } );
 		}

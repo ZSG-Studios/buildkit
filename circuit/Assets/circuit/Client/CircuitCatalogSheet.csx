@@ -21,7 +21,7 @@ public sealed class CircuitCatalogSheet : CircuitClickPanel
 	{
 		if ( !part.IsValid() || !part.Active || part.GameObject.IsDestroyed || !CircuitCatalog.Allowed( part ) ) return false;
 		var entry = CircuitCatalog.Find( part.CatalogId );
-		return part is CircuitDoorDevice || (entry is not null && !CircuitVoice.Disabled( entry.Id ));
+		return part is CircuitDoorDevice || entry is not null;
 	}
 
 	// Fixed gates, fitted hardware and chips can be named without invoking a settings factory.
@@ -618,7 +618,7 @@ public sealed class CircuitCatalogSheet : CircuitClickPanel
 			On( link, new CircuitClick { Act = "link" } );
 		}
 		var family = CircuitMenu.Family( place.Entry );
-		var modes = CircuitCatalog.All().Where( x => CircuitMenu.Family( x.Id ) == family && !CircuitVoice.Disabled( x.Id ) ).ToList();
+		var modes = CircuitCatalog.All().Where( x => CircuitMenu.Family( x.Id ) == family ).ToList();
 		// A single remaining mode is no choice.
 		if ( !live && CircuitMenu.Mode( place.Entry ) is not null && modes.Count > 1 )
 		{
@@ -631,11 +631,6 @@ public sealed class CircuitCatalogSheet : CircuitClickPanel
 				button.SetClass( "selected", id == place.Entry );
 				On( button, new CircuitClick { Act = "mode", Name = id } );
 			}
-		}
-		if ( CircuitVoice.Disabled( place.Entry ) )
-		{
-			CircuitSheetPhrase.Set( settings.AddChild<Label>( "part-note" ), "#circuit.voice.pending" );
-			return;
 		}
 		if ( !live && !place.Editing && !place.Linking && place.Chosen is not null )
 		{

@@ -39,8 +39,6 @@ public sealed class SignTool : ToolMode, ICustomSettingsSheet
 	{
 		base.OnStart();
 		actions = !IsProxy;
-		// Last: code after a load may still run in the old script generation.
-		SignExtenderLoader.Load();
 	}
 
 	// Overrides, not RegisterAction: a callback the engine holds dies at a script reload.

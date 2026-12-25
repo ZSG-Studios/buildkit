@@ -70,7 +70,7 @@ public static class CircuitDoorAttach
 		var root = CircuitDoorTarget.Find( request.WeldTo, request.Caller );
 		if ( !root.IsValid() ) return CircuitHostResult.Refuse( "circuit.refuse.no_target" );
 
-		if ( !CircuitBuildGuard.Allows( request.Caller, request.WeldTo, false ) ||
+		if ( !CircuitToolSelect.Allows( request.Caller, root ) || !CircuitBuildGuard.Allows( request.Caller, request.WeldTo, false ) ||
 			(root != request.WeldTo && !CircuitBuildGuard.Allows( request.Caller, root, false )) )
 			return CircuitHostResult.Refuse( "circuit.refuse.not_yours" );
 

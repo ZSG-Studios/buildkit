@@ -14,17 +14,14 @@ public static class CircuitGateTruthTests
 			Numeric( check, rig, covered );
 			Logic( check, rig, covered );
 			PlayerFilter( check, rig, covered );
-			var voice = Spawn( rig, covered, "voice_command" );
-			Drive( check, voice, "Mic Phrase Enable", new[] { CircuitValue.Of( (GameObject)null ), Text( "open" ), CircuitValue.Of( true ) } );
-			Expect( check, voice, "Matched", CircuitValue.Of( false ) );
 			Stateful( check, rig, covered );
 			Vectors( check, rig, covered );
 			Strings( check, rig, covered );
 			WiredGates( check, rig );
 
 			var catalog = CircuitCatalog.Gates().Select( gate => gate.Id ).ToList();
-			check.Equal( 67, catalog.Count, "gate catalogue size" );
-			check.Equal( 67, covered.Count, "unique gates with expected values" );
+			check.Equal( 66, catalog.Count, "gate catalogue size" );
+			check.Equal( 66, covered.Count, "unique gates with expected values" );
 			foreach ( var id in catalog )
 				check.True( covered.Contains( id ), id + " has an expected-value case" );
 		}

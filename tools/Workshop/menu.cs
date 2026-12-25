@@ -12,6 +12,15 @@ if ( command == "pick-builder" )
 	builder.CreateEvent( new Sandbox.UI.MousePanelEvent( "onclick", builder, "mouseleft" ) );
 	return new { problem = "" };
 }
+// Presses the open Safeguard page's button with the caption in FOLDER.
+if ( command == "page-button" )
+{
+	var caption = holder?.GetComponent<ScreenPanel>().GetPanel().Descendants.OfType<Sandbox.UI.Label>()
+		.FirstOrDefault( x => x.Text == "__FOLDER__" && x.Parent.HasClass( "sg-btn" ) );
+	if ( caption is null ) return new { problem = "No button says __FOLDER__." };
+	caption.Parent.CreateEvent( new Sandbox.UI.MousePanelEvent( "onclick", caption.Parent, "mouseleft" ) );
+	return new { problem = "" };
+}
 holder?.DestroyImmediate();
 holder = new GameObject( false, "workshop_menu" );
 holder.NetworkMode = NetworkMode.Never;

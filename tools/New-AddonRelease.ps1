@@ -3,8 +3,8 @@
 Builds the copies of the nine addon projects that would be uploaded to one channel. It never publishes.
 
 .DESCRIPTION
-Each copy holds the project file, Assets, Localization and ProjectSettings. Only the copy gets the Extender it
-loads in, the channel's title and the channel's own Workshop item. A number that belongs to the other channel or
+Each copy holds the project file, Assets (without Assets/Code), Localization and ProjectSettings. Both channels load in facepunch.sandbox;
+only the copy gets the channel's title and the channel's own Workshop item. A number that belongs to the other channel or
 to another addon is refused, also when an earlier copy holds it: the publisher writes a new item's number into
 the copy, so record it in ReleaseRules.ps1 before building again.
 
@@ -25,7 +25,6 @@ $Source = ( Resolve-Path -LiteralPath $Source ).Path.TrimEnd( '\' )
 if ( -not $Out ) { $Out = Join-Path $repository "Exports\AddonPublish$( if ( $Channel -eq 'Dev' ) { 'Dev' } )" }
 $Out = [IO.Path]::GetFullPath( $Out )
 if ( $Out -eq $Source -or $Out -eq ( Split-Path -Parent $Source ) ) { throw "Refusing to build into $Out" }
-$parent = "$ReleaseOrg.$( $ReleaseExtender[$Channel].Ident )"
 
 # Everything is checked before anything is removed or written.
 $plan = foreach ( $name in $ReleaseItems.Keys ) {
@@ -33,7 +32,7 @@ $plan = foreach ( $name in $ReleaseItems.Keys ) {
 	$project = Join-Path $folder "$name.sbproj"
 	if ( -not ( Test-Path -LiteralPath $project ) ) { throw "Missing $project" }
 	$named = ( Get-Content -Raw -LiteralPath $project | ConvertFrom-Json ).Metadata.ParentPackage
-	if ( $named -cne "$ReleaseOrg.$( $ReleaseExtender.Release.Ident )" ) { throw "$name refused: its project loads in '$named', not the Sandbox Extender." }
+	if ( $named -cne $ReleaseParent ) { throw "$name refused: its project loads in '$named', not $ReleaseParent." }
 	$recorded = $ReleaseItems[$name][$Channel]
 	$earlier = Join-Path $Out "$name\$name.sbproj"
 	if ( Test-Path -LiteralPath $earlier ) {
@@ -63,6 +62,9 @@ foreach ( $entry in $plan ) {
 		if ( Get-ChildItem -LiteralPath $from -Recurse -Force -Attributes ReparsePoint ) { throw "$from holds links; a copy would follow them." }
 		Copy-Item -LiteralPath $from -Destination $target -Recurse
 	}
+	# C# under Assets/Code is for compiled games and the dropped Extender; no Sandbox addon carries it.
+	$code = Join-Path $target 'Assets\Code'
+	if ( Test-Path -LiteralPath $code ) { Remove-Item -LiteralPath $code -Recurse -Force }
 	# The engine's placeholder textures: the editor writes its own under materials/default, and every player has them.
 	Get-ChildItem -Path ( Join-Path $target 'Assets\materials\default\*.generated.vtex_c' ) -ErrorAction SilentlyContinue | Remove-Item
 	$title = ( Get-Content -Raw -LiteralPath $project | ConvertFrom-Json ).Title -replace '^\[DEV\] ', ''
@@ -71,7 +73,7 @@ foreach ( $entry in $plan ) {
 	elseif ( Get-ProjectItem $project ) { throw "$name $Channel has no item yet, but its project names one." }
 }
 
-& ( Join-Path $PSScriptRoot 'Set-ParentPackage.ps1' ) -Root $Out -Parent $parent | Out-Null
+& ( Join-Path $PSScriptRoot 'Set-ParentPackage.ps1' ) -Root $Out -Parent $ReleaseParent | Out-Null
 foreach ( $entry in $plan ) {
 	$project = Join-Path $Out "$( $entry.Name )\$( $entry.Name ).sbproj"
 	$json = Get-Content -Raw -LiteralPath $project | ConvertFrom-Json

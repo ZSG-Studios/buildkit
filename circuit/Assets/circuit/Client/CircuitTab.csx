@@ -285,7 +285,7 @@ public sealed class CircuitTab : CircuitClickPanel, IUtilityTab
 			}
 			else if ( place is not null && place.Offers( pending ) )
 			{
-				if ( CircuitMenu.Family( place.Entry ) != pending || CircuitVoice.Disabled( place.Entry ) ) place.Choose( pending );
+				if ( CircuitMenu.Family( place.Entry ) != pending ) place.Choose( pending );
 				pending = null;
 			}
 		}

@@ -12,7 +12,9 @@ Run it while holding the Play lock, with the editor in Play and hosting (network
 Returns the guest's process id. Stop-Process that id and call network_disconnect when done.
 #>
 param(
-	[int] $TimeoutSeconds = 120
+	[int] $TimeoutSeconds = 120,
+	# 2 for a second guest beside the first.
+	[ValidateRange( 1, 8 )][int] $Instance = 1
 )
 
 $ErrorActionPreference = 'Stop'
@@ -55,7 +57,7 @@ return "guest-hidden";
 . (Join-Path $PSScriptRoot 'SharedAssets.ps1')
 if ( ( Get-OurHost 55333 ) -ne $project ) { throw 'Port 55333 is not hosted by Buildkit Play.' }
 Wait-SharedAssets $project
-$guest = (Start-Process (Join-Path $engine 'sbox.exe') -ArgumentList '-joinlocal +net_local_port 55333 +instanceid 1 -mcp -sw -w 1280 -h 720' -WorkingDirectory $engine -PassThru -WindowStyle Minimized).Id
+$guest = (Start-Process (Join-Path $engine 'sbox.exe') -ArgumentList "-joinlocal +net_local_port 55333 +instanceid $Instance -mcp -sw -w 1280 -h 720" -WorkingDirectory $engine -PassThru -WindowStyle Minimized).Id
 try {
 	Add-PlayToGuest $guest $TimeoutSeconds
 	Assert-GuestAddons $guest

@@ -6,7 +6,7 @@ These follow the DarkRP Next rules, so the addons drop into it cleanly. `tools/C
 Buildkit extends Sandbox only through its public surface: `ToolMode`, `IToolActionEvents`, the Signals attributes, `DuplicationData`, undo, `Ownable`/`HasAccess`, `ICustomSettingsSheet`, `Notices` and the Theme. If something can't be done that way, write it down as an open item. Never copy or patch a Sandbox file.
 
 ## Layout
-- ✔ Each addon is an addon project whose parent is the Sandbox Extender (`zsg.sandbox_extender`; `zsg.sandbox_extender_dev` for DEV copies), with no `Code/` folder. An addon ships no compiled host code of its own.
+- ✔ Each addon is an addon project whose parent is `facepunch.sandbox`, with no `Code/` folder. An addon ships no compiled code of its own.
 - ✔ Scripts live in `Assets/<addon>/Shared/`, `Server/` or `Client/`:
   - **Shared**: components and tools that exist on every machine (anything with `[Sync]`, `[Rpc]` or `[Property]`).
   - **Server**: `*.server.csx` only. Rules, limits and every action that changes the world. These files run only on the host and are never sent to clients.

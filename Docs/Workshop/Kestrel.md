@@ -3,27 +3,21 @@
 ## Change notes (release)
 
 ```text
-Now needs Sandbox Extender: https://steamcommunity.com/sharedfiles/filedetails/?id=3862534806. No longer runs in normal Sandbox.
-Start Sandbox Extender instead of Sandbox.
-- With Buildkit | Circuit, the mount is a part you can wire, and its wires are saved.
-- The base has a new recessed nameplate.
+Runs in normal Sandbox again and needs nothing else. Sandbox Extender is no longer used.
+Start Sandbox as usual. No feature of the mount is removed.
 ```
 
 ## Change notes (DEV)
 
 ```text
-Development build. Now needs [DEV] Sandbox Extender: https://steamcommunity.com/sharedfiles/filedetails/?id=3862505330
-No longer runs in normal Sandbox. Start [DEV] Sandbox Extender instead of Sandbox.
-- With Buildkit | Circuit, the mount is a part you can wire, and its wires are saved.
-- The base has a new recessed nameplate.
+Development build. Runs in normal Sandbox again and needs nothing else. Sandbox Extender is no longer used.
+Start Sandbox as usual. No feature of the mount is removed.
 ```
 
 ## Page description (release)
 
 ```text
-Missing from Sandbox? This addon now runs in Sandbox Extender.
-[b]This addon now needs [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3862534806]Sandbox Extender[/url]. It no longer runs in normal Sandbox.[/b]
-Subscribed already? Start Sandbox Extender instead of Sandbox.
+[b]Runs in normal Sandbox again and needs nothing else.[/b]
 
 [b]Kestrel • Release[/b]  |  [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3860470050]Try Kestrel DEV[/url]
 
@@ -63,15 +57,14 @@ Try mounting and removing a weapon, then check its fit at different angles. Incl
 
 Include your build, map, whether you played solo or as host or guest, steps to reproduce, and the expected and actual results. Attach a screenshot or the exact error if possible. Remove private information before posting.
 
-[i]Kestrel by ZSG Studios • s&box Sandbox Extender[/i]
+[i]Kestrel by ZSG Studios • s&box Sandbox[/i]
 ```
 
 ## Page description (DEV)
 
 ```text
 [b]This is a development build.[/b]
-[b]This addon now needs [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3862505330][DEV] Sandbox Extender[/url]. It no longer runs in normal Sandbox.[/b]
-Subscribed already? Start [DEV] Sandbox Extender instead of Sandbox.
+[b]Runs in normal Sandbox again and needs nothing else.[/b]
 
 [b]Kestrel • DEV[/b]  |  [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3860449104]Kestrel Release[/url]
 
@@ -111,5 +104,5 @@ Try mounting and removing a weapon, then check its fit at different angles. Incl
 
 Include your build, map, whether you played solo or as host or guest, steps to reproduce, and the expected and actual results. Attach a screenshot or the exact error if possible. Remove private information before posting.
 
-[i]Kestrel by ZSG Studios • s&box Sandbox Extender[/i]
+[i]Kestrel by ZSG Studios • s&box Sandbox[/i]
 ```

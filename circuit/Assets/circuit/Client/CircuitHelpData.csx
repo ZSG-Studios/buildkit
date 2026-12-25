@@ -64,7 +64,7 @@ public static class CircuitHelpData
 		} ).ToList();
 		foreach ( var entry in CircuitCatalog.All() )
 		{
-			if ( CircuitCatalog.IsExcluded( entry.Id ) || CircuitVoice.Disabled( entry.Id ) ) continue;
+			if ( CircuitCatalog.IsExcluded( entry.Id ) ) continue;
 			list.Add( new CircuitHelpItem { Id = entry.Id, Title = entry.Title, Category = entry.Category, Icon = entry.Icon, Part = entry } );
 		}
 		// Fitted hardware is not spawned from the catalogue, but it has ports like any part.

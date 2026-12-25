@@ -1,5 +1,5 @@
 # Uploading content. Dot-sourced by Workshop.ps1.
-# The release copies come from tools/New-AddonRelease.ps1 and New-ExtenderRelease.ps1; the upload itself is the
+# The release copies come from tools/New-AddonRelease.ps1; the upload itself is the
 # editor's own publisher (Editor.ProjectPublisher), run through sbox-cli in an editor opened on the copy. Everything
 # goes through the Steam client that is signed in on this PC; there is no login or key of our own.
 . ( Join-Path $PSScriptRoot '..\tools\Harness.ps1' )
@@ -7,16 +7,9 @@
 # The copy of one item: its folder, its project file and the folders of ours it was made from.
 function Get-Copy( [string] $name, [string] $channel ) {
 	$suffix = if ( $channel -eq 'Dev' ) { 'Dev' } else { '' }
-	if ( $name -eq 'sandbox_extender' ) {
-		$folder = Join-Path $WorkshopRoot "Exports\ExtenderPublish$suffix"
-		$sources = @( 'extender' ) + @( $ReleaseItems.Keys | Where-Object { $_ -ne 'circuit_turret' } ) | ForEach-Object { Join-Path $WorkshopRoot $_ }
-		$out = $folder
-	}
-	else {
-		$out = Join-Path $WorkshopRoot "Exports\AddonPublish$suffix"
-		$folder = Join-Path $out $name
-		$sources = @( Get-ProjectFolder $WorkshopRoot $name )
-	}
+	$out = Join-Path $WorkshopRoot "Exports\AddonPublish$suffix"
+	$folder = Join-Path $out $name
+	$sources = @( Get-ProjectFolder $WorkshopRoot $name )
 	return @{ Out = $out; Folder = $folder; Project = Join-Path $folder "$name.sbproj"; Sources = $sources; Stamp = Join-Path $WorkshopRoot "Exports\Workshop\built-$name-$channel.txt" }
 }
 
@@ -57,30 +50,14 @@ function Invoke-Script( [string] $file, [hashtable] $arguments ) {
 # Builds the copies the named items need, unless an editor is open in them: a rebuild would pull the files away.
 # Showing changes nothing, so without the caller's -Apply nothing is built.
 function Build-Copies( [string[]] $names, [string] $channel, [bool] $write = $Apply ) {
-	if ( -not $write ) { return }
-	$wanted = @()
-	$addons = @( $names | Where-Object { $_ -ne 'sandbox_extender' } )
-	if ( $names -contains 'sandbox_extender' ) { $wanted += 'sandbox_extender' }
-	if ( $addons.Count ) { $wanted += $addons[0] }
-	foreach ( $name in $wanted ) {
-		$copy = Get-Copy $name $channel
-		if ( Get-Editors ( $copy.Out + '\' ) ) { "  an editor is open in $( $copy.Out ): the copy there is checked, not rebuilt"; continue }
-		if ( $name -eq 'sandbox_extender' ) {
-			$arguments = @{ Channel = $channel }
-			$id = Get-ItemId $name $channel
-			if ( $id ) { $arguments.WorkshopId = $id }
-			Invoke-Script 'tools/New-ExtenderRelease.ps1' $arguments
-			$built = @( $name )
-		}
-		else {
-			Invoke-Script 'tools/New-AddonRelease.ps1' @{ Channel = $channel }
-			$built = @( $ReleaseItems.Keys )
-		}
-		$null = New-Item -ItemType Directory -Force ( Join-Path $WorkshopRoot 'Exports\Workshop' )
-		foreach ( $one in $built ) {
-			$made = Get-Copy $one $channel
-			Get-SourceStamp $made | Set-Content -LiteralPath $made.Stamp -Encoding ascii
-		}
+	if ( -not $write -or -not $names.Count ) { return }
+	$copy = Get-Copy $names[0] $channel
+	if ( Get-Editors ( $copy.Out + '\' ) ) { "  an editor is open in $( $copy.Out ): the copy there is checked, not rebuilt"; return }
+	Invoke-Script 'tools/New-AddonRelease.ps1' @{ Channel = $channel }
+	$null = New-Item -ItemType Directory -Force ( Join-Path $WorkshopRoot 'Exports\Workshop' )
+	foreach ( $one in $ReleaseItems.Keys ) {
+		$made = Get-Copy $one $channel
+		Get-SourceStamp $made | Set-Content -LiteralPath $made.Stamp -Encoding ascii
 	}
 }
 
@@ -91,10 +68,7 @@ function Get-CopyProblems( [string] $name, [string] $channel, $copy ) {
 	$held = Get-ProjectItem $copy.Project
 	$id = Get-ItemId $name $channel
 	if ( $held -ne $id ) { "the copy names item $held; this item is $id" }
-	if ( $name -ne 'sandbox_extender' ) {
-		$parent = "$ReleaseOrg.$( $ReleaseExtender[$channel].Ident )"
-		if ( $json.Metadata.ParentPackage -ne $parent ) { "the copy loads in '$( $json.Metadata.ParentPackage )', not $parent" }
-	}
+	if ( $json.Metadata.ParentPackage -ne $ReleaseParent ) { "the copy loads in '$( $json.Metadata.ParentPackage )', not $ReleaseParent" }
 	$found = & powershell -NoProfile -ExecutionPolicy Bypass -File ( Join-Path $WorkshopRoot 'tools/Check-SandboxAssets.ps1' ) -Folder $copy.Folder 2>&1
 	if ( $LASTEXITCODE ) { "Sandbox files in the copy (tools/Check-SandboxAssets.ps1): $( @( $found )[-1] )" }
 	if ( -not ( Test-Path -LiteralPath $copy.Stamp ) -or ( Get-Content -LiteralPath $copy.Stamp ) -join ';' -cne ( @( Get-SourceStamp $copy ) -join ';' ) ) { 'the copy was not built by this tool from the code as it is now (-Apply rebuilds it when no editor is open in it)' }
@@ -239,7 +213,12 @@ function Invoke-Update( [string[]] $names, [string] $channel, [switch] $Apply, [
 		$local = Get-LocalPage $name $channel
 		Open-Steam
 		try {
-			$live = Read-Live $id
+			# The page takes the Extender off only once Steam lists the upload for Sandbox, which can lag a moment.
+			for ( $try = 1; ; $try++ ) {
+				$live = Read-Live $id
+				if ( ( Get-Game $live ) -eq $ReleaseParent -or $try -ge 12 ) { break }
+				Start-Sleep -Seconds 5
+			}
 			$diff = Compare-Page $local $live
 			Show-Change $local $live $diff $Parts
 			Write-Page $name $channel $id $local $live $diff $Parts -1

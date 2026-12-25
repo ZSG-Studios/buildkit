@@ -73,8 +73,9 @@ public sealed class CircuitDoorInstaller : CircuitDoorInstallApi
 			!CircuitDoorMount.Available( request.Hardware, request.District ) ||
 			CircuitLimits.IsPendingRoot( root ) || !CircuitDoorApi.CanInstall( root ) || !InReach( root, caller ) )
 			return CircuitHostResult.Refuse( "circuit.refuse.no_target" );
-		if ( !CircuitDoorApi.Allowed( root, caller, "install" ) || !CircuitBuildGuard.Allows( caller, root, false ) ||
-			(peer is not null && !CircuitBuildGuard.Allows( caller, peer, false )) )
+		if ( !CircuitDoorApi.Allowed( root, caller, "install" ) || !CircuitToolSelect.Allows( caller, root ) ||
+			!CircuitBuildGuard.Allows( caller, root, false ) ||
+			(peer is not null && (!CircuitToolSelect.Allows( caller, peer ) || !CircuitBuildGuard.Allows( caller, peer, false ))) )
 			return CircuitHostResult.Refuse( "circuit.refuse.not_yours" );
 		var claimed = CircuitDoorApi.Hooks().Supported?.Invoke( root ) == true;
 		var native = CircuitNativeDoor.Has( root ) && !claimed;

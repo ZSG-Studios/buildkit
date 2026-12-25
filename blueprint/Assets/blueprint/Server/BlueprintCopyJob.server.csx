@@ -21,11 +21,16 @@ public sealed class BlueprintCopyJob
 	readonly List<GameObject> objects;
 	readonly List<GameObject> serialized = new();
 	internal System.Func<GameObject, bool> Access { get; set; }
+	/// <summary>True when the selection left out something that belongs to others.</summary>
+	internal bool LeftOut { get; set; }
+	HashSet<Guid> inside;
+	Dictionary<Guid, GameObject> sceneObjects;
 
 	bool Allowed( GameObject go ) => go.IsValid() && !go.IsDestroyed && go.Scene == scene
 		&& !BlueprintSelector.IsLeaving( go )
 		&& (Access?.Invoke( go ) ?? OwnableExtensions.HasAccess( go, owner ))
-		&& BlueprintBuildGuard.Allows( owner, go, true );
+		&& BlueprintBuildGuard.Allows( owner, go, true )
+		&& BlueprintLeftOut.Selectable( go, owner );
 	readonly Transform origin;
 	readonly System.Func<BlueprintChunk, bool> send;
 	BlueprintClip previous;
@@ -112,6 +117,8 @@ public sealed class BlueprintCopyJob
 			slice = new List<GameObject>( Math.Min( objects.Count, Math.Max( 0, sliceRoots ) ) );
 			texts = new List<string>();
 			merge = new BlueprintCopyMerge();
+			inside = BlueprintLeftOut.Ids( objects );
+			sceneObjects = BlueprintLeftOut.SceneObjects( scene );
 		}
 
 		// Recheck this batch before serialization and the entire set before publication.
@@ -130,6 +137,7 @@ public sealed class BlueprintCopyJob
 			Slices++;
 			var made = DuplicationData.CreateFromObjects( slice, origin );
 			if ( IsDone ) return true;
+			BlueprintLeftOut.Prune( made.Objects, inside, sceneObjects );
 			texts.Add( made.Objects.ToJsonString() );
 			// Append before the merge moves the nodes out of this slice.
 			if ( shape is not null && !shape.Append( made.Objects, policy.MaxGroupObjects ) ) shape = null;
@@ -207,6 +215,8 @@ public sealed class BlueprintCopyJob
 		if ( revision != BlueprintGameItems.Revision() && !BlueprintCircuitFormat.Allowed( data.Objects ) )
 			return Finish( "blueprint.refuse.not_allowed" );
 		session.Clip = prepared;
+		if ( LeftOut && BlueprintOnce.Fresh( owner, "blueprint.notice.others" ) )
+			Notices.SendLocalizedNotice( owner, "info", BlueprintLook.Accent, "#blueprint.notice.others", new Dictionary<string, string>(), 4 );
 
 		if ( send is not null )
 		{
@@ -259,6 +269,7 @@ public sealed class BlueprintCopyJob
 		groups = null;
 		shape = null;
 		slice = null;
+		sceneObjects = null;
 		serialized.Clear();
 		Access = null;
 		texts = null;

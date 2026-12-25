@@ -48,7 +48,7 @@ foreach ( $one in $Name ) {
 	$page = Join-Path $root "Docs\Workshop\$( $WorkshopItems[$one] ).md"
 	$note = [regex]::Match( ( [IO.File]::ReadAllText( $page ) -replace "`r`n", "`n" ), "(?ms)^## Change notes \($side\)\s*\n+``````text\n(.*?)\n``````" ).Groups[1].Value
 	if ( -not $note ) { $problems.Add( "no change note ($side)" ) }
-	elseif ( $note -cmatch '(?<![A-Z_])(DEV_)?EXTENDER_LINK(?![A-Z_])' ) { $problems.Add( 'the change note still holds EXTENDER_LINK' ) }
+
 
 	$parent = if ( Test-Path -LiteralPath $copy.Project ) { ( Get-Content -Raw -LiteralPath $copy.Project | ConvertFrom-Json ).Metadata.ParentPackage }
 	$verdict = if ( $problems.Count ) { 'RED  '; $red++ } else { 'GREEN' }

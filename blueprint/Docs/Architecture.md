@@ -50,6 +50,9 @@ A paste whose Circuit classes are not registered on the host is refused `bluepri
 An upload runs this check only while a Circuit catalog ID is excluded, and then reports any failure as
 `blueprint.refuse.not_allowed`. Otherwise an unsupported save loads and is refused when pasted.
 
+`BlueprintData` leaves out the parts Circuit no longer has (`CircuitMicrophone`, `CircuitVoiceCommandGate`,
+`CircuitVoiceSpeaker`) and the wires from them when it reads a save, so it pastes without them. The file is not changed.
+
 ### Saved Circuit wires
 
 The same check validates the serialized `Wires` and cable-view `Paths`. Each list accepts at most 64 rows. A row needs format 1, a null
@@ -68,6 +71,9 @@ The same output can feed several inputs. A cable view may contain only the style
 Circuit owns live port typing. Blueprint remaps object references and preserves `WireLabel` as text.
 
 ## Host permission hook
+
+A copy also asks each root it takes what Sandbox's toolgun asks (`IToolgunEvent.OnToolgunSelect`, on the host, with the
+caller) and leaves out those cancelled, with any joint, link or wire reaching them (`BlueprintLeftOut`).
 
 Copying checks with `duplicate = true`. The request checks the selected target; the queued copy checks each collected batch before serialization and the full set before publication, so a refused object ends the copy with a notice. Revoking access to one object during the copy returns `blueprint.refuse.not_yours`. Blueprint never calls the guard with `duplicate = false`, and a paste does not call it at all. Keep separate spawn checks for a paste.
 
@@ -268,7 +274,7 @@ copies through `Allow`.
 | `BlueprintPolicy.MaxPasteSeconds` | `const double` | 120 seconds from the host paste request, including queue time and pauses under load. |
 | `BlueprintPolicy.MaxRemovalSeconds` | `const double` | 120 second removal target. Late work stays queued. |
 | `BlueprintPolicy.Current()` | `BlueprintPolicy` | Limits: `MaxObjects` 500 (roots), `MaxTotalObjects` 2000 (roots and every child), `MaxCopyDistance` 8192 (area copy centre), `MaxChars` 8M, `ChunkChars` 16k, `PastePerTick` 4, `PasteObjectsPerTick` 64, `ServerPasteObjectsPerTick` 32, `PrepareObjectsPerTick` 8, `PasteMsPerTick` 1.5 ms (Paste lane), `ReadSliceObjects` 8 (objects per read slice), `MaxGroupObjects` 24 (a component past this is refused group_too_big; 0 lifts it), `CopyMsPerTick` 1.0 ms (Copy lane), `CopySliceRoots` 16 (roots per copy slice), `RemovalMsPerTick` 0.5 ms, `RemoveObjectsPerTick` 64, `ReadObjectsPerMinute` 4000 (per player), `ServerReadObjectsPerSecond` 400, `CopyObjectsPerSecondTotal` 1000, `ReleaseRootsPerTick` 8, `TransferCharsPerSecond` 256k, `ServerTransferCharsPerSecond` 4M, `MaxHeldCharsTotal` 64M, `CopiesPerSecondTotal` 8 (README, Performance and limits), `MaxAreaSize` 4096, `MaxPasteDistance` 8192 (aim point and every pasted object), `MaxScale` 100 (largest world scale axis of any pasted object), `PasteCooldown` 1 s, `CopyCooldown` 0.5 s (between two copies; a copy refused before any work doesn't start it), `UploadCooldown` 1 s (between two upload starts; a start refused for the cooldown drops the upload coming in), `MaxRunningPastes` 8 (pastes of all players running at once, later ones queue; 0 for no cap), `MaxPackages` 100 (cloud packages one blueprint may name), `AllowOriginalPosition`, `Allow( Connection ) -> reason`, `MaxChunks`, `MaxConcurrentUploads` (server rate over player rate, 16), `Reset()`. Example: `BlueprintPolicy.Current().MaxObjects = 200;` |
-| `BlueprintPolicy.Saved` | `BlueprintSavedLimits` | Server owner limits kept outside server code (the Extender part). Its `Apply(policy)` runs on every `Current()`; an object, not a delegate, so it survives a script reload. |
+| Changing limits | | Every limit on `BlueprintPolicy.Current()`, `PasteCooldown` included, can be written at any time while the game runs, from a host's own server script; the host reads it at the next action. |
 | `BlueprintData` | `static Write( DuplicationData, Transform origin )`, `static WriteNode( DuplicationData, Transform origin ) -> JsonObject`, `static Read( string )`, `static From( JsonObject, string text )`, `Objects, Bounds, Origin?, Packages, Text, Count, TotalObjects, ToDuplication()` | Blueprint JSON. A copy builds its data with `WriteNode` and `From` instead of reading back its own text. `Read` and `From` return null for anything that isn't one, or whose bounds or origin aren't finite. |
 | `BlueprintData.OriginKey` | `const "BlueprintOrigin"` | Stable JSON field name. |
 | `BlueprintPlacement` | `OnSurface( point, yaw, bounds )`, `Origin( point, yaw )`, `NormalizeYaw( yaw )`, `IsFinite( Vector3 / Transform / BBox )` | Shared by the ghost and the host. |

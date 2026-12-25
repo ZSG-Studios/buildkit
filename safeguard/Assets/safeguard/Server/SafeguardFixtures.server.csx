@@ -33,7 +33,7 @@ public sealed class SafeguardFixtures
 		if ( !Networking.IsHost || !go.IsValid() || go.IsDestroyed || go.Scene != scene ) return false;
 		var root = go.Root;
 		if ( SafeguardPhysicsTags.IsPlayer( root ) || root.Tags.Has( SafeguardPhysicsTags.PickupTag() ) ) return false;
-		root.Tags.Add( SafeguardPhysicsTags.FixtureTag() );
+		SafeguardPhysicsTags.SetTag( root, SafeguardPhysicsTags.FixtureTag(), true );
 		SafeguardGhosting.ReleaseProp( root );
 		ApplyFixture( root, rules.FixturesOn );
 		if ( !fixtures.Contains( root ) ) fixtures.Add( root );
@@ -57,10 +57,10 @@ public sealed class SafeguardFixtures
 	{
 		if ( on && !go.Tags.Has( NoPhysgunTag ) )
 		{
-			go.Tags.Add( NoPhysgunTag );
+			SafeguardPhysicsTags.SetTag( go, NoPhysgunTag, true );
 			noGrabTagged.Add( go );
 		}
-		else if ( !on && noGrabTagged.Remove( go ) ) go.Tags.Remove( NoPhysgunTag );
+		else if ( !on && noGrabTagged.Remove( go ) ) SafeguardPhysicsTags.SetTag( go, NoPhysgunTag, false );
 	}
 
 	/// <summary>Host, twice a second: find fixtures (tagged in a prefab or by Protect) and keep their grab refusal current.</summary>

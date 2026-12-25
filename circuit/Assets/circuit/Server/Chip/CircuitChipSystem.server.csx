@@ -451,7 +451,6 @@ public static class CircuitChipSystem
 	public static void Invalidate()
 	{
 		state.Invalidations++;
-		CircuitExtenderLoader.Retry();
 		ClearCache();
 		state.LibraryForGeneration = null;
 		state.Canary = new CircuitChipCompiled();
@@ -465,11 +464,8 @@ public static class CircuitChipSystem
 		RetryFailed();
 	}
 
-	/// <summary>
-	/// Gives every chip that had failed another try, on a later tick: what it lacked may be there now.
-	/// Compiles nothing in this call.
-	/// </summary>
-	public static void RetryFailed()
+	// On a later tick: compiles nothing in this call.
+	static void RetryFailed()
 	{
 		foreach ( var chip in state.Failed.ToList() )
 		{

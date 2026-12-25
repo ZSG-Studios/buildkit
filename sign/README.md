@@ -2,9 +2,9 @@
 
 A toolgun tool for placing text screens. Open it with **Q → Tools → Tools → Sign**.
 
-**Needs the [Sandbox Extender](https://steamcommunity.com/sharedfiles/filedetails/?id=3862534806). It does not run in normal Sandbox.**
+Runs in normal Sandbox and needs nothing else.
 
-Workshop: [Release](https://steamcommunity.com/sharedfiles/filedetails/?id=3862537669) · [DEV](https://steamcommunity.com/sharedfiles/filedetails/?id=3862526763) (runs in the [DEV Extender](https://steamcommunity.com/sharedfiles/filedetails/?id=3862505330)) · [Buildkit Collection](https://steamcommunity.com/sharedfiles/filedetails/?id=3862535585) · [DEV collection](https://steamcommunity.com/sharedfiles/filedetails/?id=3862535472). Use one edition at a time.
+Workshop: [Release](https://steamcommunity.com/sharedfiles/filedetails/?id=3862537669) · [DEV](https://steamcommunity.com/sharedfiles/filedetails/?id=3862526763) · [Buildkit Collection](https://steamcommunity.com/sharedfiles/filedetails/?id=3862535585) · [DEV collection](https://steamcommunity.com/sharedfiles/filedetails/?id=3862535472). Use one edition at a time.
 
 ## Controls
 
@@ -24,11 +24,7 @@ The screen has a background panel (colour, opacity, padding, border), can be two
 
 ## Placeholders
 
-Each client fills these in: `{players}`, `{maxplayers}`, `{time}` (the host's clock), `{owner}`, `{server}`, `{map}` and `{number}`.
-
-## Web text
-
-A screen has a web address field, and `{web}` shows the first 32 characters from that address, refreshed every minute. Only the host fetches it. The server owner allows the site with `extender_web_allow "sign example.com"`. Only the host's screens with an address the host chose fetch, unless the owner types `extender_set "sign.web_anyone 1"` (needed on a dedicated server, where no player is the host). Then players choose the path on an allowed site, and redirects are not checked against the list. The address is visible to every player, so put no keys or passwords in it. Without the Extender there is no address field and `{web}` shows as typed.
+Each client fills these in: `{players}`, `{maxplayers}`, `{time}` (the host's clock), `{owner}`, `{server}`, `{map}` and `{number}`. A screen saved with the removed `{web}` shows a dash there.
 
 ## Wiring
 
@@ -48,4 +44,4 @@ By default a player may own 40 screens, a line holds 128 characters (192 once pl
 
 ## Not checked in game
 
-What a second player sees, a real hand on the mouse, a dedicated server, the web text's refresh after a minute, and `{map}` (it showed a number in the test editor).
+What a second player sees, a real hand on the mouse, a dedicated server, and `{map}` (it showed a number in the test editor).

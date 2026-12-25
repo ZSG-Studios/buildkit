@@ -1821,28 +1821,48 @@ public sealed class CircuitWireKeys
 		return keys;
 	}
 
+	/// <summary>Reads the saved keys again when they are next asked for.</summary>
+	public static void Reload()
+	{
+		loaded.Clear();
+		changes[0]++;
+	}
+
 	// Escape closes things and mouse buttons drive the tool: neither can be a panel key.
 	public static bool Accepts( string name ) => !string.IsNullOrWhiteSpace( name ) && name.Length <= 16 &&
 		!name.StartsWith( "mouse", StringComparison.OrdinalIgnoreCase ) &&
 		!name.StartsWith( "mwheel", StringComparison.OrdinalIgnoreCase ) &&
 		!string.Equals( name, "escape", StringComparison.OrdinalIgnoreCase );
 
-	/// <summary>The player's own changed key, then the host game's, then the default. Empty: off.</summary>
+	/// <summary>The host game's key, or the player's own changed key, or the default. Empty: the game turned it off.</summary>
 	public static string Current( string action )
 	{
 		var at = Array.IndexOf( All, action );
+		if ( CircuitGameKeyHooks.State().Get( "wire_" + action ) is { } game ) return game;
 		var own = Own()[at];
-		return own.Length > 0 ? own : CircuitGameKeyHooks.State().Get( "wire_" + action ) ?? fallbacks[at];
+		return own.Length > 0 ? own : fallbacks[at];
 	}
 
-	public static string Name( string action ) => Current( action ).Length == 0 ? "-" : Current( action ).ToUpperInvariant();
+	/// <summary>Whether the host game decides this key, so the player cannot change it here.</summary>
+	public static bool FromGame( string action ) => CircuitGameKeyHooks.State().Get( "wire_" + action ) is not null;
+
+	public static string Name( string action ) => Current( action ).Length == 0 ? CircuitSheetPhrase.Resolve( "#circuit.key.off" ) : Current( action ).ToUpperInvariant();
 
 	/// <summary>A key already used by another panel action swaps places with it.</summary>
 	public static bool Rebind( string action, string name )
 	{
 		var at = Array.IndexOf( All, action );
-		if ( at < 0 || !Accepts( name ) ) return false;
-		var other = Array.FindIndex( All, x => x != action && string.Equals( Current( x ), name, StringComparison.OrdinalIgnoreCase ) );
+		if ( at < 0 || FromGame( action ) || !Accepts( name ) ) return false;
+		// A plain loop: scripts cannot resolve Array.FindIndex.
+		var other = -1;
+		for ( var i = 0; i < All.Length; i++ )
+		{
+			if ( i == at || !string.Equals( Current( All[i] ), name, StringComparison.OrdinalIgnoreCase ) ) continue;
+			other = i;
+			break;
+		}
+		// The other key is the game's: swapping would overwrite what the player saved for it.
+		if ( other >= 0 && FromGame( All[other] ) ) return false;
 		if ( other >= 0 ) Own()[other] = Current( action );
 		Own()[at] = name;
 		changes[0]++;

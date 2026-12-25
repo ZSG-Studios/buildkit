@@ -77,10 +77,6 @@ public static class SafeguardPhrase
             case "#safeguard.rule.blockpropdamage_tip": return "Protect players from damage caused by prop impacts.";
             case "#safeguard.rule.blockspawneddamage": return "Block spawned damage";
             case "#safeguard.rule.blockspawneddamage_tip": return "Block damage from player-spawned objects, including explosions.";
-            case "#safeguard.rule.collisionspam": return "Collision spam guard";
-            case "#safeguard.rule.collisionspam_tip": return "Freeze a player-made prop that starts more collisions a second than the limit. Off by default.";
-            case "#safeguard.rule.collisionspampersecond": return "Collisions per second";
-            case "#safeguard.rule.collisionspampersecond_tip": return "The limit for one prop. Zero disables the check.";
             case "#safeguard.rule.enabled": return "All physics rules";
             case "#safeguard.rule.enabled_tip": return "Switch physics protection on or off, including damage rules, guards and pickup management.";
             case "#safeguard.rule.freezethrowabove": return "Freeze above (units/s)";
@@ -125,6 +121,8 @@ public static class SafeguardPhrase
             case "#safeguard.rule.lagframes_tip": return "Number of slow frames in a row required before the server acts. Raise it to tolerate brief spikes.";
             case "#safeguard.rule.limit": return "Recipient limit";
             case "#safeguard.rule.limit_tip": return "Maximum builders per prop or trust list. Lowering this trims existing grants immediately. Zero clears them.";
+            case "#safeguard.rule.lockpicking": return "Others can pick locks";
+            case "#safeguard.rule.lockpicking_tip": return "Lockpicks and hacking pads open another player's door lock. Off leaves it to the host, admins and players with edit rights.";
             case "#safeguard.rule.maxpickupstotal": return "Server total";
             case "#safeguard.rule.maxpickupstotal_tip": return "Maximum registered pickups across the server. Older pickups can disappear first. Zero disables this limit.";
             case "#safeguard.rule.maxthrowspeed": return "Speed cap (units/s)";
@@ -145,8 +143,12 @@ public static class SafeguardPhrase
             case "#safeguard.rule.pickups_tip": return "Apply lifetime, speed, merging and count rules to registered pickups.";
             case "#safeguard.rule.pickupsperarea": return "Per area";
             case "#safeguard.rule.pickupsperarea_tip": return "Maximum pickups within the area radius. Older pickups can disappear first. Zero disables this limit.";
+            case "#safeguard.rule.propprotection_off": return "Sandbox Prop Protection is off. Turn on sandbox.ownership.checks to cover the context menu too.";
+            case "#safeguard.rule.propprotection_on": return "Sandbox Prop Protection is on. It also covers the context menu.";
             case "#safeguard.rule.protectfixtures": return "Protect fixtures";
             case "#safeguard.rule.protectfixtures_tip": return "Protect tagged world fixtures from damage and physics gun grabs.";
+            case "#safeguard.rule.protection": return "Protect builds";
+            case "#safeguard.rule.protection_tip": return "Other players cannot physgun, tool or carry your build. The host and admins can.";
             case "#safeguard.rule.pushspeed": return "Push speed (units/s)";
             case "#safeguard.rule.pushspeed_tip": return "Speed in units per second above which push prevention activates. Lower values catch slower props.";
             case "#safeguard.rule.seconds": return "Grant duration (s)";

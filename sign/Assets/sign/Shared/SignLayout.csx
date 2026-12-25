@@ -10,13 +10,9 @@ public static class SignLayout
 	public const float BoldGlyphWidth = 0.62f;
 	public const float LineHeight = 1.25f;
 
-	// With the Extender a screen keeps room for the fetched text, as it arrives after the screen is sized.
-	static int Characters( string text )
-		=> text.Contains( "{web}" ) && SignWeb.Available() ? text.Length + SignWeb.Chars - 5 : text.Length;
-
 	/// <summary>Width of one line of text, in world units before scale.</summary>
 	public static float LineWidth( SignLine line )
-		=> Characters( line.Text ) * line.Size * (line.Bold ? BoldGlyphWidth : GlyphWidth);
+		=> line.Text.Length * line.Size * (line.Bold ? BoldGlyphWidth : GlyphWidth);
 
 	/// <summary>
 	/// The screen's width (x) and height (y) in world units, scale included. An estimate that is the

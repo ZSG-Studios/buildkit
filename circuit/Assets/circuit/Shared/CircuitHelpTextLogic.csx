@@ -165,17 +165,6 @@ public static class CircuitHelpTextLogic
 			.Wire( "sensor.target_finder", "Target", "gate.player_filter", "Player" )
 			.Wire( "gate.player_filter", "Allowed", "control.fading_door", "Open" )
 		);
-		list.Add( new CircuitHelpEntry( "gate.voice_command",
-			"It turns on briefly when a Microphone hears its phrase.",
-			"Turns on a lamp when the phrase is heard." )
-			.Port( "Enable", true, CircuitType.Bool, false, "on/off", "off", "Listen for matches only while on." )
-			.Port( "Phrase", true, CircuitType.String, false, "up to 32 characters", "empty", "One of the Microphone's commands." )
-			.Port( "Mic", true, CircuitType.Entity, false, "a Microphone", "none", "The Microphone's Source output." )
-			.Port( "Matched", false, CircuitType.Bool, false, "on/off", "off", "On briefly when a new match of the phrase arrives." )
-			.Wire( "input.microphone", "Source", "gate.voice_command", "Mic" )
-			.Wire( "input.constant", "Text", "gate.voice_command", "Phrase" )
-			.Wire( "gate.voice_command", "Matched", "display.lamp", "On" )
-		);
 		list.Add( new CircuitHelpEntry( "gate.latch",
 			"Remembers a number. It copies Data at the moment Store turns on and keeps it.",
 			"Records the speed at the moment a button is pressed." )

@@ -1,8 +1,13 @@
 # Sign changelog
 
-## Unreleased
+## 24 December 2026
 
-First version. It needs [Sandbox Extender](https://steamcommunity.com/sharedfiles/filedetails/?id=3862534806) and does not load in normal Sandbox.
+- Runs in normal Sandbox again and needs nothing else.
+- Removed: `{web}` text, the web address setting and the console settings that allowed sites. A screen saved with `{web}` shows a dash there.
+
+## Earlier Workshop build
+
+First version. It needed Sandbox Extender.
 
 - The `sign` tool places screens with up to eight styled lines, a background panel and placeholders, and welds them to props.
 - The host checks every placement against the surface and keeps limits on screens, text and size. Players and other screens are refused as targets.

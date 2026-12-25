@@ -7,7 +7,8 @@ Every command only shows unless -Apply is given. See workshop/README.md.
 
   status   live and local side by side, one line per item
   page     title, description, thumbnail, gallery and visibility of items, without uploading content. Every page write
-           adds the Extender to an addon's "Required items"; -Parts required does only that
+           takes the dropped Extender off an addon's "Required items" once its content is for facepunch.sandbox;
+           -Parts required does only that, at once
   update   upload one item's content with a change note, through the editor's own publisher
   all      update every item in order on one channel, stopping at the first error
   restore  put a saved page back
@@ -57,7 +58,9 @@ if ( $Order -and ( $Command -ne 'page' -or $Parts -notcontains 'gallery' -or $Of
 if ( $Apply -and $Offline ) { throw '-Apply needs Steam; it cannot run -Offline.' }
 if ( $Apply -and $Command -eq 'status' ) { throw 'status never writes.' }
 if ( $Name -ne 'all' -and -not $WorkshopItems.Contains( $Name ) ) { throw "Unknown item '$Name'. One of: $( @( $WorkshopItems.Keys ) -join ', ' ), all." }
-$names = if ( $Name -eq 'all' ) { @( $WorkshopItems.Keys ) } else { @( $Name ) }
+# The dropped Extender's items are only looked at.
+if ( $Name -eq 'sandbox_extender' -and $Command -ne 'status' ) { throw 'The Sandbox Extender is dropped: only status still shows its items.' }
+$names = if ( $Name -eq 'all' ) { @( $WorkshopItems.Keys | Where-Object { $_ -ne 'sandbox_extender' -or $Command -eq 'status' } ) } else { @( $Name ) }
 $channels = if ( $Channel -eq 'Both' ) { 'Release', 'Dev' } else { @( $Channel ) }
 
 $wanted = if ( $Visibility ) { [array]::IndexOf( $visibilities, $Visibility.ToLower() ) } else { -1 }
@@ -85,7 +88,7 @@ if ( $Command -in 'update', 'all' ) {
 	if ( $Command -eq 'update' -and $Name -eq 'all' ) { throw "update takes one -Name; use 'all' for the whole list." }
 	if ( $Command -eq 'all' ) {
 		if ( $wanted -ge 0 ) { throw '-Visibility goes with page or update, one item at a time.' }
-		Invoke-All @( $WorkshopItems.Keys ) $Channel -Apply:$Apply -New:$New -Note $Note -Offline:$Offline -Parts $Parts
+		Invoke-All $names $Channel -Apply:$Apply -New:$New -Note $Note -Offline:$Offline -Parts $Parts
 	}
 	else { Invoke-Update $names $Channel -Apply:$Apply -New:$New -Note $Note -Parts $Parts -visibility $wanted }
 	if ( $flagged ) { exit 1 }
@@ -103,6 +106,7 @@ try {
 			try {
 				$id = Get-ItemId $one $side
 				$local = Get-LocalPage $one $side
+				$local.DropRequired = $Parts -contains 'required'
 				# Only the required item: the rest of the page is neither read from the repository nor written.
 				if ( $onlyRequired ) { $local.Title = $null; $local.Description = $null; $local.Thumbnail = $null; $local.Gallery = @() }
 				$problems = @( Get-Problems $local )
@@ -117,7 +121,7 @@ try {
 						Text = $( if ( $live -and $null -ne $local.Description ) { if ( $diff.description ) { 'differs' } else { 'same' } } elseif ( $null -ne $local.Description ) { 'local' } else { 'none' } )
 						Thumbnail = $( if ( $live -and $local.Thumbnail ) { if ( $diff.thumbnail ) { 'differs' } else { 'same size' } } elseif ( $local.Thumbnail ) { 'local' } else { 'no file' } )
 						Gallery = "$( if ( $live ) { $diff.LiveGallery.Count } else { '-' } ) live, $( $local.Gallery.Count ) local"
-						Required = $( if ( -not $live ) { '-' } elseif ( $diff.required ) { 'missing' } elseif ( $local.Required.Count ) { 'set' } else { '-' } )
+						Required = $( if ( -not $live ) { '-' } elseif ( $diff.Drop.Count -or $diff.Held.Count ) { 'Extender' } elseif ( $live.Required.Count ) { $live.Required.Count } else { 'none' } )
 						Visibility = $( if ( $live ) { $visibilities[$live.Visibility] } else { '-' } )
 						Updated = $( if ( $live ) { Get-Updated $live } else { '-' } )
 						Game = $( if ( $live ) { Get-Game $live } else { '-' } )
@@ -138,7 +142,7 @@ try {
 				}
 
 				if ( $onlyRequired ) {
-					"  required items now: $( if ( $live.Required.Count ) { $live.Required -join ', ' } else { '(none)' } )$( if ( $diff.required ) { '; ADDS ' + ( $diff.Missing -join ', ' ) } elseif ( $local.Required.Count ) { '; nothing to add' } )"
+					Show-Required $live $diff
 					if ( -not $diff.required -and -not $problems.Count ) { continue }
 				}
 				else { Show-Change $local $live $diff $Parts }

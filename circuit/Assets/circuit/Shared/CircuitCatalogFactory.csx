@@ -37,7 +37,6 @@ public sealed class CircuitCatalogFactory
 			case "gate.nor": return CreateNorGate( go );
 			case "gate.xnor": return CreateXnorGate( go );
 			case "gate.player_filter": return CreatePlayerFilterGate( go );
-			case "gate.voice_command": return CreateVoiceCommandGate( go );
 			case "gate.latch": return CreateLatchGate( go );
 			case "gate.toggle": return CreateToggleGate( go );
 			case "gate.counter": return CreateCounterGate( go );
@@ -82,7 +81,6 @@ public sealed class CircuitCatalogFactory
 			case "input.pod": return CreatePodController( go );
 			case "control.fading_door": return CreateFadingDoor( go );
 			case "input.keypad": return CreateKeypad( go );
-			case "input.microphone": return CreateMicrophone( go );
 			case "display.camera": return CreateFeedCamera( go );
 			case "display.monitor": return CreateMonitor( go );
 			case "display.lamp": return CreateLamp( go );
@@ -94,7 +92,6 @@ public sealed class CircuitCatalogFactory
 			case "display.digital_screen": return CreateDigitalScreen( go );
 			case "display.console_screen": return CreateConsoleScreen( go );
 			case "display.sound_emitter": return CreateSoundEmitter( go );
-			case "output.voice_speaker": return CreateVoiceSpeaker( go );
 			case "sensor.gps": return CreateGps( go );
 			case "sensor.gyroscope": return CreateGyroscope( go );
 			case "sensor.speedometer": return CreateSpeedometer( go );
@@ -143,7 +140,6 @@ public sealed class CircuitCatalogFactory
 	public CircuitComponent CreateOrGate( GameObject go ) => go.AddComponent<CircuitOrGate>();
 	public CircuitComponent CreateXorGate( GameObject go ) => go.AddComponent<CircuitXorGate>();
 	public CircuitComponent CreatePlayerFilterGate( GameObject go ) => go.AddComponent<CircuitPlayerFilterGate>();
-	public CircuitComponent CreateVoiceCommandGate( GameObject go ) => go.AddComponent<CircuitVoiceCommandGate>();
 	public CircuitComponent CreateNotGate( GameObject go ) => go.AddComponent<CircuitNotGate>();
 	public CircuitComponent CreateNandGate( GameObject go ) => go.AddComponent<CircuitNandGate>();
 	public CircuitComponent CreateNorGate( GameObject go ) => go.AddComponent<CircuitNorGate>();
@@ -192,7 +188,6 @@ public sealed class CircuitCatalogFactory
 	public CircuitComponent CreatePodController( GameObject go ) => go.AddComponent<CircuitPodController>();
 	public CircuitComponent CreateFadingDoor( GameObject go ) => go.AddComponent<CircuitFadingDoor>();
 	public CircuitComponent CreateKeypad( GameObject go ) => go.AddComponent<CircuitKeypad>();
-	public CircuitComponent CreateMicrophone( GameObject go ) => go.AddComponent<CircuitMicrophone>();
 	public CircuitComponent CreateFeedCamera( GameObject go ) => go.AddComponent<CircuitFeedCamera>();
 	public CircuitComponent CreateMonitor( GameObject go ) => go.AddComponent<CircuitMonitor>();
 	public CircuitComponent CreateLamp( GameObject go ) => CircuitLamp.Build( go );
@@ -203,7 +198,6 @@ public sealed class CircuitCatalogFactory
 	public CircuitComponent CreateConsoleScreen( GameObject go ) => go.AddComponent<CircuitConsoleScreen>();
 	public CircuitComponent CreateSoundEmitter( GameObject go ) => go.AddComponent<CircuitSoundEmitter>();
 	public CircuitComponent CreateNotifier( GameObject go ) => go.AddComponent<CircuitNotifier>();
-	public CircuitComponent CreateVoiceSpeaker( GameObject go ) => go.AddComponent<CircuitVoiceSpeaker>();
 	public CircuitComponent CreateGps( GameObject go ) => go.AddComponent<CircuitGps>();
 	public CircuitComponent CreateGyroscope( GameObject go ) => go.AddComponent<CircuitGyroscope>();
 	public CircuitComponent CreateSpeedometer( GameObject go ) => go.AddComponent<CircuitSpeedometer>();

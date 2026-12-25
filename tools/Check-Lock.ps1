@@ -1,7 +1,6 @@
 # Warns when a locked commit of a path in a GitHub repository is out of date. One or two lines, always exit 0, and the
 # lock is only read. No login; answers are kept for an hour per locked commit.
 #
-#   .\tools\Check-Lock.ps1                                       the lock extender/SandboxBase.txt
 #   .\tools\Check-Lock.ps1 -Lock <file>                          "repository", "path", "commit" and optionally "tree" lines
 #   .\tools\Check-Lock.ps1 -Repository owner/name -Path <folder> -Commit <id> [-Tree <id>]
 #   .\tools\Check-Lock.ps1 -Folder <clone> -Commit <id> -Path a,b,c   against that clone's HEAD, with git only
@@ -31,8 +30,7 @@ function Write-Result( [string[]] $Lines, [bool] $Stale ) {
 
 $name = 'lock'
 try {
-	if ( $Lock -or -not $Commit ) {
-		if ( -not $Lock ) { $Lock = Join-Path ( Split-Path -Parent $PSScriptRoot ) 'extender/SandboxBase.txt' }
+	if ( $Lock ) {
 		$read = @{}
 		foreach ( $line in Get-Content -LiteralPath $Lock ) {
 			$key, $value = $line.Trim() -split '\s+', 2

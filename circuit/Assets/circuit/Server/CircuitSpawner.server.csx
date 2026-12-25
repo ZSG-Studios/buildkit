@@ -19,7 +19,6 @@ public static class CircuitSpawner
 	{
 		if ( request?.Caller is null ) return CircuitHostResult.Refuse( "circuit.refuse.unavailable" );
 		if ( request.Label is not null && request.Label.Length > 256 ) return CircuitHostResult.Refuse( "circuit.refuse.unknown_component" );
-		if ( CircuitVoice.Disabled( request.Entry ) ) return CircuitHostResult.Refuse( "circuit.voice.pending" );
 
 		var entry = CircuitCatalog.Find( request.Entry );
 		var transform = request.Surface;

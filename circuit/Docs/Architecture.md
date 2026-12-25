@@ -6,7 +6,7 @@ Paths below are relative to this guide. The addon separates [shared types and to
 
 ## Host permission hook
 
-Use `CircuitServerAdapter.CanBuild( Connection caller, GameObject target )` to check target validity, stock access and edit permission together. Door attachment checks the weld target and any distinct root. Sharing axis locks or collisions alone grants no Chip editing rights.
+Use `CircuitServerAdapter.CanBuild( Connection caller, GameObject target )` to check target validity, stock access, Sandbox's own tool question (`IToolgunEvent.OnToolgunSelect` on the target's root, which protection addons answer) and edit permission together. Every wire change asks it for both ends, whatever the player is aiming at. Using a device does not ask. Door attachment checks the weld target and any distinct root. Sharing axis locks or collisions alone grants no Chip editing rights.
 
 | Host API | Purpose |
 |---|---|
@@ -149,9 +149,10 @@ Undo is per click, not per wire: the host records a click's wires on one hidden,
 | `CircuitLook` | Shared | `Valid`, `Invalid`, `Accent`, `GhostValid`, `GhostInvalid`, `Ghost( bool )` | Shared look (generated from `shared/Kit.csx.tmpl`). |
 | `CircuitRemoval` | Host | `Take`, `EnqueueBulk( roots, owner )`, `Step`, `IsPending( root )`, `Flush`, `Forget`, `Queue()`, `Clear()` | Budgeted destruction of Circuit roots. See [Bulk cleanup](#bulk-cleanup). |
 | `CircuitRefuse.Send` | Host | `Send( Connection player, string reason, Dictionary<string,string> tokens = null )` | One-line refusal to a player. |
+| `CircuitGameKeyHooks.State().Game` | Each machine | A `CircuitGameKeys` with `Get( id )` for `help`, `wire_keep`, `wire_next`, `wire_close` | A host game's keys. Null says nothing, empty turns the key off, otherwise a key name. A key or empty comes before the player's own changed key, which stays saved but cannot be changed while the game answers. An unusable name counts as null. Unset in normal Sandbox. |
 
 ## Gates
-The Circuit tab lists 67 `gate.<name>` entries by category. Each gate derives from `CircuitComponent`. Native interoperability follows the signal members on that gate.
+The Circuit tab lists 66 `gate.<name>` entries by category. Each gate derives from `CircuitComponent`. Native interoperability follows the signal members on that gate.
 
 AND, OR, NAND, NOR, Add, Multiply, Min and Max start with A and B. As inputs are used they expose a spare through H. A connected zero or false counts. Disconnecting a used slot retains it until explicitly removed. Spare slots do not participate.
 
@@ -161,7 +162,7 @@ AND, OR, NAND, NOR, Add, Multiply, Min and Max start with A and B. As inputs are
 |---|---|
 | Arithmetic | `add`, `subtract`, `multiply`, `divide` (÷0 → 0), `modulo` (floored, ÷0 → 0), `power`, `min`, `max` (A, B → Out); `negate`, `abs`, `floor`, `ceil`, `round` (half away from zero), `sqrt` (negative → 0) (A → Out); `clamp` (Value, Min, Max → Out; Min wins when Min > Max) |
 | Comparison | `equal`, `not_equal`, `less`, `less_equal`, `greater`, `greater_equal` (A, B → Bool Out) |
-| Logic | `and`, `or`, `xor`, `nand`, `nor`, `xnor` (A, B → Out); `not` (A → Out), `player_filter` (Player, AllowList, BlockList → Allowed, Blocked), `voice_command` (Enable, Phrase, Mic → Matched; see [Voice integration](#voice-integration)) |
+| Logic | `and`, `or`, `xor`, `nand`, `nor`, `xnor` (A, B → Out); `not` (A → Out), `player_filter` (Player, AllowList, BlockList → Allowed, Blocked) |
 | Memory | `latch` (Data, Store↑, Reset → Out), `toggle` (In↑, Reset → Out), `counter` (Increment↑, Decrement↑, Reset → Count; setting Step ±1000) |
 | Time | `timer` (Run, Reset → Elapsed s), `pulse` (Run → Out on for one tick every Interval s, 0.02–3600, at least one low tick between pulses), `delay` (In → Out after Seconds, 0–60; ordered queue of 1024, oldest dropped on overflow) |
 | Selection | `if` (Condition, Then, Else → Out), `select` (Index 1–4, A–D → Out; type default outside range) |
@@ -329,7 +330,7 @@ Compatibility is separate from caller authorization. A rejected edit must leave 
 
 ## Components
 
-[CircuitCatalog](../Assets/circuit/Shared/CircuitCatalog.csx) registers concrete IDs. [CircuitMenu](../Assets/circuit/Shared/CircuitMenu.csx) groups them into **25 visible device families**. Each device or gate row selects its own entry. Door handles both installed hardware and Fading Door. [CircuitTabTests](../Tests/CircuitTabTests.csx) checks the action rows and search separately from the underlying tool registrations.
+[CircuitCatalog](../Assets/circuit/Shared/CircuitCatalog.csx) registers concrete IDs. [CircuitMenu](../Assets/circuit/Shared/CircuitMenu.csx) groups them into **24 visible device families**. Each device or gate row selects its own entry. Door handles both installed hardware and Fading Door. [CircuitTabTests](../Tests/CircuitTabTests.csx) checks the action rows and search separately from the underlying tool registrations.
 
 | Menu group | Component families |
 |---|---|
@@ -374,7 +375,6 @@ The table lists concrete IDs and [component classes](../Assets/circuit/Shared/Co
 | `input.pod` | `CircuitPodController` (`IPlayerControllable`) | → Driving, Forward…Use (12 keys), Aim, Driver | Seat Controller reads from the player seated in a chair linked to its contraption. [`Drive( driver, down, aim )`] |
 | `display.camera` | `CircuitFeedCamera` | Position, Angle, Off → Camera | Relative, Fov. The owner receives the bounded pose for Video Screens. Off stops the feed. |
 | `input.keypad` | `CircuitKeypad` | → Grant, Deny | Use submits an access attempt. |
-| `input.microphone` | `CircuitMicrophone` | Record, Listen, Stop, Clear → Source, Recording, Listening, Ready, Command, Matched | Commands. Needs the game's audio adapter. See [Voice integration](#voice-integration). |
 | `control.fading_door` | `CircuitFadingDoor` | Open, Close → IsOpen | Prop attachment. Close takes priority. |
 | `display.lamp` | `CircuitLamp` | On, Level, Color → | On alone switches the lens. Level drives the gradient even at zero. Wired Color overrides it, including black. On can switch room light independently. Cast Light off suppresses room lighting. |
 | `display.indicator` | `CircuitIndicator` | A → | OffValue, OnValue, OffColor, OnColor; tints its model. [`Level`, `Current`] |
@@ -425,7 +425,7 @@ For Wire, the host checks both endpoints and applies the data change through `Ci
 The chip is the `CircuitChip*` files under `Shared/Chip`, `Server/Chip` and `Client/Chip`; the language and limits are in [Chip.md](Chip.md).
 
 - **Pipeline (host only).** `CircuitChipLexer` (shared, also used by the editor's colouring) → `CircuitChipParser` / `CircuitChipExpressionParser` (precedence climbing) → `CircuitChipNode` tree → `CircuitChipCompiler` with `CircuitChipStatements` / `CircuitChipExpressions` / `CircuitChipOperators` → `CircuitChipCompiled` (closures over `CircuitChipFrame`, typed globals, event handlers, the port spec) → `CircuitChipMachine` (drives runs) over `CircuitChipRuntime` (state, quotas, budgets, holograms, timers).
-- **Libraries.** `CircuitChipLibrary.Table()` builds one `CircuitChipFunctions` table from `CircuitChip<Name>Lib.Register( t )` calls (core, number, string, vector, angle, array, table, timer, entity, chat, hologram, find, sound, voice). A function is `t.Fn( name, argCodes, returnCode, ( runtime, args ) => ..., cost )` or `t.Method( receiverCode, ...)`; type codes are `n s v a e r t` (`...` for variadic). Programs can only call what is in the table.
+- **Libraries.** `CircuitChipLibrary.Table()` builds one `CircuitChipFunctions` table from `CircuitChip<Name>Lib.Register( t )` calls (core, number, string, vector, angle, array, table, timer, entity, chat, hologram, find, sound). A function is `t.Fn( name, argCodes, returnCode, ( runtime, args ) => ..., cost )` or `t.Method( receiverCode, ...)`; type codes are `n s v a e r t` (`...` for variadic). Programs can only call what is in the table.
 - **Ports.** `CircuitChipComponent.PortSpec` (`in:Name:type out:Name:type`) declares the layout. Number/Bool ports use native slots `In1..In8`/`Out1..Out8`. [CircuitChipSystem](../Assets/circuit/Server/Chip/CircuitChipSystem.server.csx) rebuilds declarations on load. A confirmed program replacement resets Circuit and native connections even when names match, so a reordered slot cannot silently inherit another signal.
 - **Saves and dupes.** `Source`, `Includes` and `PortSpec` are properties; on enable the host recompiles (`CircuitChipSystem.Load`). A chip enabled without passing through the tool runs with `duped()` true and doesn't start when its owner already runs `MaxChipsPerPlayer` chips.
 - **Safety.** A hard ops quota per tick (all runs together) and a hard wall-clock quota per run (`TimePerRunMs`, checked every 64 ops; the longest stretch between two checks is judged apart, so a GC pause or another stall of the host doesn't halt a chip, see `CircuitChipQuota`), soft ops and CPU averages per tick with a burst debt, string/collection/timer/print/find/sound/hologram caps (new hologram models: cleaned paths, `HologramModelLoadsPerTick` per chip and `HologramModelLoadsPerPlayerPerTick` per player, with `HologramModelLoadsServerPerTick` (32) for the server, counted in `CircuitChipSystemState` by Circuit tick) in `CircuitChipPolicy`. Memory: every function that copies or builds data pays ops by size before building it (`CircuitChipRuntime.SpendCells`/`SpendText`, `CircuitChipArrayLib.Store` for writes past an array's end), and `CircuitChipMemory` measures what a chip keeps between runs (globals, `$X` snapshots, `changed()` values; iterative walk; arrays and tables counted once, strings each time they are stored, since scripts can't compare string references) against `MaxChipMemoryCells`, halting it when over. The walk is timed into the tick's CPU time (so the soft time quota covers it) and runs after a run only once the ops spent since the last walk could have built as many cells as it last found, so its cost stays in proportion to paid work. Compiles (Check, Upload, Reset) are rate limited per player (`CompilesPerSecond`, in the `CircuitLimits.Compiles()` window that `CircuitLimits.Reset()` also clears, `circuit.refuse.too_fast`) and so are upload chunks and copies (`ChunksPerSecond` in `CircuitChipTool.Part` and `Copy`). Chips only hear chat from players with a pawn, and `hideChat` hides only the owner's lines unless `HideOthersChat`. The tool refuses to reprogram a chip (`circuit.chip.refuse.limit`) when its owner already runs `MaxChipsPerPlayer` other chips, and stores nothing. It refuses a new chip once the caller has that many placed, running or not. The script host allows only 128 nested script calls and that error can't be caught, so the parser, compiler and runtime budget their depth (`CircuitChipTokenStream.MaxDepth`, `CircuitChipCompiler.MaxCompileDepth`/`MaxFrames`, `CircuitChipRuntime.FrameBudget`), binary chains compile iteratively and table nesting is capped. Runs don't re-enter (a chip's own `print` reaching chat is ignored). A chip compiled by an older script generation halts with "Code changed".
@@ -448,26 +448,9 @@ A physical OK press with an empty buffer, or pressing the lever of a locked keyp
 
 Removal needs the door closed and unlocked and the caller allowed to install. An optional `Detach(root)` hook can also refuse it. Clients can register a matching Supported predicate for preview. The host rechecks each action. Keep PINs and ownership credentials out of synchronized state. For a game-owned installation, check that the leaf is bare and the caller has installation rights. Existing fittings cannot be replaced in place. A native `Sandbox.Mapping.Door` keeps its own rotation, slide, sound and lock logic. Without a game claim, a caller must own the native leaf directly or be a live player fitting an unowned door in a loaded map. The first installer controls the fitting through a temporary connection ID, and only they get quick entry on a map door. The map leaf remains unowned. Unlocked movement stays public. On departure Circuit retires the fitting and releases its own lock. A reciprocal native pair shares one fitting. Both leaves must be eligible and pass host permissions. A one-way link, extra incoming link, mismatched owner or changed pairing blocks the operation. The local Sandbox hinge accepts only recognized, owned static or frozen door models for new installations. Its movement uses a guarded quarter turn. Undo tracks a separate marker and leaves the door intact.
 
-## Voice integration
-
-Voice is offered only once a compiled adapter is installed: `CircuitVoiceAdapter.Install` sets `Buildkit.Voice.v1.Installed` in the script store, which `CircuitVoice.Available()` reads. Without it the Microphone, Voice Command gate, Speaker voice mode and Voice Controls sample are left out of the menus, help and completions, and the host refuses them. Saved devices keep their ports and wiring. Call `Install` on a dedicated server too; it returns false there but still lets the server offer and accept the parts.
-
-The Microphone, Speaker and Voice Command gate are Circuit scripts. Speaker uses one model and two placement records. `display.sound_emitter` remains the default Sound mode. `output.voice_speaker` selects Voice mode with its own ports and approval checks. Changing modes on a wired device uses the normal connection loss review. The game must supply the audio backend on each participating client. The standalone Sandbox script environment does not expose `Sandbox.Speech.Recognition` or `Sandbox.SoundStream`. Installing Workshop content alone does not enable recording or command recognition.
-
-The adapter is a required part of Microphone support. The Sandbox addon publisher skips compiled gameplay sources. Adding the C# files to an addon resource list cannot register the provider. For a compiled game, include the source files from [Assets/Code/Voice](../Assets/Code/Voice) in the game's client build. Install the provider once for the active scene after the game scripting context is available. `Install` is internal, so only code compiled with the adapter can choose how a recording is approved; scripts cannot.
-
-```csharp
-using Buildkit.Circuit.Voice;
-
-// Supply a full-screen local HUD panel for the built-in prompt.
-bool installed = CircuitVoiceAdapter.Install( scene, fullScreenHudPanel );
-```
-
-For a custom consent UI, use `CircuitVoiceAdapter.Install( scene, PollApproval, DismissPrompt )` instead. The adapter calls `PollApproval` with the request ID, microphone object ID and command list. Show one local prompt per request and return `0` while waiting, `1` for explicit approval or `-1` for rejection. `DismissPrompt` takes the request ID and closes only that prompt. The empty string identifies a recording request. A nonempty string identifies one recognition request with a closed list of up to eight comma-separated phrases. The approval window is ten seconds, followed by two seconds to start the approved action. Reject unknown, expired, repeated or altered requests. Never authorize based only on ownership, a server message, a Wire input or a Chip. Reserve the engine's single recognizer while using this adapter.
-
-- **Record** requires exactly one active local player Voice component using push-to-talk, currently idle with loopback disabled. Ordinary voice chat transmission still applies. The adapter temporarily routes only the local player's loopback through a private child mixer and suppresses the local echo. Do not route other audio into that mixer.
-- **Listen** uses the default input device and an installed speech language. The recognizer returns one configured index at confidence 0.7 or above. Unrecognized speech produces no match. Circuit does not keep a transcript.
-- **Playback** uses a local spatial sound at the owner's speaker. The host holds one temporary clip per owner for at most 60 seconds, in up to ten chunks totaling at most 40,000 bytes of unsigned 8-bit mono audio at 8 kHz. A speaker must resolve to its owner's live Microphone through its Source input. The clip is sent back only to the owner. The host can read the uploaded audio.
-- **Lifetime** changes in ownership, disconnection, device removal or a change to the microphone command list invalidate the session. Clips are excluded from saves and Blueprints. Wire and Expression read status and matches without receiving audio bytes.
-
 `CircuitDoorExtension.Allowed` and `Unlock` also answer for another player's fitted lock (through `CircuitDoorApi.Pick`), so a game that calls them directly can no longer assume that only the door's owner passes.
+
+## Removed parts
+
+`CircuitMicrophone`, `CircuitVoiceSpeaker` and `CircuitVoiceCommandGate` remain only as empty components in [CircuitRemovedPart](../Assets/circuit/Shared/Components/CircuitRemovedPart.csx). They keep their class names and ports so an old save, dupe or blueprint loads with its wires. They have no catalogue entry, so no menu, tool or spawn offers them. `CircuitChipLibrary.Removed( name )` holds what a chip is told when it calls a removed function.
+

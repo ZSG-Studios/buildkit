@@ -1,5 +1,4 @@
-/// <summary>The collision spam guard with its own count, a host's count and its off switch. Needs a solo host in Play.
-/// Real engine delivery of the collisions is an in-game check.</summary>
+/// <summary>The collision spam guard with a host game's count. Needs a solo host in Play.</summary>
 public static class SafeguardCollisionTests
 {
 	public static string Run()
@@ -19,32 +18,11 @@ public static class SafeguardCollisionTests
 			var hit = victim.AddComponent<SafeguardPropSafety>();
 			var both = new List<SafeguardPropSafety> { hit, spam };
 
-			void Hit()
-			{
-				for ( var i = 0; i < 10; i++ )
-				{
-					spam.Collided( victim );
-					hit.Collided( spammer );
-				}
-				spamBody.Velocity = new Vector3( 100, 0, 0 );
-			}
-
-			Hit();
+			spamBody.Velocity = new Vector3( 100, 0, 0 );
+			for ( var i = 0; i < 10; i++ ) spam.RecordCollision();
 			guards.SpamGuard( both, rules, 1 );
-			check.True( !rules.CollisionSpam && spamBody.MotionEnabled && victimBody.MotionEnabled, "Off by default" );
-
-			rules.CollisionSpam = true;
-			Hit();
-			guards.SpamGuard( both, rules, 1 );
-			check.True( !spamBody.MotionEnabled, "Offender frozen" );
-			check.True( victimBody.MotionEnabled, "What it hit is left alone" );
-			check.Equal( 0, spam.Own + hit.Own, "Window cleared" );
-
-			rules.CollisionSpam = false;
-			for ( var i = 0; i < 10; i++ ) hit.RecordCollision();
-			guards.SpamGuard( both, rules, 1 );
-			check.True( !victimBody.MotionEnabled, "A host game's count still applies" );
-
+			check.True( !spamBody.MotionEnabled && victimBody.MotionEnabled, "Only the reported prop froze" );
+			check.Equal( 0, spam.Collisions, "Window cleared" );
 			Ownable.Set( spammer, Connection.Local );
 			Ownable.Set( victim, Connection.Local );
 			spamBody.MotionEnabled = victimBody.MotionEnabled = true;

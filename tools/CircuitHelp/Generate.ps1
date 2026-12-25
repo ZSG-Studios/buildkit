@@ -64,9 +64,9 @@ function Flag($value) { if ( $value ) { 'true' } else { 'false' } }
 # One file per group keeps each script readable and its method small.
 $groups = [ordered]@{
 	Math = { $args[0] -match '^gate\.(add|subtract|multiply|divide|modulo|power|min|max|negate|abs|floor|ceil|round|sqrt|clamp|sin|cos|tan|asin|acos|atan|atan2)$' }
-	Logic = { $args[0] -match '^gate\.(equal|not_equal|less|less_equal|greater|greater_equal|and|or|xor|not|nand|nor|xnor|player_filter|voice_command|latch|toggle|counter|timer|pulse|delay|if|select)$' }
+	Logic = { $args[0] -match '^gate\.(equal|not_equal|less|less_equal|greater|greater_equal|and|or|xor|not|nand|nor|xnor|player_filter|latch|toggle|counter|timer|pulse|delay|if|select)$' }
 	Values = { $args[0] -match '^gate\.(vector|angle|string|number)_' }
-	Controls = { $args[0] -match '^(input|control|display|output)\.' }
+	Controls = { $args[0] -match '^(input|control|display)\.' }
 	World = { $args[0] -match '^(sensor|physics|comms|kestrel)\.|^chip$' }
 }
 $files = [ordered]@{}

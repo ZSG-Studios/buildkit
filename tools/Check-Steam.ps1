@@ -1,13 +1,14 @@
-# Compiles everything players will compile, with Steam's s&box: the Extender on Steam's Sandbox (code whitelist on),
-# every addon script and Extender text part, then asks Steam's script resolver for the engine type names they use.
+# Compiles the addons as players will, with Steam's s&box: plain Sandbox (code whitelist on), then every addon script
+# on it, then asks Steam's script resolver for the engine type names they use.
 # Compile only: Steam's folder is only read and copied from, nothing there is started. Play tests stay on master.
-#   .\tools\Check-Steam.ps1                     the release's Sandbox snapshot, or Steam's own without one
-#   .\tools\Check-Steam.ps1 -Sandbox <folder>   another Sandbox source, such as the release snapshot's addons/sandbox
-#   -Code <folder>              check this game code (a host game's whole Code) instead of the Extender's; without
-#                               an Extender folder in it, the addons' Extender parts are left out
+#   .\tools\Check-Steam.ps1                     Steam's engine with Steam's own Sandbox, what players have
+#   .\tools\Check-Steam.ps1 -Master             our master build with its own Sandbox instead, what players get next
+#   .\tools\Check-Steam.ps1 -Sandbox <folder>   another addons/sandbox folder
+#   -Code <folder>              check on this game code (a host game's whole Code) instead of Sandbox's
 #   -Scripts <folder>,<folder>  check the scripts under these folders too, along with ours, which they may use
 #   -Realm Client|Server|Both   a client has no SERVER symbol and no .server.csx; Both (default) checks each
 param(
+	[switch] $Master,
 	[string] $Steam,
 	[string] $Sandbox,
 	[string] $Code,
@@ -19,6 +20,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+if ( $Master ) {
+	. ( Join-Path $PSScriptRoot 'Engine.ps1' )
+	$Steam = Get-MasterEngine
+}
 if ( -not $Steam ) {
 	$client = ( Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction SilentlyContinue ).SteamPath
 	if ( -not $client ) { $client = Join-Path ${env:ProgramFiles(x86)} 'Steam' }
@@ -28,8 +33,15 @@ if ( -not $Steam ) {
 	$Steam = $libraries | ForEach-Object { Join-Path $_ 'steamapps/common/sbox' } | Where-Object { Test-Path -LiteralPath ( Join-Path $_ 'bin/managed/Sandbox.Engine.dll' ) } | Select-Object -First 1
 }
 if ( -not $Steam -or -not ( Test-Path -LiteralPath ( Join-Path $Steam 'bin/managed/Sandbox.Engine.dll' ) ) ) { throw 'No Steam s&box found. Pass -Steam <folder of sbox>.' }
-# The locked Sandbox (extender/New-SandboxSnapshot.ps1) unless -Sandbox names another.
-if ( -not $Sandbox ) { $Sandbox = Join-Path ( & ( Join-Path $root 'extender/New-SandboxSnapshot.ps1' ) -NoFetch | Select-Object -Last 1 ) 'addons/sandbox' }
+$engineName = if ( $Master ) { 'master' } else { 'Steam' }
+if ( -not $Sandbox ) { $Sandbox = Join-Path $Steam 'addons/sandbox' }
+if ( -not $Code ) {
+	$Code = Join-Path $Sandbox 'Code'
+	if ( -not ( Test-Path -LiteralPath $Code ) ) { throw "No Sandbox code at $Code." }
+}
+$version = Join-Path $Steam '.version'
+Write-Host "engine: $Steam$( if ( Test-Path -LiteralPath $version ) { " ($( ( Get-Content -LiteralPath $version -TotalCount 1 ).Trim() ))" } )"
+Write-Host "game code: $Code"
 
 $dotnet = Join-Path $env:USERPROFILE '.dotnet/dotnet.exe'
 if ( -not ( Test-Path -LiteralPath $dotnet ) ) { $dotnet = ( Get-Command dotnet ).Source }
@@ -52,14 +64,9 @@ $work = Join-Path ([IO.Path]::GetTempPath()) "buildkit-steam-run-$([guid]::NewGu
 New-Item -ItemType Directory -Force $work | Out-Null
 try {
 	$build = Join-Path $work 'sandbox'
-	if ( $Code ) {
-		# Copied, as the check writes beside the code it compiles.
-		robocopy (Resolve-Path -LiteralPath $Code).Path (Join-Path $build 'Code') /E /XJ /XD obj bin .vs .vscode /XF *.csproj /NFL /NDL /NJH /NJS /NP | Out-Null
-		if ( $LASTEXITCODE -ge 8 ) { throw "Copying $Code failed (robocopy $LASTEXITCODE)." }
-	}
-	else {
-		& ( Join-Path $root 'extender/Update-Sandbox.ps1' ) -Source $Sandbox -Target $build 6> $null | Out-Null
-	}
+	# Copied, as the check writes beside the code it compiles.
+	robocopy (Resolve-Path -LiteralPath $Code).Path (Join-Path $build 'Code') /E /XJ /XD obj bin .vs .vscode /XF *.csproj /NFL /NDL /NJH /NJS /NP | Out-Null
+	if ( $LASTEXITCODE -ge 8 ) { throw "Copying $Code failed (robocopy $LASTEXITCODE)." }
 
 	$addons = @( 'circuit', 'blueprint', 'stack', 'align', 'access', 'safeguard', 'sign', 'surface' | ForEach-Object { Join-Path $root "$_/Assets" } )
 	$turret = Join-Path ( Split-Path -Parent $root ) 'circuit_turret/Assets'
@@ -71,7 +78,7 @@ try {
 
 	# The names to ask for, collected as tools/ScriptTypes.ps1 does: words that stand where only a type can.
 	$texts = [ordered]@{}
-	foreach ( $file in Get-ChildItem -LiteralPath $addons -Recurse -File | Where-Object { $_.Extension -eq '.csx' -or ( $_.Extension -eq '.txt' -and $_.FullName -match '[\\/](extender|turret[\\/]circuit)[\\/]' ) } ) {
+	foreach ( $file in Get-ChildItem -LiteralPath $addons -Recurse -File | Where-Object { $_.Extension -eq '.csx' -or ( $_.Extension -eq '.txt' -and $_.FullName -match '[\\/]turret[\\/]circuit[\\/]' ) } ) {
 		$text = [regex]::Replace( [IO.File]::ReadAllText( $file.FullName ), '(?s)/\*.*?\*/', '' )
 		$text = [regex]::Replace( $text, '"(\\.|[^"\\\r\n])*"', '""' )
 		$texts[$file.FullName] = [regex]::Replace( $text, '//.*', '' )
@@ -94,13 +101,10 @@ try {
 	& $dotnet build ( Join-Path $PSScriptRoot 'SteamCheck/Sandbox.Test.Engine.csproj' ) "-p:Managed=$( Join-Path $cache 'bin/managed' )" --artifacts-path $tool -nologo -v:q | Out-Null
 	if ( $LASTEXITCODE -ne 0 ) { throw 'The Steam check tool did not build.' }
 	$exit = 0
-	# A host game without the Extender never loads the addons' Extender parts.
-	$without = if ( Test-Path -LiteralPath ( Join-Path $build 'Code/Extender' ) ) { '' } else { '-noparts' }
-	if ( $without ) { Write-Host 'note: this Code has no Extender, so the addons'' Extender parts are left out' }
 	$expected = @( Get-Content -LiteralPath ( Join-Path $PSScriptRoot 'SteamCheck/csharp-expected.txt' ) | Where-Object { $_ -and -not $_.StartsWith( '#' ) } )
 	foreach ( $pass in $( if ( $Realm -eq 'Both' ) { 'Server', 'Client' } else { $Realm } ) ) {
 		Write-Host "-- $pass"
-		$said = @( & ( Join-Path $tool 'bin/Sandbox.Test.Engine/debug/Sandbox.Test.Engine.exe' ) $cache ( Join-Path $build 'Code' ) $names ( $pass.ToLowerInvariant() + $without ) @addons )
+		$said = @( & ( Join-Path $tool 'bin/Sandbox.Test.Engine/debug/Sandbox.Test.Engine.exe' ) $cache ( Join-Path $build 'Code' ) $names $pass.ToLowerInvariant() @addons )
 		if ( $LASTEXITCODE -ne 0 ) { $exit = 1 }
 		$said | Where-Object { $_ -notmatch '^C#: |^\s+at |\sGeneric\s|\sRuntime\s' } | ForEach-Object { Write-Host $_ }
 
@@ -108,7 +112,7 @@ try {
 		if ( $pass -ne 'Server' ) { continue }
 
 		# The C# pass reads scripts more strictly than the script engine. What it says on master too is in
-		# csharp-expected.txt; anything else is likely a member Steam's engine does not have.
+		# csharp-expected.txt; anything else is likely a member this engine does not have.
 		$found = @( $said | Where-Object { $_ -like 'C#: *' } | ForEach-Object { $_.Substring( 4 ) } | Sort-Object -Unique )
 		$new = @( $found | Where-Object { $_ -cnotin $expected } )
 		foreach ( $line in $new ) { Write-Host "member: $line" }
@@ -120,5 +124,5 @@ try {
 finally {
 	Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 }
-if ( $exit -ne 0 ) { Write-Host 'FAIL Steam compile'; exit 1 }
-Write-Host 'PASS Steam compile'
+if ( $exit -ne 0 ) { Write-Host "FAIL $engineName compile"; exit 1 }
+Write-Host "PASS $engineName compile"

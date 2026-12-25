@@ -335,13 +335,13 @@ public sealed class CircuitHelpPanel : Panel
 	{
 		keyButton.Text = capturing ? CircuitSheetPhrase.Resolve( "#circuit.help.press_key" ) : CircuitHelpKey.Name();
 		keyButton.Icon = "keyboard";
-		keyButton.Tooltip = "#circuit.help.rebind";
+		keyButton.Tooltip = CircuitHelpKey.FromGame() ? "" : "#circuit.help.rebind";
 		keyButton.SetClass( "capturing", capturing );
 	}
 
 	void Capture()
 	{
-		if ( capturing ) return;
+		if ( capturing || CircuitHelpKey.FromGame() ) return;
 		capturing = true;
 		ShowKey();
 		Focus();

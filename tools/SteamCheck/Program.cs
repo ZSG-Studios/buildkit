@@ -1,8 +1,7 @@
-// Compiles the Extender's game code (code whitelist on) and then the addons' scripts with a copy of an engine's own
-// compilers, and asks its script resolver for type names. Nothing is played. Run by tools/Check-Steam.ps1.
+// Compiles a game's code, normally Sandbox's (code whitelist on), and then the addons' scripts with a copy of an engine's
+// own compilers, and asks its script resolver for type names. Nothing is played. Run by tools/Check-Steam.ps1.
 // Usage: <engine folder> <Code folder> <names file> <client|server> <Assets folder>...
-// A client compiles the game code without SERVER and never gets .server.csx scripts or host parts.
-// "-noparts" after the realm leaves out the addons' Extender parts.
+// A client compiles the game code without SERVER and never gets .server.csx scripts.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -23,11 +22,11 @@ AssemblyLoadContext.Default.Resolving += ( context, name ) =>
 	var path = Path.Combine( managed, name.Name + ".dll" );
 	return File.Exists( path ) ? context.LoadFromAssemblyPath( path ) : null;
 };
-return await Check.Run( game, managed, args[1], args[2], args[3].StartsWith( "server" ), !args[3].EndsWith( "-noparts" ), args.Skip( 4 ).ToArray() );
+return await Check.Run( game, managed, args[1], args[2], args[3] == "server", args.Skip( 4 ).ToArray() );
 
 static class Check
 {
-	public static async Task<int> Run( string game, string managed, string code, string names, bool server, bool parts, string[] roots )
+	public static async Task<int> Run( string game, string managed, string code, string names, bool server, string[] roots )
 	{
 		Environment.CurrentDirectory = game;
 		NetCore.InitializeInterop( game );
@@ -42,7 +41,7 @@ static class Check
 		settings.IgnoreFolders.Add( "editor" );
 		settings.IgnoreFolders.Add( "unittest" );
 		settings.DefineConstants = server ? "SANDBOX;SERVER" : "SANDBOX";
-		var compiler = group.CreateCompiler( "local.sandbox_extender", code, settings );
+		var compiler = group.CreateCompiler( "local.sandbox", code, settings );
 		compiler.GeneratedCode.AppendLine( "global using static Sandbox.Internal.GlobalGameNamespace;" );
 		compiler.GeneratedCode.AppendLine( "global using Microsoft.AspNetCore.Components;" );
 		compiler.GeneratedCode.AppendLine( "global using Microsoft.AspNetCore.Components.Rendering;" );
@@ -54,14 +53,14 @@ static class Check
 			return 1;
 		}
 		Console.WriteLine( "PASS game code, whitelist on" );
-		var extender = Assembly.Load( compiler.Output.AssemblyData );
+		var gameCode = Assembly.Load( compiler.Output.AssemblyData );
 
 		var library = new TypeLibrary();
 		library.AddIntrinsicTypes();
 		library.AddAssembly( typeof( TypeLibrary ).Assembly, false );
 		library.AddAssembly( typeof( Vector3 ).Assembly, false );
 		library.AddAssembly( typeof( Scene ).Assembly, false );
-		library.AddAssembly( extender, true );
+		library.AddAssembly( gameCode, true );
 		GlobalContext.Current = GlobalContext.Game = new GlobalContext { TypeLibrary = library, UISystem = new UISystem(), ReplaceScriptAssembly = ( old, next ) => null };
 		GlobalToolsNamespace.EditorTypeLibrary = new TypeLibrary();
 		GlobalToolsNamespace.EditorTypeLibrary.AddIntrinsicTypes();
@@ -71,12 +70,10 @@ static class Check
 			foreach ( var file in Directory.GetFiles( assets, "*", SearchOption.AllDirectories ) )
 			{
 				var key = Path.GetRelativePath( assets, file ).Replace( '\\', '/' ).ToLowerInvariant();
-				// A part is script text an addon hands to the Extender at run time.
-				var part = key.EndsWith( ".txt" ) && (key.Contains( "/extender/" ) || key.StartsWith( "turret/circuit/" ));
+				// A part is script text the turret runs only when Circuit is there.
+				var part = key.EndsWith( ".txt" ) && key.StartsWith( "turret/circuit/" );
 				if ( !key.EndsWith( ".csx" ) && !part ) continue;
-				// The addons' Extender parts only load in a game that has the Extender.
-				if ( !parts && key.Contains( "/extender/" ) ) continue;
-				if ( !server && (key.EndsWith( ".server.csx" ) || key.EndsWith( "/extender/host.txt" )) ) continue;
+				if ( !server && key.EndsWith( ".server.csx" ) ) continue;
 				// Two folders may hold the same relative path.
 				if ( files.ContainsKey( part ? key + ".csx" : key ) ) key = $"{Path.GetFileName( assets ).ToLowerInvariant()}/{key}";
 				files[part ? key + ".csx" : key] = File.ReadAllText( file );
@@ -88,14 +85,14 @@ static class Check
 		Console.WriteLine( $"{(scripts ? "PASS" : "FAIL")} {files.Count} scripts, {result.Diagnostics.Count} diagnostics" );
 
 		var types = TypeNames( names );
-		await Members( group, compiler, extender, files, Path.Combine( code, "..", "..", "typed" ) );
+		await Members( group, compiler, gameCode, files, Path.Combine( code, "..", "..", "typed" ) );
 		return types && scripts ? 0 : 1;
 	}
 
 
 	// The script engine binds members when a line first runs, so the same files also go through the C# compiler,
 	// which finds a member this engine does not have.
-	static async Task Members( CompileGroup group, Compiler compiler, Assembly extender, Dictionary<string, string> files, string typed )
+	static async Task Members( CompileGroup group, Compiler compiler, Assembly gameCode, Dictionary<string, string> files, string typed )
 	{
 		// The other realm's pass leaves its files here.
 		if ( Directory.Exists( typed ) ) Directory.Delete( typed, true );
@@ -119,7 +116,7 @@ static class Check
 		var plain = group.CreateCompiler( "local.scripts", typed, new Compiler.Configuration { Whitelist = false } );
 		plain.AddReference( compiler );
 		plain.GeneratedCode.AppendLine( "global using static Sandbox.Internal.GlobalGameNamespace;" );
-		var spaces = extender.GetTypes().Select( x => x.Namespace ).Where( x => x is not null && !x.StartsWith( "Microsoft" ) && !x.Contains( '<' ) );
+		var spaces = gameCode.GetTypes().Select( x => x.Namespace ).Where( x => x is not null && !x.StartsWith( "Microsoft" ) && !x.Contains( '<' ) );
 		foreach ( var space in spaces.Concat( new[] { "System", "System.Collections.Generic", "System.Linq", "System.Threading.Tasks", "Sandbox" } ).Distinct() )
 			plain.GeneratedCode.AppendLine( $"global using {space};" );
 		await group.BuildAsync();

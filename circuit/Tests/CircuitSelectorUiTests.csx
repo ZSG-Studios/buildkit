@@ -40,32 +40,10 @@ public sealed class CircuitSelectorUiTests
 			check.Equal( legacy, draft.Sound, "opening a saved unlisted sound does not rewrite its path" );
 
 			var modes = settings.Descendants.OfType<Label>().Where( p => p.HasClass( "mode-option" ) ).ToList();
-			if ( !CircuitVoice.Available() )
-			{
-				check.Equal( 0, modes.Count, "Speaker offers no mode choice without an adapter" );
-				model.Choose( "output.voice_speaker" );
-				check.Equal( "display.sound_emitter", model.Entry, "Voice cannot replace Sound" );
-				check.Equal( legacy, draft.Sound, "Voice refusal preserves custom Sound" );
-				model.Entry = "output.voice_speaker";
-				settings.Tick();
-				check.True( Find( settings, "circuit-sound" ) is null && Find( settings, "part-fields" ) is null,
-					"legacy Voice selection exposes no editable controls" );
-			}
-			else
-			{
-				check.True( modes.Count == 2 && modes[0].Text == "Sound" && modes[0].HasClass( "selected" )
-					&& modes[1].Text == "Voice", "one Speaker selector defaults to Sound" );
-				model.Choose( "output.voice_speaker" );
-				settings.Tick();
-				CheckClosed( check, settings, "circuit-district", districts[1] );
-				check.True( settings.Descendants.OfType<Label>().Any( p => p.HasClass( "mode-option" )
-					&& p.HasClass( "selected" ) && p.Text == "Voice" ), "Voice selected" );
-				check.True( model.Settings is null && Find( settings, "circuit-sound" ) is null
-					&& Find( settings, "part-fields" ) is null, "Voice does not inherit Sound settings" );
-			}
-			model.Choose( "display.sound_emitter" );
-			settings.Tick();
-			check.True( Find( settings, "circuit-sound" ) is not null, "returning to Sound restores the picker" );
+			check.Equal( 0, modes.Count, "Speaker offers no mode choice" );
+			model.Choose( "output.voice_speaker" );
+			check.Equal( "display.sound_emitter", model.Entry, "a removed part cannot be chosen" );
+			check.Equal( legacy, draft.Sound, "and the refusal keeps the custom Sound" );
 
 			model.Choose( "input.button" );
 			settings.Tick();

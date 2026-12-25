@@ -648,11 +648,7 @@ public class CircuitComponent : Component, IPhysgunEvent
 		if ( panelPool.IsValid() ) FirstPanelRefresh = panelPool.NextRefresh;
 		// Every part wears a name board.
 		CircuitLabelScreens.Ensure( GameObject.Scene );
-		if ( Networking.IsHost )
-		{
-			CircuitHost.Hooks().Attached( this );
-			CircuitDamageHooks.State().Attach( this );
-		}
+		if ( Networking.IsHost ) CircuitHost.Hooks().Attached( this );
 	}
 
 	protected override void OnDisabled()

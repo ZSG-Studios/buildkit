@@ -28,6 +28,7 @@
   "loaded": { "en": "Blueprint ready: {count} objects" },
   "queued": { "en": "Paste queued · {ahead} ahead · 2 min limit" },
   "notice.removing": { "en": "Removing {count} objects" },
+  "notice.others": { "en": "Some of it belongs to others and was left out" },
   "browser.name": { "en": "Name" },
   "browser.name_tip": { "en": "Type a name for a new blueprint or folder. To rename a blueprint, select it first, then edit this field." },
   "browser.save_tip": { "en": "Save the held build in this folder. Keeping the selected blueprint's name replaces its contents." },

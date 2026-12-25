@@ -228,7 +228,7 @@ public sealed class CircuitChipExpressions
 		if ( function is null )
 		{
 			if ( compiler.Library.Has( CircuitChipType.Void, node.Text ) ) throw CircuitChipCompileError.At( node, $"{node.Text}() doesn't take ({Types( args )})" );
-			throw CircuitChipCompileError.At( node, $"There is no function '{node.Text}'" );
+			throw CircuitChipCompileError.At( node, CircuitChipLibrary.Removed( node.Text ) ?? $"There is no function '{node.Text}'" );
 		}
 
 		return LibraryCall( function, args, node );
@@ -252,7 +252,7 @@ public sealed class CircuitChipExpressions
 		{
 			var on = CircuitChipTypes.Name( receiver.Type );
 			if ( compiler.Library.Has( receiver.Type, node.Text ) ) throw CircuitChipCompileError.At( node, $"{on}:{node.Text}() doesn't take ({Types( args )})" );
-			throw CircuitChipCompileError.At( node, $"A {on} has no method '{node.Text}'" );
+			throw CircuitChipCompileError.At( node, CircuitChipLibrary.Removed( node.Text ) ?? $"A {on} has no method '{node.Text}'" );
 		}
 
 		args.Insert( 0, receiver );

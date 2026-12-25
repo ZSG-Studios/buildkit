@@ -24,6 +24,13 @@ public sealed class SafeguardRequests : SafeguardMenuApi
 		if ( count >= 9 ) return null;
 		counts[caller.Id] = count + 1;
 		if ( count == 8 ) return SafeguardMenu.Busy;
-		return SafeguardUtilities.Handle( caller, request.Op, request.Target, request.Recipient, request.Key, request.Value );
+		var reply = SafeguardUtilities.Handle( caller, request.Op, request.Target, request.Recipient, request.Key, request.Value );
+		// Only the server owner's own changes are kept.
+		if ( request.Op == "rule" && caller.IsHost && reply.Contains( "\nresult=ok" ) )
+		{
+			try { SafeguardRuleFile.Save( request.Key, request.Value ); }
+			catch ( System.Exception e ) { Log.Warning( $"Safeguard: the rule was not saved. {e.Message}" ); }
+		}
+		return reply;
 	}
 }

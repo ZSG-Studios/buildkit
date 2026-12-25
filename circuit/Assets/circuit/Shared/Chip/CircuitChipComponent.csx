@@ -28,12 +28,6 @@ public sealed class CircuitChipComponent : CircuitComponent
 	public List<CircuitChipInclude> Includes { get; set; } = new();
 
 	/// <summary>
-	/// Whether someone other than the host uploaded the current program. Saved with it; web requests need it.
-	/// </summary>
-	[Property, Hide]
-	public bool CodeFromGuest { get; set; }
-
-	/// <summary>
 	/// The declared ports (see <see cref="CircuitChipPortSpec"/>). Saved so wires find their
 	/// ports before the program is compiled again, and synced so clients can wire the chip.
 	/// </summary>

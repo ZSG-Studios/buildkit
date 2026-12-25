@@ -5,13 +5,14 @@ Checks the Buildkit addons for the rules in Docs/Rules.md.
 .DESCRIPTION
 Static checks (always run, no editor needed):
   - shared/ copies are up to date (Sync-Shared.ps1 -Check)
-  - each project is an addon whose parent is the Sandbox Extender (zsg.sandbox_extender), with no Code folder
+  - each project is an addon whose parent is the official Sandbox (facepunch.sandbox), with no Code folder
   - every script lives in Assets/<addon>/{Shared,Server,Client}, host-only scripts
     (*.server.csx) only in Server, and Server scripts are all host-only
   - every top-level type a script declares starts with the addon's prefix (or I + prefix)
   - every "#<addon>.key" phrase a script uses exists in that addon's .lang file
 
-The optional compile check uses the same main-branch Play editor as Test.ps1.
+The optional compile check first compiles against Steam's s&box and its Sandbox, which players have, and against the
+master build's (Check-Steam.ps1), then uses the same main-branch Play editor as Test.ps1.
 #>
 param(
 	# Also compile the scripts in Buildkit Play.
@@ -73,12 +74,14 @@ foreach ( $addon in $addons | Where-Object { -not $Only -or ( $Only -split ',' )
 	if ( -not ( Test-Path $projectPath ) ) { Fail "${name}: missing $name.sbproj"; continue }
 	$project = Get-Content $projectPath -Raw | ConvertFrom-Json
 	if ( $project.Type -cne 'addon' ) { Fail "${name}: Type must be addon" }
-	if ( $project.Metadata.ParentPackage -cne 'zsg.sandbox_extender' ) { Fail "${name}: ParentPackage must be zsg.sandbox_extender" }
+	if ( $project.Metadata.ParentPackage -cne 'facepunch.sandbox' ) { Fail "${name}: ParentPackage must be facepunch.sandbox" }
 	if ( Test-Path ( Join-Path $folder 'Code' ) ) { Fail "${name}: addons can't ship a Code folder; use .csx under Assets" }
 
 	# Script layout
 	$assets = Join-Path $folder 'Assets'
 	$scriptRoot = Join-Path $assets $name
+	# The Extender's script parts and loaders do nothing in the official Sandbox.
+	if ( Test-Path ( Join-Path $scriptRoot 'extender' ) ) { Fail "${name}: $name/extender holds parts only the dropped Extender ran" }
 	$scripts = @( Get-ChildItem -Path $assets -Recurse -File -Filter '*.csx' )
 	$testsFolder = Join-Path $folder 'Tests'
 	$testScripts = @( if ( Test-Path $testsFolder ) { Get-ChildItem -Path $testsFolder -Recurse -File -Filter '*.csx' } )
@@ -158,28 +161,19 @@ foreach ( $name in @( $addons.Folder ) + @( 'integration' ) ) {
 # Across addons: a top-level type name declared twice would collide when the addons load together.
 $declared | Group-Object { ( $_ -split ' ' )[0] } | Where-Object { $_.Count -gt 1 } | ForEach-Object { Fail "type $( $_.Name ) is declared more than once: $( $_.Group -join ', ' )" }
 
-# The Sandbox Extender is a game with its own compiled Code folder, checked by its own script without an editor.
-# Its copy of Sandbox (extender/Update-Sandbox.ps1) is not committed, so a checkout without it is skipped.
-if ( $Compile -and ( Test-Path ( Join-Path $root 'extender' ) ) -and ( -not $Only -or ( $Only -split ',' ) -contains 'extender' ) ) {
-	if ( Test-Path ( Join-Path $root 'extender/Assets' ) ) {
-		& powershell -NoProfile -ExecutionPolicy Bypass -File ( Join-Path $root 'extender/Check-Compile.ps1' )
-		if ( $LASTEXITCODE -ne 0 ) { Fail 'extender: the game code does not compile (extender/Check-Compile.ps1)' }
-		else { Write-Host 'PASS extender: game code compiles' }
-	}
-	else { Write-Host 'SKIPPED extender: run extender/Update-Sandbox.ps1 to copy Sandbox in first' }
-}
-
-# Players run Steam's engine, which can lack what master has. It compiles everything from a copy and never starts
-# Steam's s&box. Not filtered by -Only, so no later check can skip it.
+# Players run Steam's engine and Sandbox, which can lack what master has; master shows what they get next. Both compile
+# everything from a copy and never start Steam's s&box. Not filtered by -Only, so no later check can skip them.
 if ( $Compile ) {
-	& powershell -NoProfile -ExecutionPolicy Bypass -File ( Join-Path $PSScriptRoot 'Check-Steam.ps1' ) $( if ( $SeparateTurret ) { '-NoTurret' } )
-	if ( $LASTEXITCODE -ne 0 ) { Fail 'steam: does not compile with Steam''s engine (tools/Check-Steam.ps1)' }
-	else { Write-Host 'PASS steam: compiles with Steam''s engine' }
+	foreach ( $engine in 'steam', 'master' ) {
+		$options = @( if ( $engine -eq 'master' ) { '-Master' } ) + @( if ( $SeparateTurret ) { '-NoTurret' } )
+		& powershell -NoProfile -ExecutionPolicy Bypass -File ( Join-Path $PSScriptRoot 'Check-Steam.ps1' ) @options
+		if ( $LASTEXITCODE -ne 0 ) { Fail "${engine}: does not compile with that engine and its Sandbox (tools/Check-Steam.ps1 $options)" }
+		else { Write-Host "PASS ${engine}: compiles with that engine and its Sandbox" }
+	}
 }
 
-if ( $Compile -and $Only -ne 'extender' ) {
+if ( $Compile ) {
 	. ( Join-Path $PSScriptRoot 'Harness.ps1' )
-& ( Join-Path $PSScriptRoot 'Check-Lock.ps1' )
 	$selected = @( $addons | Where-Object { -not $Only -or ( $Only -split ',' ) -contains $_.Folder } )
 	# Cross-addon tests compile against all addons together.
 	$folders = @( $selected | ForEach-Object { $_.Folder } ) + @( if ( ( Test-Path ( Join-Path $root 'integration' ) ) -and ( -not $Only -or ( $Only -split ',' ) -contains 'integration' ) ) { 'integration' } )

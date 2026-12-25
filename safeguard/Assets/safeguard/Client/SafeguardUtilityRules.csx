@@ -10,6 +10,10 @@ public static class SafeguardUtilityRules
 				page.Rule( values, "Seconds", "#safeguard.rule.seconds", 1, 1, 86400 );
 				page.Rule( values, "Limit", "#safeguard.rule.limit", 1, 0, 64 );
 				page.Note( "#safeguard.rule.help2" );
+				page.Rule( values, "Protection", "#safeguard.rule.protection", 0 );
+				page.Rule( values, "LockPicking", "#safeguard.rule.lockpicking", 0 );
+				page.Note( values.TryGetValue( "OwnershipChecks", out var checks ) && checks == "1"
+					? "#safeguard.rule.propprotection_on" : "#safeguard.rule.propprotection_off" );
 				break;
 
 			case 1:
@@ -53,12 +57,6 @@ public static class SafeguardUtilityRules
 				page.Rule( values, "MaxUnfrozenPerPlayer", "#safeguard.rule.maxunfrozenperplayer", 1, 0, 10000 );
 				page.Rule( values, "MaxUnfrozenTotal", "#safeguard.rule.maxunfrozentotal", 1, 0, 100000 );
 				page.Note( "#safeguard.rule.help16" );
-				// Only the Extender hears collisions, so without it neither the switch nor its limit is shown.
-				if ( Game.TypeLibrary.GetType( "Buildkit.Extender.Settings" ) is not null )
-				{
-					page.Rule( values, "CollisionSpam", "#safeguard.rule.collisionspam", 0 );
-					page.Rule( values, "CollisionSpamPerSecond", "#safeguard.rule.collisionspampersecond", 1, 0, 100000 );
-				}
 				page.Section( "#safeguard.rule.help17" );
 				page.Rule( values, "LagFrameMs", "#safeguard.rule.lagframems", 1, 0, 10000 );
 				page.Rule( values, "LagFrames", "#safeguard.rule.lagframes", 1, 1, 600 );

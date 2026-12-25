@@ -2,7 +2,7 @@
 
 ## 24 December 2026
 
-- This addon now needs [Sandbox Extender](https://steamcommunity.com/sharedfiles/filedetails/?id=3862534806). It no longer loads in normal Sandbox.
+- Runs in normal Sandbox again and needs nothing else.
 - Align keeps working after scripts reload in a running game.
 - Game makers: check permissions with a rule object, `AlignBuildGuard.Use( rule )`. `Install( func )` still works.
 

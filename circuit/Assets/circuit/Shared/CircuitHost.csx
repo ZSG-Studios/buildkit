@@ -37,6 +37,19 @@ public class CircuitHostApi
 	public virtual void Thinking( CircuitComponent component, bool thinking ) => Next?.Thinking( component, thinking );
 }
 
+/// <summary>Sandbox's own question before a tool touches an object, as in its ToolMode.AllowsSelection. Asked on the
+/// host for every device a request names, which need not be the one under the crosshair. With no listener, it allows.</summary>
+public static class CircuitToolSelect
+{
+	public static bool Allows( Connection caller, GameObject target )
+	{
+		if ( caller is null || !target.IsValid() ) return false;
+		var asked = new IToolgunEvent.SelectEvent { User = caller };
+		target.Root.RunEvent<IToolgunEvent>( ( IToolgunEvent x ) => x.OnToolgunSelect( asked ) );
+		return !asked.Cancelled;
+	}
+}
+
 public sealed class CircuitHostHooks
 {
 	// One object with virtual methods rather than stored delegates: a script reload keeps the object, but not a

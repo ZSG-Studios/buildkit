@@ -16,11 +16,22 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 if (!$Allowed) { $Allowed = Join-Path $PSScriptRoot 'SandboxAssets-Allowed.txt' }
-if (!$Sandbox) {
-	$pin = ((Get-Content -LiteralPath (Join-Path $repo 'extender/SandboxBase.txt') | Where-Object { $_ -match '^commit\s' }) -split '\s+')[1]
-	$Sandbox = Join-Path (Split-Path -Parent $repo) "SandboxBase/$($pin.Substring(0, 9))/addons/sandbox"
+$pinFile = Join-Path $repo 'extender/SandboxBase.txt'
+$fetched = Join-Path (Split-Path -Parent $repo) 'SandboxBase'
+if ($Sandbox) { $references = @($Sandbox) }
+elseif (Test-Path -LiteralPath $pinFile) {
+	$pin = ((Get-Content -LiteralPath $pinFile | Where-Object { $_ -match '^commit\s' }) -split '\s+')[1]
+	$references = @(Join-Path $fetched "$($pin.Substring(0, 9))/addons/sandbox")
 }
-if (!(Test-Path -LiteralPath $Sandbox)) { throw "No fetched Sandbox at $Sandbox. Run extender/New-SandboxSnapshot.ps1." }
+else {
+	# Without the pin: every Sandbox fetched earlier, and the engine's own.
+	. (Join-Path $PSScriptRoot 'Engine.ps1')
+	$references = @(Get-ChildItem -Path "$fetched/*/addons/sandbox" -Directory -ErrorAction SilentlyContinue | ForEach-Object FullName)
+	$own = Join-Path (Get-MasterEngine) 'addons/sandbox'
+	if (Test-Path -LiteralPath $own) { $references += $own }
+}
+if (!$references.Count) { throw 'No Sandbox to compare with: no fetched one and none in the engine folder.' }
+foreach ($one in $references) { if (!(Test-Path -LiteralPath $one)) { throw "No Sandbox at $one." } }
 if (!(Test-Path -LiteralPath $Folder)) { throw "No folder $Folder." }
 
 # Code is not listed: Sandbox's code is MIT and may be given out. Shaders count as assets.
@@ -49,7 +60,7 @@ function Get-Files([string]$root) {
 # Sandbox's non-code files by path (with and without the leading Assets/, as packages have none) and by content.
 $paths = @{}
 $contents = @{}
-$sources = @($Sandbox)
+$sources = @($references)
 if (Test-Path -LiteralPath $Steam) { $sources += $Steam } else { Write-Warning "No Steam Sandbox at $Steam; compared with the fetched one only." }
 foreach ($source in $sources) {
 	foreach ($f in Get-Files $source) {

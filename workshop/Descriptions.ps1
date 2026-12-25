@@ -3,7 +3,7 @@
 Writes only the descriptions of every page of one channel, in one Steam session. Shows only, unless -Apply.
 
 .DESCRIPTION
-The Extender and the eight addons (not the turret). Pages that already match are left alone. Every written page is
+The eight addons (not the turret, nor the dropped Extender). Pages that already match are left alone. Every written page is
 read back: the text has to be identical and hold the channel's collection link. Nothing else on a page changes.
 
 .EXAMPLE
@@ -24,7 +24,7 @@ Open-Steam
 try {
 	$me = [SteamPage]::SignedInUser()
 	$change = @(); $problems = @()
-	foreach ( $name in @( $WorkshopItems.Keys ) | Where-Object { $_ -ne 'circuit_turret' } ) {
+	foreach ( $name in @( $WorkshopItems.Keys ) | Where-Object { $_ -notin 'circuit_turret', 'sandbox_extender' } ) {
 		$id = Get-ItemId $name $Channel
 		if ( -not $id ) { "== $name $Channel`: no item yet"; continue }
 		$local = Get-LocalPage $name $Channel

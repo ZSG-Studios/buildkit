@@ -20,7 +20,6 @@ public sealed class StackHostAdapter : StackHostApi
 	/// </summary>
 	public override int MaxPerStack()
 	{
-		StackExtenderLoader.Apply( StackServerHost.Policy() );
 		return StackRequest.PlayerLimit( StackServerHost.Policy().MaxPerStack );
 	}
 
@@ -103,7 +102,6 @@ public static class StackServerHost
 	{
 		source = null;
 		placements = null;
-		StackExtenderLoader.Apply( state.Policy );
 		if ( caller is null || request is null ) return StackRefusal.Of( "stack.refuse.unavailable" );
 		if ( !StackRequest.Permitted( request.Weld, request.NoCollide ) ) return StackRefusal.Of( "stack.refuse.unavailable" );
 		if ( !target.IsValid() ) return StackRefusal.Of( "stack.refuse.no_target" );

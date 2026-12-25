@@ -3,7 +3,7 @@ new CircuitFeedViewer().Publish();
 /// <summary>Zero-based pages of local, owner-authorized sources. Cache IDs only, never scenes or players.</summary>
 public sealed class CircuitFeedViewer
 {
-	/// <summary>A script reload, as when an add-on's Extender part loads, can leave the published callbacks dead or old,
+	/// <summary>A script reload can leave the published callbacks dead or old,
 	/// so each camera or monitor publishes them again, and every camera keeps them fresh.</summary>
 	public static void Republish() => local.Publish();
 

@@ -4,11 +4,15 @@ public static class SafeguardBodies
 	public static bool IsCityRoot( GameObject root ) => root.Tags.Has( "city" ) || root.Tags.Has( "world" )
 		|| root.GetComponent<MapInstance>( true ).IsValid() || root.GetComponent<Terrain>( true ).IsValid();
 
-	/// <summary>A Sandbox vehicle with someone in the seat drives on its own rules (it may hit players when allowed).</summary>
+	/// <summary>A Sandbox vehicle with someone in any seat drives on its own rules (it may hit players when allowed).</summary>
 	public static bool DrivenVehicle( GameObject root )
 	{
 		var car = root.Components.Get<FourWheelVehicle>( FindMode.EverythingInSelfAndDescendants );
-		return car.IsValid() && car.Seat.IsValid() && car.Seat.GetOccupant().IsValid();
+		if ( !car.IsValid() ) return false;
+		// Every chair, not only the driver's: a newer Sandbox adds passenger seats.
+		foreach ( var seat in car.Components.GetAll<BaseChair>( FindMode.EverythingInSelfAndDescendants ) )
+			if ( seat.IsOccupied ) return true;
+		return false;
 	}
 
 	public static float Speed( GameObject root )

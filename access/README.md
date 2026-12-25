@@ -1,7 +1,5 @@
 # Buildkit Access
 
-**Needs the [Sandbox Extender](https://steamcommunity.com/sharedfiles/filedetails/?id=3862534806). It no longer loads in normal Sandbox.**
-
 Find **Keys**, the **Lockpick**, **Hackpad** and **Camera Tablet** under **Weapon → Utility**. Equip them from your inventory. The server can restrict which items you can pick up, equip or use.
 
 [Steam Workshop release](https://steamcommunity.com/sharedfiles/filedetails/?id=3860442624) · [DEV build](https://steamcommunity.com/sharedfiles/filedetails/?id=3860469667)
@@ -35,7 +33,7 @@ With Circuit connected, give cameras labels like **North gate** and **Loading do
 
 ## Installation
 
-Enable either Release or DEV per session. Use the same edition on the host and clients. For a source install, mount `access.sbproj` under `<organisation>.sandbox_extender`. Keep the scripts, language file, models and weapon prefabs together. Access does not require Circuit, Blueprint, Stack or Align.
+Enable either Release or DEV per session. Use the same edition on the host and clients. For a source install, mount `access.sbproj` under `facepunch.sandbox`. Keep the scripts, language file, models and weapon prefabs together. Access does not require Circuit, Blueprint, Stack or Align.
 
 The inventory prefabs are `access/weapons/keys.prefab`, `access/weapons/lockpick.prefab`, `access/weapons/hackpad.prefab` and `access/weapons/tablet.prefab`. Use the game's normal weapon pickup or distribution rules. None requires the toolgun.
 
@@ -53,7 +51,7 @@ For native Sandbox map doors, Access needs nothing else. A game that manages its
 
 ### Access with Circuit
 
-In Sandbox Extender the two connect by themselves: the Lockpick works Circuit's fitted key locks and the Hackpad its keypad and smart locks. The host decides, with the same permission checks as for any other use of the lock, and doors a game manages through `CircuitDoorApi.Hooks()` follow those hooks. Without Circuit, Access behaves as on its own. Neither addon requires the other. A game that installs its own provider with `AccessDoorBridge.Install` or its own `AccessMapApi` keeps it.
+With both enabled the two connect by themselves: the Lockpick works Circuit's fitted key locks and the Hackpad its keypad and smart locks. The host decides, with the same permission checks as for any other use of the lock, and doors a game manages through `CircuitDoorApi.Hooks()` follow those hooks. Without Circuit, Access behaves as on its own. Neither addon requires the other. A game that installs its own provider with `AccessDoorBridge.Install` or its own `AccessMapApi` keeps it.
 
 The two halves are Access's `AccessCircuitDoors.server.csx` and Circuit's `CircuitDoorService.server.csx`, which publishes `buildkit.circuit.v1.door.*` in the host script globals. Keys, the Lockpick and the Hackpad have been used this way in a game by the host and by a second player.
 
@@ -61,7 +59,7 @@ A game that wants to connect them itself can start from the example server scrip
 
 ## Other players' locks
 
-The Lockpick and Hackpad also open a lock another player fitted to their own door, and that player is told. Keys, fitting, settings and removal stay with the owner. A door locked by hand, with Keys or with Wire stays unlocked after a pick or hack until somebody locks it; a lock that locked itself, as fitted or after its unlock time, does so again. With Safeguard installed this is allowed too, until the server sets `extender_set "safeguard.picking 0"`. Sandbox's Prop Protection, when a server turns it on, refuses it. Map doors are unchanged.
+The Lockpick and Hackpad also open a lock another player fitted to their own door, and that player is told. Keys, fitting, settings and removal stay with the owner. A door locked by hand, with Keys or with Wire stays unlocked after a pick or hack until somebody locks it; a lock that locked itself, as fitted or after its unlock time, does so again. With Safeguard installed this is allowed too, until the server turns off Safeguard's **Others can pick locks** switch. Sandbox's Prop Protection, when a server turns it on, refuses it. Map doors are unchanged.
 
 ## Verification
 

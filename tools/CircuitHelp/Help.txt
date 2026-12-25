@@ -223,15 +223,6 @@ Checks one player against allow and block lists. The player list in its settings
 > Blocked|B|on/off|off|On while a checked player does not pass.
 E A door that opens only for listed players who come near.
 W sensor.target_finder.Target>gate.player_filter.Player; gate.player_filter.Allowed>control.fading_door.Open
-@gate.voice_command
-It turns on briefly when a Microphone hears its phrase.
-< Enable|B|on/off|off|Listen for matches only while on.
-< Phrase|S|up to 32 characters|empty|One of the Microphone's commands.
-< Mic|E|a Microphone|none|The Microphone's Source output.
-> Matched|B|on/off|off|On briefly when a new match of the phrase arrives.
-E Turns on a lamp when the phrase is heard.
-W input.microphone.Source>gate.voice_command.Mic; input.constant.Text>gate.voice_command.Phrase; gate.voice_command.Matched>display.lamp.On
-
 @gate.latch
 Remembers a number. It copies Data at the moment Store turns on and keeps it.
 < Data|N|any number|0|The value to remember.
@@ -544,21 +535,6 @@ A PIN pad. Type 4 to 6 digits and press OK with the Use key. The owner sets or c
 > Deny|B|on/off|off|On for half a second when access is refused.
 E Open a fading door with the right code and flash a lamp with a wrong one.
 W input.keypad.Grant>control.fading_door.Open; input.keypad.Deny>display.lamp.On
-@input.microphone
-It records or listens for voice commands after the owner allows it each time.
-< Record|B|rising edge|off|Ask to record a short clip.
-< Listen|B|rising edge|off|Ask to listen for the commands in its settings.
-< Stop|B|rising edge|off|Stop recording or listening.
-< Clear|B|rising edge|off|Erase the clip. Wins over the others.
-> Source|E|this Microphone|none|Wire to a Voice Speaker or a Voice Command gate.
-> Recording|B|on/off|off|On while recording.
-> Listening|B|on/off|off|On while listening.
-> Ready|B|on/off|off|On when a clip is stored.
-> Command|N|0 to 8|0|Number of the command just heard, briefly.
-> Matched|B|on/off|off|On briefly when any command is heard.
-E Shows the number of the command heard.
-W input.microphone.Command>display.text_screen.Value
-
 @display.camera
 A camera whose picture you watch on your own Monitors. Settings: Local (inputs are relative to the part, on by default) and field of view (10 to 150, 0 for normal).
 < Position|V|within 4096 units of the part|at the lens|Where to view from, when wired.
@@ -631,17 +607,6 @@ Plays a game sound, and says written words. Pick the sound in its settings; Loop
 < Text|S|160 characters|Words to say|The words. When wired it replaces the setting.
 E A horn button.
 W input.button.Out>display.sound_emitter.Play
-@output.voice_speaker
-It plays a Microphone's clip at the speaker.
-< Source|E|a Microphone you own|none|The Microphone's Source output.
-< Play|B|rising edge|off|Play the stored clip.
-< Stop|B|rising edge|off|Stop playing.
-< Clear|B|rising edge|off|Forget the clip.
-> Playing|B|on/off|off|On while playing.
-> Ready|B|on/off|off|On when a clip can be played.
-E Replays a recording with a button.
-W input.microphone.Source>output.voice_speaker.Source; input.button.Out>output.voice_speaker.Play
-
 @sensor.gps
 Reports where the part is, how it is turned and how fast it moves. The Local setting makes Velocity relative to the part's facing.
 > Angle|A|degrees|current|The part's rotation.

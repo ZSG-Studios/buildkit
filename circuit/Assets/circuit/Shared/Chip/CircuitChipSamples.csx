@@ -1,6 +1,6 @@
 /// <summary>
 /// The sample programs offered in the Chip editor include a counter, a
-/// spinning hologram, a chat command and voice controls.
+/// spinning hologram and a chat command.
 /// </summary>
 public static class CircuitChipSamples
 {
@@ -71,33 +71,10 @@ event chat(Who:entity, Text:string, Team:number) {
 }
 ";
 
-	/// <summary>Requests go through the microphone and speaker inputs. Consent stays local.</summary>
-	public const string Voice = @"@name Voice Controls
-@inputs Mic:entity Pulse StartListening StartRecording StartPlayback Halt Erase
-@outputs Source:entity Listen Record Play Stop Clear Command Matched
-
-# Wire microphone Source to Mic and Matched to Pulse.
-# Send Source and Play to the speaker, Listen and Record to the microphone.
-# Wire Stop and Clear to both. Each start still requires local approval.
-Source = Mic
-Stop = Halt
-Clear = Erase
-Listen = StartListening & !Stop & !Clear
-Record = StartRecording & !Listen & !Stop & !Clear
-Play = StartPlayback & !Stop & !Clear
-
-# Pulse changes wake the chip. Only configured command numbers are available.
-Command = Mic:voiceCommand()
-Matched = Pulse & Mic:voiceMatched(1)
-";
-
 	/// <summary>
 	/// The samples by name, in menu order.
 	/// </summary>
-	public static readonly string[] Names = { "Counter", "Hologram Spinner", "Chat Command", "Voice Controls" };
-
-	// Keep the sample source available to existing programs and compiler tests.
-	public static bool Disabled( string name ) => !CircuitVoice.Available() && name == "Voice Controls";
+	public static readonly string[] Names = { "Counter", "Hologram Spinner", "Chat Command" };
 
 	/// <summary>
 	/// The source of sample <paramref name="name"/>, or null.
@@ -109,7 +86,6 @@ Matched = Pulse & Mic:voiceMatched(1)
 			case "Counter": return Counter;
 			case "Hologram Spinner": return Spinner;
 			case "Chat Command": return Chat;
-			case "Voice Controls": return Voice;
 			default: return null;
 		}
 	}

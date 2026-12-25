@@ -1,11 +1,8 @@
 # Stack
 
-**Needs the [Sandbox Extender](https://steamcommunity.com/sharedfiles/filedetails/?id=3862534806). It no longer loads in normal Sandbox.**
+Runs in normal [Sandbox](https://sbox.game/facepunch/sandbox) and needs nothing else.
 
 [Workshop release](https://steamcommunity.com/sharedfiles/filedetails/?id=3858907174) · [Workshop DEV](https://steamcommunity.com/sharedfiles/filedetails/?id=3860469287) · [Release collection](https://steamcommunity.com/sharedfiles/filedetails/?id=3862535585) · [DEV collection](https://steamcommunity.com/sharedfiles/filedetails/?id=3862535472) · [API guide](Docs/Architecture.md) · [Host permissions](Docs/Architecture.md#host-permission-hook) · [Changes](CHANGELOG.md)
-
-Subscribe to the Sandbox Extender and this addon, then start the Sandbox Extender instead of Sandbox. Tool settings and presets you
-saved in normal Sandbox stay on your PC but don't show up there.
 
 Playing with friends? Use the same edition on the host and clients, and disable the DEV version of this addon before
 enabling Release. Use DEV to test upcoming changes on a separate save.

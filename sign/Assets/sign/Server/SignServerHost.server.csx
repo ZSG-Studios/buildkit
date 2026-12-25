@@ -63,7 +63,6 @@ public static class SignServerHost
 
 		var weldTo = WeldTarget( target );
 		var go = Spawn( request.Caller, design, SignLayout.Pose( request.Position, normal, request.ViewForward ), weldTo );
-		go.GetComponent<SignScreen>().WebByGuest = !request.Caller.IsHost;
 		var screen = go.GetComponent<SignScreen>();
 		Log.Info( $"sign: {Who( request.Caller )} placed screen {go.Id} \"{Summary( design )}\"{(weldTo is null ? "" : " on " + weldTo.Name)}" );
 		screen.Admitted = true;
@@ -105,8 +104,6 @@ public static class SignServerHost
 		if ( !OwnableExtensions.HasAccess( screen.GameObject, request.Caller ) || !SignBuildGuard.Allows( request.Caller, screen.GameObject, false ) )
 			return SignResult.Refuse( "sign.refuse.not_yours" );
 
-		// Without prop protection anyone may edit the host's sign, so remember who chose the address it fetches.
-		if ( design.Web != (SignDesign.Read( screen.Design )?.Web ?? "") ) screen.WebByGuest = !request.Caller.IsHost;
 		screen.Design = design.Write();
 		screen.ShownChars = policy.MaxShownChars;
 		screen.Fit();

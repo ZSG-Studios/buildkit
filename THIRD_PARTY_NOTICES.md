@@ -12,7 +12,7 @@ Buildkit's code is original. These projects inspired it or supply assets, and ea
 | [Cherry/3D2D-Textscreens](https://github.com/Cherry/3D2D-Textscreens) (Garry's Mod) | MIT, Copyright (c) 2019 James Ross | Behaviour reference for Sign. No code, assets or text copied. |
 | [CFC-Servers/material-editor-tool](https://github.com/CFC-Servers/material-editor-tool) (Garry's Mod) | No license file | Surface was written clean room from the tool's feature list. No code read or copied. |
 | [CMU Pronouncing Dictionary](https://github.com/cmusphinx/cmudict) | BSD 2-Clause | Phoneme notation and possibly pronunciations in `tools/Speech/words.txt`, from which Circuit's speech clips are made (see below). |
-| [Facepunch Sandbox](https://sbox.game/facepunch/sandbox) | MIT | Copyright (c) 2026 Facepunch, [licence](extender/LICENSE.sandbox). The base of Sandbox Extender (`extender/`), which changes some of its files through `extender/Patches/`. The licence covers the Sandbox lines quoted there, `extender/sandbox_extender.sbproj` and `extender/Code/Extender/ExtenderWorkshopPager.cs` (modelled on Sandbox's pager). The addons themselves do not change Sandbox. Sandbox is not stored here; its Envato Elements audio is licensed to Facepunch only and may not be redistributed. |
+| [Facepunch Sandbox](https://sbox.game/facepunch/sandbox) | MIT | The parent game. Buildkit extends it through what it offers to addons and never changes its files. |
 
 ## wirebox (MIT)
 

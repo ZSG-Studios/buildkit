@@ -41,6 +41,31 @@ Use [`SafeguardGameItems.Allows( id )`](Assets/safeguard/Shared/SafeguardGameIte
 
 `Exclude` returns false and `Restrict` returns null for a null array or a blank or untrimmed entry. Both validate the whole array before applying it. IDs are case-sensitive, so `"Sharing"` will not hide `"sharing"`.
 
+## Host game settings
+
+A host game's own server script sets Safeguard at run time. No Sandbox Extender is involved. `SafeguardHost.For( Game.ActiveScene )` returns the ledger. Each new scene, save load or map change makes a new one with the defaults and the owner's saved Utilities changes, so set your values again whenever the ledger you hold is gone. Values you set after `For` returns replace the owner's; a later change in Utilities replaces yours.
+
+```cs
+var ledger = SafeguardHost.For( Game.ActiveScene );
+if ( !ledger.IsValid() ) return;
+ledger.Physics.Rules.MaxUnfrozenPerPlayer = 60;
+ledger.LockPicking = false;
+ledger.SetSavedRule( "Limit", 4 ); // bounds checked
+```
+
+`SetSavedRule(key, value)` checks the same bounds as Utilities, takes switches as `0` or `1` and returns false for a refused value. Despite its name it saves nothing. `AppendRuleValues(list)` adds the current values as `key=value` lines. Writing a property directly skips the bounds.
+
+| Where | Switches | Numbers (bounds in Utilities) |
+|---|---|---|
+| `ledger` | `Protection`, `LockPicking` | `Seconds` (1–86400), `Limit` (0–64; set it with `SetSavedRule` or `ApplyLimit`) |
+| `ledger.Physics.Rules` | `Enabled`, `BlockPropDamage`, `BlockSpawnedDamage`, `AllowVehicleDamage`, `ThrowLimit` | `MaxThrowSpeed` (50–10000, not above `FreezeThrowAbove` unless that is 0), `FreezeThrowAbove` (0, or `MaxThrowSpeed` to 50000) |
+| `ledger.Physics.Rules` | `Ghosting`, `GhostOnSpawn`, `GhostHeld`, `AntiPush`, `AntiSurf`, `AntiClimb` | `GhostHeldRadius`, `PushSpeed`, `SurfSpeed` (0–5000) |
+| `ledger.Physics.Rules` | `ProtectFixtures`, `Guards` | `MaxUnfrozenPerPlayer` (0–10000), `MaxUnfrozenTotal` (0–100000), `LagFrameMs` (0–10000), `LagFrames` (1–600), `LagAction` (`SafeguardLagAction.Freeze` or `Remove`; `0` or `1` by key) |
+| `ledger.Physics.Rules` | `Pickups` | `PickupLifetime` (0–86400), `PickupMergeRadius` (0–2000), `PickupAreaRadius` (0–10000), `PickupsPerArea` (0–1000), `MaxPickupsTotal` (0–10000), `PickupMaxSpeed` (0–10000) |
+| `ledger.Physics.Rules` | | `CollisionSpamPerSecond` (default 80; property only, no key). It acts only on collisions you report with `SafeguardPropSafety.RecordCollision()`. |
+
+`SafeguardHostPolicy` and `ledger.Install` work as before ([Extensions and boundaries](README.md#extensions-and-boundaries)), and a `Deny` there also applies to the protection. No grant opens a build to another player's physgun or tools. Unowned props, and those of a player who left, are free for everyone as in Sandbox. Every rule here works in plain Sandbox. Gone with the Extender: console-saved settings, stopping damage and breaking, and counting collisions without a host. What is blocked for other players is listed under [What Safeguard protects](README.md#what-safeguard-protects).
+
 ## Sandbox Utilities
 
 Open **Utilities → Safeguard → Sharing**. Choose a connected player. Aim at an owned, unpaid prop and select **Refresh** for that prop. The server traces up to 512 units and checks the same root again on every change. A trusted builder grant instead covers eligible props across the owner’s session. Revoke the two scopes independently or confirm **Revoke all** to clear both. New grants expire after five minutes by default. A disconnect ends the recipient’s grants.
@@ -132,7 +157,7 @@ The scene's host ledger owns `ledger.Physics`. Use its public methods from trust
 
 Configure the same ghost settings on every peer before the first read. Each peer can retrieve its local view through `SafeguardGhostView.For( Scene )`. The host controls physics decisions. Visual opacity alone never grants a permission.
 
-Each tracked root counts its own collision starts when the `CollisionSpam` rule is on (off by default). The count needs the Sandbox Extender; without it the switch is not shown. A host that hears collisions itself may call `SafeguardPropSafety.RecordCollision()` once per start; that count is checked even with the rule off and replaces the root’s own. The compiled `SafeguardProp` receives collision starts directly.
+Sandbox addons cannot hear collisions. A host that does may call `SafeguardPropSafety.RecordCollision()` once per start, and a root over `CollisionSpamPerSecond` is frozen. The compiled `SafeguardProp` receives collision starts directly.
 
 ## Compiled game hosts
 

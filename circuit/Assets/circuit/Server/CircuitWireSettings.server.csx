@@ -25,7 +25,7 @@ public static class CircuitWireSettings
 		if ( !Networking.IsHost || !part.IsValid() || !part.Active || part.GameObject.IsDestroyed ||
 			request.Caller is null || Connection.Find( request.Caller.Id ) != request.Caller || part.Owner != request.Caller ||
 			request.Hooks?.Apply is null || request.Confirmed || request.Entry != part.CatalogId ||
-			CircuitCatalog.Find( request.Entry ) is null || CircuitVoice.Disabled( request.Entry ) ||
+			CircuitCatalog.Find( request.Entry ) is null ||
 			!Accepts( part, request.Settings ) ) return Stale;
 		request.Scale = CircuitTvSize.Read( part );
 		return CircuitEdit.Apply( request );

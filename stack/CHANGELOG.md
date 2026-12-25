@@ -2,7 +2,7 @@
 
 ## 24 December 2026
 
-- This addon now needs [Sandbox Extender](https://steamcommunity.com/sharedfiles/filedetails/?id=3862534806). It no longer loads in normal Sandbox.
+- Runs in normal Sandbox again and needs nothing else. Removed: the Stack limits a server owner could set from the console. The built-in limits stay.
 - Stack keeps working after scripts reload in a running game.
 - With **Copy material** on, copies keep the original's Surface look.
 - Game makers: check permissions with a rule object, `StackBuildGuard.Use( rule )`. `Install( func )` still works.

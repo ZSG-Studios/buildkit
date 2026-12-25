@@ -3,7 +3,8 @@
 ## Change notes (release)
 
 ```text
-- The Lockpick and Hackpad can now open locks other players fitted with Buildkit | Circuit. The owner gets a message. Server owners can turn this off.
+- Runs in normal Sandbox again. You no longer need Sandbox Extender.
+- The Lockpick and Hackpad can now open locks other players fitted with Buildkit | Circuit. The owner gets a message. With Buildkit | Safeguard, server owners can turn this off.
 - Keys now says when a door is already locked or unlocked, instead of refusing.
 - Fixed: the Keys could float in an open hand, and other players saw the Lockpick above your fist.
 ```
@@ -11,7 +12,8 @@
 ## Change notes (DEV)
 
 ```text
-- The Lockpick and Hackpad can now open locks other players fitted with Buildkit | Circuit. The owner gets a message. Server owners can turn this off.
+- Runs in normal Sandbox again. You no longer need Sandbox Extender.
+- The Lockpick and Hackpad can now open locks other players fitted with Buildkit | Circuit. The owner gets a message. With Buildkit | Safeguard, server owners can turn this off.
 - Keys now says when a door is already locked or unlocked, instead of refusing.
 - Fixed: the Keys could float in an open hand, and other players saw the Lockpick above your fist.
 ```
@@ -19,10 +21,6 @@
 ## Page description (release)
 
 ```text
-Missing from Sandbox? This addon now runs in Sandbox Extender.
-[b]This addon now needs [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3862534806]Sandbox Extender[/url]. It no longer runs in normal Sandbox.[/b]
-Subscribed already? Start Sandbox Extender instead of Sandbox.
-
 [b]Access • Release[/b]  |  [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3860469667]Try Access DEV[/url]  |  [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3862535585]Whole Buildkit collection[/url]
 
 Lock your front door with Keys, pick a mechanical lock or check the entrance from a private Camera Tablet. Your server decides which doors you can operate.
@@ -61,15 +59,13 @@ Try cancelling a Lockpick or Hackpad attempt, then start again. Tell us which de
 
 Include your build, map, whether you played solo or as host or guest, steps to reproduce, and the expected and actual results. Attach a screenshot or the exact error if possible. Remove private information before posting.
 
-[i]Buildkit by ZSG Studios • s&box Sandbox Extender[/i]
+[i]Buildkit by ZSG Studios • s&box Sandbox[/i]
 ```
 
 ## Page description (DEV)
 
 ```text
 [b]This is a development build.[/b]
-[b]This addon now needs [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3862505330][DEV] Sandbox Extender[/url]. It no longer runs in normal Sandbox.[/b]
-Subscribed already? Start [DEV] Sandbox Extender instead of Sandbox.
 
 [b]Access • DEV[/b]  |  [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3860442624]Get the release version[/url]  |  [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3862535472]Whole Buildkit DEV collection[/url]
 
@@ -109,5 +105,5 @@ Try cancelling a Lockpick or Hackpad attempt, then start again. Tell us which de
 
 Include your build, map, whether you played solo or as host or guest, steps to reproduce, and the expected and actual results. Attach a screenshot or the exact error if possible. Remove private information before posting.
 
-[i]Buildkit by ZSG Studios • s&box Sandbox Extender[/i]
+[i]Buildkit by ZSG Studios • s&box Sandbox[/i]
 ```

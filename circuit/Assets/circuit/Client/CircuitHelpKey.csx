@@ -1,6 +1,6 @@
 /// <summary>
-/// The key that opens the guide: the player's own changed key, then the host game's, then H. A game can turn
-/// it off. The player rebinds it from the guide itself; it is kept on their own machine, like blueprints and
+/// The key that opens the guide: the host game's, or the player's own changed key, or H. A game can turn
+/// it off. Where no game answers, the player rebinds it from the guide itself; it is kept on their own machine, like blueprints and
 /// chip programs.
 /// </summary>
 public static class CircuitHelpKey
@@ -19,16 +19,21 @@ public static class CircuitHelpKey
 		return cache[0];
 	}
 
+	/// <summary>Reads the saved key again when it is next asked for.</summary>
+	public static void Reload() => cache.Clear();
+
 	/// <summary>The key that applies now. Empty when the host game has turned the guide key off.</summary>
 	public static string Current()
 	{
-		var game = CircuitGameKeyHooks.State().Get( "help" );
-		if ( game is not null && game.Length == 0 ) return "";
+		if ( CircuitGameKeyHooks.State().Get( "help" ) is { } game ) return game;
 		var own = Own();
-		return own.Length > 0 ? own : game ?? Fallback;
+		return own.Length > 0 ? own : Fallback;
 	}
 
-	public static string Name() => Current().Length == 0 ? "-" : Current().ToUpperInvariant();
+	/// <summary>Whether the host game decides this key, so the player cannot change it here.</summary>
+	public static bool FromGame() => CircuitGameKeyHooks.State().Get( "help" ) is not null;
+
+	public static string Name() => Current().Length == 0 ? CircuitSheetPhrase.Resolve( "#circuit.key.off" ) : Current().ToUpperInvariant();
 
 	/// <summary>The entry the Circuit tools add to their key hints: the key by its current name.</summary>
 	public static IEnumerable<ToolHint> Hints()
@@ -53,7 +58,7 @@ public static class CircuitHelpKey
 
 	public static bool Rebind( string name )
 	{
-		if ( !Accepts( name ) ) return false;
+		if ( FromGame() || !Accepts( name ) ) return false;
 		cache.Clear();
 		cache.Add( name );
 		FileSystem.Data.CreateDirectory( "circuit" );

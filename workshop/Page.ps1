@@ -36,17 +36,15 @@ function Get-Ordered( [string] $folder ) {
 	if ( Test-Path -LiteralPath $folder ) { Get-ChildItem -LiteralPath $folder -File | Where-Object Name -notmatch '^\.|\.md$' | Sort-Object Name | ForEach-Object FullName }
 }
 
-# The Workshop item an addon needs, as Steam's "Required items": the Extender of its channel. 0 while it has no number.
-function Get-ExtenderItem( [string] $channel ) { [long] $ReleaseExtender[$channel].Item }
+# The dropped Extender's items: no addon may name either of them under Steam's "Required items".
+function Get-ExtenderItems { @( $ReleaseExtender.Release.Item, $ReleaseExtender.Dev.Item | Where-Object { $_ } | ForEach-Object { [long] $_ } ) }
 
 # What the repository wants on the page. A missing part is left as it is on Steam.
 function Get-LocalPage( [string] $name, [string] $channel ) {
 	$page = $WorkshopItems[$name]
 	$side = if ( $channel -eq 'Dev' ) { 'dev' } else { 'release' }
-	$local = @{ Title = Get-Title $name $channel; Description = $null; From = $null; Thumbnail = $null; Gallery = @(); GalleryExact = $false; Required = @(); NoExtender = $false }
-	if ( $name -ne 'sandbox_extender' ) {
-		if ( Get-ExtenderItem $channel ) { $local.Required = @( Get-ExtenderItem $channel ) } else { $local.NoExtender = $true }
-	}
+	$local = @{ Title = Get-Title $name $channel; Description = $null; From = $null; Thumbnail = $null; Gallery = @(); GalleryExact = $false; Required = @(); Unwanted = @(); DropRequired = $false }
+	if ( $name -ne 'sandbox_extender' ) { $local.Unwanted = @( Get-ExtenderItems ) }
 	$text = Get-PageText $page $channel
 	if ( $text ) { $local.Description = $text.Text; $local.From = $text.From }
 
@@ -86,21 +84,19 @@ function Get-SavedPage( [string] $folder, [long] $id ) {
 		Gallery = $pictures
 		# A saved gallery is the whole gallery: an empty one means the item had no pictures.
 		GalleryExact = $true
-		Required = @( $saved.Required | Where-Object { $_ } | ForEach-Object { [long] $_ } )
-		NoExtender = $false
+		# A page saved while the Extender was required does not bring it back.
+		Required = @( $saved.Required | Where-Object { $_ } | ForEach-Object { [long] $_ } | Where-Object { ( Get-ExtenderItems ) -notcontains $_ } )
+		Unwanted = @()
+		DropRequired = $false
 	}
 }
 
 # What stops a write. One line per problem.
 function Get-Problems( $local ) {
-	if ( $local.NoExtender ) { "the release Extender has no number in tools/ReleaseRules.ps1, so it cannot be set as a required item" }
 	if ( $local.Title -and [Text.Encoding]::UTF8.GetByteCount( $local.Title ) -gt $maxTitle ) { "title is over $maxTitle bytes" }
 	if ( $null -ne $local.Description ) {
 		$bytes = [Text.Encoding]::UTF8.GetByteCount( $local.Description )
 		if ( $bytes -gt $maxDescription ) { "description is $bytes bytes; Steam takes $maxDescription" }
-		foreach ( $left in 'EXTENDER_LINK', 'DEV_EXTENDER_LINK' ) {
-			if ( $local.Description -cmatch "(?<![A-Z_])$left(?![A-Z_])" ) { "description still holds $left" }
-		}
 	}
 	foreach ( $file in @( $local.Thumbnail ) + @( $local.Gallery ) | Where-Object { $_ } ) {
 		$item = Get-Item -LiteralPath $file
@@ -194,9 +190,13 @@ function Compare-Page( $local, $live ) {
 	$plan = @( if ( $ordered ) { Get-OrderPlan $local $gallery $sizes } else { Get-GalleryPlan $local $gallery $sizes } )
 	$thumbSize = Get-LiveSize $live.PreviewUrl
 	$missing = @( $local.Required | Where-Object { $live.Required -notcontains [uint64] $_ } )
+	# The Extender goes once the content on Steam is the Sandbox one, or when -Parts required names it: until then the
+	# uploaded content still needs it.
+	$unwanted = @( $local.Unwanted | Where-Object { $live.Required -contains [uint64] $_ } )
+	$drop = @( if ( $local.DropRequired -or ( Get-Game $live ) -eq $ReleaseParent ) { $unwanted } )
 	return @{
 		LiveGallery = $gallery; Sizes = $sizes; Plan = $plan; ThumbSize = $thumbSize
-		Missing = $missing; required = [bool] $missing.Count; Ordered = $ordered
+		Missing = $missing; Drop = $drop; Held = @( $unwanted | Where-Object { $drop -notcontains $_ } ); required = [bool] ( $missing.Count -or $drop.Count ); Ordered = $ordered
 		title = [bool] ( $local.Title -and $local.Title -cne $live.Title )
 		description = ( $null -ne $local.Description -and ( Get-Flat $local.Description ) -cne ( Get-Flat $live.Description ) )
 		thumbnail = [bool] ( $local.Thumbnail -and ( Get-Item -LiteralPath $local.Thumbnail ).Length -ne $thumbSize )
@@ -204,10 +204,21 @@ function Compare-Page( $local, $live ) {
 	}
 }
 
+# The required items line of one page: what is there, what is added and what is taken off.
+function Show-Required( $live, $diff ) {
+	$line = "  required items now: $( if ( $live.Required.Count ) { $live.Required -join ', ' } else { '(none)' } )"
+	if ( $diff.Missing.Count ) { $line += '; ADDS ' + ( $diff.Missing -join ', ' ) }
+	if ( $diff.Drop.Count ) { $line += '; REMOVES ' + ( $diff.Drop -join ', ' ) + ' (the dropped Extender)' }
+	if ( -not $diff.required ) { $line += '; no change' }
+	$line
+	if ( $diff.Held.Count ) { "    the Extender $( $diff.Held -join ', ' ) stays until this item's content is uploaded for $ReleaseParent; -Parts required removes it now" }
+	if ( $diff.Drop.Count -and ( Get-Game $live ) -ne $ReleaseParent ) { "    NOTE: the content on Steam is still for $( Get-Game $live ); without the Extender it does not load until it is uploaded again" }
+}
+
 function Show-Change( $local, $live, $diff, [string[]] $parts ) {
 	$skip = { param( $part ) if ( $parts -notcontains $part ) { ' (only shown: not in -Parts)' } }
 	"  game: $( Get-Game $live ); visibility: $( $visibilities[$live.Visibility] ); last update: $( Get-Updated $live )"
-	"  required items now: $( if ( $live.Required.Count ) { $live.Required -join ', ' } else { '(none)' } )$( if ( $diff.required ) { '; ADDS ' + ( $diff.Missing -join ', ' ) } elseif ( $local.Required.Count ) { '; nothing to add' } )"
+	Show-Required $live $diff
 	if ( $diff.title ) { "  title: CHANGES$( & $skip 'title' ): '$( $live.Title )' -> '$( $local.Title )'" } else { "  title: same ('$( $live.Title )')" }
 
 	if ( $null -eq $local.Description ) { '  description: no text in the repository; left as it is' }
@@ -274,6 +285,13 @@ function Save-Backup( [string] $name, [string] $channel, [long] $id, $live ) {
 	$n = 0
 	foreach ( $preview in $live.Previews | Where-Object Type -eq 0 ) {
 		$n++
+		# Steam sometimes gives no address for a picture. One of ours is in git; any other stops the change.
+		if ( -not $preview.Url ) {
+			$leaf = Split-Path -Leaf ( [string] $preview.FileName + " " ).Trim()
+			if ( -not $leaf -or -not ( git -C $WorkshopRoot log -1 --format=%h -- "workshop/pictures/$name/gallery/$leaf" ) ) { throw "Steam gives no address for live picture $n ('$leaf'), and it is not in our history: no backup, so nothing is changed." }
+			"  no backup of live '$leaf': Steam gives no address for it; our own copy is in git" | Out-Host
+			continue
+		}
 		$saved.Gallery[[int] $preview.Index] = Save $preview.Url ( Join-Path $folder ( 'gallery/{0:d2}' -f $n ) )
 	}
 	return $saved
@@ -326,7 +344,7 @@ function Write-Page( [string] $name, [string] $channel, [long] $id, $local, $liv
 	}
 	if ( $visibility -eq $live.Visibility ) { $visibility = -1 }
 	$changes = -not ( $null -eq $title -and $null -eq $description -and -not $thumbnail -and $visibility -lt 0 -and -not ( $replaceAt.Count -or $remove.Count -or $add.Count ) )
-	if ( -not $changes -and -not $diff.Missing.Count ) { '  Nothing to change.'; return }
+	if ( -not $changes -and -not $diff.required ) { '  Nothing to change.'; return }
 
 	# [NullString] keeps a part that does not change from being sent as empty text.
 	$agreement = $false
@@ -338,13 +356,15 @@ function Write-Page( [string] $name, [string] $channel, [long] $id, $local, $liv
 		$replaceAt.ToArray(), $replaceWith.ToArray(), $remove.ToArray(), $add.ToArray(), 'Page text and pictures' ) }
 
 	foreach ( $required in $diff.Missing ) { [SteamPage]::AddRequired( $id, $required ) }
-	# Read back: what should be required, and what already was, has to be there.
-	$expected = @( $local.Required ) + @( $live.Required ) | Where-Object { $_ }
-	for ( $try = 1; $expected; $try++ ) {
+	foreach ( $required in $diff.Drop ) { [SteamPage]::RemoveRequired( $id, $required ) }
+	# Read back: what should be required, and what already was and was not taken off, has to be there; the rest gone.
+	$expected = @( @( $local.Required ) + @( $live.Required ) | Where-Object { $_ -and $diff.Drop -notcontains $_ } )
+	for ( $try = 1; $expected.Count -or $diff.Drop.Count; $try++ ) {
 		$now = ( Read-Live $id ).Required
 		$gone = @( $expected | Where-Object { $now -notcontains [uint64] $_ } )
-		if ( -not $gone.Count ) { "  required items on Steam: $( $now -join ', ' )"; break }
-		if ( $try -ge 5 ) { throw "Steam does not list the required item(s) $( $gone -join ', ' ) on item $id after writing." }
+		$still = @( $diff.Drop | Where-Object { $now -contains [uint64] $_ } )
+		if ( -not $gone.Count -and -not $still.Count ) { "  required items on Steam: $( if ( $now.Count ) { $now -join ', ' } else { '(none)' } )"; break }
+		if ( $try -ge 5 ) { throw "Steam's required items on item $id are not as written: missing '$( $gone -join ', ' )', still there '$( $still -join ', ' )'." }
 		Start-Sleep -Seconds 3
 	}
 	'  WRITTEN.'

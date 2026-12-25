@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Runs in normal Sandbox again and needs nothing else: Sandbox Extender is no longer needed.
 - Glow now works on materials that have a detail texture, such as the wooden chair.
 - Texture scale now works on blend materials.
 - The tool says so when a material can't show a setting.
@@ -9,7 +10,7 @@
 
 ## 1.0.0 (24 December 2026)
 
-- This addon needs [Sandbox Extender](https://steamcommunity.com/sharedfiles/filedetails/?id=3862534806). It does not load in normal Sandbox.
+- This addon needs Sandbox Extender. It does not load in normal Sandbox.
 - New tool: Surface. Apply, pick up and restore a prop's material look, with a preview.
 - Material swap, tint, brightness, opacity, texture scale, offset and scroll, gloss, metalness,
   normal strength, glow and footstep surface, for every material slot or one.

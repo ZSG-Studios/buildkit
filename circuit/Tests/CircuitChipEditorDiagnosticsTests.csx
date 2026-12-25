@@ -19,18 +19,18 @@ public static class CircuitChipEditorDiagnosticsTests
 			var tool = holder.AddComponent<CircuitChipTool>( false );
 			var diagnostic = CircuitChipDiagnostic.At( "", 2, 7, "Unknown function nope" );
 			var errors = CircuitChipDiagnostic.Pack( new List<CircuitChipDiagnostic> { diagnostic } );
-			var draft = CircuitChipSamples.Voice + "\nMic:voice";
+			var draft = "@inputs Mic:entity\n@outputs Command\nCommand = Mic:voiceCommand()\nMic:voice";
 			tool.Source = draft;
 			panel = new CircuitChipEditor( tool );
 			var source = panel.Descendants.OfType<CircuitChipSource>().Single();
 			source.CaretPosition = draft.Length;
 			panel.Tick();
 			var samples = panel.Descendants.Where( x => x.HasClass( "entry" ) ).ToList();
-			check.True( samples.Any( x => x.UserData as string == "Voice Controls" ) == CircuitVoice.Available() &&
-				samples.Any( x => x.UserData as string == "Counter" ), "the voice sample is listed only with an adapter" );
+			check.True( samples.Any( x => x.UserData as string == "Counter" ) && !samples.Any( x => x.UserData as string == "Voice Controls" ),
+				"the samples are listed, without the removed voice one" );
 			var options = panel.Descendants.Where( x => x.HasClass( "completion" ) ).ToList();
-			check.Equal( CircuitVoice.Available() ? 2 : 0, options.Count( x => x is Label label && label.Text.EndsWith( "()" ) ), "voice methods are offered only with an adapter" );
-			check.Equal( draft, source.Text, "existing voice program is retained" );
+			check.Equal( 0, options.Count( x => x is Label label && label.Text.EndsWith( "()" ) ), "removed voice methods are not offered" );
+			check.Equal( draft, source.Text, "a program with removed functions is kept" );
 			panel.Delete( true );
 			tool.Source = Bad;
 			panel = new CircuitChipEditor( tool );

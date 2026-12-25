@@ -1,11 +1,8 @@
 # Align
 
-**Needs the [Sandbox Extender](https://steamcommunity.com/sharedfiles/filedetails/?id=3862534806). It no longer loads in normal Sandbox.**
+Runs in normal [Sandbox](https://sbox.game/facepunch/sandbox) and needs nothing else.
 
 [Workshop release](https://steamcommunity.com/sharedfiles/filedetails/?id=3858907548) · [Workshop DEV](https://steamcommunity.com/sharedfiles/filedetails/?id=3860466968) · [Release collection](https://steamcommunity.com/sharedfiles/filedetails/?id=3862535585) · [DEV collection](https://steamcommunity.com/sharedfiles/filedetails/?id=3862535472) · [API guide](Docs/Architecture.md) · [Host permissions](Docs/Architecture.md#host-permission-hook) · [Changes](CHANGELOG.md)
-
-Subscribe to the Sandbox Extender and this addon, then start the Sandbox Extender instead of Sandbox. Tool settings and presets you
-saved in normal Sandbox stay on your PC but don't show up there.
 
 Playing with friends? Use the same edition on the host and clients, and disable the DEV version of this addon before
 enabling Release. Use DEV to test upcoming changes on a separate save.
@@ -113,7 +110,7 @@ Accepted trade-offs, with why:
 - **Ownership refusal can't be tested on one machine.** The host may move anything, so "That isn't yours" is only seen with a second client (see below).
 
 ## Not automated
-These need a real mouse and keyboard; check them by hand in the Sandbox Extender:
+These need a real mouse and keyboard; check them by hand in Sandbox:
 - Secondary fire picks on the object under the crosshair and the world drawing (crosses, arrows, plane squares) appears on screen, with the source/target in the accent colour. (Which lines are drawn, and their colours, is tested; that the overlay shows them is not.)
 - During a multi-click pick (midpoint, line through 2 points, plane through 3 points) the secondary-fire hint changes after each click: "Pick 2nd point", then "Pick 3rd point" for planes, then back to "Pick point" / "Pick line" / "Pick plane" once the construct is made. Switching *Secondary picks* mid-way starts over.
 - The settings sheet: construct list rows, From/To buttons, the square icon-only remove button (with a "Remove" tooltip), Average and Clear, and the property rows below it (in the order of the Settings section) render with Sandbox's theme (the heading underlined like the settings group headers, buttons as tall as a control, light and dark themes both readable), and selecting a row doesn't resize it.

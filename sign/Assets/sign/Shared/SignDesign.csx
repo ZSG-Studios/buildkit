@@ -30,8 +30,7 @@ public sealed class SignDesign
 	public bool FaceViewer { get; set; }
 	public float Scale { get; set; } = 1f;
 	public float ViewDistance { get; set; } = 1500f;
-	/// <summary>The address whose text {web} shows, used only with the Sandbox Extender.</summary>
-	public string Web { get; set; } = "";
+
 
 	/// <summary>The design a fresh tool starts with.</summary>
 	public static SignDesign Default()
@@ -71,8 +70,6 @@ public sealed class SignDesign
 		Border = Range( Border, 0f, MaxBorder, 0.3f );
 		Scale = Range( Scale, MinScale, MaxScale, 1f );
 		ViewDistance = Range( ViewDistance, MinViewDistance, MaxViewDistance, 1500f );
-		Web = CleanText( Web ).Trim();
-		if ( Web.Length > SignWeb.MaxAddress ) Web = "";
 		return this;
 	}
 
@@ -137,7 +134,6 @@ public sealed class SignDesign
 			["face"] = FaceViewer,
 			["scale"] = Scale,
 			["dist"] = ViewDistance,
-			["web"] = Web,
 			["lines"] = lines
 		}.ToJsonString();
 	}
@@ -162,8 +158,7 @@ public sealed class SignDesign
 				TwoSided = Flag( root, "two", false ),
 				FaceViewer = Flag( root, "face", false ),
 				Scale = Number( root, "scale", 1f ),
-				ViewDistance = Number( root, "dist", 1500f ),
-				Web = root["web"] is JsonValue web ? web.GetValue<string>() : ""
+				ViewDistance = Number( root, "dist", 1500f )
 			};
 
 			foreach ( var node in lines )

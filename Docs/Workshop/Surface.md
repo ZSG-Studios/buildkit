@@ -15,6 +15,7 @@ Pictures, in `Exports/Workshop/new`: `surface_eyedropper.png`. `surface_before.p
 ## Change notes (release)
 
 ```text
+- Runs in normal Sandbox again and needs nothing else: Sandbox Extender is no longer needed.
 - Glow now works on materials with a fine detail layer, such as the wooden chair.
 - Texture scale now works on blended materials, such as brick walls.
 - The tool tells you when a material can't show a setting.
@@ -24,6 +25,7 @@ Pictures, in `Exports/Workshop/new`: `surface_eyedropper.png`. `surface_before.p
 ## Change notes (DEV)
 
 ```text
+- Runs in normal Sandbox again and needs nothing else: Sandbox Extender is no longer needed.
 - Glow now works on materials with a fine detail layer, such as the wooden chair.
 - Texture scale now works on blended materials, such as brick walls.
 - The tool tells you when a material can't show a setting.
@@ -33,8 +35,7 @@ Pictures, in `Exports/Workshop/new`: `surface_eyedropper.png`. `surface_before.p
 ## Page description (release)
 
 ```text
-[b]This addon needs [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3862534806]Sandbox Extender[/url]. It does not run in normal Sandbox.[/b]
-Start Sandbox Extender instead of Sandbox.
+[b]Runs in normal Sandbox. Needs nothing else.[/b]
 
 [b]Surface • Release[/b]  |  [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3862525154]Try Surface DEV[/url]  |  [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3862535585]Whole Buildkit collection[/url]
 
@@ -74,15 +75,14 @@ Apply a look to one material slot, then to all of them, and press Reload. If a p
 
 Include your build, map, whether you played solo or as host or guest, steps to reproduce, and the expected and actual results. Attach a screenshot or the exact error if possible. Remove private information before posting.
 
-[i]Buildkit by ZSG Studios • s&box Sandbox Extender[/i]
+[i]Buildkit by ZSG Studios • s&box Sandbox[/i]
 ```
 
 ## Page description (DEV)
 
 ```text
 [b]This is a development build.[/b]
-[b]This addon needs [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3862505330][DEV] Sandbox Extender[/url]. It does not run in normal Sandbox.[/b]
-Start [DEV] Sandbox Extender instead of Sandbox.
+[b]Runs in normal Sandbox. Needs nothing else.[/b]
 
 [b]Surface • DEV[/b]  |  [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3862537151]Get the release version[/url]  |  [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3862535472]Whole Buildkit DEV collection[/url]
 
@@ -122,5 +122,5 @@ Apply a look to one material slot, then to all of them, and press Reload. If a p
 
 Include your build, map, whether you played solo or as host or guest, steps to reproduce, and the expected and actual results. Attach a screenshot or the exact error if possible. Remove private information before posting.
 
-[i]Buildkit by ZSG Studios • s&box Sandbox Extender[/i]
+[i]Buildkit by ZSG Studios • s&box Sandbox[/i]
 ```

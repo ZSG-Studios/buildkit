@@ -16,7 +16,7 @@ foreach ( var c in Connection.All )
 	if ( name is null ) throw new Exception( "A player name could not be replaced." );
 	var type = name.GetType();
 	var source = (string)type.GetProperty( "Source" ).GetValue( name );
-	var neutral = c == Connection.Local ? "Builder" : "Riley";
+	var neutral = c.IsHost || Connection.All.Count == 1 ? "Builder" : "Riley";
 	foreach ( var one in new[] { source, shown, c.Name } ) if ( !string.IsNullOrWhiteSpace( one ) && one != neutral ) real.Add( one );
 	field.SetValue( c, Activator.CreateInstance( type, source, type.GetProperty( "SteamId" ).GetValue( name ), neutral ) );
 	if ( c.DisplayName != neutral ) throw new Exception( "A player name was not replaced." );

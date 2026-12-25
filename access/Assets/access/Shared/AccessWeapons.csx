@@ -103,9 +103,8 @@ public sealed class AccessPressLatch
 	public bool Accepts( Guid id ) => id != Guid.Empty && id == Current;
 }
 
-/// <summary>The first-person arms of every Access item are the crowbar's. A released Sandbox Extender reads
-/// Sandbox's files itself and our prefabs' graph path finds nothing there, so the arms would rest below the view;
-/// Sandbox's own crowbar carries the graph that game made.</summary>
+/// <summary>The first-person arms of every Access item are the crowbar's. Where our prefabs' graph path finds
+/// nothing, the arms would rest below the view; Sandbox's own crowbar carries the graph that game made.</summary>
 public static class AccessViewArms
 {
 	public static void Animate( GameObject model )

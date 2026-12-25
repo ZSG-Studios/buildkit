@@ -26,14 +26,6 @@ public sealed class SignScreen : Component
 	[Sync( SyncFlags.FromHost )]
 	public int ShownChars { get; set; }
 
-	/// <summary>What {web} shows. Null without the Sandbox Extender, where {web} stays as typed.</summary>
-	[Sync( SyncFlags.FromHost )]
-	public string WebText { get; set; }
-
-	/// <summary>Whether someone other than the host chose the address.</summary>
-	[Property, Hide, Sync( SyncFlags.FromHost )]
-	public bool WebByGuest { get; set; }
-
 	/// <summary>Flips <see cref="Shown"/> when its signal turns on.</summary>
 	[SignalInput( Id = "Toggle" ), Title( "#sign.signal.toggle" )]
 	public void ToggleShown()
@@ -61,8 +53,6 @@ public sealed class SignScreen : Component
 	{
 		if ( Networking.IsHost ) SignHost.Hooks().Arrived( this );
 		if ( !GameObject.IsDestroyed ) Fit();
-		// Last: code after a load may still run in the old script generation.
-		SignExtenderLoader.Load();
 	}
 
 	/// <summary>Sizes the collider to the design. Every machine works out the same box.</summary>
@@ -93,9 +83,6 @@ public sealed class SignScreen : Component
 			var seconds = (int)DateTime.Now.TimeOfDay.TotalSeconds;
 			if ( seconds / 60 != ClockSeconds / 60 ) ClockSeconds = seconds;
 		}
-
-		if ( Networking.IsHost && SignWeb.Hooks().Source is { } web && design.Web.Length > 0 && design.Uses( "{web}" ) )
-			WebText = web.Read( this, design.Web );
 
 		if ( !Shown )
 		{

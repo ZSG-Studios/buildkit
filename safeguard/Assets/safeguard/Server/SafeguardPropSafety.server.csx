@@ -46,23 +46,7 @@ public sealed class SafeguardPropSafety : Component, IPhysgunEvent, ICarryEvent
 		if ( Holders > 0 && DamageBlame.GetThrownVelocity( GameObject ) is null ) Holders = 0;
 	}
 
-	/// <summary>Collisions of this object in the current window, and how many were with each other root.</summary>
-	public int Own;
-	public readonly Dictionary<GameObject, int> Touched = new();
-
-	/// <summary>Count one collision start of this object with another.</summary>
-	public void Collided( GameObject other )
-	{
-		if ( !Networking.IsHost || !Active || Scene != Game.ActiveScene || Own == int.MaxValue ) return;
-		Own++;
-		if ( !other.IsValid() ) return;
-		if ( Touched.Count >= 256 ) Touched.Clear();
-		Touched.TryGetValue( other.Root, out var count );
-		Touched[other.Root] = count + 1;
-	}
-
-	/// <summary>Optional feed from a host game that hears collisions itself. It is checked whether or not
-	/// CollisionSpam is on, and replaces this object's own count.</summary>
+	/// <summary>Call once per collision start from a host game that hears collisions itself.</summary>
 	public void RecordCollision()
 	{
 		if ( Networking.IsHost && Active && Scene == Game.ActiveScene && Collisions < int.MaxValue ) Collisions++;

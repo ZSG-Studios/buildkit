@@ -78,21 +78,19 @@ public sealed class SafeguardMotionGuards
 		return true;
 	}
 
-	/// <summary>Freeze each prop whose collision rate is over the limit. Contacts with a prop already blamed do
-	/// not count against what it hit, so only the offending object stops.</summary>
+	/// <summary>Freeze each prop whose reported collision rate is over the limit.</summary>
 	public void SpamGuard( List<SafeguardPropSafety> tracked, SafeguardPhysicsRules current, float window )
 	{
 		var limit = current.CollisionSpamPerSecond * window;
 		var suspects = new List<SafeguardPropSafety>();
 		foreach ( var safety in tracked )
-			if ( limit > 0 && safety.IsValid() && Count( safety, current ) > limit ) suspects.Add( safety );
+			if ( limit > 0 && safety.IsValid() && safety.Collisions > limit ) suspects.Add( safety );
 		suspects.Sort( ( a, b ) =>
 		{
-			var order = Count( b, current ).CompareTo( Count( a, current ) );
+			var order = b.Collisions.CompareTo( a.Collisions );
 			if ( order == 0 ) order = SafeguardBodies.Speed( b.GameObject ).CompareTo( SafeguardBodies.Speed( a.GameObject ) );
 			return order != 0 ? order : b.Order.CompareTo( a.Order );
 		} );
-		var blamed = new HashSet<GameObject>();
 		// The links are read once and each joined group is judged once: a pile can have hundreds of suspects.
 		List<GameObject> from = null;
 		List<GameObject> to = null;
@@ -102,12 +100,8 @@ public sealed class SafeguardMotionGuards
 		foreach ( var safety in suspects )
 		{
 			var root = safety.GameObject;
-			var count = Count( safety, current );
-			if ( safety.Collisions == 0 )
-				foreach ( var other in safety.Touched.Keys )
-					if ( blamed.Contains( other ) ) count -= safety.Touched[other];
-			if ( count <= limit || !Unfrozen( root ) ) continue;
-			blamed.Add( root );
+			var count = safety.Collisions;
+			if ( !Unfrozen( root ) ) continue;
 			if ( from is null )
 			{
 				from = new List<GameObject>();
@@ -133,13 +127,8 @@ public sealed class SafeguardMotionGuards
 		{
 			if ( !safety.IsValid() ) continue;
 			safety.Collisions = 0;
-			safety.Own = 0;
-			safety.Touched.Clear();
 		}
 	}
-
-	static int Count( SafeguardPropSafety safety, SafeguardPhysicsRules current ) =>
-		safety.Collisions > 0 ? safety.Collisions : current.CollisionSpam ? safety.Own : 0;
 
 	// Someone sits in it, or in something joined to it.
 	static bool Occupied( List<GameObject> group )

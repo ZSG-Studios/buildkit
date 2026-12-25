@@ -15,22 +15,25 @@ Pictures, in `Exports/Workshop/new`: `sign_screens.png` (first), `sign_panel.png
 ## Change notes (release)
 
 ```text
-First release. Needs Sandbox Extender: https://steamcommunity.com/sharedfiles/filedetails/?id=3862534806.
-Does not run in normal Sandbox. Start Sandbox Extender instead of Sandbox.
+Runs in normal Sandbox again and needs nothing else.
+What you saved in Sandbox Extender stays on your PC but doesn't show up in normal Sandbox.
+Removed: {web} text and its web address setting. A screen saved with {web} shows a dash there.
 ```
 
 ## Change notes (DEV)
 
 ```text
-First development build. Needs [DEV] Sandbox Extender: https://steamcommunity.com/sharedfiles/filedetails/?id=3862505330
-Does not run in normal Sandbox. Start [DEV] Sandbox Extender instead of Sandbox.
+Development build. Runs in normal Sandbox again and needs nothing else.
+What you saved in Sandbox Extender stays on your PC but doesn't show up in normal Sandbox.
+Removed: {web} text and its web address setting. A screen saved with {web} shows a dash there.
 ```
 
 ## Page description (release)
 
 ```text
-[b]This addon needs [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3862534806]Sandbox Extender[/url]. It does not run in normal Sandbox.[/b]
-Start Sandbox Extender instead of Sandbox.
+[b]Runs in normal Sandbox again and needs nothing else.[/b]
+What you saved in Sandbox Extender stays on your PC but doesn't show up in normal Sandbox.
+Removed: {web} text and its web address setting. A screen saved with {web} shows a dash there.
 
 [b]Sign • Release[/b]  |  [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3862526763]Try Sign DEV[/url]  |  [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3862535585]Whole Buildkit collection[/url]
 
@@ -51,10 +54,9 @@ Put text screens in the world. Type your lines, give each its own look and click
 [*]Save your own presets.
 [/list]
 
-[h2]Wires, web text and limits[/h2]
+[h2]Wires and limits[/h2]
 [list]
 [*]Sandbox wires can show, hide or toggle a screen and set its number.
-[*][b]{web}[/b] shows the first 32 characters from a web address. Only the host fetches it, and the server owner allows the site first with [b]extender_web_allow "sign example.com"[/b].
 [*]The host checks every placement. Each player can have up to 40 screens.
 [/list]
 
@@ -70,15 +72,16 @@ Weld a screen to a prop, then copy the prop. Check that the copy keeps the scree
 
 Include your build, map, whether you played solo or as host or guest, steps to reproduce, and the expected and actual results. Attach a screenshot or the exact error if possible. Remove private information before posting.
 
-[i]Buildkit by ZSG Studios • s&box Sandbox Extender[/i]
+[i]Buildkit by ZSG Studios • s&box Sandbox[/i]
 ```
 
 ## Page description (DEV)
 
 ```text
 [b]This is a development build.[/b]
-[b]This addon needs [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3862505330][DEV] Sandbox Extender[/url]. It does not run in normal Sandbox.[/b]
-Start [DEV] Sandbox Extender instead of Sandbox.
+[b]Runs in normal Sandbox again and needs nothing else.[/b]
+What you saved in Sandbox Extender stays on your PC but doesn't show up in normal Sandbox.
+Removed: {web} text and its web address setting. A screen saved with {web} shows a dash there.
 
 [b]Sign • DEV[/b]  |  [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3862537669]Get the release version[/url]  |  [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3862535472]Whole Buildkit DEV collection[/url]
 
@@ -99,10 +102,9 @@ Put text screens in the world. Type your lines, give each its own look and click
 [*]Save your own presets.
 [/list]
 
-[h2]Wires, web text and limits[/h2]
+[h2]Wires and limits[/h2]
 [list]
 [*]Sandbox wires can show, hide or toggle a screen and set its number.
-[*][b]{web}[/b] shows the first 32 characters from a web address. Only the host fetches it, and the server owner allows the site first with [b]extender_web_allow "sign example.com"[/b].
 [*]The host checks every placement. Each player can have up to 40 screens.
 [/list]
 
@@ -118,5 +120,5 @@ Weld a screen to a prop, then copy the prop. Check that the copy keeps the scree
 
 Include your build, map, whether you played solo or as host or guest, steps to reproduce, and the expected and actual results. Attach a screenshot or the exact error if possible. Remove private information before posting.
 
-[i]Buildkit by ZSG Studios • s&box Sandbox Extender[/i]
+[i]Buildkit by ZSG Studios • s&box Sandbox[/i]
 ```

@@ -2,22 +2,21 @@
 
 ## Unreleased
 
+- Runs in normal Sandbox again and needs nothing else. What you saved in Sandbox Extender, such as chip programs, Wire tool keys, the guide key and the speech mute, stays on your PC but does not show up in normal Sandbox.
+- Removed, because normal Sandbox cannot do them: the **Microphone**, the **Voice Command** gate, the Speaker's **Voice** mode and the **Voice Controls** sample; reading web pages from a chip; weapon and explosion damage to parts; and your computer's own voices for the Speaker, which says words with its recorded clips.
+- Saves and dupes that hold a removed part still load. The old part keeps its wires, is named **Removed** and does nothing. A chip that used a removed function says which one to take out. (not yet checked in game)
+- Game makers: a host game can set or turn off the guide and wire-panel keys from its own script, with `CircuitGameKeyHooks.State().Game`. Its answer comes before a key the player changed, which stays saved and applies again elsewhere.
+- Wiring, unwiring, settings, names and chip programs respect protection addons for every device they change, not only the one you aim at. (not yet checked with a second player)
 - With Access enabled, the Lockpick and Hackpad can open a lock another player fitted. An automatic lock then locks again by itself. (not yet checked in game)
 - Keys tells you when the lock is already locked or unlocked. (not yet checked in game)
-- Changing a chip's ports or a part's type, resetting links and undoing a fading door work again in Sandbox Extender and next to Safeguard; they were refused. (not yet checked in game)
+- Changing a chip's ports or a part's type, resetting links and undoing a fading door work again next to Safeguard; they were refused. (not yet checked in game)
 - The Seat Controller releases a seat's lights again on maps loaded by the game. (not yet checked in game)
-- The Access Camera Tablet keeps showing your cameras after another tool or a first sign loads its Sandbox Extender part. (not yet checked in game)
-- Destructible parts take damage: every hit failed with a script error before. (not yet checked in game)
+- The Access Camera Tablet keeps showing your cameras after a script reload. (not yet checked in game)
 - A short stall of the server no longer stops an Expression Chip with "Run time quota exceeded". Chips that are slow themselves still stop. (not yet checked in game)
 - **Wire** port cards stay clear of the tool's title, key hints and readout, and of the open tool menu. The readout of a part with many ports shows the first few on two lines at most. (not yet checked in game)
-- A host game can set or turn off the guide and wire-panel keys through Sandbox Extender; your own changed key still comes first.
-- This addon now needs [Sandbox Extender](https://steamcommunity.com/sharedfiles/filedetails/?id=3862534806). It does not run in normal Sandbox; start Sandbox Extender instead.
 - The **Door** tool can fit a plain **Door handle** without a lock.
-- Moving to Sandbox Extender does not bring your saved chip programs, Wire tool keys, guide key or speech mute with you: the game keeps each game's files apart.
-- Expression Chips can read web pages from sites the server owner allows (`httpRequest`; only the host's own chips unless the owner lets everyone).
 - Expression Chips can fly, hover or drive a whole build. The **Hoverball** carries everything joined to its prop.
 - **Force Beam** has a **Strength** setting (1 to 10000, default 1000) that multiplies **Force**, so a button can move things. Force Beams in older builds and saves now push harder, up to the server's acceleration limit.
-- **Destructible parts**, off by default: the server owner can let weapons and explosions destroy parts and break door lock hardware, with health per part type and a global multiplier, set from the console with `extender_set`.
 - **Wheel** part with wired **Throttle**, **Brake** and **Steer**, outputs **Speed**, **Rpm** and **Grounded**, and four district models. (changing settings on a placed wheel not yet checked in game)
 - A car saved from a test build keeps a **Torque limit** of 150000, which can still flip a light car: open each wheel's settings with **Wire** and set it to **0** (automatic).
 - **Notifier** part: a wired **Send** signal shows you a short notice with your own text. Others get it only if you allow it and they press Use on the device. The host limits the rate. (subscribing with Use not yet checked in game)
@@ -38,7 +37,7 @@
 - The door example's panels are solid, so the door opens, and its board sits higher. (not yet checked in game)
 - Sign screens and Surface looks on a build no longer block Circuit from resetting links or finding seats. (not yet checked in game)
 - Circuit no longer treats the undo and paste helpers of Blueprint, Stack, Align and the Access tablet as unknown signal sources around seats. (not yet checked in game)
-- **Speaker** says written words when **Say** turns on, from the wired **Text** or the **Words to say** setting, with **Voice** and **Speaking speed** settings and a mute for you only. It uses your computer's own voices, or the clips that come with Circuit when that gives nothing. (not yet checked by ear)
+- **Speaker** says written words when **Say** turns on, from the wired **Text** or the **Words to say** setting, with **Voice** and **Speaking speed** settings and a mute for you only. It plays the recorded word clips that come with Circuit. (not yet checked by ear)
 - A **Wheel** can take the **Weld** tool's joint as its mount, whichever you pick first. (not yet checked in game)
 - Clicking a part with the physgun without moving it no longer releases its weld and drops it. (not yet checked in game)
 - Long port names scroll on the **Wire** cards, and the **Wire** sheet has a button for the part guide. (not yet checked in game)
@@ -54,7 +53,6 @@
 - Smart and Keypad access leaves the door closed until you use the lever. Set a 1–60 second unlock window. An open door stays open. A requested lock waits for both leaves to shut.
 - Use Remover on your fitted Sandbox map door to remove the hardware while keeping the door. Unlock a deliberate lock first.
 - Buttons click on a physical press. Keypad taps and confirmation tones stay local to the person using the pad. Smart readers also confirm or deny a scan privately.
-- Microphone, Speaker voice mode, Voice Command and the Voice Controls sample are offered only on a server that compiles the voice adapter. Saved parts still load with their wiring. (speech not yet heard or recognized in game)
 - Owners and players with the Safeguard Keypad permission can press OK on an empty keypad to use it without typing the PIN.
 - Wire port labels stay visible when part of the panel overlaps a solid object.
 - Occupied door inputs now offer **Any** and **All** directly. Wire warns before replacing a single connection and keeps your draft when the selected mode conflicts.

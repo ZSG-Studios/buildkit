@@ -42,7 +42,7 @@ foreach ($a in $addons) {
     $scope = if ($a -eq 'circuit_turret') { 'turret' } else { $a }
     $assets = (Resolve-Path "$folder/Assets").Path
     $project = Get-Content "$folder/$a.sbproj" -Raw | ConvertFrom-Json
-    if ($project.Ident -cne $a -or $project.Type -ne 'addon' -or $project.Metadata.ParentPackage -cne 'zsg.sandbox_extender') { throw "$a project mismatch" }
+    if ($project.Ident -cne $a -or $project.Type -ne 'addon' -or $project.Metadata.ParentPackage -cne 'facepunch.sandbox') { throw "$a project mismatch" }
     $dirs = @("$assets/$scope")
     if ($a -eq 'circuit') {
         if ('entity/circuit/*' -notin ($project.Resources -split '\s+')) { throw 'Circuit prefab coverage missing' }

@@ -48,8 +48,7 @@ public sealed class CircuitPlacer
 		var part = valid && select.IsValid() && !select.IsPlayer
 			? select.GameObject.GetComponentInParent<CircuitComponent>() : null;
 		ExtensionMismatch = part.IsValid() && DifferentExtension( part.CatalogId, Entry );
-		if ( ExtensionMismatch || CircuitVoice.Disabled( Entry ) ||
-			(part.IsValid() && CircuitVoice.Disabled( part.CatalogId )) ) { Preview.Clear(); return false; }
+		if ( ExtensionMismatch ) { Preview.Clear(); return false; }
 		if ( !Preview.Update( part, Entry, Settings, TvScale ) ) return false;
 		var current = CircuitLooks.Find( part.CatalogId, CircuitDistrict.Read( part.GameObject ) );
 		var next = CircuitLooks.Find( Entry, CircuitDistrict.Read( part.GameObject ) );
@@ -127,7 +126,6 @@ public sealed class CircuitPlacer
 		if ( caller is null || !point.IsValid() || point.IsPlayer || !hooks.CanTarget( point ) || !Offers( entry ) ) return null;
 		var part = point.GameObject.GetComponentInParent<CircuitComponent>();
 		if ( !part.IsValid() || part.Id != target ) { CircuitRefuse.Send( caller, "circuit.refuse.no_target" ); return null; }
-		if ( CircuitVoice.Disabled( part.CatalogId ) ) { CircuitRefuse.Send( caller, "circuit.voice.pending" ); return null; }
 		var multi = part is CircuitMagnet magnet && magnet.Multiple;
 		var confirmed = validNonce && part == confirmPart && confirmFrom == part.CatalogId && confirmMultiple == multi &&
 			confirmEntry == entry && confirmSettings == settings && confirmOwner == caller.Id && confirmEnds == part.WireEnds &&
@@ -310,8 +308,6 @@ public sealed class CircuitPlacer
 	/// </summary>
 	public bool Offers( string id )
 	{
-		// Keep pending rows in Choices, but never use them for copy, placement or edits.
-		if ( CircuitVoice.Disabled( id ) ) return false;
 		var entry = CircuitCatalog.Find( id );
 		return entry is not null && entry.IsGate == gatesOnly;
 	}
@@ -439,7 +435,7 @@ public sealed class CircuitPlacer
 	/// </summary>
 	public void Ghost( ToolMode tool, ToolMode.SelectionPoint select, bool valid )
 	{
-		if ( !select.IsValid() || CircuitVoice.Disabled( Entry ) ) return;
+		if ( !select.IsValid() ) return;
 
 		// The existing prop is the door. Never show a catalogue model or box at the hit point.
 		if ( Entry == "control.fading_door" )

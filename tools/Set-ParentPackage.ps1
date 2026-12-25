@@ -3,12 +3,12 @@
 Sets ParentPackage, and nothing else, in the nine addons' .sbproj files, and shows each change.
 
 .DESCRIPTION
--Root is a folder of addon copies (<addon>/<addon>.sbproj), such as New-AddonRelease.ps1 builds. The working
-projects in this checkout name zsg.sandbox_extender, so changing them needs -WorkingFiles as well. Only the Sandbox
-Extender of either channel is accepted as a parent: the addons no longer load in normal Sandbox.
+-Root is a folder of addon copies (<addon>/<addon>.sbproj), such as New-AddonRelease.ps1 builds. Changing the
+working projects in this checkout needs -WorkingFiles as well. Only the official Sandbox, facepunch.sandbox, is
+accepted as a parent.
 
 .EXAMPLE
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/Set-ParentPackage.ps1 -Root Exports/AddonPublishDev -Parent zsg.sandbox_extender_dev
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/Set-ParentPackage.ps1 -Root Exports/AddonPublishDev -Parent facepunch.sandbox
 #>
 param(
 	[Parameter( Mandatory )][ValidatePattern( '^[a-z0-9_]+\.[a-z0-9_]+$' )][string] $Parent,
@@ -18,8 +18,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . ( Join-Path $PSScriptRoot 'ReleaseRules.ps1' )
-$extenders = $ReleaseExtender.Values | ForEach-Object { "$ReleaseOrg.$( $_.Ident )" }
-if ( $extenders -cnotcontains $Parent ) { throw "'$Parent' is not the Sandbox Extender ($( $extenders -join ', ' )); nothing was changed." }
+if ( $Parent -cne $ReleaseParent ) { throw "'$Parent' is not $ReleaseParent; nothing was changed." }
 $repository = Split-Path -Parent $PSScriptRoot
 if ( -not $Root ) { $Root = $repository }
 $Root = ( Resolve-Path -LiteralPath $Root ).Path.TrimEnd( '\' )

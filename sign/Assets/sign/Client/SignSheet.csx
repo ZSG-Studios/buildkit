@@ -31,11 +31,8 @@ public sealed class SignSheet : Panel
 
 		AddChild<Label>( "sign-heading" ).Text = "#sign.sheet.screen";
 		AddChild<UISheet>( "sign-fields" ).Target = Fields( new SignScreenSettings( tool ) );
-		// The address does nothing without the Extender, so it is not offered there.
-		if ( SignWeb.Available() ) AddChild<UISheet>( "sign-fields" ).Target = Fields( new SignWebSettings( tool ) );
 
 		AddChild<Label>( "sign-help" ).Text = "#sign.sheet.placeholders";
-		if ( SignWeb.Available() ) AddChild<Label>( "sign-help" ).Text = "#sign.sheet.web";
 
 		Select( 0 );
 	}

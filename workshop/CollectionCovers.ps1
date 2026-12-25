@@ -1,10 +1,10 @@
-# Redraws the two collection covers, workshop/cover-Release.jpg and cover-DEV.jpg: a 3x3 grid of addon covers.
-# Every addon with a cover in Docs/Icons is redrawn from that file. The other tiles stay as the grid has them.
+# Redraws the two collection covers, workshop/cover-Release.jpg and cover-DEV.jpg: the eight addon covers from
+# Docs/Icons in rows of three, three and two, the last row centred.
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot
 Add-Type -AssemblyName System.Drawing
-# Grid order. $null: no cover file in the repository.
-$tiles = 'Extender', 'Circuit', 'Access', 'Blueprint', 'Stack', 'Align', 'Surface', 'Sign', 'Safeguard'
+# Grid order.
+$tiles = 'Circuit', 'Access', 'Blueprint', 'Stack', 'Align', 'Surface', 'Sign', 'Safeguard'
 $jpg = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
 $options = New-Object Drawing.Imaging.EncoderParameters 1
 $options.Param[0] = New-Object Drawing.Imaging.EncoderParameter ([Drawing.Imaging.Encoder]::Quality), ([long]92)
@@ -14,15 +14,15 @@ foreach ($channel in 'Release', 'DEV') {
 	$grid = New-Object Drawing.Bitmap $old
 	$old.Dispose()
 	$g = [Drawing.Graphics]::FromImage($grid)
+	# The margin colour, taken from the corner, clears the whole grid first.
+	$g.Clear($grid.GetPixel(0, 0))
 	$g.InterpolationMode = 'HighQualityBicubic'; $g.PixelOffsetMode = 'HighQuality'
-	for ($i = 0; $i -lt 9; $i++) {
-		if (-not $tiles[$i]) { continue }
-		$name = if ($tiles[$i] -eq 'Extender') { if ($channel -eq 'DEV') { 'Extender/DEV/thumb-square.png' } else { 'Extender/thumb-square.png' } }
-			else { "$($tiles[$i])/$channel.png" }
+	for ($i = 0; $i -lt $tiles.Count; $i++) {
+		$name = "$($tiles[$i])/$channel.png"
 		$file = Join-Path $repo "Docs/Icons/$name"
-		if (-not (Test-Path $file)) { continue }
 		$tile = [Drawing.Image]::FromFile($file)
-		$to = New-Object Drawing.Rectangle (8 + 338 * ($i % 3)), (8 + 338 * [Math]::Floor($i / 3)), 332, 332
+		$x = 8 + 338 * ($i % 3) + $(if ($i -ge 6) { 169 } else { 0 })
+		$to = New-Object Drawing.Rectangle $x, (8 + 338 * [Math]::Floor($i / 3)), 332, 332
 		$edges = New-Object Drawing.Imaging.ImageAttributes
 		$edges.SetWrapMode('TileFlipXY')
 		$g.DrawImage($tile, $to, 0, 0, $tile.Width, $tile.Height, 'Pixel', $edges)

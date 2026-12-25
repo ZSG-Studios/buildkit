@@ -17,7 +17,7 @@ foreach ($id in ($data.Keys | Sort-Object)) {
     if ($id -in '@prefix','refuse','page.name') {continue}
     $en = $data[$id].en
     if ($id -cnotmatch '^(page|rule)\.[a-z0-9_]+$' -or $en -isnot [string] -or
-        [string]::IsNullOrWhiteSpace($en) -or $en -match '[\p{Cc}{}#<>]') {throw "Invalid phrase $id"}
+        [string]::IsNullOrWhiteSpace($en) -or ($en -replace '\{[a-z]+\}','') -match '[\p{Cc}{}#<>]') {throw "Invalid phrase $id"}
     $lines += '            case "#safeguard.'+$id+'": return "'+$en.Replace('\','\\').Replace('"','\"')+'";'
 }
 $lines += '            default: return key;', '        }', '    }', '}'

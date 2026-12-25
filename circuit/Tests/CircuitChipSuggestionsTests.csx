@@ -17,9 +17,9 @@ public static class CircuitChipSuggestionsTests
 		check.True( CircuitChipSuggestions.Matches( "@in", lexed ).Contains( "@inputs" ), "directive" );
 		check.True( CircuitChipSuggestions.Matches( "s", lexed ).Count <= 5, "bounded menu" );
 		check.True( CircuitChipSuggestions.Matches( "", lexed ).Count == 0, "no empty completion" );
-		var voice = CircuitChipSuggestions.Matches( "voice", CircuitChipLexer.Lex( CircuitChipSamples.Voice ) );
-		check.Equal( CircuitVoice.Available() ? "voiceCommand()|voiceMatched()" : "voiceCommand|voiceMatched", string.Join( "|", voice ),
-			"the voice calls are offered only with an adapter; names already typed still complete" );
+		var voice = CircuitChipSuggestions.Matches( "voice", CircuitChipLexer.Lex( "A = Mic:voiceCommand() + Mic:voiceMatched()" ) );
+		check.Equal( "voiceCommand|voiceMatched", string.Join( "|", voice ),
+			"the removed voice calls are not offered; names already typed still complete" );
 		check.Equal( "", Prefix( "Speed", 2 ), "middle of a name" );
 		check.Equal( "", Prefix( "# ho", 4 ), "line comment" );
 		check.Equal( "", Prefix( "#[ ho ]#", 5 ), "block comment" );

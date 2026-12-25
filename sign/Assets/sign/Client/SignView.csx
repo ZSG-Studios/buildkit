@@ -193,8 +193,7 @@ public sealed class SignView
 			Owner = owner?.DisplayName ?? "",
 			Server = Networking.ServerName ?? "",
 			Map = Networking.MapName ?? "",
-			Number = screen.IsValid() ? screen.Number : 0f,
-			Web = screen.IsValid() ? screen.WebText : null
+			Number = screen.IsValid() ? screen.Number : 0f
 		};
 	}
 

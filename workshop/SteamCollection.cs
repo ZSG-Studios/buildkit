@@ -17,7 +17,6 @@ public static class SteamCollection
 	[DllImport( Dll, CallingConvention = Cdecl )] [return: MarshalAs( UnmanagedType.I1 )]
 	static extern bool SteamAPI_ISteamUtils_GetAPICallResult( IntPtr self, ulong call, byte[] result, int size, int callback, [MarshalAs( UnmanagedType.I1 )] out bool failed );
 	[DllImport( Dll, CallingConvention = Cdecl )] static extern ulong SteamAPI_ISteamUGC_CreateItem( IntPtr self, uint app, int fileType );
-	[DllImport( Dll, CallingConvention = Cdecl )] static extern ulong SteamAPI_ISteamUGC_RemoveDependency( IntPtr self, ulong item, ulong child );
 
 	static byte[] Wait( ulong call, int size, int callback )
 	{
@@ -46,12 +45,5 @@ public static class SteamCollection
 		var code = BitConverter.ToInt32( result, 0 );
 		if ( code != 1 ) throw new InvalidOperationException( "Steam did not create the collection (EResult " + code + ")." );
 		return BitConverter.ToUInt64( result, 8 );
-	}
-
-	public static void Remove( ulong collection, ulong child )
-	{
-		// RemoveUGCDependencyResult_t
-		var code = BitConverter.ToInt32( Wait( SteamAPI_ISteamUGC_RemoveDependency( SteamAPI_SteamUGC_v021(), collection, child ), 24, 3413 ), 0 );
-		if ( code != 1 ) throw new InvalidOperationException( "Steam did not take " + child + " out (EResult " + code + ")." );
 	}
 }

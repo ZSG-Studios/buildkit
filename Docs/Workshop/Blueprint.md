@@ -3,30 +3,30 @@
 ## Change notes (release)
 
 ```text
-Now needs Sandbox Extender: https://steamcommunity.com/sharedfiles/filedetails/?id=3862534806. No longer runs in normal Sandbox.
-Start Sandbox Extender instead of Sandbox.
-What you saved in normal Sandbox doesn't show up there.
+Runs in normal Sandbox again and needs nothing else. The Sandbox Extender is dropped.
+Removed: changing limits from the console.
+Blueprints saved in the Extender don't show up in Sandbox; the page says how to copy them over.
 - Fixed an error when copying a single target.
+- Where a protection addon such as Buildkit | Safeguard guards a build, a copy leaves out what belongs to others.
 - Game makers: check permissions with `BlueprintBuildGuard.Use( rule )`.
 ```
 
 ## Change notes (DEV)
 
 ```text
-Development build. Now needs [DEV] Sandbox Extender: https://steamcommunity.com/sharedfiles/filedetails/?id=3862505330
-No longer runs in normal Sandbox. Start [DEV] Sandbox Extender instead of Sandbox.
-What you saved in normal Sandbox doesn't show up there.
+Development build. Runs in normal Sandbox again and needs nothing else. The Sandbox Extender is dropped.
+Removed: changing limits from the console.
+Blueprints saved in the Extender don't show up in Sandbox; the page says how to copy them over.
 - Fixed an error when copying a single target.
+- Where a protection addon such as Buildkit | Safeguard guards a build, a copy leaves out what belongs to others.
 - Game makers: check permissions with `BlueprintBuildGuard.Use( rule )`.
 ```
 
 ## Page description (release)
 
 ```text
-Missing from Sandbox? This addon now runs in Sandbox Extender.
-[b]This addon now needs [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3862534806]Sandbox Extender[/url]. It no longer runs in normal Sandbox.[/b]
-Subscribed already? Start Sandbox Extender instead of Sandbox.
-Blueprints, tool settings and presets you saved in normal Sandbox stay on your PC but don't show up in Sandbox Extender.
+[b]Runs in normal s&box Sandbox. It needs nothing else.[/b]
+Used it in the Sandbox Extender? Blueprints saved there don't show up in Sandbox, because each game keeps its own files. To bring them over, copy the files in s&box's [b]data/zsg/sandbox_extender/blueprint[/b] folder into [b]data/facepunch/sandbox/blueprint[/b], without replacing files of the same name. Blueprints you saved in Sandbox before are still there.
 
 [b]Blueprint • Release[/b]  |  [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3860467821]Try Blueprint DEV[/url]  |  [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3862535585]Whole Buildkit collection[/url]
 
@@ -55,6 +55,8 @@ On a shared server, make sure the addons your build uses are installed. Large pa
 
 Blueprints with Circuit parts saved before 21 December 2026 can't be pasted. Copy the build again and save it.
 
+Circuit's Microphone, Voice Command gate and Voice Speaker are gone. A blueprint holding one pastes without that part and its wires.
+
 [b]Playing with friends?[/b] Use the same edition on the host and clients. Disable the DEV version of this addon before enabling Release.
 
 [b]Testers wanted[/b]
@@ -65,16 +67,15 @@ Keep a backup of builds you care about. Try moving a save between folders and pa
 
 Include your build, map, whether you played solo or as host or guest, steps to reproduce, and the expected and actual results. Attach a screenshot or the exact error if possible. Remove private information before posting.
 
-[i]Buildkit by ZSG Studios • s&box Sandbox Extender[/i]
+[i]Buildkit by ZSG Studios • s&box Sandbox[/i]
 ```
 
 ## Page description (DEV)
 
 ```text
 [b]This is a development build.[/b]
-[b]This addon now needs [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3862505330][DEV] Sandbox Extender[/url]. It no longer runs in normal Sandbox.[/b]
-Subscribed already? Start [DEV] Sandbox Extender instead of Sandbox.
-Blueprints, tool settings and presets you saved in normal Sandbox stay on your PC but don't show up in Sandbox Extender.
+[b]Runs in normal s&box Sandbox. It needs nothing else.[/b]
+Used it in the Sandbox Extender? Blueprints saved there don't show up in Sandbox, because each game keeps its own files. To bring them over, copy the files in s&box's [b]data/zsg/sandbox_extender_dev/blueprint[/b] folder into [b]data/facepunch/sandbox/blueprint[/b], without replacing files of the same name. Blueprints you saved in Sandbox before are still there.
 
 [b]Blueprint • DEV[/b]  |  [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3858906846]Get the release version[/url]  |  [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3862535472]Whole Buildkit DEV collection[/url]
 
@@ -103,6 +104,8 @@ On a shared server, make sure the addons your build uses are installed. Large pa
 
 Blueprints with Circuit parts saved before 21 December 2026 can't be pasted. Copy the build again and save it.
 
+Circuit's Microphone, Voice Command gate and Voice Speaker are gone. A blueprint holding one pastes without that part and its wires.
+
 [b]Playing with friends?[/b] Use the same edition on the host and clients. Disable the DEV version of this addon before enabling Release.
 
 [b]Testers wanted[/b]
@@ -113,5 +116,5 @@ Keep a backup of builds you care about. Try moving a save between folders and pa
 
 Include your build, map, whether you played solo or as host or guest, steps to reproduce, and the expected and actual results. Attach a screenshot or the exact error if possible. Remove private information before posting.
 
-[i]Buildkit by ZSG Studios • s&box Sandbox Extender[/i]
+[i]Buildkit by ZSG Studios • s&box Sandbox[/i]
 ```

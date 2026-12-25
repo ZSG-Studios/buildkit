@@ -1,10 +1,8 @@
 # Buildkit
 
-Addons for the [Sandbox Extender](https://steamcommunity.com/sharedfiles/filedetails/?id=3862534806), the ZSG Studios · Buildkit game built on Facepunch's Sandbox. **They need the Extender and don't run in normal Sandbox:** subscribe, then start Sandbox Extender instead of Sandbox.
+Independent addons for s&box's Sandbox mode. They run in the normal Sandbox and need nothing else.
 
 Get everything at once: [Buildkit Collection](https://steamcommunity.com/sharedfiles/filedetails/?id=3862535585) or [[DEV] Buildkit Collection](https://steamcommunity.com/sharedfiles/filedetails/?id=3862535472).
-
-**Making your own addon?** [Sandbox Extender API (for developers)](extender/API.md): everything an addon can call, with examples.
 
 **New to scripting?** [Learn Expression Chip](circuit/Docs/LearnExpression.md) by wiring a button to a counter, editing it in place and controlling a light from chat. See the [language and function reference](circuit/Docs/Chip.md) for syntax and examples.
 
@@ -23,11 +21,8 @@ Get everything at once: [Buildkit Collection](https://steamcommunity.com/sharedf
 
 Enable one channel per addon. [Kestrel](https://github.com/ZSG-Studios/kestrel-turret) is a separate project.
 
-The [Sandbox Extender](https://steamcommunity.com/sharedfiles/filedetails/?id=3862534806) also has a [DEV build](https://steamcommunity.com/sharedfiles/filedetails/?id=3862505330). DEV addons run in the DEV Extender.
-
 | Addon | Developer guide | Regular | Development |
 |---|---|---|---|
-| **Sandbox Extender** | [API](extender/API.md) | [Release](https://steamcommunity.com/sharedfiles/filedetails/?id=3862534806) | [DEV](https://steamcommunity.com/sharedfiles/filedetails/?id=3862505330) |
 | Access | [API](access/Api.md) | [Release](https://steamcommunity.com/sharedfiles/filedetails/?id=3860442624) | [DEV](https://steamcommunity.com/sharedfiles/filedetails/?id=3860469667) |
 | Align | [API](align/Docs/Architecture.md) | [Release](https://steamcommunity.com/sharedfiles/filedetails/?id=3858907548) | [DEV](https://steamcommunity.com/sharedfiles/filedetails/?id=3860466968) |
 | Blueprint | [API](blueprint/Docs/Architecture.md) | [Release](https://steamcommunity.com/sharedfiles/filedetails/?id=3858906846) | [DEV](https://steamcommunity.com/sharedfiles/filedetails/?id=3860467821) |
@@ -38,7 +33,7 @@ The [Sandbox Extender](https://steamcommunity.com/sharedfiles/filedetails/?id=38
 | Sign | [API](sign/Docs/Architecture.md) | [Release](https://steamcommunity.com/sharedfiles/filedetails/?id=3862537669) | [DEV](https://steamcommunity.com/sharedfiles/filedetails/?id=3862526763) |
 | Surface | [API](surface/Docs/Architecture.md) | [Release](https://steamcommunity.com/sharedfiles/filedetails/?id=3862537151) | [DEV](https://steamcommunity.com/sharedfiles/filedetails/?id=3862525154) |
 
-Each addon runs independently of the others on Sandbox Extender. Circuit has its own tab. Blueprint, Stack, Align, Sign and Surface use Sandbox Tools. Access adds handheld items. Safeguard manages props on the host. Open **Utilities → Safeguard → Sharing** to manage grants. Server controls require admin permission.
+Each addon runs independently of the others on `facepunch.sandbox`. Circuit has its own tab. Blueprint, Stack, Align, Sign and Surface use Sandbox Tools. Access adds handheld items. Safeguard manages props on the host. Open **Utilities → Safeguard → Sharing** to manage grants. Server controls require admin permission.
 
 Games can [restrict individual items and actions](Docs/GameItems.md) without changing the defaults for other hosts.
 
@@ -107,48 +102,7 @@ pwsh -NoProfile -File tools/Test-Edges.ps1
 pwsh -NoProfile -File tools/Test.ps1 -Scale
 ```
 
-Release copies are built with `tools/New-AddonRelease.ps1` and `tools/New-ExtenderRelease.ps1`; uploading them and writing their pages is done by [workshop/](workshop/README.md). Validate guest mounts separately.
-
-## Sandbox Extender
-
-[extender/](extender) is the game these addons run in: Facepunch's Sandbox plus code of ours that addons can call. It is not made or endorsed by Facepunch.
-
-- **Ours** (MIT, [LICENSE](LICENSE)): `extender/Code/Api/`, `extender/Code/Extender/` (except the pager below), `extender/Examples/`, the scripts in `extender/` and the changes written in `extender/Patches/`.
-- **Facepunch's** (MIT, [extender/LICENSE.sandbox](extender/LICENSE.sandbox)): Sandbox itself, which is not stored here; the lines of it quoted in `extender/Patches/`; `extender/sandbox_extender.sbproj`; and `extender/Code/Extender/ExtenderWorkshopPager.cs`, modelled on Sandbox's pager.
-
-### Build it from a fresh clone
-
-On Windows you need:
-
-- git
-- the .NET 11 SDK
-- an s&box engine to compile against and run it: [Facepunch/sbox-public](https://github.com/Facepunch/sbox-public), with its setup run
-
-Run these from the folder you cloned this repository into.
-
-1. Fetch Sandbox. It downloads Facepunch's Sandbox code from GitHub (about 14 MB) and its pictures, models, sounds and compiled assets from `artifacts.sbox.game` (about 630 MB) into `../SandboxBase/`, and checks them against `extender/SandboxBase.txt`. A folder that already matches downloads nothing; anything that does not match stops the script.
-
-   ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File extender/New-SandboxSnapshot.ps1
-   ```
-
-2. Add Sandbox to `extender/` and apply our patches:
-
-   ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File extender/Update-Sandbox.ps1
-   ```
-
-3. Compile. No editor is needed. `<sbox-public>\game` is the engine's game folder:
-
-   ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File extender/Check-Compile.ps1 -Engine <sbox-public>\game
-   ```
-
-4. To open it, open `extender/sandbox_extender.sbproj` in that engine's s&box editor.
-
-A game that builds the Extender into itself runs `Update-Sandbox.ps1 -Target <empty folder>` in step 2 and copies the result in.
-
-Sandbox's sounds from Envato Elements are licensed to Facepunch only and may not be redistributed; see the notices that step 2 copies to `extender/THIRD_PARTY_NOTICES`.
+Release copies are built with `tools/New-AddonRelease.ps1`; uploading them and writing their pages is done by [workshop/](workshop/README.md). Validate guest mounts separately.
 
 ## License
 

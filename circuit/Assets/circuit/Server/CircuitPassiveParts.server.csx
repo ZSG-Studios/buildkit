@@ -56,11 +56,9 @@ public static class CircuitPassiveParts
 		"Sandbox.VR.VRAnchor", "Sandbox.VR.VRHand", "Sandbox.VR.VRModelRenderer", "Sandbox.VR.VRTrackedObject",
 		"Sandbox.WaterBody", "Sandbox.WaterOverlay", "Sandbox.WaterPostProcessVolume", "Sandbox.WaterVolume",
 		"Sandbox.WheelJoint", "Sandbox.WorldInput", "Sandbox.WorldPanel", "TemporaryEffect",
-		// Sandbox and the Extender: every component without a SignalOutput.
+		// Sandbox: every component without a SignalOutput.
 		"AmmoPickup", "BalloonEntity", "BalloonTool", "BallSocketPairEntity", "BallSocketTool", "BaseBulletWeapon",
-		"BaseSandboxWeapon", "BuilderTool", "Buildkit.Extender.ExtenderHud",
-		"Buildkit.Extender.ExtenderObjectListener", "Buildkit.Extender.ExtenderVoiceRoot",
-		"Buildkit.Extender.ScriptDamageable", "ButtonTool", "CameraEntity", "CameraFeed", "CameraTool",
+		"BaseSandboxWeapon", "BuilderTool", "ButtonTool", "CameraEntity", "CameraFeed", "CameraTool",
 		"CameraViewSystem", "CameraWeapon", "ColourTool", "Colt1911Weapon", "ConstraintCleanup", "CrowbarWeapon",
 		"DeathCameraTarget", "DefaultTonemapping", "DrivenProp", "DuplicatorTool", "DynamiteEntity", "ElasticTool",
 		"EmitterEntity", "EmitterTool", "FacePoser", "FistsWeapon", "FourWheelVehicle", "FuncMover",
@@ -88,11 +86,11 @@ public static class CircuitPassiveParts
 		"AlignTool", "AlignUndoListener", "AlignUndoMarker", "BlueprintPasteDriver", "BlueprintTool",
 		"BlueprintUndoBundle", "BlueprintUndoListener", "BuildkitPlayMeter", "CircuitCableView",
 		"CircuitChipHologram", "CircuitChipTool", "CircuitDoorMotion", "CircuitDoorPressTarget", "CircuitDoorTool",
-		"CircuitDoorUndoToken", "CircuitExampleTool", "CircuitExtenderHitSink", "CircuitGateTool",
+		"CircuitDoorUndoToken", "CircuitExampleTool", "CircuitGateTool",
 		"CircuitHardwareUndo", "CircuitHelpDriver", "CircuitLabelScreens", "CircuitLookPanels",
 		"CircuitMotionConfiguration", "CircuitSpawnTool", "CircuitTickRunner", "CircuitWireTool",
 		"CircuitWireUndoToken", "DecalTool", "EyePoser", "FingerPoser", "KestrelCircuitInstaller",
-		"SafeguardGhostView", "SafeguardHost", "SafeguardPropSafety", "SignScreen", "SignTool", "StackQueueRunner",
+		"SafeguardGhostView", "SafeguardGuard", "SafeguardHost", "SafeguardPropSafety", "SignScreen", "SignTool", "StackQueueRunner",
 		"StackTool", "StackUndoBundle", "StackUndoListener", "SurfaceState", "SurfaceTool", "SurfaceUndoListener",
 		"SurfaceUndoMarker",
 	};

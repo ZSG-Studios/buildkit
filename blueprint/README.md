@@ -1,11 +1,15 @@
 # Blueprint
 
-**Needs the [Sandbox Extender](https://steamcommunity.com/sharedfiles/filedetails/?id=3862534806). It no longer loads in normal Sandbox.**
+**Runs in normal s&box Sandbox. It needs nothing else.**
 
 [Workshop release](https://steamcommunity.com/sharedfiles/filedetails/?id=3858906846) · [Workshop DEV](https://steamcommunity.com/sharedfiles/filedetails/?id=3860467821) · [Release collection](https://steamcommunity.com/sharedfiles/filedetails/?id=3862535585) · [DEV collection](https://steamcommunity.com/sharedfiles/filedetails/?id=3862535472) · [API guide](Docs/Architecture.md) · [Host permissions](Docs/Architecture.md#host-permission-hook) · [Changes](CHANGELOG.md)
 
-Subscribe to the Sandbox Extender and this addon, then start the Sandbox Extender instead of Sandbox. Blueprints, tool settings and presets you
-saved in normal Sandbox stay on your PC but don't show up there.
+Subscribe to this addon and start Sandbox.
+
+Coming from the Sandbox Extender? Sandbox shows what you saved in Sandbox before, not what you saved in the Extender:
+each game keeps its own data. To bring blueprints over, copy the files in s&box's `data/zsg/sandbox_extender/blueprint/`
+(DEV: `data/zsg/sandbox_extender_dev/blueprint/`) into `data/facepunch/sandbox/blueprint/`, without replacing files of
+the same name. Tool settings and presets set in the Extender stay with it.
 
 Playing with friends? Use the same edition on the host and clients, and disable the DEV version of this addon before
 enabling Release. Use DEV to test upcoming changes on a separate save.
@@ -20,7 +24,7 @@ Open **Q → Tools → Building → Blueprint**.
 
 | Input | Does |
 |---|---|
-| Secondary | **Copy.** Normally, the aimed object and everything welded, roped, no-collided, linked or wired to it. With *Copy an area* on, every spawned object whose origin is inside the blue box around the aim point (and, with *Include linked props*, everything connected to those). Only objects you may change are taken. |
+| Secondary | **Copy.** Normally, the aimed object and everything welded, roped, no-collided, linked or wired to it. With *Copy an area* on, every spawned object whose origin is inside the blue box around the aim point (and, with *Include linked props*, everything connected to those). Only objects you may change are taken, and objects a protection addon keeps from your toolgun are left out, with their joints and wires. |
 | Primary | **Paste** the blueprint you hold, at the ghost. |
 | Reload | **Clear** the blueprint you hold. |
 
@@ -70,12 +74,6 @@ The server sets them (`BlueprintPolicy`): 500 objects and 8 million characters o
 between loads, at most 100 downloadable packages per blueprint, pastes within 8192 units of you (every pasted
 object, also at the original position) and area copies centred within 8192 units, and no pasted object scaled
 more than 100 times.
-
-The server owner can also change limits in the console, with
-`extender_set "blueprint.<name> <value>"` and `extender_unset "blueprint.<name>"`: `max_objects`,
-`max_total_objects`, `max_chars`, `max_area_size`, `max_paste_distance`, `paste_cooldown`, `copy_cooldown`
-(seconds), `max_running_pastes` (0 for no limit), `max_packages` and `original_position` (on or off).
-These console settings have not been tried in a running game yet.
 
 ### When several players paste
 Each player can have one paste in progress. The server shares its work budget across players

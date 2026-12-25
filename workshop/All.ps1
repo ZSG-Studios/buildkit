@@ -22,7 +22,7 @@ function Test-Uploaded( [string] $name, [string] $channel, [long] $id ) {
 	Test-Stamp ( Join-Path $WorkshopRoot "Exports\Workshop\uploaded-$name-$channel.txt" ) ( @( "item $id" ) + $stamp )
 }
 
-# In the order of $names (Items.ps1 puts the Extender first). Stops at the first error and says what is done and
+# In the order of $names (Items.ps1). Stops at the first error and says what is done and
 # what is not. Both steps ask before they write; an upload opens the editor it needs on that item's copy.
 function Invoke-All( [string[]] $names, [Parameter( Mandatory )][ValidateSet( 'Release', 'Dev' )][string] $channel,
 	[switch] $Apply, [string] $Note, [switch] $New, [switch] $Offline,

@@ -3,24 +3,35 @@
 ## Change notes (release)
 
 ```text
-- With Buildkit | Access, the Lockpick and Hackpad can open locks other players fitted. The owner gets a message.
+Runs in normal Sandbox again and needs nothing else.
+What you saved in Sandbox Extender, such as chip programs, stays on your PC but doesn't show up in normal Sandbox.
+Removed: the Microphone, the Voice Command gate, the Speaker's Voice mode, reading web pages from a chip and weapon damage to parts. The Speaker still says words, with its recorded clips.
+Saved builds with a removed part still load. That part does nothing.
+- With Buildkit | Access, the Lockpick and Hackpad can open locks other players fitted. The owner gets a message. With Buildkit | Safeguard, server owners can turn this off.
 - Keys now says when a fitted lock is already locked or unlocked, instead of refusing.
+- With Buildkit | Safeguard, nobody can wire, change or fit parts on someone else's build. Buttons and keypads still work for everyone.
+- Fixed: changing a Wire panel key gave an error.
 ```
 
 ## Change notes (DEV)
 
 ```text
-- With Buildkit | Access, the Lockpick and Hackpad can open locks other players fitted. The owner gets a message.
+Development build. Runs in normal Sandbox again and needs nothing else.
+What you saved in Sandbox Extender, such as chip programs, stays on your PC but doesn't show up in normal Sandbox.
+Removed: the Microphone, the Voice Command gate, the Speaker's Voice mode, reading web pages from a chip and weapon damage to parts. The Speaker still says words, with its recorded clips.
+Saved builds with a removed part still load. That part does nothing.
+- With Buildkit | Access, the Lockpick and Hackpad can open locks other players fitted. The owner gets a message. With Buildkit | Safeguard, server owners can turn this off.
 - Keys now says when a fitted lock is already locked or unlocked, instead of refusing.
+- With Buildkit | Safeguard, nobody can wire, change or fit parts on someone else's build. Buttons and keypads still work for everyone.
+- Fixed: changing a Wire panel key gave an error.
 ```
 
 ## Page description (release)
 
 ```text
-Missing from Sandbox? This addon now runs in Sandbox Extender.
-[b]This addon now needs [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3862534806]Sandbox Extender[/url]. It no longer runs in normal Sandbox.[/b]
-Subscribed already? Start Sandbox Extender instead of Sandbox.
-Chip programs, tool settings and presets you saved in normal Sandbox stay on your PC but don't show up in Sandbox Extender.
+[b]Runs in normal Sandbox again and needs nothing else.[/b]
+What you saved in Sandbox Extender, such as chip programs, stays on your PC but doesn't show up in normal Sandbox.
+Removed: Microphone, Voice Command, the Speaker's Voice mode, web pages in chips, weapon damage to parts. Saved builds with a removed part still load.
 
 [b]Circuit • Release[/b]  |  [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3860468182]Try Circuit DEV[/url]  |  [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3862535585]Whole Buildkit collection[/url]
 
@@ -40,15 +51,12 @@ One output can drive several parts. Edit a specific connection to move either en
 
 [h2]Build a working machine[/h2]
 [list]
-[*]Use the default catalog’s [b]67 gates[/b] for logic, maths, timing, memory, vectors and text. Combine a Range Sensor’s [b]Hit[/b] output with an armed switch through AND to trigger an alarm.
+[*]Use the default catalog’s [b]66 gates[/b] for logic, maths, timing, memory, vectors and text. Combine a Range Sensor’s [b]Hit[/b] output with an armed switch through AND to trigger an alarm.
 [*]Use a Seat Controller and Motion Sensor for vehicle controls and a speed gauge. Drive servos, hydraulics, magnets and vector thrusters. Send signals by Radio or join detachable builds with a Plug and Socket.
 [*]Show values on a [b]Screen[/b] as text, a gauge, a progress bar or a graph. Try Console or Pixels for a custom display.
 [*]Place a [b]Camera[/b], aim with the mouse and left-click to set the view. Right-click to keep its original direction. Connect [b]Camera[/b] to [b]Camera[/b] on a Screen in Video mode.
 [*]Give parts names in Wire and use the [b]Expression chip[/b] editor for custom programs. A chip can read a device’s label and unique ID.
 [/list]
-
-[h2]Read the web[/h2]
-An Expression Chip can read a web page from a site the server owner has allowed.
 
 [h2]Plan a bigger circuit[/h2]
 [list]
@@ -98,16 +106,16 @@ Help us test placement, wiring and chip startup. Include the part name, port nam
 
 Include your build, map, whether you played solo or as host or guest, steps to reproduce, and the expected and actual results. Attach a screenshot or the exact error if possible. Remove private information before posting.
 
-[i]Buildkit by ZSG Studios • s&box Sandbox Extender[/i]
+[i]Buildkit by ZSG Studios • s&box Sandbox[/i]
 ```
 
 ## Page description (DEV)
 
 ```text
 [b]This is a development build.[/b]
-[b]This addon now needs [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3862505330][DEV] Sandbox Extender[/url]. It no longer runs in normal Sandbox.[/b]
-Subscribed already? Start [DEV] Sandbox Extender instead of Sandbox.
-Chip programs, tool settings and presets you saved in normal Sandbox stay on your PC but don't show up in Sandbox Extender.
+[b]Runs in normal Sandbox again and needs nothing else.[/b]
+What you saved in Sandbox Extender, such as chip programs, stays on your PC but doesn't show up in normal Sandbox.
+Removed: Microphone, Voice Command, the Speaker's Voice mode, web pages in chips, weapon damage to parts. Saved builds with a removed part still load.
 
 [b]Circuit • DEV[/b]  |  [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3858906407]Get the release version[/url]  |  [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3862535472]Whole Buildkit DEV collection[/url]
 
@@ -127,15 +135,12 @@ One output can drive several parts. Edit a specific connection to move either en
 
 [h2]Build a working machine[/h2]
 [list]
-[*]Use the default catalog’s [b]67 gates[/b] for logic, maths, timing, memory, vectors and text. Combine a Range Sensor’s [b]Hit[/b] output with an armed switch through AND to trigger an alarm.
+[*]Use the default catalog’s [b]66 gates[/b] for logic, maths, timing, memory, vectors and text. Combine a Range Sensor’s [b]Hit[/b] output with an armed switch through AND to trigger an alarm.
 [*]Use a Seat Controller and Motion Sensor for vehicle controls and a speed gauge. Drive servos, hydraulics, magnets and vector thrusters. Send signals by Radio or join detachable builds with a Plug and Socket.
 [*]Show values on a [b]Screen[/b] as text, a gauge, a progress bar or a graph. Try Console or Pixels for a custom display.
 [*]Place a [b]Camera[/b], aim with the mouse and left-click to set the view. Right-click to keep its original direction. Connect [b]Camera[/b] to [b]Camera[/b] on a Screen in Video mode.
 [*]Give parts names in Wire and use the [b]Expression chip[/b] editor for custom programs. A chip can read a device’s label and unique ID.
 [/list]
-
-[h2]Read the web[/h2]
-An Expression Chip can read a web page from a site the server owner has allowed.
 
 [h2]Plan a bigger circuit[/h2]
 [list]
@@ -185,5 +190,5 @@ Help us test placement, wiring and chip startup. Include the part name, port nam
 
 Include your build, map, whether you played solo or as host or guest, steps to reproduce, and the expected and actual results. Attach a screenshot or the exact error if possible. Remove private information before posting.
 
-[i]Buildkit by ZSG Studios • s&box Sandbox Extender[/i]
+[i]Buildkit by ZSG Studios • s&box Sandbox[/i]
 ```

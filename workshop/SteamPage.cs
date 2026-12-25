@@ -1,6 +1,6 @@
 // Steam's Workshop interface (ISteamUGC, flat API) for workshop/Workshop.ps1, through the signed-in
 // Steam client and the steam_api64.dll that ships with the engine. It reads an item's page and can change
-// its title, description, thumbnail, gallery and visibility, and add a required item. Content, tags and key values are never set here:
+// its title, description, thumbnail, gallery and visibility, and add or remove a required item. Content, tags and key values are never set here:
 // content goes up through the editor's own publisher.
 using System;
 using System.Collections.Generic;
@@ -60,6 +60,7 @@ public static class SteamPage
 	[DllImport( Dll, CallingConvention = Cdecl )] [return: MarshalAs( UnmanagedType.I1 )]
 	static extern bool SteamAPI_ISteamUGC_GetQueryUGCChildren( IntPtr self, ulong query, uint index, [Out] ulong[] children, uint max );
 	[DllImport( Dll, CallingConvention = Cdecl )] static extern ulong SteamAPI_ISteamUGC_AddDependency( IntPtr self, ulong item, ulong required );
+	[DllImport( Dll, CallingConvention = Cdecl )] static extern ulong SteamAPI_ISteamUGC_RemoveDependency( IntPtr self, ulong item, ulong required );
 	[DllImport( Dll, CallingConvention = Cdecl )] static extern ulong SteamAPI_ISteamUGC_SubscribeItem( IntPtr self, ulong item );
 	[DllImport( Dll, CallingConvention = Cdecl )] static extern uint SteamAPI_ISteamUGC_GetItemState( IntPtr self, ulong item );
 	[DllImport( Dll, CallingConvention = Cdecl )] [return: MarshalAs( UnmanagedType.I1 )]
@@ -216,6 +217,14 @@ public static class SteamPage
 	public static bool Download( ulong item ) { return SteamAPI_ISteamUGC_DownloadItem( ugc, item, true ); }
 
 	public static void Pump() { SteamAPI_RunCallbacks(); }
+
+	/// <summary>Takes one of the item's "Required items" off; in a collection, one of its items out.</summary>
+	public static void RemoveRequired( ulong item, ulong required )
+	{
+		// RemoveUGCDependencyResult_t
+		var code = BitConverter.ToInt32( Wait( SteamAPI_ISteamUGC_RemoveDependency( ugc, item, required ), 24, 3413 ), 0 );
+		if ( code != 1 ) throw new InvalidOperationException( "Steam did not take " + required + " off " + item + " (EResult " + code + ")." );
+	}
 
 	/// <summary>Adds one of the item's "Required items". Removes nothing.</summary>
 	public static void AddRequired( ulong item, ulong required )

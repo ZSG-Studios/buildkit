@@ -65,7 +65,6 @@ public class CircuitPartSettings
 			case "gate.number_to_string": result = new CircuitNumberToStringGateDraft(); break;
 			case "gate.pulse": result = new CircuitPulseGateDraft(); break;
 			case "input.button": result = new CircuitButtonDraft(); break;
-			case "input.microphone": result = new CircuitMicrophoneDraft(); break;
 			case "display.camera": result = new CircuitFeedCameraDraft(); break;
 			case "input.constant": result = new CircuitConstantDraft(); break;
 			case "input.numpad": result = new CircuitNumpadInputDraft(); break;
@@ -486,16 +485,6 @@ public sealed class CircuitConstantDraft : CircuitPartSettings
 	{
 		get => Values.Read( "Message" ) is { } node ? Json.FromNode<string>( node ) : "";
 		set => Values.Write( "Message", Json.ToNode( value ) );
-	}
-}
-
-public sealed class CircuitMicrophoneDraft : CircuitPartSettings
-{
-	[Property, Title( "#circuit.setting.commands" )]
-	public string Commands
-	{
-		get => Values.Read( "Commands" ) is JsonValue node && node.TryGetValue<string>( out var text ) ? text : "";
-		set => Values.Write( "Commands", Json.ToNode( value ?? "" ) );
 	}
 }
 

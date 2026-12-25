@@ -4,7 +4,8 @@
 $WorkshopRoot = Split-Path -Parent $PSScriptRoot
 . ( Join-Path $WorkshopRoot 'tools/ReleaseRules.ps1' )
 
-# In upload order: the Extender first, because the addons load in it; Circuit before the turret that is wired with it.
+# In upload order: Circuit before the turret that is wired with it. The dropped Extender is listed for status only, until
+# its two items are gone.
 # Page is the name of Docs/Workshop/<Page>.md and Docs/Icons/<Page>.
 $WorkshopItems = [ordered]@{
 	sandbox_extender = 'Extender'

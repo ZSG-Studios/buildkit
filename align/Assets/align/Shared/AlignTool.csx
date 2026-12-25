@@ -482,6 +482,10 @@ public sealed class AlignTool : ToolMode, ICustomSettingsSheet
 		// The host already holds the real list.
 		if ( Networking.IsHost || !Networking.IsActive ) return;
 
-		AlignConstructCodec.Decode( data, ( Guid id ) => Scene.Directory.FindByGuid( id ), constructs );
+		// The script engine refuses Scene.Directory.FindByGuid, so look the ids up in one pass over the scene.
+		var byId = new Dictionary<Guid, GameObject>();
+		foreach ( var x in Scene.GetAllObjects( false ) ) byId[x.Id] = x;
+
+		AlignConstructCodec.Decode( data, ( Guid id ) => byId.GetValueOrDefault( id ), constructs );
 	}
 }

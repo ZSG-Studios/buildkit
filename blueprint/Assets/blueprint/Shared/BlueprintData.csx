@@ -120,6 +120,7 @@ public sealed class BlueprintData
 		{
 			if ( root["Objects"] is not JsonArray objects ) return null;
 
+			DropRemoved( objects );
 			var data = new BlueprintData { Objects = objects, Text = text };
 			if ( root["Bounds"] is { } bounds ) data.Bounds = Json.FromNode<BBox>( bounds );
 			if ( root[OriginKey] is { } origin ) data.Origin = Json.FromNode<Transform>( origin );
@@ -133,6 +134,64 @@ public sealed class BlueprintData
 		catch ( Exception )
 		{
 			return null;
+		}
+	}
+
+	// Circuit parts that only ran in the Sandbox Extender and are gone. A save holding one still pastes:
+	// its prop stays, without the part and the wires from it.
+	static readonly HashSet<string> removedParts = new() { "CircuitMicrophone", "CircuitVoiceCommandGate", "CircuitVoiceSpeaker" };
+
+	// Takes the removed parts out of a parsed tree. The saved text keeps them.
+	static void DropRemoved( JsonArray objects )
+	{
+		var ids = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
+		DropParts( objects, ids );
+		if ( ids.Count > 0 ) DropWires( objects, ids );
+	}
+
+	static void DropParts( JsonArray objects, HashSet<string> ids )
+	{
+		foreach ( var entry in objects )
+		{
+			if ( entry is not JsonObject obj ) continue;
+			if ( obj["Children"] is JsonArray children ) DropParts( children, ids );
+			if ( obj["Components"] is not JsonArray components ) continue;
+
+			var dropped = false;
+			for ( var i = components.Count - 1; i >= 0; i-- )
+			{
+				if ( components[i] is not JsonObject part || part["__type"]?.ToString() is not { } type ||
+					!removedParts.Contains( type ) ) continue;
+				if ( part["__guid"]?.ToString() is { } id ) ids.Add( id );
+				components.RemoveAt( i );
+				dropped = true;
+			}
+			// A cable view only belongs beside another Circuit part; alone it would refuse the paste.
+			if ( !dropped || components.Any( x => x is JsonObject part && part["CircuitFormat"] is not null ) ) continue;
+			for ( var i = components.Count - 1; i >= 0; i-- )
+				if ( components[i] is JsonObject view && view["__type"]?.ToString() == "CircuitCableView" ) components.RemoveAt( i );
+		}
+	}
+
+	static void DropWires( JsonArray objects, HashSet<string> ids )
+	{
+		foreach ( var entry in objects )
+		{
+			if ( entry is not JsonObject obj ) continue;
+			if ( obj["Children"] is JsonArray children ) DropWires( children, ids );
+			if ( obj["Components"] is not JsonArray components ) continue;
+
+			foreach ( var item in components )
+			{
+				if ( item is not JsonObject component ) continue;
+				foreach ( var key in new[] { "Wires", "Paths" } )
+				{
+					if ( component[key] is not JsonArray wires ) continue;
+					for ( var i = wires.Count - 1; i >= 0; i-- )
+						if ( wires[i] is JsonObject wire && wire["Source"] is JsonObject source &&
+							source["component_id"]?.ToString() is { } id && ids.Contains( id ) ) wires.RemoveAt( i );
+				}
+			}
 		}
 	}
 

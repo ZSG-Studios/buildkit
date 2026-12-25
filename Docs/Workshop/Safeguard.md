@@ -3,27 +3,33 @@
 ## Change notes (release)
 
 ```text
-- One message with a count when many of your props are frozen at once, instead of one for each prop.
-- Server owners can stop players from picking other players' locks: set safeguard.picking to 0 with extender_set.
+- Runs in normal Sandbox again. You no longer need Sandbox Extender.
+- Other players can't physgun, tool or carry your build. On by default.
+- No longer possible without the Extender: stopping damage to your props and the automatic collision guard.
+- New switches: Protect builds, Others can pick locks.
+- Rules the server owner changes in Utilities are now saved.
 ```
 
 ## Change notes (DEV)
 
 ```text
-- One message with a count when many of your props are frozen at once, instead of one for each prop.
-- Server owners can stop players from picking other players' locks: set safeguard.picking to 0 with extender_set.
+- Runs in normal Sandbox again. You no longer need Sandbox Extender.
+- Other players can't physgun, tool or carry your build. On by default.
+- No longer possible without the Extender: stopping damage to your props and the automatic collision guard.
+- New switches: Protect builds, Others can pick locks.
+- Rules the server owner changes in Utilities are now saved.
 ```
 
 ## Page description (release)
 
 ```text
-Missing from Sandbox? This addon now runs in Sandbox Extender.
-[b]This addon now needs [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3862534806]Sandbox Extender[/url]. It no longer runs in normal Sandbox.[/b]
-Subscribed already? Start Sandbox Extender instead of Sandbox.
-
 [b]Safeguard • Release[/b]  |  [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3860503645]Try Safeguard DEV[/url]  |  [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3862535585]Whole Buildkit collection[/url]
 
 Safeguard records who built what, lets you share narrow permissions with another builder and gives server admins physics and damage controls.
+
+[h2]Your build is yours[/h2]
+Other players can't physgun it, pick it up, use the tool gun on it or weld to it. Damage from props can't kill you. The host and admins are exempt, and the server owner has one switch to turn the protection off.
+Safeguard covers the physgun and Sandbox's tools. Turn on Sandbox's own Prop Protection (sandbox.ownership.checks) to also stop the Inspector (delete, break, ignite) and Sandbox's own wires.
 
 [h2]Share one prop[/h2]
 No sharing permission allows deletion or duplication. Sandbox ownership rules still apply.
@@ -44,13 +50,11 @@ No sharing permission allows deletion or duplication. Sandbox ownership rules st
 
 [h2]Manage your server[/h2]
 [list]
-[*]Admins can open [b]Utilities → Safeguard → Server → Access[/b] to set grant duration and recipient limits.
+[*]Admins can open [b]Utilities → Safeguard → Server → Access[/b] to turn build protection on or off, set whether others can pick locks, and set grant duration and recipient limits.
+[*]Rules the server owner changes are saved and stay after restarts.
 [*]Use [b]Movement[/b] and [b]Damage[/b] to tune ghosting, push protection and throw speeds.
 [*]Set physics limits under [b]Guards[/b]. Choose [b]Freeze[/b] over [b]Remove[/b] if you want to preserve builds during slowdowns.
 [/list]
-
-[h2]Collision spam guard[/h2]
-The automatic collision guard is off by default. Turn it on and set its limit under [b]Utilities → Safeguard → Server → Guards[/b]. It freezes a prop that keeps colliding and tells its owner.
 
 [b]Playing with friends?[/b] Use the same edition on the host and clients. Disable the DEV version of this addon before enabling Release.
 
@@ -62,19 +66,21 @@ With another builder, grant one permission on one prop, then revoke it. Tell us 
 
 Include your build, map, whether you played solo or as host or guest, steps to reproduce, and the expected and actual results. Attach a screenshot or the exact error if possible. Remove private information before posting.
 
-[i]Buildkit by ZSG Studios • s&box Sandbox Extender[/i]
+[i]Buildkit by ZSG Studios • s&box Sandbox[/i]
 ```
 
 ## Page description (DEV)
 
 ```text
 [b]This is a development build.[/b]
-[b]This addon now needs [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3862505330][DEV] Sandbox Extender[/url]. It no longer runs in normal Sandbox.[/b]
-Subscribed already? Start [DEV] Sandbox Extender instead of Sandbox.
 
 [b]Safeguard • DEV[/b]  |  [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3860503892]Get the release version[/url]  |  [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3862535472]Whole Buildkit DEV collection[/url]
 
 Safeguard records who built what, lets you share narrow permissions with another builder and gives server admins physics and damage controls.
+
+[h2]Your build is yours[/h2]
+Other players can't physgun it, pick it up, use the tool gun on it or weld to it. Damage from props can't kill you. The host and admins are exempt, and the server owner has one switch to turn the protection off.
+Safeguard covers the physgun and Sandbox's tools. Turn on Sandbox's own Prop Protection (sandbox.ownership.checks) to also stop the Inspector (delete, break, ignite) and Sandbox's own wires.
 
 [h2]Share one prop[/h2]
 No sharing permission allows deletion or duplication. Sandbox ownership rules still apply.
@@ -95,13 +101,11 @@ No sharing permission allows deletion or duplication. Sandbox ownership rules st
 
 [h2]Manage your server[/h2]
 [list]
-[*]Admins can open [b]Utilities → Safeguard → Server → Access[/b] to set grant duration and recipient limits.
+[*]Admins can open [b]Utilities → Safeguard → Server → Access[/b] to turn build protection on or off, set whether others can pick locks, and set grant duration and recipient limits.
+[*]Rules the server owner changes are saved and stay after restarts.
 [*]Use [b]Movement[/b] and [b]Damage[/b] to tune ghosting, push protection and throw speeds.
 [*]Set physics limits under [b]Guards[/b]. Choose [b]Freeze[/b] over [b]Remove[/b] if you want to preserve builds during slowdowns.
 [/list]
-
-[h2]Collision spam guard[/h2]
-The automatic collision guard is off by default. Turn it on and set its limit under [b]Utilities → Safeguard → Server → Guards[/b]. It freezes a prop that keeps colliding and tells its owner.
 
 [b]Playing with friends?[/b] Use the same edition on the host and clients. Disable the DEV version of this addon before enabling Release.
 
@@ -113,5 +117,5 @@ With another builder, grant one permission on one prop, then revoke it. Tell us 
 
 Include your build, map, whether you played solo or as host or guest, steps to reproduce, and the expected and actual results. Attach a screenshot or the exact error if possible. Remove private information before posting.
 
-[i]Buildkit by ZSG Studios • s&box Sandbox Extender[/i]
+[i]Buildkit by ZSG Studios • s&box Sandbox[/i]
 ```

@@ -62,14 +62,6 @@ public static class CircuitSpeechTests
 			check.True( crowd.Count( p => p.Speaking ) <= CircuitSpeechPlayer.MaxTalking, "only a few lines at once" );
 			foreach ( var p in crowd ) p.Stop();
 
-			var listener = new CircuitSpeechTestSpeaker();
-			CircuitSpeechBackend.Use( listener );
-			voice.Speak( "door open", 2, 1, 0.1f );
-			check.Equal( "door open 2", string.Join( "|", listener.Asked ), "a registered speaker is asked first" );
-			check.True( voice.Speaking, "and the clips take over when it says nothing" );
-			voice.Stop();
-			CircuitSpeechBackend.Clear();
-
 			CircuitSpeechMute.SetMuted( true );
 			voice.Speak( "door open", 1, 1, 0.1f );
 			voice.Update( Vector3.Zero );
@@ -83,17 +75,5 @@ public static class CircuitSpeechTests
 		}
 
 		return check.Result();
-	}
-}
-
-/// <summary>Records what it is asked to say and says nothing, so the clips take over.</summary>
-public sealed class CircuitSpeechTestSpeaker : CircuitSpeechSpeaker
-{
-	public List<string> Asked { get; set; } = new();
-
-	public override SoundHandle Say( CircuitSpeechLine line )
-	{
-		Asked.Add( line.Text + " " + line.Voice );
-		return null;
 	}
 }

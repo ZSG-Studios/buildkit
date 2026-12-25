@@ -10,16 +10,6 @@ public class SafeguardHostPolicy
 	public virtual bool Admit( Connection caller, ToolMode tool ) => true;
 }
 
-/// <summary>Rules a server owner saved outside the scene. Set Current to have them applied to each ledger.</summary>
-public class SafeguardSavedRules
-{
-	static readonly SafeguardSavedRules state = new();
-	public static SafeguardSavedRules State() => state;
-	public SafeguardSavedRules Current { get; set; }
-	/// <summary>Called about once a second on the host.</summary>
-	public virtual void Apply( SafeguardHost host ) { }
-}
-
 /// <summary>One non-networked listener and ledger per host scene.</summary>
 public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnEvents, Component.IDamageable.IEvents
 {
@@ -27,12 +17,19 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 	bool running;
 	public SafeguardPhysics Physics => physics;
 
+	// On awake, inside For(), so a host game's own values set afterwards are not overwritten by the owner's file.
+	protected override void OnAwake()
+	{
+		if ( !Networking.IsHost ) return;
+		try { SafeguardRuleFile.Apply( this ); }
+		catch ( Exception e ) { Log.Warning( $"Safeguard: saved rules were not applied. {e.Message}" ); }
+	}
+
 	protected override void OnStart()
 	{
 		if ( !Networking.IsHost || running || For( Scene ) != this ) return;
 		physics.Start( Scene );
 		running = true;
-		SafeguardExtenderLoader.Load();
 	}
 
 	// An override, not a stage hook: a script reload drops a hook the engine holds.
@@ -67,6 +64,12 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 	SafeguardHostPolicy policy;
 	public int Seconds { get; set; } = 300;
 	public int Limit { get; set; } = 8;
+
+	/// <summary>Whether another player's lock may be opened with a Lockpick or Hackpad.</summary>
+	public bool LockPicking { get; set; } = true;
+
+	/// <summary>Whether other players' builds refuse the physgun, tool gun and carry.</summary>
+	public bool Protection { get; set; } = true;
 
 	/// <summary>The current server rules as key=value lines, with the keys SetSavedRule accepts.</summary>
 	public void AppendRuleValues( List<string> lines ) => SafeguardAdminRules.AppendRules( this, lines );
@@ -362,6 +365,7 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 			physics.Track( go );
 			TrackSpawn( go, e.Player );
 		}
+		SafeguardProtectionHost.Mark( Scene, Protection );
 	}
 
 	public void OnToolAction( IToolActionEvents.ActionData e )
@@ -374,20 +378,23 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 				!e.Tool.Player.IsValid() || e.Tool.Player.Network.Owner != e.Player ||
 				(admitSet && admit == null) || (admit != null && !admit( e.Player, e.Tool )) ||
 				(policy != null && !policy.Admit( e.Player, e.Tool )) || revision != before ) e.Cancelled = true;
-		}
+			else if ( Protection && !SafeguardProtectionHost.Aimed( e.Player, e.Tool ) ) e.Cancelled = true;		}
 		catch ( Exception ) { e.Cancelled = true; }
 	}
 
 	public void OnPostToolAction( IToolActionEvents.PostActionData e )
 	{
 		if ( !Live( e.Player ) || e.CreatedObjects == null ) return;
-		foreach ( var go in e.CreatedObjects ) TrackSpawn( go, e.Player );
+		if ( Protection ) SafeguardProtectionHost.Unjoin( e.Player, e.CreatedObjects );
+		foreach ( var go in e.CreatedObjects ) if ( go.IsValid() ) TrackSpawn( go, e.Player );
+		SafeguardProtectionHost.Mark( Scene, Protection );
 	}
 
 	protected override void OnUpdate()
 	{
 		Scene.GetSystem<SafeguardStartup>()?.Rest();
 		if ( running ) physics.Frame();
+		SafeguardPhysicsTags.Flush();
 		var now = RealTime.Now;
 		if ( now < sweep ) return;
 		sweep = now + 1;
@@ -395,9 +402,8 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 		if ( !running ) OnStart();
 		// A script reload drops the published delegate, so publish a fresh one.
 		new SafeguardKeypad().Publish();
-		try { SafeguardSavedRules.State().Current?.Apply( this ); }
-		catch ( Exception e ) { Log.Warning( $"Safeguard: saved rules were not applied. {e.Message}" ); }
-		foreach ( var owner in builders.Keys.ToArray() )
+		new SafeguardProtectionHost().Bind();
+		SafeguardProtectionHost.Mark( Scene, Protection );		foreach ( var owner in builders.Keys.ToArray() )
 		{
 			if ( !Live( owner ) ) builders.Remove( owner );
 			else builders[owner].Refresh( now, Limit );

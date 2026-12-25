@@ -1,6 +1,10 @@
 # Names and Workshop items of the release copies, and the one way the release scripts edit a .sbproj.
 # Dot-sourced. Numbers are from Docs/Workshop/Publishing.md; 0 means the item does not exist yet.
 
+# What both channels load in.
+$ReleaseParent = 'facepunch.sandbox'
+
+# The dropped Extender's two items. Only for status, and for taking them off pages and collections, until they are gone.
 $ReleaseExtender = @{
 	Release = @{ Ident = 'sandbox_extender'; Title = 'Sandbox Extender'; Item = 3862534806L }
 	Dev     = @{ Ident = 'sandbox_extender_dev'; Title = '[DEV] Sandbox Extender'; Item = 3862505330L }

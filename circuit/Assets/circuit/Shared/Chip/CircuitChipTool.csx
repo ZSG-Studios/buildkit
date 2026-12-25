@@ -202,9 +202,6 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 		base.OnStart();
 
 		actions = !IsProxy;
-		// The first Circuit part of a game may be this tool's chip, and it compiles before it is placed.
-		// Last: code after a load still runs in the old script generation.
-		CircuitExtenderLoader.Load();
 	}
 
 	/// <summary>
@@ -640,7 +637,7 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 			return;
 		}
 
-		if ( !CanTarget( point ) )
+		if ( !CanTarget( point ) || !CircuitToolSelect.Allows( caller, chip.GameObject ) )
 		{
 			Refuse( caller, "circuit.refuse.not_yours", "" );
 			return;

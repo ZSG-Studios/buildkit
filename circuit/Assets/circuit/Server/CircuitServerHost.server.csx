@@ -41,7 +41,8 @@ public sealed class CircuitServerAdapter
 
 	public static bool CanBuild( Connection caller, GameObject target )
 		=> caller is not null && target.IsValid() && !target.IsDestroyed &&
-			OwnableExtensions.HasAccess( target, caller ) && CircuitBuildGuard.Allows( caller, target, false ) &&
+			OwnableExtensions.HasAccess( target, caller ) && CircuitToolSelect.Allows( caller, target ) &&
+			CircuitBuildGuard.Allows( caller, target, false ) &&
 			(!CircuitNativeDoor.Has( target ) || CanBuildLeaf( caller, target ));
 
 	static bool CanBuildLeaf( Connection caller, GameObject target )
@@ -51,7 +52,7 @@ public sealed class CircuitServerAdapter
 			target.GetComponent<Sandbox.Mapping.Door>( true ).LinkedDoor is null;
 		if ( fitting.MapInstaller != Guid.Empty && fitting.MapInstaller != caller.Id ) return false;
 		var peer = CircuitNativeDoor.Partner( target );
-		return peer is null || (OwnableExtensions.HasAccess( peer, caller ) &&
+		return peer is null || (OwnableExtensions.HasAccess( peer, caller ) && CircuitToolSelect.Allows( caller, peer ) &&
 			CircuitBuildGuard.Allows( caller, peer, false ) && CircuitNativeDoor.Partner( target ) == peer &&
 			CircuitNativeDoor.Fitting( target ) == fitting);
 	}

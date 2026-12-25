@@ -29,6 +29,7 @@ public sealed class SafeguardGhostView : Component
 		if ( RealTime.Now >= nextCheck )
 		{
 			SafeguardCollisionRules.Ensure( Scene );
+			SafeguardGuard.Ensure( Scene );
 			nextCheck = RealTime.Now + 1;
 		}
 		RefreshTint();

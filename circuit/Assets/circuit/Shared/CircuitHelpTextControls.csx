@@ -59,7 +59,7 @@ public static class CircuitHelpTextControls
 			.Wire( "input.keypad", "Grant", "control.fading_door", "Open" )
 		);
 		list.Add( new CircuitHelpEntry( "control.door",
-			"Hardware fitted to a map or prop door with the Door tool: a plain handle, key lock, keypad or smart reader. A plain handle has no lock and refuses Lock and Unlock. Each input acts once when it turns on, and only while the player who owns the wires may use the door. Close and Lock win over Open and Unlock.",
+			"Lock hardware fitted to a map or prop door with the Door tool: key, keypad or smart reader. Each input acts once when it turns on, and only while the player who owns the wires may use the door. Close and Lock win over Open and Unlock.",
 			"A button that opens the door." )
 			.Port( "Open", true, CircuitType.Bool, false, "rising edge", "off", "Opens the door, unless Close or Lock is on." )
 			.Port( "Close", true, CircuitType.Bool, false, "rising edge", "off", "Closes the door." )
@@ -77,21 +77,6 @@ public static class CircuitHelpTextControls
 			.Port( "Deny", false, CircuitType.Bool, false, "on/off", "off", "On for half a second when access is refused." )
 			.Wire( "input.keypad", "Grant", "control.fading_door", "Open" )
 			.Wire( "input.keypad", "Deny", "display.lamp", "On" )
-		);
-		list.Add( new CircuitHelpEntry( "input.microphone",
-			"It records or listens for voice commands after the owner allows it each time.",
-			"Shows the number of the command heard." )
-			.Port( "Record", true, CircuitType.Bool, false, "rising edge", "off", "Ask to record a short clip." )
-			.Port( "Listen", true, CircuitType.Bool, false, "rising edge", "off", "Ask to listen for the commands in its settings." )
-			.Port( "Stop", true, CircuitType.Bool, false, "rising edge", "off", "Stop recording or listening." )
-			.Port( "Clear", true, CircuitType.Bool, false, "rising edge", "off", "Erase the clip. Wins over the others." )
-			.Port( "Source", false, CircuitType.Entity, false, "this Microphone", "none", "Wire to a Voice Speaker or a Voice Command gate." )
-			.Port( "Recording", false, CircuitType.Bool, false, "on/off", "off", "On while recording." )
-			.Port( "Listening", false, CircuitType.Bool, false, "on/off", "off", "On while listening." )
-			.Port( "Ready", false, CircuitType.Bool, false, "on/off", "off", "On when a clip is stored." )
-			.Port( "Command", false, CircuitType.Number, false, "0 to 8", "0", "Number of the command just heard, briefly." )
-			.Port( "Matched", false, CircuitType.Bool, false, "on/off", "off", "On briefly when any command is heard." )
-			.Wire( "input.microphone", "Command", "display.text_screen", "Value" )
 		);
 		list.Add( new CircuitHelpEntry( "display.camera",
 			"A camera whose picture you watch on your own Monitors. Settings: Local (inputs are relative to the part, on by default) and field of view (10 to 150, 0 for normal).",
@@ -181,18 +166,6 @@ public static class CircuitHelpTextControls
 			.Port( "Say", true, CircuitType.Bool, false, "rising edge", "off", "Say the words once. At most one line every two seconds." )
 			.Port( "Text", true, CircuitType.String, false, "160 characters", "Words to say", "The words. When wired it replaces the setting." )
 			.Wire( "input.button", "Out", "display.sound_emitter", "Play" )
-		);
-		list.Add( new CircuitHelpEntry( "output.voice_speaker",
-			"It plays a Microphone's clip at the speaker.",
-			"Replays a recording with a button." )
-			.Port( "Source", true, CircuitType.Entity, false, "a Microphone you own", "none", "The Microphone's Source output." )
-			.Port( "Play", true, CircuitType.Bool, false, "rising edge", "off", "Play the stored clip." )
-			.Port( "Stop", true, CircuitType.Bool, false, "rising edge", "off", "Stop playing." )
-			.Port( "Clear", true, CircuitType.Bool, false, "rising edge", "off", "Forget the clip." )
-			.Port( "Playing", false, CircuitType.Bool, false, "on/off", "off", "On while playing." )
-			.Port( "Ready", false, CircuitType.Bool, false, "on/off", "off", "On when a clip can be played." )
-			.Wire( "input.microphone", "Source", "output.voice_speaker", "Source" )
-			.Wire( "input.button", "Out", "output.voice_speaker", "Play" )
 		);
 	}
 }

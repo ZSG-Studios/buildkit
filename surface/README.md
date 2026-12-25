@@ -1,10 +1,10 @@
 # Buildkit | Surface
 
-**Needs the [Sandbox Extender](https://steamcommunity.com/sharedfiles/filedetails/?id=3862534806). It does not load in normal Sandbox.**
+**Runs in normal Sandbox and needs nothing else.**
 
 [Workshop release](https://steamcommunity.com/sharedfiles/filedetails/?id=3862537151) · [Workshop DEV](https://steamcommunity.com/sharedfiles/filedetails/?id=3862525154) · [Release collection](https://steamcommunity.com/sharedfiles/filedetails/?id=3862535585) · [DEV collection](https://steamcommunity.com/sharedfiles/filedetails/?id=3862535472) · [API guide](Docs/Architecture.md) · [Changes](CHANGELOG.md)
 
-Subscribe to the Sandbox Extender and this addon, then start the Sandbox Extender instead of Sandbox.
+Subscribe to this addon and start Sandbox.
 
 Playing with friends? Use the same edition on the host and clients, and disable the DEV version of this addon before
 enabling Release.

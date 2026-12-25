@@ -2,17 +2,17 @@
 
 ## Unreleased
 
-- This addon now needs [Sandbox Extender](https://steamcommunity.com/sharedfiles/filedetails/?id=3862534806). It no longer loads in normal Sandbox.
-- Other players can no longer physgun, remove, break, set alight, wire, unwire or duplicate your build, even with Sandbox's Prop Protection off. The host and admins are exempt. (not yet checked with a second player)
-- Server owners can stop Access's Lockpick and Hackpad from opening other players' locks with `extender_set "safeguard.picking 0"`. (not yet checked in game)
-- Server owners can save the server rules with `extender_set`, so they stay after restarts and map changes.
+- Runs in normal Sandbox again and needs nothing else.
+- Gone with the Sandbox Extender: stopping damage and breaking of your props, saving rules with console commands, and the automatic collision guard.
+- Other players can't physgun, tool or carry your build. On by default, with a Protect builds switch; the host and admins are exempt. (not yet checked with a second player)
+- Server owners can stop Access's Lockpick and Hackpad from opening other players' locks with the Others can pick locks switch. (not yet checked in game)
+- Rules the server owner changes in Utilities are saved and stay after restarts and map changes. (not yet checked in game)
 - Fixed: a prop you had welded or roped could not be shared with other players.
 - Fixed: the menu buttons and prop protection keep working after another addon loads.
 - When the collision guard freezes several of your props at once, one message says how many instead of one for each. (not yet checked in game)
 - Game makers: a permission check that fails with an error is now logged once; it still refuses.
 - A ground pickup is no longer removed when its expiry record fails or was lost.
 - Game makers: hooks can be installed as objects. The delegate forms still work.
-- New collision spam guard switch in the server settings, off by default.
 
 ## Current Workshop build
 

@@ -1,6 +1,7 @@
 /// <summary>
-/// The keys a host game wants for Circuit. Only Sandbox Extender has a way to be told, so its text part
-/// supplies this (circuit/extender/keys.txt). A player's own changed key still comes first.
+/// The keys a host game wants for Circuit. Its own script sets <see cref="CircuitGameKeyHooks.Game"/>; in normal Sandbox
+/// nothing does, and Circuit keeps its own keys. What the game answers, a key or
+/// empty, comes before the player's own changed key, which stays saved and applies again where no game answers.
 /// </summary>
 public class CircuitGameKeys
 {
@@ -14,7 +15,7 @@ public sealed class CircuitGameKeyHooks
 	public static CircuitGameKeyHooks State() => state;
 	public CircuitGameKeys Game { get; set; }
 
-	/// <summary>The game's word on "help", "wire_keep", "wire_next" or "wire_close": null, empty or a usable key.</summary>
+	/// <summary>The game's word on "help", "wire_keep", "wire_next" or "wire_close": null, empty or a usable key. An unusable name counts as null.</summary>
 	public string Get( string id )
 	{
 		var value = Game?.Get( id )?.Trim();

@@ -5,7 +5,6 @@ param( [switch] $NoLaunch, [ValidateSet( 1, 2 )] [int] $Editor = 1, [switch] $No
 $ErrorActionPreference = 'Stop'
 . ( Join-Path $PSScriptRoot 'Harness.ps1' )
 . ( Join-Path $PSScriptRoot 'SharedAssets.ps1' )
-& ( Join-Path $PSScriptRoot 'Check-Lock.ps1' )
 Confirm-MainProject
 $root = Split-Path -Parent $PSScriptRoot
 Use-HarnessSlot $Editor

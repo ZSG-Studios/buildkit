@@ -1,6 +1,6 @@
 /// <summary>
-/// Fills in placeholders: {players}, {maxplayers}, {time}, {owner}, {server}, {map} and {number}, and {web} with the Sandbox Extender.
-/// Anything else in braces is shown as written.
+/// Fills in placeholders: {players}, {maxplayers}, {time}, {owner}, {server}, {map} and {number}.
+/// Anything else in braces is shown as written, except {web}: screens saved with it show a dash there.
 /// </summary>
 public static class SignText
 {
@@ -8,11 +8,7 @@ public static class SignText
 	{
 		if ( string.IsNullOrEmpty( text ) || context is null || !text.Contains( '{' ) ) return text ?? "";
 
-		// Split, so neither the fetched text nor a player's name can expand into the other.
-		if ( context.Web is not null && text.Contains( "{web}" ) )
-			return string.Join( context.Web, text.Split( "{web}" ).Select( part => Resolve( part, context ) ) );
-
-		var result = text;
+		var result = text.Replace( "{web}", "-" );
 		result = result.Replace( "{players}", context.Players.ToString() );
 		result = result.Replace( "{maxplayers}", context.MaxPlayers.ToString() );
 		result = result.Replace( "{time}", Clock( context.ClockSeconds ) );

@@ -21,33 +21,6 @@ public static class CircuitSpeechMute
 }
 
 /// <summary>
-/// Another way to say a line on this machine, such as real text to speech in a game that has it. An adapter
-/// script registers a <see cref="CircuitSpeechSpeaker"/>; with none, or when it returns nothing, the shipped clips are used.
-/// </summary>
-public sealed class CircuitSpeechLine
-{
-	public string Text { get; set; }
-	public int Voice { get; set; }
-	public float Rate { get; set; }
-	public float Volume { get; set; }
-}
-
-public class CircuitSpeechSpeaker
-{
-	public virtual SoundHandle Say( CircuitSpeechLine line ) => null;
-}
-
-public static class CircuitSpeechBackend
-{
-	// One slot. An object, not a delegate: a script reload would leave a stored delegate dead.
-	static readonly List<CircuitSpeechSpeaker> speakers = new();
-
-	public static void Use( CircuitSpeechSpeaker speaker ) { speakers.Clear(); speakers.Add( speaker ); }
-	public static void Clear() => speakers.Clear();
-	public static SoundHandle Say( CircuitSpeechLine line ) => speakers.Count == 0 ? null : speakers[0].Say( line );
-}
-
-/// <summary>
 /// Says one line on this machine. A word's clips are started together with exact delays, so they
 /// join without gaps; the next word is queued shortly before the current one ends.
 /// </summary>
@@ -93,13 +66,6 @@ public sealed class CircuitSpeechPlayer
 		level = Math.Clamp( volume, 0, 1 );
 		due = Time.NowDouble;
 		deadline = due + 3;
-
-		var native = CircuitSpeechBackend.Say( new CircuitSpeechLine { Text = CircuitSpeechPlan.Clean( text ), Voice = voice, Rate = rate, Volume = level } );
-		if ( !native.IsValid() ) return;
-		// It plays the whole line itself: track that one sound and start no clips.
-		native.SpacialBlend = 1;
-		playing.Add( native );
-		next = words.Count;
 	}
 
 	public void Update( Vector3 position )

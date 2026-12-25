@@ -1,2 +1,0 @@
-// Loaded on host and clients when the server runs the Sandbox Extender: its presence shows the address field.
-public sealed class SignExtender { }
