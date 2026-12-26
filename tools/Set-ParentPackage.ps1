@@ -27,6 +27,8 @@ if ( $working -and -not $WorkingFiles ) { throw 'These are the working projects.
 
 $paths = foreach ( $name in $ReleaseItems.Keys ) {
 	$path = Join-Path ( Get-ProjectFolder $Root $name ) "$name.sbproj"
+	# The turret has its own repository, which need not be on this PC.
+	if ( $name -eq 'circuit_turret' -and -not ( Test-Path -LiteralPath ( Split-Path -Parent $path ) ) ) { continue }
 	if ( -not ( Test-Path -LiteralPath $path ) ) { throw "Missing $path; nothing was changed." }
 	if ( [regex]::Matches( [IO.File]::ReadAllText( $path ), '"ParentPackage"\s*:' ).Count -ne 1 ) { throw "$path does not name one ParentPackage; nothing was changed." }
 	$path
