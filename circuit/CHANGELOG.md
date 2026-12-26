@@ -1,5 +1,15 @@
 # Circuit changelog
 
+## 26 December 2026, second update
+
+- The **Wire** port panel no longer snaps to a new place while you walk. It stays in its spot, turns smoothly to face you and stays readable from far away.
+- **Wire** opens a part's ports with **middle mouse** or a left click instead of by aiming. The panel stays on that part until you open another, close it with **J** or walk away. Middle mouse again opens the part behind. While you connect a wire, the part you aim at still opens by itself, and nothing sticks afterwards. **Open ports by aiming** in the Wire settings brings back the old way.
+- **Target Finder** no longer counts the parts wired to it or the build it is on, so a **Speaker** wired to it plays every time someone comes back, in sphere and line mode.
+- You can select what you see: a part on a **Fading Door**, on another part or right beside one is picked before what is behind it, and **middle mouse** or **L** steps through everything under the crosshair from front to back.
+- **Constant:** **Secret** can be switched off and on without losing the value, and shows it as stars. Saves and copies keep it on the same server.
+- Connecting a wire does less work in large builds and in the open Wire settings.
+- A **Wire** started from an input can end on a Sandbox button.
+
 ## 26 December 2026
 
 - **Connect almost anything to anything.** A wire converts the value for you: a found player switches a lamp or shows their name on a screen, and an object gives its position. The guide explains it under **What can I connect?**, and the readme has a table. Your existing wires work as before.

@@ -513,18 +513,33 @@ public sealed class CircuitFeedCameraDraft : CircuitPartSettings
 
 public sealed class CircuitConstantDraft : CircuitPartSettings
 {
+	// Text boxes, so a secret can stand there as stars.
 	[Property, Title( "#circuit.setting.value" )]
-	public float Value
+	public string Value
 	{
-		get => Values.Read( "Value" ) is { } node ? Json.FromNode<float>( node ) : 0f;
-		set => Values.Write( "Value", Json.ToNode( value ) );
+		get => Secret ? CircuitSecrets.Stars : $"{(Values.Read( "Value" ) is { } node ? Json.FromNode<float>( node ) : 0f)}";
+		set
+		{
+			if ( Typed( value ) is { } text && float.TryParse( text, out var number ) ) Values.Write( "Value", Json.ToNode( number ) );
+		}
 	}
 
 	[Property, Title( "#circuit.setting.text" )]
 	public string Message
 	{
-		get => Values.Read( "Message" ) is { } node ? Json.FromNode<string>( node ) : "";
-		set => Values.Write( "Message", Json.ToNode( value ) );
+		get => Secret ? CircuitSecrets.Stars : Values.Read( "Message" ) is { } node ? Json.FromNode<string>( node ) : "";
+		set
+		{
+			if ( Typed( value ) is { } text ) Values.Write( "Message", Json.ToNode( text ) );
+		}
+	}
+
+	// What the player typed. Null for stars left alone, which are never a value.
+	string Typed( string text )
+	{
+		if ( !Secret ) return text ?? "";
+		var typed = (text ?? "").Trim( '*' );
+		return typed.Length == 0 ? null : typed;
 	}
 
 	[Property, Title( "#circuit.setting.secret" )]

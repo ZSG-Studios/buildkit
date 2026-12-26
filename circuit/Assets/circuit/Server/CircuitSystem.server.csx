@@ -731,12 +731,14 @@ public static class CircuitSystem
 	// Refreshes them directly (never through Recount), so a change can't cascade along a chain.
 	static void RefreshSourceEnds( CircuitComponent component )
 	{
+		state.Sources.TryGetValue( component, out var sources );
 		var painted = false;
 		foreach ( var wire in component.Wires )
 		{
 			if ( wire is null || !wire.IsLive || wire.Source is not CircuitComponent source || !source.IsValid() ) continue;
 			if ( wire.Route is not null && wire.Route.Paint > 0 && wire.Route.Paint <= 9 ) painted = true;
-			if ( source == component ) continue;
+			// Listed sources get their turn below, once each, however many wires they have here.
+			if ( source == component || (sources is not null && sources.Contains( source )) ) continue;
 
 			SetWireEnds( source );
 		}
@@ -747,7 +749,7 @@ public static class CircuitSystem
 			if ( component.WirePaints != paints ) component.WirePaints = paints;
 		}
 
-		if ( !state.Sources.TryGetValue( component, out var sources ) ) return;
+		if ( sources is null ) return;
 
 		foreach ( var source in sources )
 		{

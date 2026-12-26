@@ -397,7 +397,8 @@ public static class CircuitGrouping
 		if ( into.Count >= NeighbourCap ) return true;
 
 		var other = end.Root;
-		if ( other == root || !Acceptable( other ) ) return false;
+		// Many joints can lead to one root, and Acceptable searches all of it.
+		if ( other == root || into.Contains( other ) || !Acceptable( other ) ) return false;
 		into.Add( other );
 		return false;
 	}

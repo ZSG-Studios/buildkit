@@ -168,7 +168,8 @@ public static class CircuitSheetPhrase
             case "#circuit.hint.unpin": label.Text = "Unpin"; return;
             case "#circuit.hint.unwire_port": label.Text = "Right-click to unwire"; return;
             case "#circuit.hint.wire_cancel": label.Text = "Cancel wire"; return;
-            case "#circuit.hint.wire_cycle": label.Text = "Select overlapping device"; return;
+            case "#circuit.hint.wire_cycle": label.Text = "Next part"; return;
+            case "#circuit.hint.wire_open": label.Text = "Open ports"; return;
             case "#circuit.hint.wire_other": label.Text = "Pick a compatible port"; return;
             case "#circuit.hint.wire_pick": label.Text = "Click an output or an input"; return;
             case "#circuit.keypad.clear": label.Text = "Clear PIN"; return;
@@ -223,6 +224,7 @@ public static class CircuitSheetPhrase
             case "#circuit.route.width": label.Text = "Cable thickness"; return;
             case "#circuit.setting.a": label.Text = "A"; return;
             case "#circuit.setting.activation": label.Text = "Activation"; return;
+            case "#circuit.setting.auto_open": label.Text = "Open ports by aiming"; return;
             case "#circuit.setting.b": label.Text = "B"; return;
             case "#circuit.setting.brake_torque": label.Text = "Brake torque"; return;
             case "#circuit.setting.c": label.Text = "C"; return;
@@ -259,7 +261,7 @@ public static class CircuitSheetPhrase
             case "#circuit.setting.scale": label.Text = "Scale"; return;
             case "#circuit.setting.search": label.Text = "Search for"; return;
             case "#circuit.setting.secret": label.Text = "Secret"; return;
-            case "#circuit.setting.secret.hint": label.Text = "Keeps the value on the host. Sending it on to a screen, radio or chip shows it there."; return;
+            case "#circuit.setting.secret.hint": label.Text = "Shows the value as stars and hides it from other players. Switch it off to see it again. Sending it on to a screen, radio or chip shows it there."; return;
             case "#circuit.setting.snap_route": label.Text = "Snap bends to 90°"; return;
             case "#circuit.setting.solid": label.Text = "Solid"; return;
             case "#circuit.setting.sound_file": label.Text = "Sound"; return;
@@ -294,6 +296,7 @@ public static class CircuitSheetPhrase
             case "#circuit.setting.z": label.Text = "Z"; return;
             case "#circuit.sheet.effective_frequency": label.Text = "Effective frequency"; return;
             case "#circuit.sheet.no_part": label.Text = "Aim at a Circuit part"; return;
+            case "#circuit.sheet.step_open": label.Text = "Middle-click or left-click a part to open its ports"; return;
             case "#circuit.sheet.step_other": label.Text = "Click a compatible port or reload to cancel"; return;
             case "#circuit.sheet.step_pick": label.Text = "Click an output or an input"; return;
             case "#circuit.sheet.step_unwire": label.Text = "Secondary on a port disconnects it"; return;

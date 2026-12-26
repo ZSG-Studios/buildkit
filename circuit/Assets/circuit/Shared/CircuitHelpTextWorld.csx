@@ -50,7 +50,7 @@ public static class CircuitHelpTextWorld
 			.Wire( "sensor.ranger", "Hit", "display.lamp", "On" )
 		);
 		list.Add( new CircuitHelpEntry( "sensor.target_finder",
-			"Finds players, physics props or NPCs around it and picks one of them as the Target. Settings: Range (1 to 4096, default 512, capped by the server, normally at 2048), Find players, Find props, NPCs (off by default), Pick (the nearest, the farthest or the one with the lowest health), Through walls (needs server permission) and Trace straight ahead only.",
+			"Finds players, physics props or NPCs around it and picks one of them as the Target. Settings: Range (1 to 4096, default 512, capped by the server, normally at 2048), Find players, Find props, NPCs (off by default), Pick (the nearest, the farthest or the one with the lowest health), Through walls (needs server permission) and Trace straight ahead only. The build it is on and the parts wired to it never count. Any other prop in range keeps Found on, so turn Find props off to notice only people.",
 			"A light and a count when players come near." )
 			.Port( "On", true, CircuitType.Bool, false, "on/off", "on", "While wired and off, it finds nothing." )
 			.Port( "Range", true, CircuitType.Number, false, "1 to 4096 units", "the Range setting", "Replaces the setting while wired." )

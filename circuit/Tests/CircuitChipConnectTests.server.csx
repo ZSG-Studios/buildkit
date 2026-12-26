@@ -116,7 +116,7 @@ public static class CircuitChipConnectTests
 		rig.Run( 3 );
 		check.Equal( 4322.0, CircuitChipTestRig.Number( chip, "Sum" ), "the program uses it" );
 		var shown = chip.Describe();
-		check.True( !shown.Contains( "4321" ) && shown.Contains( CircuitSecrets.Dots ), "the chip's readout hides it: " + shown );
+		check.True( !shown.Contains( "4321" ) && shown.Contains( CircuitSecrets.Stars ), "the chip's readout hides it: " + shown );
 		check.Equal( "", CircuitChipTestRig.Error( chip ), "and no error" );
 	}
 }

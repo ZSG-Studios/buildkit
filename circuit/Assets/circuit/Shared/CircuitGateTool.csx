@@ -13,6 +13,8 @@ public sealed class CircuitGateTool : ToolMode, ICustomSettingsSheet
 {
 	protected override IEnumerable<ToolHint> ExtraHints => CircuitHelpKey.Hints();
 
+	protected override SceneTraceResult RunSelectionTrace( SceneTrace trace ) => CircuitAim.Run( trace );
+
 	readonly CircuitActionCaptions actionCaptions = new();
 
 	readonly CircuitPlacer place = new CircuitPlacer( true );

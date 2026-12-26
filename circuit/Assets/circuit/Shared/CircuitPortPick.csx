@@ -290,6 +290,9 @@ public sealed class CircuitPortCardLayout
 	// How far the block was moved to fit the free area.
 	Vector3 slide;
 
+	/// <summary>Other devices in the view, which the next placement keeps the cards off where it can.</summary>
+	public IReadOnlyList<CircuitCardArea> Avoid { get; set; }
+
 	// Measure the rendered silhouette in camera space, including rotation and nonuniform scale.
 	// Keep the card plane parallel to the screen so both edges project the same distance.
 	public void PlaceProjected( IReadOnlyList<CircuitPortMarker> markers, BBox bounds, Transform model, Vector3 eye, Rotation camera, CircuitCardArea area = null )
@@ -329,7 +332,7 @@ public sealed class CircuitPortCardLayout
 		var plane = Math.Max( depth * 0.8f, nearest - 4f );
 		var y = Vector3.Dot( delta, camera.Up ) / depth;
 		var anchor = eye + (camera.Forward + camera.Right * ((left + right) * 0.5f) + camera.Up * y) * plane;
-		Arrange( markers, anchor, plane, Math.Min( top - y + 2f / depth, 0.22f ) * plane, area, eye );
+		Arrange( markers, anchor, plane, Math.Min( top - y + 2f / depth, 0.22f ) * plane, area, eye, Math.Min( (right - left) * 0.5f, 0.3f ) * plane );
 	}
 
 	public void Place( IReadOnlyList<CircuitPortMarker> markers, Vector3 centre, float height, Vector3 eye, Vector3 up )
@@ -350,10 +353,11 @@ public sealed class CircuitPortCardLayout
 	{
 		var delta = contact - eye;
 		var depth = Math.Max( Vector3.Dot( delta, camera.Forward ), 1f );
-		var plane = depth * 0.9f;
+		// Close to the part, also when it is first seen from afar: nobody should walk through the cards.
+		var plane = Math.Max( depth * 0.9f, depth - 16f );
 		View = camera;
 		var anchor = eye + (camera.Forward + camera.Right * (Vector3.Dot( delta, camera.Right ) / depth) + camera.Up * (Vector3.Dot( delta, camera.Up ) / depth)) * plane;
-		Arrange( markers, anchor, plane, 0.04f * plane, area, eye );
+		Arrange( markers, anchor, plane, 0.04f * plane, area, eye, 0.04f * plane );
 	}
 
 	/// <summary>Whether the next placement keeps the present order of the cards, unless they would shrink a lot.</summary>
@@ -394,6 +398,30 @@ public sealed class CircuitPortCardLayout
 			slide = from.slide + (to.slide - from.slide) * part;
 		}
 		if ( Rows > 0 ) Seat( markers );
+	}
+
+	/// <summary>Turn the cards on the spot and size them. Their lower edge stays where it is.</summary>
+	public void Face( Rotation view, float size, IReadOnlyList<CircuitPortMarker> markers )
+	{
+		if ( Rows == 0 ) return;
+		var grown = Rows * 0.5f * CellHeight * Unit * (size - 1f);
+		View = view;
+		Unit *= size;
+		Centre += View.Up * grown;
+		approach += grown;
+		Seat( markers );
+	}
+
+	/// <summary>Measure the way from the body to the cards again, as seen from here.</summary>
+	public void Toward( Vector3 body, Vector3 eye )
+	{
+		var way = body - eye;
+		var along = Vector3.Dot( way, View.Forward );
+		var depth = Vector3.Dot( Centre - eye, View.Forward );
+		if ( Rows == 0 || depth <= 0f || along < way.Length * 0.5f || along < 1f ) return;
+		var offset = Centre - (eye + way * (depth / along));
+		approach = Vector3.Dot( offset, View.Up );
+		side = Vector3.Dot( offset, View.Right );
 	}
 
 	/// <summary>Fit other ports of the same part in: the size and the lower edge stay.</summary>
@@ -473,7 +501,7 @@ public sealed class CircuitPortCardLayout
 		return used * CellHeight * size <= free.Top * 1.001f ? size : size * 0.6f;
 	}
 
-	void Arrange( IReadOnlyList<CircuitPortMarker> markers, Vector3 anchor, float depth, float baseLift, CircuitCardArea area = null, Vector3 eye = default )
+	void Arrange( IReadOnlyList<CircuitPortMarker> markers, Vector3 anchor, float depth, float baseLift, CircuitCardArea area = null, Vector3 eye = default, float halfWide = 0f )
 	{
 		var inputs = 0;
 		for ( var i = 0; i < markers.Count; i++ )
@@ -501,10 +529,51 @@ public sealed class CircuitPortCardLayout
 			var y = Vector3.Dot( anchor - eye, View.Up );
 			side = Math.Max( free.Left * depth + width, Math.Min( x, free.Right * depth - width ) ) - x;
 			approach = Math.Max( free.Bottom * depth + height, Math.Min( y + approach, free.Top * depth - height ) ) - y;
+			if ( Avoid is { Count: > 0 } ) Dodge( free, depth, x, y, width, height, halfWide, baseLift );
 			slide = View.Right * side + View.Up * (approach - natural);
 		}
 		Centre = anchor + View.Up * approach + View.Right * side;
 		Seat( markers );
+	}
+
+	// Above the part, unless that would cover other devices: then higher, diagonal, beside or below, whichever
+	// covers least. The block stays in the free area and off the point it belongs to.
+	void Dodge( CircuitCardArea free, float depth, float x, float y, float width, float height, float halfWide, float baseLift )
+	{
+		var gap = 0.3f * CellHeight * Unit;
+		var above = approach;
+		var level = side;
+		var beside = halfWide + gap + width;
+		var rise = Math.Max( free.Top * depth - height - y - above, 0f );
+		var best = Covered( depth, x + level, y + above, width, height );
+		for ( var i = 0; i < 10 && best > 0f; i++ )
+		{
+			var right = i < 4 ? level : i == 8 ? beside : i == 9 ? -beside : i % 2 == 0 ? beside : -beside;
+			var up = i < 3 ? above + rise * (i + 1) / 3f : i == 3 ? -(baseLift + gap + height) : i < 6 ? above : i < 8 ? 0f : -(baseLift + gap + height);
+			right = Math.Max( free.Left * depth + width, Math.Min( x + right, free.Right * depth - width ) ) - x;
+			up = Math.Max( free.Bottom * depth + height, Math.Min( y + up, free.Top * depth - height ) ) - y;
+			if ( MathF.Abs( right ) < width + halfWide * 0.5f && MathF.Abs( up ) < height + baseLift * 0.5f ) continue;
+			var covers = Covered( depth, x + right, y + up, width, height );
+			// A place further off has to be clearly better.
+			if ( covers > 0f && covers > best - 0.1f ) continue;
+			best = covers;
+			side = right;
+			approach = up;
+		}
+	}
+
+	// How much of the block lies over other devices, as a share of the block, with a little room around them.
+	float Covered( float depth, float x, float y, float width, float height )
+	{
+		var sum = 0f;
+		for ( var i = 0; i < Avoid.Count; i++ )
+		{
+			var other = Avoid[i];
+			var across = Math.Min( (x + width) / depth, other.Right + 0.01f ) - Math.Max( (x - width) / depth, other.Left - 0.01f );
+			var high = Math.Min( (y + height) / depth, other.Top + 0.01f ) - Math.Max( (y - height) / depth, other.Bottom - 0.01f );
+			if ( across > 0f && high > 0f ) sum += across * high * depth * depth / (4f * width * height);
+		}
+		return sum;
 	}
 
 	void Seat( IReadOnlyList<CircuitPortMarker> markers )

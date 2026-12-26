@@ -43,7 +43,10 @@ return "ok";
 '@
 
 $gateAimed = @'
-var aimed = (HeldTool() as CircuitWireTool)?.Aimed;
+var wire = HeldTool() as CircuitWireTool;
+// Middle mouse opens the panel; this is the same without the button.
+if ( wire.IsValid() && !wire.Aimed.IsValid() ) wire.Open( wire.Looked, player.EyeTransform.ForwardRay );
+var aimed = wire?.Aimed;
 return aimed.IsValid() && aimed.WireLabel == "Either switch" ? "ok" : "FAILED the Wire tool is not on the gate";
 '@
 

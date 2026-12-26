@@ -13,7 +13,7 @@
 # * takes the first wired type or any value.
 
 !wiring|Wiring basics
-Hold the Wire tool, click an output, then click an input on another part. You can also start at the input. Wires carry a value one way, from the output to the input, and only changes travel. An input with no wire reads its default: 0, off, empty text or no entity. Right-click a port to unwire it. If it has several wires, use Disconnect in the Wire settings. An Automatic wire takes the colour of the value it carries. A wire you paint keeps its colour.
+Hold the Wire tool, aim at a part and press middle mouse to open its ports. Click an output, then aim at another part and click an input. You can also start at the input. Wires carry a value one way, from the output to the input, and only changes travel. An input with no wire reads its default: 0, off, empty text or no entity. Right-click a port to unwire it. If it has several wires, use Disconnect in the Wire settings. An Automatic wire takes the colour of the value it carries. A wire you paint keeps its colour.
 !sandbox|Sandbox's own parts
 The Wire tool also connects Sandbox's own lights, thrusters, wheels and buttons. Click a Circuit output, aim at the Sandbox part, right-click until the input you want is named, then click. A Sandbox button gives on/off to any Circuit input that takes it. These are normal Sandbox links, so remove them with undo or Sandbox's link tool. A secret value can't be wired to them.
 !simple|One button is enough
@@ -583,7 +583,7 @@ A button players press with the Use key. It is momentary (on while held) unless 
 E Press to light a lamp.
 W input.button.Out>display.lamp.On
 @input.constant
-Outputs a fixed number and a fixed text that you type in its settings. Turn Secret on before you type to hide the value: players see only dots, and it is not saved or copied. Turning Secret off clears it. Only you or the server host can change its values. While a part feeds a PIN, only its owner or the server host can change its settings or wires. Sandbox's own links and radio channels are not protected like this, so don't send a PIN that way. Wiring a Constant into a PIN turns Secret on by itself. If players could read the value before, choose a new PIN. Secret does not hide a value you also send to a screen, radio or chip.
+Outputs a fixed number and a fixed text that you type in its settings. Turn Secret on before you type to hide the value: players see only stars. Switch Secret off and on as you like, the value stays. Saves and copies keep it on this server, for you and the server host. Only you or the server host can change its values. While a part feeds a PIN, only its owner or the server host can change its settings or wires. Sandbox's own links and radio channels are not protected like this, so don't send a PIN that way. Wiring a Constant into a PIN turns Secret on by itself. If players could read the value before, choose a new PIN. Secret does not hide a value you also send to a screen, radio or chip.
 > Out|N|any number|0|The Value setting.
 > Text|S|up to 4096 characters|empty|The Text setting.
 E One Constant sets the PIN of three doors with a Keypad. Type it into Text.
@@ -799,7 +799,7 @@ Measures along a straight beam out of its front, up to 20 times a second. The Ra
 E A parking sensor.
 W sensor.ranger.Distance>display.text_screen.Value; sensor.ranger.Hit>display.lamp.On
 @sensor.target_finder
-Finds players, physics props or NPCs around it and picks one of them as the Target. Settings: Range (1 to 4096, default 512, capped by the server, normally at 2048), Find players, Find props, NPCs (off by default), Pick (the nearest, the farthest or the one with the lowest health), Through walls (needs server permission) and Trace straight ahead only.
+Finds players, physics props or NPCs around it and picks one of them as the Target. Settings: Range (1 to 4096, default 512, capped by the server, normally at 2048), Find players, Find props, NPCs (off by default), Pick (the nearest, the farthest or the one with the lowest health), Through walls (needs server permission) and Trace straight ahead only. The build it is on and the parts wired to it never count. Any other prop in range keeps Found on, so turn Find props off to notice only people.
 < On|B|on/off|on|While wired and off, it finds nothing.
 < Range|N|1 to 4096 units|the Range setting|Replaces the setting while wired.
 < Filter|E|a Player Filter's Filter output|none|Which players count. Props and NPCs are not filtered.

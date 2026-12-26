@@ -218,6 +218,7 @@ public static class CircuitWireToolTests
 		var linkRate = policy.LinksPerSecond;
 		var holder = new GameObject( player.GameObject, true, "circuit_test_wire_flow" );
 		var tool = holder.AddComponent<CircuitWireTool>( false );
+		tool.AutoOpen = true;
 		var listener = rig.Object( "circuit_test_flow_listener" ).AddComponent<CircuitTestListener>();
 		var scratch = new List<CircuitWireEnd>();
 		try

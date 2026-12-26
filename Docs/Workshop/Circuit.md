@@ -3,50 +3,22 @@
 ## Change notes (release)
 
 ```text
-- Connect almost anything to anything: the wire converts the value. A found player switches a light or shows their name on a Screen.
-- One button runs a thruster, wheel, servo, hydraulic, magnet or force beam.
-- A Player Filter goes straight into buttons, keypads, doors, sensors and magnets, with rules such as only you or listed players.
-- Up to 8 cameras are live on Video Screens at once, instead of two.
-- New parts: Zone, Player Info, Object Info, Prop Control. New gates: List, Look At, On Change, Random, Remap, Sequencer, Smooth.
-- Buttons, keypads and doors say who used them.
-- The Wire tool also connects Sandbox's own lights, thrusters, wheels and buttons.
-- Automatic wires take the colour of the value they carry. Painted wires keep their colour.
-- Parts attached to a Fading Door stay on while it is open.
-- One Constant can set the PIN of several keypads and doors, hidden with Secret.
-- If and Select work in any wiring order, and you can type their values.
-- Five new ready examples in the guide on H.
-- Everyone near a Screen in Video mode now sees its camera picture. Before, only its owner did.
-- The Speaker no longer says words. It plays its ten sounds.
-- The Advanced dropdown is gone. Every part and the Wire tool show all their options in one list.
-- The Wire tool's port panel stays in one place and keeps its device while you look around.
-- The guide on H is corrected: default values, setting names and door hardware.
-- An old Microphone, Voice Command gate or Voice Speaker in a saved build now looks like an unlit Indicator named Removed. It keeps its wires and does nothing.
-- The leftover files of those removed parts are gone.
+- The Wire tool's port panel no longer snaps around while you walk. It stays in its spot and turns smoothly to face you.
+- The Wire tool opens a part's ports with middle mouse or a left click instead of by aiming, and nothing sticks after you connect. Turn on Open ports by aiming in the Wire settings for the old way.
+- A Target Finder wired to a Speaker plays it every time someone comes back. It no longer counts its own build and the parts wired to it.
+- You can now select a part placed on a Fading Door or on another part. Middle mouse steps through everything under the crosshair.
+- Constant: switch Secret off and on without losing the value. It shows as stars.
 ```
 
 ## Change notes (DEV)
 
 ```text
 Development build.
-- Connect almost anything to anything: the wire converts the value. A found player switches a light or shows their name on a Screen.
-- One button runs a thruster, wheel, servo, hydraulic, magnet or force beam.
-- A Player Filter goes straight into buttons, keypads, doors, sensors and magnets, with rules such as only you or listed players.
-- Up to 8 cameras are live on Video Screens at once, instead of two.
-- New parts: Zone, Player Info, Object Info, Prop Control. New gates: List, Look At, On Change, Random, Remap, Sequencer, Smooth.
-- Buttons, keypads and doors say who used them.
-- The Wire tool also connects Sandbox's own lights, thrusters, wheels and buttons.
-- Automatic wires take the colour of the value they carry. Painted wires keep their colour.
-- Parts attached to a Fading Door stay on while it is open.
-- One Constant can set the PIN of several keypads and doors, hidden with Secret.
-- If and Select work in any wiring order, and you can type their values.
-- Five new ready examples in the guide on H.
-- Everyone near a Screen in Video mode now sees its camera picture. Before, only its owner did.
-- The Speaker no longer says words. It plays its ten sounds.
-- The Advanced dropdown is gone. Every part and the Wire tool show all their options in one list.
-- The Wire tool's port panel stays in one place and keeps its device while you look around.
-- The guide on H is corrected: default values, setting names and door hardware.
-- An old Microphone, Voice Command gate or Voice Speaker in a saved build now looks like an unlit Indicator named Removed. It keeps its wires and does nothing.
-- The leftover files of those removed parts are gone.
+- The Wire tool's port panel no longer snaps around while you walk. It stays in its spot and turns smoothly to face you.
+- The Wire tool opens a part's ports with middle mouse or a left click instead of by aiming, and nothing sticks after you connect. Turn on Open ports by aiming in the Wire settings for the old way.
+- A Target Finder wired to a Speaker plays it every time someone comes back. It no longer counts its own build and the parts wired to it.
+- You can now select a part placed on a Fading Door or on another part. Middle mouse steps through everything under the crosshair.
+- Constant: switch Secret off and on without losing the value. It shows as stars.
 ```
 
 ## Page description (release)
@@ -76,7 +48,7 @@ Build a garage that lights up when you arrive, a dashboard for your vehicle or a
 [/list]
 
 [h2]Follow the signal[/h2]
-Aim Wire at a device to see live readings on the [b]HUD[/b]. Point at a port to see its connections. Press [b]Tool Menu[/b] (middle mouse by default) to cycle through overlapping parts. Choose [b]Pin[/b] and turn off [b]Follow aim[/b] to keep watching one device.
+Aim Wire at a device to see live readings on the [b]HUD[/b]. Press [b]Tool Menu[/b] (middle mouse by default) to open its ports, and again for the part behind it. Point at a port to see its connections. Choose [b]Pin[/b] and turn off [b]Follow aim[/b] to keep watching one device.
 
 One output can drive several parts. Edit a specific connection to move either end, add bends or change the cable’s colour, thickness or visibility. The original signal keeps flowing until you choose [b]Save wire[/b].
 
@@ -168,7 +140,7 @@ Build a garage that lights up when you arrive, a dashboard for your vehicle or a
 [/list]
 
 [h2]Follow the signal[/h2]
-Aim Wire at a device to see live readings on the [b]HUD[/b]. Point at a port to see its connections. Press [b]Tool Menu[/b] (middle mouse by default) to cycle through overlapping parts. Choose [b]Pin[/b] and turn off [b]Follow aim[/b] to keep watching one device.
+Aim Wire at a device to see live readings on the [b]HUD[/b]. Press [b]Tool Menu[/b] (middle mouse by default) to open its ports, and again for the part behind it. Point at a port to see its connections. Choose [b]Pin[/b] and turn off [b]Follow aim[/b] to keep watching one device.
 
 One output can drive several parts. Edit a specific connection to move either end, add bends or change the cable’s colour, thickness or visibility. The original signal keeps flowing until you choose [b]Save wire[/b].
 

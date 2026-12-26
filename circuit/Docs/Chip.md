@@ -78,7 +78,7 @@ them with `A[I, number] = 5`. `S[N]` gives the N-th character of a string.
 
 Inputs convert like any other wire: a player wired into a string input gives their name, and an
 object wired into a vector input gives its position. A wired **Constant** with **Secret** on shows as
-dots in the chip's readout.
+stars in the chip's readout.
 
 To let only some players through, wire a Player Filter's **Filter** output and a player into two entity
 inputs, then use `Filter:allows(Player)`.

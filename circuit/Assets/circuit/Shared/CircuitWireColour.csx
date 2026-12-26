@@ -44,6 +44,14 @@ public static class CircuitWireColour
 		if ( !part.IsValid() || port is null ) return;
 		var ends = new List<CircuitWireEnd>();
 		CircuitWireEnds.Parse( part.WireEnds, port.IsInput, ends );
+		Wires( part, port, ends, into );
+	}
+
+	/// <summary>The same with the part's <paramref name="ends"/> on the port's side already read, for a caller that asks for every port.</summary>
+	public static void Wires( CircuitComponent part, CircuitPort port, List<CircuitWireEnd> ends, List<Color> into )
+	{
+		into.Clear();
+		if ( !part.IsValid() || port is null ) return;
 		var ink = new CircuitWireInk();
 		for ( var i = 0; i < ends.Count; i++ )
 		{

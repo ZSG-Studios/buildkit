@@ -418,7 +418,7 @@ public sealed class CircuitWireToolSheet : Panel
 	CircuitCatalogSheet configSheet;
 	Label configStatus;
 	Label configTitle;
-	bool hasFields;
+	bool hasFields, shownSecret;
 	Guid configId, configObject, configInstaller;
 	static Guid Installer( CircuitComponent part ) => part is CircuitDoorDevice door ? door.MapInstaller : Guid.Empty;
 	Connection configOwner;
@@ -541,6 +541,7 @@ public sealed class CircuitWireToolSheet : Panel
 		configInstaller = Installer( part );
 		configDraft = draft;
 		baseline = observed = draft.Settings;
+		shownSecret = part is CircuitConstant { Secret: true };
 		var session = ++generation;
 		labelPart = null;
 		labelEntry = null;
@@ -623,6 +624,12 @@ public sealed class CircuitWireToolSheet : Panel
 			ScrollText( configTitle, PartTitle( configured ), TitleWindow );
 		}
 		if ( !hasFields ) return;
+		// A secret's value comes and goes with the switch, so read the part again once nothing is on its way.
+		if ( configured is CircuitConstant constant && constant.Secret != shownSecret && submitted is null && !tool.Configuring && observed == baseline )
+		{
+			OpenConfig( generation, configured );
+			return;
+		}
 		if ( observed != configDraft.Settings )
 		{
 			observed = configDraft.Settings;
@@ -723,7 +730,7 @@ public sealed class CircuitWireToolSheet : Panel
 		}
 		var draft = tool.Editing ? $"{tool.EditFrom?.Id}:{tool.EditOutput}:{tool.EditTo?.Id}:{tool.EditInput}:{tool.PickingEndpoint}:{tool.PickingSource}" : "";
 		var layout = part is CircuitMultiGate gate ? gate.Slots : 0;
-		var watch = $"{tool.Active}:{tool.Configuring}:{layout}:{tool.FollowAim}:{tool.Pinned?.Id}:{tool.Aimed?.Id}:{part?.Id}:{part?.WireRevision}:{part?.WireEnds}:{part?.WireModes}:{part?.WiredInputs}:{part?.WirePaints}";
+		var watch = $"{tool.Active}:{tool.Configuring}:{layout}:{tool.FollowAim}:{tool.Pinned?.Id}:{tool.Aimed?.Id}:{tool.Focused?.Id}:{tool.AutoOpen}:{part?.Id}:{part?.WireRevision}:{part?.WireEnds}:{part?.WireModes}:{part?.WiredInputs}:{part?.WirePaints}";
 		var pick = $"{tool.Connecting}:{tool.PendingPart?.Id}:{tool.PendingPart?.WireModes}:{tool.PendingPort?.Id}:{tool.PendingPort?.IsInput}:{tool.UnwireReady}:{tool.MultipleWires}";
 		return $"{watch}:{pick}:{draft}:{batch.Source.IsValid()}:{batch.Target.IsValid()}:{current}:{tool.Combine}:{tool.DraftPaint}:{tool.PortNames}:{tool.VisibleCable}:{tool.CableWidth}:{tool.SnapRoute}:{tool.Bends}:{tool.MovingBend}:{tool.Editing}:{tool.Matching}:{batch.Revision}:{tool.Locked}:{CircuitWireKeys.Version()}";
 	}
@@ -953,6 +960,8 @@ public sealed class CircuitWireToolSheet : Panel
 		row.Style.FlexShrink = 0;
 		foreach ( var action in CircuitWireKeys.All )
 		{
+			// A panel opened with middle mouse stays without it.
+			if ( action == CircuitWireKeys.Keep && !tool.AutoOpen ) continue;
 			var button = row.AddChild<Panel>( "wire-choice" );
 			button.AddClass( $"wire-key-{action}" );
 			button.AddChild<IconPanel>().Text = "keyboard";
@@ -984,10 +993,16 @@ public sealed class CircuitWireToolSheet : Panel
 	// Clicks bubble to the sheet, which looks up what the clicked element does. A script reload drops any
 	// callback the engine holds, but keeps these objects and runs their new code.
 	readonly List<CircuitWireCommand> commands = new();
+	int pruneAt = 64;
 
 	void On( Panel on, CircuitWireCommand command )
 	{
-		commands.RemoveAll( x => !x.On.IsValid() );
+		// Dropping the dead ones for every row made a long sheet slow to build.
+		if ( commands.Count >= pruneAt )
+		{
+			commands.RemoveAll( x => !x.On.IsValid() );
+			pruneAt = Math.Max( 64, commands.Count * 2 );
+		}
 		command.On = on;
 		commands.Add( command );
 	}
@@ -1066,12 +1081,13 @@ public sealed class CircuitWireToolSheet : Panel
 		else if ( c.Act == "bend-undo" ) tool.UndoBend();
 		else if ( c.Act == "route-save" ) tool.SaveRoute();
 		else if ( c.Act == "cancel" ) tool.CancelWire();
+		else if ( c.Act == "auto-open" ) tool.AutoOpen = !tool.AutoOpen;
 		else if ( c.Act == "port-names" ) tool.PortNames = !tool.PortNames;
 		else if ( c.Act == "swatch" ) tool.DraftPaint = c.Index;
 		else if ( c.Act == "follow" ) tool.FollowAim = !tool.FollowAim;
 		else if ( c.Act == "pin" )
 		{
-			if ( tool.Aimed != c.Part || tool.Pinned != c.Peer ) return;
+			if ( tool.Focused != c.Part || tool.Pinned != c.Peer ) return;
 			if ( c.Flag ) tool.Unpin();
 			else tool.TogglePin();
 		}
@@ -1303,6 +1319,8 @@ public sealed class CircuitWireToolSheet : Panel
 		names.AddChild<IconPanel>( "wire-toggle" ).Text = tool.PortNames ? "check_box" : "check_box_outline_blank";
 		names.AddChild<Label>().Text = "#circuit.setting.port_names";
 		On( names, new CircuitWireCommand { Act = "port-names", Stop = true } );
+		ActionRow( tool.AutoOpen ? "check_box" : "check_box_outline_blank", "#circuit.setting.auto_open",
+			new CircuitWireCommand { Act = "auto-open" } ).AddClass( "wire-auto-open" );
 	}
 
 	// What Automatic gives the wire being made or edited; null while no output is known.
@@ -1341,7 +1359,7 @@ public sealed class CircuitWireToolSheet : Panel
 	{
 		var title = AddChild<Panel>( "wire-line" );
 		title.AddChild<Label>( "circuit-section" ).Text = "#circuit.sheet.wiring";
-		AddStep( 1, "#circuit.sheet.step_pick", !tool.Connecting );
+		AddStep( 1, tool.AutoOpen || tool.Aimed.IsValid() ? "#circuit.sheet.step_pick" : "#circuit.sheet.step_open", !tool.Connecting );
 		AddStep( 2, "#circuit.sheet.step_other", tool.Connecting );
 		AddStep( 3, tool.MultipleWires ? "#circuit.refuse.multiple" : "#circuit.sheet.step_unwire", tool.UnwireReady );
 	}
@@ -1359,7 +1377,7 @@ public sealed class CircuitWireToolSheet : Panel
 		var follow = ActionRow( tool.FollowAim ? "check_box" : "check_box_outline_blank", "#circuit.setting.follow",
 			new CircuitWireCommand { Act = "follow" } );
 		follow.AddClass( "wire-follow" );
-		var aimed = tool.Aimed;
+		var aimed = tool.Focused;
 		var pinned = tool.Pinned;
 		if ( aimed.IsValid() || pinned.IsValid() )
 		{
@@ -1460,7 +1478,8 @@ public sealed class CircuitWireToolSheet : Panel
 			BindPort( row, part, port );
 			row.SetClass( "output", !inputs );
 
-			PortDots( row, part, port, inks );
+			CircuitWireColour.Wires( part, port, ends, inks );
+			PortDots( row, port, inks );
 			WireText( row.AddChild<Label>( "circuit-port-name" ), port.Id );
 			row.AddChild<Label>( "circuit-port-kind" ).Text = CircuitTypes.Phrase( port.Type );
 			if ( inputs ) ShowMode( row, part.InputMode( port.Id ) );
@@ -1537,8 +1556,13 @@ public sealed class CircuitWireToolSheet : Panel
 	// One dot for each wire at a port, in wire order; an unwired port shows its kind's colour quietly.
 	internal static void PortDots( Panel row, CircuitComponent part, CircuitPort port, List<Color> inks )
 	{
-		var dots = row.AddChild<Panel>( "wire-dots" );
 		CircuitWireColour.Wires( part, port, inks );
+		PortDots( row, port, inks );
+	}
+
+	static void PortDots( Panel row, CircuitPort port, List<Color> inks )
+	{
+		var dots = row.AddChild<Panel>( "wire-dots" );
 		if ( inks.Count == 0 ) Dot( dots, CircuitWireColour.Kind( port.Type ), true );
 		else
 			foreach ( var colour in inks ) Dot( dots, colour );
@@ -1578,7 +1602,7 @@ public sealed class CircuitWireToolSheet : Panel
 	{
 		var wired = false;
 		var at = 0;
-		CircuitWireColour.Wires( part ?? owner, port, inks );
+		CircuitWireColour.Wires( part ?? owner, port, ends, inks );
 		for ( var i = 0; i < ends.Count; i++ )
 		{
 			var end = ends[i];
@@ -1634,12 +1658,14 @@ public sealed class CircuitWireToolSheet : Panel
 		if ( !target.IsWired( input ) ) return;
 		// A remote destination may replicate later than its source. Never guess which
 		// sibling to edit or open a replacement wire from an outdated fan-out row.
-		CircuitWireEnds.Parse( target.WireEnds, true, reverse );
+		// An incoming row's target is the part shown, whose inputs are read already.
+		var links = incoming ? ends : reverse;
+		if ( !incoming ) CircuitWireEnds.Parse( target.WireEnds, true, reverse );
 		var id = source.GameObject.Id;
 		var targetId = target.GameObject.Id;
 		if ( Peer( id ) != source || Peer( targetId ) != target ) return;
 		var matches = 0;
-		foreach ( var link in reverse )
+		foreach ( var link in links )
 			if ( link.Port == input && link.OtherPort == output && Guid.TryParse( link.OtherId, out var from ) && from == id ) matches++;
 		if ( matches != 1 ) return;
 		var snapshot = CircuitCableView.Snapshot( target );

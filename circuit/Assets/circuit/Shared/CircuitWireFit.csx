@@ -74,13 +74,13 @@ public static class CircuitWireFit
 	// A stable sort: ports keep their order within a kind.
 	public static List<CircuitWireFitRow> Ordered( List<CircuitWireFitRow> rows ) => rows.OrderBy( row => (int)row.Kind ).ToList();
 
-	/// <summary>Host only: the value the output holds, then what the input would read, with a secret as dots.</summary>
+	/// <summary>Host only: the value the output holds, then what the input would read, with a secret as stars.</summary>
 	public static string[] Preview( CircuitComponent source, CircuitPort output, CircuitComponent target, CircuitPort input )
 	{
 		if ( output is null || input is null || Kind( output, input ) == CircuitWireFitKind.Refused ) return new[] { "", "" };
-		if ( CircuitSecrets.Hidden( source, output ) ) return new[] { CircuitSecrets.Dots, CircuitSecrets.Dots };
+		if ( CircuitSecrets.Hidden( source, output ) ) return new[] { CircuitSecrets.Stars, CircuitSecrets.Stars };
 		var value = output.Value;
 		var becomes = input.Any || input.Auto ? value : value.To( input.Type );
-		return new[] { value.ToString(), CircuitSecrets.Hidden( target, input ) ? CircuitSecrets.Dots : becomes.ToString() };
+		return new[] { value.ToString(), CircuitSecrets.Hidden( target, input ) ? CircuitSecrets.Stars : becomes.ToString() };
 	}
 }

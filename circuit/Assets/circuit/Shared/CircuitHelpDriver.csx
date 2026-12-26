@@ -44,19 +44,19 @@ public sealed class CircuitHelpDriver : Component
 		CircuitHelpPanel.OpenAt( part, port );
 	}
 
-	// The Wire tool's own pick first, as it knows the port; else what the eyes are on, whatever is held.
+	// The Wire tool's own pick first, as it knows the port; else what the eyes or the open cursor are on, whatever is held.
 	static CircuitComponent Aimed( Player player, out CircuitPort port )
 	{
 		port = null;
 		var gun = player.GetComponent<PlayerInventory>()?.ActiveWeapon as Toolgun;
-		if ( gun.IsValid() && gun.Active && gun.GetCurrentMode() is CircuitWireTool wire && wire.Aimed.IsValid() )
+		if ( gun.IsValid() && gun.Active && gun.GetCurrentMode() is CircuitWireTool wire && wire.Focused.IsValid() )
 		{
 			port = wire.AimedPort;
-			return wire.Aimed;
+			return wire.Focused;
 		}
 
-		var trace = player.Scene.Trace.Ray( player.EyeTransform.ForwardRay, Reach )
-			.IgnoreGameObjectHierarchy( player.GameObject ).Run();
+		var ray = InspectCursor.IsOpen ? InspectCursor.Ray : player.EyeTransform.ForwardRay;
+		var trace = CircuitAim.Run( player.Scene.Trace.Ray( ray, Reach ).IgnoreGameObjectHierarchy( player.GameObject ) );
 		return trace.Hit && trace.GameObject.IsValid() ? trace.GameObject.GetComponentInParent<CircuitComponent>() : null;
 	}
 }

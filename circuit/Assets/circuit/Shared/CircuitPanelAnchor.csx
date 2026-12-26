@@ -21,20 +21,32 @@ public sealed class CircuitPanelView
 	/// <summary>Something hides the anchored spot from the player.</summary>
 	public bool Covered { get; set; }
 	public double Now { get; set; }
+
+	/// <summary>Where other devices are in the view. Read when <see cref="CircuitPanelAnchor.Asking"/>.</summary>
+	public List<CircuitCardArea> Avoid { get; set; } = new();
 }
 
 /// <summary>
 /// Keeps the port cards in one spot for as long as a part has the focus. The spot is chosen once:
 /// above a part that fits the view, beside the aimed point of one that does not. Turning the view
-/// never moves the cards; they only travel with the part. A new spot is chosen when the old one stops
-/// working, and the cards then glide there once. Pure maths, so it is tested without a scene.
+/// never moves the cards. While the player walks they turn on the spot to face them and keep a
+/// readable size, both without steps. A new spot is chosen only for a player who stands still and
+/// cannot see the old one, and the cards then glide there once. Pure maths, so it is tested without a scene.
 /// </summary>
 public sealed class CircuitPanelAnchor
 {
 	/// <summary>A part whose half diagonal is more than this much of its distance is large.</summary>
 	public const float LargeSlope = 0.35f;
-	public const double GlideSeconds = 0.22;
-	const double SteadySeconds = 0.15;
+	public const double GlideSeconds = 0.35;
+	const double SteadySeconds = 0.4;
+	// The cards keep their size in the world between these shares of the first distance, and their
+	// size on the screen beyond them.
+	const float NearShare = 0.75f;
+	const float FarShare = 1.35f;
+	// Closer to straight above or below the cards than this, their heading is kept. Past it they
+	// swing round at this speed at most, in degrees a second, so walking under them never flips them.
+	const float Pole = 8f;
+	const float SwingSpeed = 540f;
 	const double PatienceSeconds = 0.6;
 	// Nobody walks this far in one frame: the player or the part was teleported.
 	const float Jump = 48f;
@@ -47,6 +59,9 @@ public sealed class CircuitPanelAnchor
 	// Relative to the part's middle, so everything rides along with a moving part.
 	Vector3 contact;
 	Vector3 eyeThere;
+	// The way from the eyes to the cards, level: when the spot was chosen and now.
+	float headingThere;
+	float heading;
 	Vector3 lastEye;
 	Vector3 stillEye;
 	Vector3 stillLook;
@@ -58,6 +73,11 @@ public sealed class CircuitPanelAnchor
 
 	public bool Large { get; private set; }
 
+	bool asking;
+
+	/// <summary>The next update chooses a spot, so it wants to know about the devices around.</summary>
+	public bool Asking => !placed || asking;
+
 	/// <summary>How often a spot was chosen for this part.</summary>
 	public int Moves { get; private set; }
 
@@ -67,6 +87,7 @@ public sealed class CircuitPanelAnchor
 	public void Reset()
 	{
 		placed = false;
+		asking = false;
 		gliding = false;
 		Large = false;
 		Moves = 0;
@@ -90,16 +111,50 @@ public sealed class CircuitPanelAnchor
 			stillLook = view.Camera.Forward;
 			stillSince = view.Now;
 		}
-		else if ( view.Now - movedAt >= PatienceSeconds && Fails( view, eye, shown ) ) Choose( view, eye, markers, shown );
+		else if ( asking ) Choose( view, eye, markers, shown );
+		else asking = view.Now - movedAt >= PatienceSeconds && Fails( view, eye, shown );
+		var passed = (float)Math.Max( view.Now - lastSeen, 0 );
 		lastEye = eye;
 		lastSeen = view.Now;
 
 		var part = gliding ? (float)Math.Clamp( (view.Now - movedAt) / GlideSeconds, 0, 1 ) : 1f;
 		if ( part >= 1f ) gliding = false;
 		shown.Blend( from, to, part * part * (3f - 2f * part), view.Centre, markers );
+		if ( placed ) Follow( view, eye, passed, shown, markers );
 	}
 
-	// Whether the cards have to move now. Small movements never count, and what can wait does so
+	// Turn and size the cards for where the player is now. Only the place of the eyes counts, never
+	// the way they look.
+	void Follow( CircuitPanelView view, Vector3 eye, float passed, CircuitPortCardLayout shown, IReadOnlyList<CircuitPortMarker> markers )
+	{
+		var there = to.Centre - eyeThere;
+		var here = to.Centre - eye;
+		if ( there.Length < 0.1f || here.Length < 0.1f ) return;
+		if ( here.WithZ( 0 ).Length > Pole )
+		{
+			var miss = Yaw( here ) - heading;
+			miss -= 360f * MathF.Round( miss / 360f );
+			heading += Math.Clamp( miss, -SwingSpeed * passed, SwingSpeed * passed );
+		}
+		// Turned level and tilted apart, so cards beside the middle of the view never lean over.
+		var pitch = Pitch( shown.View.Forward );
+		var yaw = Facing( shown.View );
+		var tilted = Math.Clamp( pitch + Pitch( here ) - Pitch( there ), -89.9f, 89.9f );
+		var turned = Rotation.From( tilted, yaw + heading - headingThere, 0f ) * Rotation.From( pitch, yaw, 0f ).Inverse * shown.View;
+		var share = Math.Max( here.Length / there.Length, 0.05f );
+		var size = share > FarShare ? share / FarShare : share < NearShare ? share / NearShare : 1f;
+		shown.Face( turned, size, markers );
+		// The way from the part to its cards runs elsewhere once the player has walked.
+		if ( eye.Distance( eyeThere ) > 1f ) shown.Toward( Spot( view.Centre ), view.Eye );
+	}
+
+	// A view's heading, also straight up or down where its forward has none.
+	static float Facing( Rotation view ) => Yaw( view.Right ) + 90f;
+
+	static float Yaw( Vector3 way ) => MathF.Atan2( way.y, way.x ) * 180f / MathF.PI;
+	static float Pitch( Vector3 way ) => -MathF.Atan2( way.z, way.WithZ( 0 ).Length ) * 180f / MathF.PI;
+
+	// Whether the cards have to move now. Never while the player walks or looks around: they wait
 	// until the player holds still, so the cards move once and not all the way along.
 	bool Fails( CircuitPanelView view, Vector3 eye, CircuitPortCardLayout shown )
 	{
@@ -116,14 +171,8 @@ public sealed class CircuitPanelAnchor
 		var spot = (Large ? contact : Vector3.Zero) - eye;
 		if ( !view.OnBody && Vector3.Dot( spot.Normal, look ) < 0.5f ) { badSince = 0; return false; }
 
-		var there = eyeThere - to.Centre;
 		var here = eye - to.Centre;
-		var turned = Vector3.Dot( there.Normal, here.Normal );
-		var ratio = here.Length / Math.Max( there.Length, 0.1f );
-		if ( turned < 0.643f || ratio > 2.2f || ratio < 0.4f ) return true;
-
 		var reading = shown.CardDepth( view.Aim ) > 0f;
-		if ( steady && !reading && (turned < 0.906f || ratio > 1.5f || ratio < 0.6f) ) return true;
 		if ( steady && Large && view.OnBody && view.Covered ) return true;
 
 		var free = view.Area;
@@ -137,12 +186,13 @@ public sealed class CircuitPanelAnchor
 			if ( !hidden && Shrunk( free ) )
 			{
 				if ( shown.Inside( free, view.Eye, view.Camera, 0.01f ) ) area = free;
-				else hidden = !reading;
+				// Cards the player already walked or turned out of the old room did not lose any.
+				else hidden = !reading && shown.Inside( area, view.Eye, view.Camera, 0.02f );
 			}
 		}
 		if ( !hidden ) { badSince = 0; return false; }
 		if ( badSince == 0 ) badSince = view.Now;
-		return steady || view.Now - badSince > PatienceSeconds;
+		return steady && view.Now - badSince >= SteadySeconds;
 	}
 
 	bool Shrunk( CircuitCardArea free ) => area is not null && area.Crosshair == free.Crosshair &&
@@ -152,7 +202,9 @@ public sealed class CircuitPanelAnchor
 	void Choose( CircuitPanelView view, Vector3 eye, IReadOnlyList<CircuitPortMarker> markers, CircuitPortCardLayout glideFrom )
 	{
 		if ( glideFrom is not null ) from.Take( glideFrom, view.Centre );
+		asking = false;
 		to.KeepColumns( glideFrom is not null );
+		to.Avoid = view.Avoid;
 		var known = glideFrom is not null && Large;
 		Large = view.HasModel && IsLarge( view );
 		if ( Large )
@@ -168,6 +220,9 @@ public sealed class CircuitPanelAnchor
 		placed = to.Rows > 0;
 		gliding = glideFrom is not null && placed;
 		eyeThere = eye;
+		var way = to.Centre - eye;
+		headingThere = way.WithZ( 0 ).Length > Pole ? Yaw( way ) : Facing( to.View );
+		heading = headingThere;
 		area = view.Area;
 		movedAt = view.Now;
 		badSince = 0;
@@ -245,6 +300,12 @@ public sealed class CircuitPanelGrip
 	public const double SlipSeconds = 0.35;
 	/// <summary>How long the aim rests on a neighbour right at the edge before the focus goes there.</summary>
 	public const double EdgeSeconds = 0.12;
+	/// <summary>How long the aim rests on a device between the panel's part and its cards before it goes there.</summary>
+	public const double PassSeconds = 0.2;
+	/// <summary>The same for what lies behind the panel's part, such as the door a button sits on.</summary>
+	public const double BackSeconds = 0.5;
+	/// <summary>How long the aim holds still on a port card before a device under that card gets the panel.</summary>
+	public const double CoverSeconds = 1.2;
 	// Clearly past the edge: three quarters of a degree.
 	const float Past = 0.99991f;
 
@@ -253,9 +314,37 @@ public sealed class CircuitPanelGrip
 	Guid other;
 	double otherSince;
 	double otherSeen;
+	Vector3 stillAim;
+	double stillSince;
+
+	/// <summary>How long the aim has held still, give or take half a degree.</summary>
+	public double Still( Ray aim, double now )
+	{
+		if ( Vector3.Dot( aim.Forward, stillAim ) < 0.99996f )
+		{
+			stillAim = aim.Forward;
+			stillSince = now;
+		}
+		return now - stillSince;
+	}
+
+	/// <summary>
+	/// Whether another device under the panel's rectangle gets the panel. A click wins at once except on a port
+	/// card, which is what the player sees there, and between the cards, where a near miss must not take the door behind. <paramref name="front"/>: it is mounted on the panel's part or
+	/// beside it, not the door or wall behind.
+	/// </summary>
+	public bool Yields( Guid part, Ray aim, bool onPort, bool onCards, bool front, bool clicked, double now )
+	{
+		var rested = Rested( part, now );
+		var still = Still( aim, now );
+		if ( onPort ) return front && Math.Min( rested, still ) > CoverSeconds;
+		if ( onCards ) return front && (clicked || rested > SlipSeconds);
+		return clicked || rested > (front ? PassSeconds : BackSeconds);
+	}
 
 	public void Reset( double now )
 	{
+		stillAim = default;
 		heldAt = now;
 		lastOn = default;
 		other = default;

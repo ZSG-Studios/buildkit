@@ -70,13 +70,15 @@ Choose a colour in **Wire**. An **Automatic** wire takes the colour of the value
 
 Click an output and a compatible input to connect them directly. Either end can come first. On a part with a single clear choice you can click the body. Aim at a specific port when there is more than one compatible destination.
 
-When devices overlap, press **middle mouse** to cycle through them without starting a connection. The visible port card takes priority over a device behind it.
+Aim at a part to outline it and see its name. Press **middle mouse** (Tool Menu) or left-click it to open its port panel. The panel stays open on that part wherever you look or walk, until you open another part, press **J** or go too far away. Press **middle mouse** or **L** again on the same spot to open the part behind it, front to back and round again.
 
-The port panel stays on one device while you aim at its cards or use Wire settings. Press **K** to keep it, **L** to move to the next device and **J** to close it. Rebind these keys in Wire settings. These three keys have not been checked in game.
+While you connect a wire, the part you aim at opens by itself. Once the wire is made or cancelled, that panel closes. **Match ports** also picks parts by aiming.
+
+Turn on **Open ports by aiming** in Wire settings to open panels without a click. In that mode **K** keeps a panel open. Rebind **J**, **K** and **L** in Wire settings.
 
 While you hold Wire, ranges, beams and sight lines are drawn on your screen for nearby parts that trace or search, with a label naming the source. Turn on **Trace straight ahead only** on a Target Finder to make it look along its face.
 
-Aim at a part to see its live values in Wire settings. Choose **Pin** and turn off **Follow aim** to keep that part on screen while you aim elsewhere. Turn **Follow aim** back on to track the current target. **Unpin** clears the saved part. Only one part is watched at a time. Putting Wire away clears the pin, watch and unfinished edits.
+Aim at a part to see its live values in Wire settings. While a panel is open, they stay on that part. Choose **Pin** and turn off **Follow aim** to keep that part on screen while you aim elsewhere. Turn **Follow aim** back on to track the current target. **Unpin** clears the saved part. Only one part is watched at a time. Putting Wire away clears the pin, watch and unfinished edits.
 
 Give each part a name in Wire settings. Aim at the part, enter up to 48 characters in **Device label** and choose **Save label**. For example, name two cameras **North gate** and **Loading dock** so you can tell them apart in the connection list. Labels also work on gates and Expression chips.
 
@@ -88,9 +90,10 @@ Choose **Edit** beside a connected input. For an output with several connections
 
 | Control | While connecting | With no pending wire |
 |---|---|---|
-| Left click | Finish on a compatible port | Select the first port |
+| Left click | Finish on a compatible port | Open the part you aim at, or select the first port on an open one |
+| Middle mouse | Go to the part behind | Open the part you aim at, then the one behind it |
 | Right click | Add a bend on a surface | Disconnect a port with exactly one connection. For several, use **Disconnect** in Wire settings. |
-| Reload | Cancel the pending wire | Open settings for the displayed device if you own it and it supports live edits |
+| Reload | Cancel the pending wire | Open settings for the device you aim at if you own it and it supports live edits |
 
 By default, wires appear while you hold Wire. Right-click a surface during a connection to add a bend. Bends follow their supports. Enable **Snap bends to 90°** for square corners. Turn on **Show cable during play** and choose **Cable thickness** for a visible cable. To show or hide an existing wire, choose **Edit** on its row, set **Show cable during play** and save. Click the starting port again to cancel a draft. Undo removes the last connection.
 
@@ -246,15 +249,15 @@ The face of a component is the side facing away from the surface it was placed o
 
 ### Set the PIN of three doors with one Constant
 
-1. Place a **Constant**, turn on **Secret** in its settings, then type four to six digits into **Text**. Text keeps a zero at the front. Players see only dots.
+1. Place a **Constant**, turn on **Secret** in its settings, then type four to six digits into **Text**. Text keeps a zero at the front. Players see only stars. Switch **Secret** off to see the value again; it stays the same.
 2. Fit a **Keypad** to each of the three doors with the **Door** tool.
 3. With **Wire**, connect the Constant’s **Text** to **PIN** on each door.
 
 **Who can change it.** Only you or the server host can change a Constant’s **Secret**, number and text. While a part feeds a PIN, directly or through other parts, only its owner or the server host can change its settings or its wires. This does not cover Sandbox’s own links into such a part, or radio channels, so don’t send a PIN that way.
 
-Change the text and all three doors take the new PIN. The wire replaces the PIN set at the keypad for good. After you remove the wire there is no PIN until you set one again. An empty or wrong value lets nobody in by PIN. A secret value is not saved or copied, so type it again after loading a build.
+Change the text and all three doors take the new PIN. The wire replaces the PIN set at the keypad for good. After you remove the wire there is no PIN until you set one again. An empty or wrong value lets nobody in by PIN. A secret value comes back in saves and copies on the same server, for you and the server host. On another server it comes out blank.
 
-If you wire a Constant into a **PIN** without **Secret**, the wire turns it on and tells you. Undoing the wire puts the old setting back. If players could read the value before, choose a new PIN. You can turn **Secret** off again, which empties the Constant. Builds you saved earlier are not changed, so turn it on there yourself. **Secret** doesn’t hide a value you also send to a screen, radio or chip. (not yet checked in game)
+If you wire a Constant into a **PIN** without **Secret**, the wire turns it on and tells you. Undoing the wire puts the old setting back. If players could read the value before, choose a new PIN. You can turn **Secret** off again; players can then read the PIN. Builds you saved earlier are not changed, so turn it on there yourself. **Secret** doesn’t hide a value you also send to a screen, radio or chip. (not yet checked in game)
 
 ### Turn a prop or blockout into a fading door
 

@@ -2,7 +2,7 @@ using Sandbox.UI;
 
 /// <summary>
 /// Wires Circuit components together the way Wiremod players expect: click an output, click an
-/// input, done — either end first. With the tool out, the part under the crosshair shows every
+/// input, done — either end first. Middle mouse opens the part under the crosshair: it shows every
 /// port as a labelled marker in its kind's signal colour (<see cref="CircuitPortPick"/> lays the
 /// cards out, <c>CircuitPortMarkers</c> draws them); ports that would take the other end of
 /// the wire being made glow green, the rest dim. Aiming at a wired port lists where its wires go
@@ -24,18 +24,274 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 	bool overCards;
 	CircuitComponent overlapFront;
 
-	public override string MenuAction => Aimed.IsValid() ? actionCaptions.For( this, "#circuit.hint.wire_cycle" ) : null;
+	public override string MenuAction => !Focused.IsValid() ? null :
+		actionCaptions.For( this, Auto || OnOpened ? "#circuit.hint.wire_cycle" : Looked.IsValid() ? "#circuit.hint.wire_open" : null );
 
-	// Cards draw over the world, so a ray on the open panel belongs to that panel whatever
-	// device sits behind or in front of it. A wall between the eyes and the device still ends it.
+	/// <summary>Panels open on the part aimed at, instead of with middle mouse. Kept on the player's own machine.</summary>
+	[Property, Hide, Title( "#circuit.setting.auto_open" )]
+	public bool AutoOpen
+	{
+		get => autoOpen;
+		set
+		{
+			autoOpen = value;
+			if ( !value ) Locked = false;
+		}
+	}
+	bool autoOpen;
+
+	// A wire on its way and Match inputs pick a part by aiming, whatever the player chose.
+	bool Auto => AutoOpen || Connecting || Matching || stockSource.IsValid();
+
+	// The part the player opened. Any other panel closes as soon as aiming no longer opens panels.
+	CircuitComponent opened;
+	CircuitComponent looked;
+	Ray aimRay;
+
+	/// <summary>The part under the crosshair, whether or not its panel is open. Null when there is none.</summary>
+	public CircuitComponent Looked => Available( looked ) ? looked : null;
+
+	/// <summary>The part with the open panel, else the one under the crosshair.</summary>
+	public CircuitComponent Focused => Aimed ?? Looked;
+
+	// The crosshair is on the open part, or on one in front of it that the player stepped past.
+	bool OnOpened => markerPart.IsValid() && Looked.IsValid() && (looked == markerPart || looked == overlapFront);
+
+	/// <summary>A left click opens the part under the crosshair instead of picking a port.</summary>
+	public bool OpensOnClick => !Auto && !overCards && !PanelHeld && Looked.IsValid() && !OnOpened;
+
+	/// <summary>Opens the panel of <paramref name="part"/>. It stays there until another part is opened, it is closed or the player leaves.</summary>
+	public bool Open( CircuitComponent part, Ray ray )
+	{
+		if ( !Available( part ) ) return false;
+		dismissed = null;
+		overlapFront = null;
+		SetAimed( part );
+		opened = part;
+		looked = part;
+		AimAtPorts( part, ray );
+		return true;
+	}
+
+	/// <summary>Middle mouse: opens the part under the crosshair, or the one behind it when it is open already.</summary>
+	public void OpenNext( Player player, Ray ray )
+	{
+		if ( Auto ) { AimStack( player, ray, true ); return; }
+		Under( player, ray );
+		if ( under.Count == 0 ) return;
+		var first = under[0];
+		var at = markerPart.IsValid() ? under.IndexOf( markerPart ) : -1;
+		var choice = at >= 0 && at + 1 < under.Count ? under[at + 1] : first;
+		Open( choice, ray );
+		if ( choice != first ) overlapFront = first;
+	}
+
+	/// <summary>Panels open with middle mouse: an open one stays, and the part under the crosshair is only noted.</summary>
+	public void AimOpened( Player player, Ray ray, bool cursor = false )
+	{
+		aimRay = ray;
+		var held = PanelHeld;
+		var hit = held ? null : LookAt( player, ray );
+		// The cursor crosses empty world on its way to the sheet: keep what the sheet shows.
+		var seen = held || cursor && !hit.IsValid() ? looked : hit;
+		if ( !Available( markerPart ) || !held && markerPart != opened ||
+			player.EyeTransform.Position.Distance( anchor.Spot( CircuitWireDrawer.Center( markerPart.GameObject ) ) ) > 1024f ) Aim( default );
+		looked = seen;
+		if ( !markerPart.IsValid() ) return;
+		if ( seen != overlapFront ) overlapFront = null;
+		else if ( overlapFront.IsValid() ) hit = markerPart;
+		// A gate can gain an input while its panel is open.
+		SetAimed( markerPart );
+		AimAtPorts( hit == markerPart ? hit : null, ray, true );
+		if ( held ) pickedMarker = null;
+	}
+
+	CircuitComponent LookAt( Player player, Ray ray )
+	{
+		var eye = player.EyeTransform.Position;
+		var trace = CircuitAim.Run( Scene.Trace.Ray( ray.Position, ray.Project( 1024f ) ).IgnoreGameObjectHierarchy( player.GameObject ) );
+		var part = PartOf( trace );
+		if ( !Available( part ) || eye.Distance( trace.EndPosition ) > 1024f ) return null;
+		// An inspect cursor can see past a corner that the player's eyes cannot.
+		if ( ray.Position != eye )
+		{
+			var sight = CircuitAim.Run( Scene.Trace.Ray( eye, trace.EndPosition ).IgnoreGameObjectHierarchy( player.GameObject ) );
+			if ( sight.Hit && PartOf( sight ) != part ) return null;
+		}
+		return Front( player, part, ray );
+	}
+
+	HighlightOutline outline;
+	CircuitComponent outlined;
+
+	// Outlines the part a click would open. Only on this player's screen.
+	void ShowLook( CircuitComponent part )
+	{
+		if ( part == outlined && (part is null || outline.IsValid()) ) return;
+		outlined = part;
+		if ( part is null )
+		{
+			ObjectHighlight.Hide( outline );
+			return;
+		}
+		if ( !outline.IsValid() )
+		{
+			var host = new GameObject( true, "circuit_wire_look" );
+			host.NetworkMode = NetworkMode.Never;
+			host.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
+			outline = ObjectHighlight.Create( host );
+		}
+		ObjectHighlight.Show( outline, part.GameObject, HighlightStyle.Hovered );
+	}
+
+	// Cards draw over the world, so a port card belongs to the open panel whatever device sits behind or in
+	// front of it. They are placed clear of other devices, and one that is covered all the same wins by a
+	// click beside a card or by a rest. A wall between the eyes and the device still ends it.
 	bool KeepCards( Player player, CircuitComponent hit, Ray ray )
 	{
 		if ( !Available( markerPart ) || hit == markerPart || !hit.IsValid() ) return false;
-		if ( layout.Reach( ray ) <= 0f || !InSight( player ) ) return false;
-		// Between the device and its cards, resting on another device still chooses that one.
-		if ( layout.CardDepth( ray ) <= 0f && grip.Rested( hit.GameObject.Id, RealTime.NowDouble ) > CircuitPanelGrip.SlipSeconds ) return false;
+		if ( layout.Reach( ray ) <= 0f || grip.Yields( hit.GameObject.Id, ray, layout.Pick( markers, ray ) is not null,
+			layout.CardDepth( ray ) > 0f, InFront( hit, player.EyeTransform.Position ), clicked, RealTime.NowDouble ) || !InSight( player ) ) return false;
 		AimAtPorts( null, ray );
 		return markerPart.IsValid();
+	}
+
+	// The left button went down this frame.
+	bool clicked;
+	bool Clicks => Active && !IsProxy && Input.Pressed( "attack1" );
+
+	// A trace names the object that holds the physics body. For a button parented to a door that is the door, so
+	// ask the collider first.
+	static CircuitComponent PartOf( SceneTraceResult trace )
+	{
+		if ( !trace.Hit ) return null;
+		var part = trace.Collider.IsValid() ? trace.Collider.GameObject.GetComponentInParent<CircuitComponent>() : null;
+		if ( part.IsValid() ) return part;
+		return trace.GameObject.IsValid() ? trace.GameObject.GetComponentInParent<CircuitComponent>() : null;
+	}
+
+	protected override SceneTraceResult RunSelectionTrace( SceneTrace trace )
+	{
+		var result = CircuitAim.Run( trace );
+		if ( !result.Hit || !result.GameObject.IsValid() ) return result;
+		var part = PartOf( result );
+		if ( part.IsValid() && part != result.GameObject.GetComponentInParent<CircuitComponent>() ) result.GameObject = part.GameObject;
+		return result;
+	}
+
+	// Half the diagonal of what the player sees of a part.
+	static float Radius( CircuitComponent part )
+	{
+		var renderer = part.GameObject.GetComponent<ModelRenderer>();
+		if ( renderer.IsValid() && renderer.Model is not null && !renderer.Model.IsError )
+			return (renderer.Model.Bounds.Size * renderer.WorldScale).Length * 0.5f;
+		var box = part.GameObject.GetComponent<BoxCollider>();
+		return box.IsValid() ? (box.Scale * box.WorldScale).Length * 0.5f : 5f;
+	}
+
+	// How far along a ray the visible model starts, or no hit.
+	static bool Seen( CircuitComponent part, Ray ray, float grow, out float distance )
+	{
+		distance = 0f;
+		var renderer = part.GameObject.GetComponent<ModelRenderer>();
+		return renderer.IsValid() && renderer.Model is not null && !renderer.Model.IsError &&
+			CircuitPanelAnchor.Crosses( renderer.Model.Bounds, renderer.WorldTransform, ray, grow, out distance );
+	}
+
+	// Whether a device is mounted on the panel's part or stands beside it, unlike the door or wall it sits on
+	// and unlike something far behind.
+	bool InFront( CircuitComponent part, Vector3 eye )
+	{
+		var size = Radius( part );
+		var own = Radius( markerPart );
+		if ( size > own * 2f ) return false;
+		var at = CircuitWireDrawer.Center( part.GameObject );
+		var distance = eye.Distance( at );
+		if ( distance < eye.Distance( CircuitWireDrawer.Center( markerPart.GameObject ) ) + own + size + 8f ) return true;
+		return distance > 0.1f && Seen( markerPart, new Ray( eye, (at - eye) / distance ), 8f, out float surface ) && distance < surface + size + 8f;
+	}
+
+	readonly List<CircuitComponent> under = new();
+
+	// Every device under the ray, front to back, up to the first wall, prop or player.
+	void Under( Player player, Ray ray )
+	{
+		under.Clear();
+		foreach ( var trace in Scene.Trace.Ray( ray.Position, ray.Project( 1024f ) )
+			.IgnoreGameObjectHierarchy( player.GameObject ).RunAll().OrderBy( x => x.Distance ) )
+		{
+			var body = trace.GameObject;
+			if ( !body.IsValid() || body.Root.Tags.Has( "player" ) || body.GetComponentInParent<Player>().IsValid() ) break;
+			if ( CircuitAim.Empty( trace ) ) continue;
+			var part = PartOf( trace );
+			if ( !Available( part ) || player.EyeTransform.Position.Distance( trace.EndPosition ) > 1024f ) break;
+			if ( !under.Contains( part ) ) under.Add( part );
+		}
+		if ( under.Count < 2 || !Seen( under[0], ray, 0f, out float nearest ) ) return;
+		// A small part let into a large one can be hit second though its body stands out in front.
+		var size = Radius( under[0] );
+		var front = 0;
+		for ( var i = 1; i < under.Count; i++ )
+		{
+			if ( Radius( under[i] ) > size * 0.5f || !Seen( under[i], ray, 0f, out float distance ) || distance > nearest - 0.05f ) continue;
+			nearest = distance;
+			front = i;
+		}
+		if ( front == 0 ) return;
+		var seen = under[front];
+		under.RemoveAt( front );
+		under.Insert( 0, seen );
+	}
+
+	// The device the player sees where the trace met this one. Only a large part can hide the hit on a small one.
+	CircuitComponent Front( Player player, CircuitComponent hit, Ray ray )
+	{
+		if ( !Available( hit ) || Radius( hit ) < 16f ) return hit;
+		Under( player, ray );
+		return under.Count > 0 ? under[0] : hit;
+	}
+
+	// Where devices the cards should keep off are in the view. Asked once for each new spot, not each frame.
+	void Neighbours( CameraComponent view, List<CircuitCardArea> into )
+	{
+		var eye = view.WorldPosition;
+		var camera = view.WorldRotation;
+		var range = eye.Distance( CircuitWireDrawer.Center( markerPart.GameObject ) ) + Radius( markerPart ) + 64f;
+		var state = CircuitWireRegistry.State();
+		for ( var i = 0; i < state.Ids.Count && into.Count < 32; i++ )
+		{
+			if ( !state.Single.TryGetValue( state.Ids[i], out var part ) || part == markerPart || !Available( part ) ) continue;
+			var way = part.WorldPosition - eye;
+			if ( way.Length > range || Vector3.Dot( way, camera.Forward ) < 1f || !InFront( part, eye ) ) continue;
+			if ( Outline( part, eye, camera ) is { } area ) into.Add( area );
+		}
+	}
+
+	static CircuitCardArea Outline( CircuitComponent part, Vector3 eye, Rotation camera )
+	{
+		var renderer = part.GameObject.GetComponent<ModelRenderer>();
+		var known = renderer.IsValid() && renderer.Model is not null && !renderer.Model.IsError;
+		var bounds = known ? renderer.Model.Bounds : BBox.FromPositionAndSize( Vector3.Zero, Radius( part ) * 1.2f );
+		var model = known ? renderer.WorldTransform : new Transform( CircuitWireDrawer.Center( part.GameObject ) );
+		var left = float.MaxValue;
+		var right = float.MinValue;
+		var bottom = float.MaxValue;
+		var top = float.MinValue;
+		for ( var i = 0; i < 8; i++ )
+		{
+			var corner = new Vector3( (i & 1) == 0 ? bounds.Mins.x : bounds.Maxs.x,
+				(i & 2) == 0 ? bounds.Mins.y : bounds.Maxs.y, (i & 4) == 0 ? bounds.Mins.z : bounds.Maxs.z );
+			var offset = model.PointToWorld( corner ) - eye;
+			var depth = Vector3.Dot( offset, camera.Forward );
+			if ( depth < 1f ) return null;
+			var x = Vector3.Dot( offset, camera.Right ) / depth;
+			var y = Vector3.Dot( offset, camera.Up ) / depth;
+			left = Math.Min( left, x );
+			right = Math.Max( right, x );
+			bottom = Math.Min( bottom, y );
+			top = Math.Max( top, y );
+		}
+		return new CircuitCardArea( left, right, bottom, top );
 	}
 
 	// The device's anchored spot is in range with no wall in front. Players who walk past do not count.
@@ -45,8 +301,24 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		var spot = anchor.Spot( CircuitWireDrawer.Center( markerPart.GameObject ) );
 		if ( eye.Distance( spot ) > 1024f ) return false;
 		var sight = Game.ActiveScene.Trace.Ray( eye, spot ).IgnoreGameObjectHierarchy( player.GameObject ).WithoutTags( "player" ).Run();
-		return !sight.Hit || sight.GameObject.IsValid() && sight.GameObject.GetComponentInParent<CircuitComponent>().IsValid();
+		var now = RealTime.NowDouble;
+		if ( !sighted ) { sighted = true; sightEye = eye; }
+		else if ( eye.Distance( sightEye ) > 1f ) { sightEye = eye; walkedAt = now; }
+		if ( !sight.Hit || sight.GameObject.IsValid() && sight.GameObject.GetComponentInParent<CircuitComponent>().IsValid() )
+		{
+			sightLost = 0;
+			return true;
+		}
+		// A post or a door frame passes in front of a walking player: the panel would close and open elsewhere.
+		if ( now - walkedAt > 0.15 ) return false;
+		if ( sightLost == 0 ) sightLost = now;
+		return now - sightLost < CircuitPanelGrip.SlipSeconds;
 	}
+
+	bool sighted;
+	Vector3 sightEye;
+	double walkedAt = -1;
+	double sightLost;
 
 	// The crosshair is on another device, or on nothing: keep the open panel through a slip, and go
 	// to the other device at once when the player clearly aims there or presses a button.
@@ -58,7 +330,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 			AimAtPorts( hit, ray );
 			return;
 		}
-		var pressed = Active && (Input.Pressed( "attack1" ) || Input.Pressed( "attack2" ) || Input.Pressed( "reload" ));
+		var pressed = clicked || Active && (Input.Pressed( "attack1" ) || Input.Pressed( "attack2" ) || Input.Pressed( "reload" ));
 		if ( hit.IsValid() && grip.Moves( hit.GameObject.Id, ray, pressed, RealTime.NowDouble ) ) AimAtPorts( hit, ray );
 		else if ( InSight( player ) ) AimAtPorts( null, ray );
 		else if ( hit.IsValid() ) AimAtPorts( hit, ray );
@@ -89,27 +361,22 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 			Locked = false;
 			var closing = markerPart;
 			Aim( default );
-			dismissed = closing;
+			dismissed = Auto ? closing : null;
 			return;
 		}
 		if ( action == CircuitWireKeys.Keep )
 		{
+			// A panel opened with middle mouse stays anyway.
+			if ( !AutoOpen ) return;
 			if ( dismissed.IsValid() ) { dismissed = null; AimVisibleBody( player, ray ); }
 			else Locked = !Locked && markerPart.IsValid();
 			return;
 		}
 		if ( action != CircuitWireKeys.Next ) return;
 		dismissed = null;
-		var trace = Scene.Trace.Ray( ray.Position, ray.Project( 1024f ) )
-			.IgnoreGameObjectHierarchy( player.GameObject ).Run();
-		var part = trace.Hit && trace.GameObject.IsValid() ? trace.GameObject.GetComponentInParent<CircuitComponent>() : null;
-		if ( Available( part ) && part != markerPart )
-		{
-			overlapFront = null;
-			SetAimed( part );
-			AimAtPorts( part, ray );
-		}
-		else if ( Available( part ) ) AimStack( player, ray, true );
+		// Over nothing the panel stays: there is no next device.
+		Under( player, ray );
+		if ( under.Count > 0 ) OpenNext( player, ray );
 	}
 
 	void PanelKeys( Player player, Ray ray )
@@ -123,8 +390,9 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 	/// While the panel is kept (locked, or the player is using the sheet) only the port under the
 	/// ray changes. A wire in progress releases the lock so it can reach the other device.
 	/// </summary>
-	public bool KeepPanel( Player player, Ray ray )
+	public bool KeepPanel( Player player, Ray ray, bool click = false )
 	{
+		clicked = click || Clicks;
 		if ( !(PanelHeld || Locked && !Connecting) ) return false;
 		if ( !Available( markerPart ) || player.EyeTransform.Position.Distance( anchor.Spot( CircuitWireDrawer.Center( markerPart.GameObject ) ) ) > 1024f )
 		{
@@ -132,12 +400,12 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 			Aim( default );
 			return PanelHeld;
 		}
-		// Pressing on another part, away from this one's cards, picks that one instead.
-		if ( !PanelHeld && Active && Input.Pressed( "attack1" ) && layout.Reach( ray ) <= 0f )
+		// Pressing on another part, anywhere but on one of this one's port cards, picks that one instead.
+		if ( !PanelHeld && clicked && layout.Pick( markers, ray ) is null )
 		{
-			var press = TraceSelect();
-			var other = press.IsValid() && !press.IsPlayer ? press.GameObject.GetComponentInParent<CircuitComponent>() : null;
-			if ( Available( other ) && other != markerPart )
+			Under( player, ray );
+			if ( under.Count > 0 && under[0] != markerPart &&
+				(layout.CardDepth( ray ) <= 0f || InFront( under[0], player.EyeTransform.Position )) )
 			{
 				Locked = false;
 				return false;
@@ -154,24 +422,16 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 	public void AimStack( Player player, Ray ray, bool cycle )
 	{
 		var previous = Aimed;
-		CircuitComponent first = null;
+		Under( player, ray );
+		var first = under.Count > 0 ? under[0] : null;
+		var at = previous is null ? -1 : under.IndexOf( previous );
 		CircuitComponent choice = null;
-		var next = false;
-		foreach ( var trace in Scene.Trace.Ray( ray.Position, ray.Project( 1024f ) )
-			.IgnoreGameObjectHierarchy( player.GameObject ).RunAll().OrderBy( x => x.Distance ) )
+		if ( cycle ) choice = at >= 0 && at + 1 < under.Count ? under[at + 1] : first;
+		else if ( first == overlapFront )
 		{
-			var body = trace.GameObject;
-			if ( !body.IsValid() || body.Root.Tags.Has( "player" ) || body.GetComponentInParent<Player>().IsValid() ) break;
-			var part = body.GetComponentInParent<CircuitComponent>();
-			if ( !Available( part ) || player.EyeTransform.Position.Distance( trace.EndPosition ) > 1024f ) break;
-			if ( first is null ) first = part;
-			if ( !cycle && first != overlapFront ) break;
-			if ( part == previous )
-			{
-				if ( !cycle ) { choice = part; break; }
-				next = true;
-			}
-			else if ( next ) { choice = part; break; }
+			if ( at >= 0 ) choice = previous;
+			// On the way to the chosen device's cards the ray leaves its body but not the one in front.
+			else if ( KeepCards( player, first, ray ) ) return;
 		}
 		if ( choice is null ) choice = first;
 		overlapFront = null;
@@ -803,7 +1063,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		actionCaptions?.For( this, "#circuit.tool.wire.description" ) ?? "#circuit.tool.wire.description";
 
 	/// <summary>
-	/// The part under the crosshair, or null.
+	/// The part with the open port panel, or null. <see cref="Looked"/> is the one under the crosshair.
 	/// </summary>
 	public CircuitComponent Aimed => markerPart.IsValid() ? markerPart : null;
 
@@ -811,7 +1071,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 	public bool FollowAim { get; set; } = true;
 	CircuitComponent pinned;
 	public CircuitComponent Pinned => Available( pinned ) ? pinned : null;
-	public CircuitComponent Shown => Aimed ?? Pinned;
+	public CircuitComponent Shown => Focused ?? Pinned;
 	// What the picked end would do with each port of the part shown, for the cards and the sheet.
 	// Rebuilt only when the pick or the part changes; the values are asked of the host twice a second.
 	List<CircuitWireFitRow> fits = new();
@@ -944,13 +1204,16 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 
 	public CircuitComponent SheetPart => FollowAim ? Shown : Pinned;
 
+	// Reload opens the settings of the part under the crosshair, also while another one's panel is open.
+	CircuitComponent SettingsPart => FollowAim && !Auto && !overCards && Looked.IsValid() && !OnOpened ? Looked : SheetPart;
+
 	public static string PinHint( CircuitComponent hovered, CircuitComponent pinned )
 	{
 		if ( !hovered.IsValid() ) return null;
 		return hovered == pinned ? "#circuit.hint.unpin" : "#circuit.hint.pin";
 	}
 
-	public void TogglePin() => pinned = Aimed == Pinned ? null : Aimed;
+	public void TogglePin() => pinned = Focused == Pinned ? null : Focused;
 	public void Unpin() => pinned = null;
 
 	/// <summary>
@@ -1003,7 +1266,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 	bool hintAvailable;
 	bool waitForRelease;
 
-	bool HasDraft => Connecting || Editing || Batch.Source is not null;
+	bool HasDraft => Connecting || Editing || stockSource.IsValid() || Batch.Source is not null;
 
 	internal bool CanInspect( CircuitComponent part )
 	{
@@ -1018,7 +1281,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 	string ReloadCaption()
 	{
 		if ( HasDraft ) return CancelHint( true );
-		var part = SheetPart;
+		var part = SettingsPart;
 		if ( Configuring || inspector.IsValid() || !CanInspect( part ) ) return null;
 		var revision = CircuitExtensions.Revision();
 		if ( hintPart != part || hintEntry != part.CatalogId || hintRevision != revision )
@@ -1036,7 +1299,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		if ( HasDraft ) { CancelWire(); return; }
 		if ( Configuring || Matching || inspector.IsValid() || waitForRelease || InspectCursor.IsOpen ||
 			Input.Down( "attack1" ) || Input.Down( "attack2" ) || !Input.Pressed( "reload" ) ) return;
-		var part = SheetPart;
+		var part = SettingsPart;
 		if ( !CanInspect( part ) ) return;
 		inspector = CircuitWireToolSheet.Inspect( this, part );
 		if ( inspector.IsValid() ) waitForRelease = true;
@@ -1067,6 +1330,8 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 	{
 		if ( !Editing && !Matching && StockHint() is string stock ) return actionCaptions.For( this, stock );
 		if ( Editing ) return PickingEndpoint ? actionCaptions.For( this, PickHint( true ) ) : null;
+		if ( OpensOnClick ) return actionCaptions.For( this, "#circuit.hint.wire_open" );
+		if ( !Auto && !markerPart.IsValid() ) return null;
 		if ( !Matching ) return actionCaptions.For( this, PickHint( Connecting ) );
 		if ( !Batch.Source.IsValid() ) return actionCaptions.For( this, "#circuit.batch.source" );
 		return actionCaptions.For( this, Batch.Target.IsValid() ? "#circuit.batch.review" : "#circuit.batch.target" );
@@ -1159,6 +1424,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		{
 			if ( watcher.Watching is not null ) ReleaseWatch();
 			Aim( default );
+			ShowLook( null );
 			readout.Hide();
 			IsValidState = false;
 			return;
@@ -1168,6 +1434,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		if ( inspector.IsValid() || waitForRelease )
 		{
 			readout.Hide();
+			ShowLook( null );
 			IsValidState = false;
 			if ( inspector.IsValid() && Active && !IsProxy && player.IsLocalPlayer )
 				CircuitRangeGuide.Draw( inspector.GuideTarget );
@@ -1189,7 +1456,8 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		var lostMove = moving && MovingBend < 0;
 		var cycle = Active && !IsProxy && player.IsLocalPlayer && Input.Pressed( "ToolMenu" );
 		if ( Active && !IsProxy && player.IsLocalPlayer ) PanelKeys( player, ray );
-		if ( cycle ) AimStack( player, ray, true );
+		if ( cycle ) OpenNext( player, ray );
+		else if ( !IsProxy && !Auto ) AimOpened( player, ray, InspectCursor.IsOpen );
 		else if ( !IsProxy && KeepPanel( player, ray ) ) { }
 		else if ( select.IsValid() )
 		{
@@ -1197,6 +1465,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 			else
 			{
 				var part = select.GameObject.GetComponentInParent<CircuitComponent>();
+				if ( !IsProxy ) part = Front( player, part, ray );
 				// A selectable prop can be either the backing surface or a nearer blocker.
 				if ( !IsProxy && !part.IsValid() && markerPart.IsValid() ) AimVisibleBody( player, ray, InspectCursor.IsOpen );
 				else if ( overlapFront.IsValid() && part == overlapFront ) AimStack( player, ray, false );
@@ -1206,7 +1475,10 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		else if ( !IsProxy ) AimVisibleBody( player, ray, InspectCursor.IsOpen );
 		else Aim( default );
 
+		if ( IsProxy || Auto ) looked = markerPart;
+
 		var held = Active && !IsProxy && player.IsLocalPlayer && Connection.Local is not null;
+		ShowLook( held && OpensOnClick ? Looked : null );
 		if ( held )
 		{
 			CircuitWireRegistry.State().ToolUntil = Time.NowDouble + 0.08;
@@ -1236,7 +1508,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		}
 
 		var cancel = markerPart == pendingPart && pickedMarker is not null && pickedMarker.Port == pendingPort;
-		IsValidState = Editing ? PickingEndpoint && WouldConnect( AimedPort ) : (Matching ? markerPart.IsValid() : pickedMarker is not null && (pendingPort is null || cancel || WouldConnect( pickedMarker.Port )));
+		IsValidState = OpensOnClick || (Editing ? PickingEndpoint && WouldConnect( AimedPort ) : (Matching ? markerPart.IsValid() : pickedMarker is not null && (pendingPort is null || cancel || WouldConnect( pickedMarker.Port ))));
 
 		if ( held && watcher.Due( SheetPart ?? Shown, Time.NowDouble ) ) Watch( watcher.Watching );
 		if ( held ) RefreshFit( SheetPart ?? Shown, Time.NowDouble );
@@ -1268,16 +1540,18 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 
 	// Some spawned bodies have a collider but no native selection point. Only the
 	// first physical hit counts. Never filter for Circuit objects through blockers.
-	public void AimVisibleBody( Player player, Ray ray, bool cursor = false )
+	public void AimVisibleBody( Player player, Ray ray, bool cursor = false, bool click = false )
 	{
+		clicked = click || Clicks;
 		var eye = player.EyeTransform.Position;
-		var trace = Scene.Trace.Ray( ray.Position, ray.Project( 1024f ) )
-			.IgnoreGameObjectHierarchy( player.GameObject ).Run();
+		var trace = CircuitAim.Run( Scene.Trace.Ray( ray.Position, ray.Project( 1024f ) )
+			.IgnoreGameObjectHierarchy( player.GameObject ) );
 		var body = trace.Hit ? trace.GameObject : null;
 		// Another player is never a device, but may walk through the aim.
 		if ( body.IsValid() && (body.Root.Tags.Has( "player" ) || body.GetComponentInParent<Player>().IsValid()) ) body = null;
 
-		var hit = body.IsValid() ? body.GetComponentInParent<CircuitComponent>() : null;
+		var solid = body.IsValid() ? PartOf( trace ) : null;
+		var hit = Front( player, solid, ray );
 		if ( overlapFront.IsValid() && hit == overlapFront ) AimStack( player, ray, false );
 		else if ( KeepCards( player, hit, ray ) ) return;
 		// The cursor crosses empty world on its way to the sheet: keep what the sheet shows.
@@ -1300,8 +1574,8 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		// An inspect cursor can originate away from the eyes. Require a clear
 		// sight line from the player.
 		if ( ray.Position == eye ) return;
-		var sight = Scene.Trace.Ray( eye, point ).IgnoreGameObjectHierarchy( player.GameObject ).Run();
-		if ( sight.Hit && (!sight.GameObject.IsValid() || sight.GameObject.GetComponentInParent<CircuitComponent>() != markerPart) )
+		var sight = CircuitAim.Run( Scene.Trace.Ray( eye, point ).IgnoreGameObjectHierarchy( player.GameObject ) );
+		if ( sight.Hit && PartOf( sight ) != solid )
 			Aim( default );
 	}
 
@@ -1341,6 +1615,8 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		panelView.Covered = covered;
 		panelView.Now = now;
 		covered = false;
+		panelView.Avoid.Clear();
+		if ( anchor.Asking && area is not null ) Neighbours( view, panelView.Avoid );
 		anchor.Update( panelView, markers, layout );
 		if ( hit.IsValid() || layout.Reach( ray ) > 0f ) grip.Touch( ray, hit.IsValid(), now );
 		else if ( !keep && !grip.Holds( anchor.Near( panelView, markers, layout ), anchor.Behind( panelView, layout ), now ) ) SetAimed( null );
@@ -1386,6 +1662,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		overlapFront = null;
 		directPort = false;
 		SetAimed( point.IsValid() ? point.GameObject.GetComponentInParent<CircuitComponent>() : null );
+		opened = looked = markerPart;
 		pickedMarker = null;
 	}
 
@@ -1397,6 +1674,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		if ( Editing ) return SetEndpoint( part, port );
 		if ( (port.IsInput ? part.Ports.FindInput( port.Id ) : part.Ports.FindOutput( port.Id )) != port ) return false;
 		if ( Connecting && !PendingLive() ) { ClearPending(); return false; }
+		stockSource = null;
 		var first = !Connecting;
 		var cancel = part == pendingPart && port == pendingPort;
 		return PressPort( part, port ) || first || cancel;
@@ -1561,7 +1839,14 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		if ( part == markerPart && lastSlots == slots ) return;
 		lastSlots = slots;
 		var same = part == markerPart;
-		if ( !same ) overlapFront = null;
+		if ( !same )
+		{
+			overlapFront = null;
+			sightLost = 0;
+			opened = null;
+			// A wire on its way to another device takes the lock off, or the panel would stick there afterwards.
+			if ( Connecting ) Locked = false;
+		}
 		markerPart = part;
 		lastEnds = null;
 		CircuitPortPick.BuildCards( part, markers );
@@ -1681,6 +1966,11 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		if ( stockAimed is ButtonEntity )
 		{
 			if ( pendingPort is null ) stockSource = stockAimed;
+			else if ( !Editing && pendingPort.IsInput && pendingPart.IsValid() )
+			{
+				LinkFromButton( stockAimed, pendingPart, pendingPort.Id );
+				ClearPending();
+			}
 			return true;
 		}
 		if ( pendingPort is null || pendingPort.IsInput || !pendingPart.IsValid() ) return false;
@@ -1712,7 +2002,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 	string StockHint()
 	{
 		if ( overCards || !stockAimed.IsValid() ) return null;
-		if ( stockAimed is ButtonEntity ) return pendingPort is null ? "#circuit.hint.wire_pick" : null;
+		if ( stockAimed is ButtonEntity ) return pendingPort is null ? "#circuit.hint.wire_pick" : pendingPort.IsInput ? "#circuit.hint.wire_other" : null;
 		if ( pendingPort is null || pendingPort.IsInput ) return null;
 		return $"#circuit.hint.stock.{StockInput.ToLowerInvariant()}";
 	}
@@ -1754,7 +2044,8 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		FirePostToolAction( ToolInput.Primary );
 	}
 
-	void OnPrimary()
+	/// <summary>A left click on what is aimed at. Public for tests; <see cref="OnControl"/> calls it.</summary>
+	public void OnPrimary()
 	{
 		if ( !Editing && !Matching && StockPrimary() ) return;
 		if ( Editing ) { SelectPort( Aimed, AimedPort ); return; }
@@ -1765,11 +2056,10 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 			else Batch.AddTarget( markerPart );
 			return;
 		}
+		if ( OpensOnClick ) { Open( Looked, aimRay ); return; }
 		if ( pickedMarker is null || !markerPart.IsValid() ) return;
 		var finishing = Connecting && pendingPort.IsInput != pickedMarker.Port.IsInput;
 		if ( !SelectPort( markerPart, pickedMarker.Port ) ) return;
-		// A chosen part keeps its panel and cards until another is picked, it is closed or the player walks off.
-		Locked = true;
 		if ( !finishing || Connecting ) return;
 		var point = TraceSelect();
 		if ( point.IsValid() && !point.IsPlayer && point.GameObject.GetComponentInParent<CircuitComponent>() == markerPart )
@@ -1825,13 +2115,14 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 	}
 
 	/// <summary>
-	/// The aimed part's live values and, under the crosshair, where its wires go.
+	/// The part's live values, where the wires of the port under the crosshair go, and the name of a part that a click would open.
 	/// </summary>
 	public override ToolStatus? Status
 	{
 		get
 		{
-			var shown = SheetPart ?? Shown;
+			var opens = OpensOnClick;
+			var shown = opens ? Looked : SheetPart ?? Shown;
 			if ( !shown.IsValid() && pendingPort is null ) return null;
 
 			var listing = shown.IsValid() && shown == markerPart && pickedMarker is not null
@@ -1839,6 +2130,11 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 				: null;
 			if ( shown.IsValid() && !string.IsNullOrEmpty( shown.WireLabel ) )
 				return new ToolStatus( DeviceName( shown ), listing, Brief( shown.Readout ) );
+			if ( opens )
+			{
+				var entry = CircuitCatalog.Find( shown.CatalogId );
+				return new ToolStatus( entry is null ? CircuitNames.Clean( shown.GameObject.Name ) : actionCaptions.For( this, entry.Title ), null, Brief( shown.Readout ) );
+			}
 			return new ToolStatus( listing, null, shown.IsValid() ? Brief( shown.Readout ) : null );
 		}
 	}
@@ -2084,10 +2380,15 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		actionCaptions.Release();
 		ReleaseWatch();
 		Unpin();
+		Locked = false;
+		stockSource = null;
 		Batch.Clear();
 		readout.Close();
 		ClearPending();
 		Aim( default );
+		outlined = null;
+		if ( outline.IsValid() ) outline.GameObject.Destroy();
+		outline = null;
 
 		base.OnDisabled();
 	}

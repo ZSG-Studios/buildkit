@@ -4,7 +4,7 @@ public static class CircuitHelpTextTopics
 	public static void Add( List<CircuitHelpTopic> list )
 	{
 		list.Add( new CircuitHelpTopic( "wiring", "Wiring basics",
-			"Hold the Wire tool, click an output, then click an input on another part. You can also start at the input. Wires carry a value one way, from the output to the input, and only changes travel. An input with no wire reads its default: 0, off, empty text or no entity. Right-click a port to unwire it. If it has several wires, use Disconnect in the Wire settings. An Automatic wire takes the colour of the value it carries. A wire you paint keeps its colour." ) );
+			"Hold the Wire tool, aim at a part and press middle mouse to open its ports. Click an output, then aim at another part and click an input. You can also start at the input. Wires carry a value one way, from the output to the input, and only changes travel. An input with no wire reads its default: 0, off, empty text or no entity. Right-click a port to unwire it. If it has several wires, use Disconnect in the Wire settings. An Automatic wire takes the colour of the value it carries. A wire you paint keeps its colour." ) );
 		list.Add( new CircuitHelpTopic( "sandbox", "Sandbox's own parts",
 			"The Wire tool also connects Sandbox's own lights, thrusters, wheels and buttons. Click a Circuit output, aim at the Sandbox part, right-click until the input you want is named, then click. A Sandbox button gives on/off to any Circuit input that takes it. These are normal Sandbox links, so remove them with undo or Sandbox's link tool. A secret value can't be wired to them." ) );
 		list.Add( new CircuitHelpTopic( "simple", "One button is enough",

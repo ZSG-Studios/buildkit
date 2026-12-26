@@ -19,8 +19,8 @@ public sealed class CircuitFinderTarget
 /// and reports the nearest, farthest or weakest one, where it is, how far, how many there are
 /// and the list of them. A wired Filter decides which players count. It looks the policy's
 /// FinderScansPerSecond times a second, within FinderMaxRange and the physics query budget, and
-/// keeps its outputs in between. Its own contraption is never
-/// a target. Found, Distance and Count are also Sandbox signal outputs.
+/// keeps its outputs in between. Its own contraption
+/// and the parts wired to it are never targets. Found, Distance and Count are also Sandbox signal outputs.
 /// </summary>
 [Title( "#circuit.component.target_finder" ), Icon( "gps_fixed" )]
 public sealed class CircuitTargetFinder : CircuitComponent
@@ -38,6 +38,9 @@ public sealed class CircuitTargetFinder : CircuitComponent
 	bool props = true;
 	double scannedAt = double.NegativeInfinity;
 	readonly HashSet<GameObject> seen = new();
+	double gatheredAt = double.NegativeInfinity;
+	readonly CircuitMechanismAssembly assembly = new();
+	readonly CircuitWiredParts wired = new();
 
 	/// <summary>
 	/// How far it looks, in units (within the policy's MaxRange).
@@ -174,8 +177,31 @@ public sealed class CircuitTargetFinder : CircuitComponent
 		if ( Npcs && root.Components.Get<BaseNpc>( FindMode.EverythingInSelfAndDescendants ) is not null ) return 3;
 		if ( !Props ) return 0;
 
-		return root.Components.Get<Rigidbody>( FindMode.EverythingInSelf ) is not null
-			|| root.Components.Get<Rigidbody>( FindMode.EverythingInDescendants ) is not null ? 2 : 0;
+		var physics = root.Components.Get<Rigidbody>( FindMode.EverythingInSelf ) is not null
+			|| root.Components.Get<Rigidbody>( FindMode.EverythingInDescendants ) is not null;
+		return physics && !Own( root ) ? 2 : 0;
+	}
+
+	// Every part has physics, so without this the Speaker wired to Found would itself keep Found on.
+	// Joints and wires seldom change, and following them costs more than a look: once a second.
+	bool Own( GameObject root )
+	{
+		var now = Time.NowDouble;
+		if ( RateDue( gatheredAt, now, 1 ) )
+		{
+			gatheredAt = now;
+			assembly.Collect( GameObject );
+			wired.Collect( this );
+		}
+		return wired.Has( root ) || assembly.Excludes( root );
+	}
+
+	protected override void OnDisabled()
+	{
+		assembly.Clear();
+		wired.Clear();
+		gatheredAt = double.NegativeInfinity;
+		base.OnDisabled();
 	}
 
 	// A player the Filter refuses is not a target at all. Props and NPCs are not filtered.

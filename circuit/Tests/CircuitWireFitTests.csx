@@ -43,7 +43,7 @@ public static class CircuitWireFitTests
 
 			constant.Secret = true;
 			var secret = CircuitWireFit.Preview( constant, constant.Ports.FindOutput( "Out" ), add, add.Ports.FindInput( "A" ) );
-			check.True( secret[0] == CircuitSecrets.Dots && secret[1] == CircuitSecrets.Dots, "a secret shows dots" );
+			check.True( secret[0] == CircuitSecrets.Stars && secret[1] == CircuitSecrets.Stars, "a secret shows stars" );
 
 			// Sandbox's own parts, by its own links.
 			var lamp = rig.Object( "lamp", Vector3.Forward * 80f );

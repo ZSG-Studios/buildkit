@@ -14,6 +14,8 @@ public class CircuitChipTool : ToolMode, ICustomSettingsSheet
 {
 	protected override IEnumerable<ToolHint> ExtraHints => CircuitHelpKey.Hints();
 
+	protected override SceneTraceResult RunSelectionTrace( SceneTrace trace ) => CircuitAim.Run( trace );
+
 	readonly List<string> upload = new();
 	int uploadCount;
 	readonly List<double> chunkTimes = new();

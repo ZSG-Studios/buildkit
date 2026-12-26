@@ -171,7 +171,7 @@ public sealed class CircuitDoorTool : ToolMode, ICustomSettingsSheet
 	// the toolgun perform its normal selection veto on the exact door.
 	protected override SceneTraceResult RunSelectionTrace( SceneTrace trace )
 	{
-		var hit = trace.Run();
+		var hit = CircuitAim.Run( trace );
 		if ( !Fading && hit.Hit && hit.Collider.IsValid() )
 			hit.GameObject = DoorHit( hit.GameObject, hit.Collider.GameObject );
 		return hit;

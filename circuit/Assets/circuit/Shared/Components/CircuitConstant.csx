@@ -1,6 +1,6 @@
 /// <summary>
 /// Input: a fixed number on Out and a fixed text on Text, both set in its settings. Out is also a
-/// Sandbox signal output. A Secret constant keeps both to the host.
+/// Sandbox signal output. A Secret constant keeps both to the host and shows them as stars.
 /// </summary>
 [Title( "#circuit.component.constant" ), Icon( "pin" )]
 public sealed class CircuitConstant : CircuitComponent
@@ -10,9 +10,9 @@ public sealed class CircuitConstant : CircuitComponent
 	bool secret;
 
 	/// <summary>
-	/// Keeps the number and text on the host: not shown, not sent to players, not saved or copied. Turning
-	/// it off clears them, so nothing secret is ever revealed. Its Sandbox signal output stays silent.
-	/// Sending the value on to a screen, radio or chip shows it there.
+	/// Keeps the number and text on the host: shown as stars and never sent to players. Turning it off shows
+	/// them again, unchanged. Its Sandbox signal output stays silent meanwhile. Sending the value on to a
+	/// screen, radio or chip shows it there.
 	/// </summary>
 	[Property, ClientEditable, Title( "#circuit.setting.secret" )]
 	[Description( "#circuit.setting.secret.hint" )]
@@ -33,17 +33,61 @@ public sealed class CircuitConstant : CircuitComponent
 	void Keep( bool value )
 	{
 		if ( value == secret ) return;
-		if ( value )
-		{
-			if ( Networking.IsHost && Active ) Out.Emit( this, 0f );
-		}
-		else
-		{
-			number = 0;
-			message = "";
-		}
 		secret = value;
+		// Evaluate sends nothing for an unchanged number, so the stock wire is told here.
+		if ( Networking.IsHost && Active ) Out.Emit( this, value ? 0f : number );
 		Refresh();
+	}
+
+	// A secret is saved and copied as a ticket. The host keeps the value itself (CircuitSecretStore), so
+	// the ticket tells a player nothing.
+	string ticket = "";
+	bool redeem;
+
+	/// <summary>What a save or copy of a secret Constant carries instead of its value. Sending the part to
+	/// players reads it too, so the store gives one value one ticket and holds a limited number.</summary>
+	[Property, Hide]
+	public string Sealed
+	{
+		get
+		{
+			if ( !secret ) return "";
+			// Not yet redeemed, it passes on as it came.
+			if ( !Networking.IsHost || redeem ) return ticket;
+			var owner = Owner is { } connection ? connection.SteamId.ToString() : CircuitSecretStore.OwnerOf( ticket );
+			return ticket = CircuitSecretStore.Keep( owner, number, message );
+		}
+		set
+		{
+			ticket = value ?? "";
+			redeem = ticket.Length > 0;
+		}
+	}
+
+	public override bool Thinks => true;
+
+	// Not at once: the first evaluation can run while the load is still setting properties. By the next
+	// tick they are all in place, and a paste has its owner.
+	protected override void Think( float delta )
+	{
+		if ( !redeem ) return;
+		Redeem();
+		Refresh();
+	}
+
+	// A load or paste gets its value back only for who sealed it or the host. No owner means a saved game
+	// whose owner is away: a paste always has one.
+	void Redeem()
+	{
+		if ( !redeem || !Networking.IsHost ) return;
+		redeem = false;
+		var owner = Owner;
+		if ( secret && CircuitSecretStore.Find( ticket ) is { } kept &&
+			(owner is null || owner.IsHost || owner.SteamId.ToString() == kept.Owner) )
+		{
+			number = float.IsFinite( kept.Number ) ? kept.Number : 0;
+			message = CircuitValue.Of( kept.Message ?? "" ).Text;
+		}
 	}
 
 	// What could already be read when a wire made this secret, so undoing that wire shows no more.
@@ -63,16 +107,10 @@ public sealed class CircuitConstant : CircuitComponent
 		return true;
 	}
 
-	/// <summary>Turns Secret off, keeping the value only if it is still the one that could be read before.</summary>
+	/// <summary>Turns Secret off again if the value is still the one that could be read before.</summary>
 	public void Reopen()
 	{
-		if ( !secret ) return;
-		var same = number == openNumber && message == openMessage;
-		Keep( false );
-		if ( !same ) return;
-		number = openNumber;
-		message = openMessage;
-		Refresh();
+		if ( number == openNumber && message == openMessage ) Keep( false );
 	}
 
 	/// <summary>
@@ -135,10 +173,112 @@ public sealed class CircuitPinFeed
 	public CircuitWire Wire { get; set; }
 }
 
-/// <summary>Which port values are only ever shown as dots. Every readout asks here.</summary>
+/// <summary>
+/// The values of secret Constants, in a file only the host has, one per ticket. Bounded: the longest
+/// unused go first. A ticket it no longer knows, or a damaged file, only means a blank value.
+/// </summary>
+public static class CircuitSecretStore
+{
+	public const int PerOwner = 128;
+	public const int InAll = 2048;
+
+	static readonly string[] file = { "circuit/secrets.json" };
+	static readonly bool[] loaded = { false };
+	static readonly Dictionary<string, CircuitKeptSecret> entries = new();
+
+	public static string File() => file[0];
+
+	/// <summary>Tests use their own file. Also reads it afresh.</summary>
+	public static void Use( string path )
+	{
+		file[0] = path;
+		loaded[0] = false;
+	}
+
+	public static int Count()
+	{
+		Load();
+		return entries.Count;
+	}
+
+	public static CircuitKeptSecret Find( string ticket )
+	{
+		Load();
+		if ( ticket is null || !entries.TryGetValue( ticket, out var kept ) ) return null;
+		kept.Used = Next();
+		return kept;
+	}
+
+	public static string OwnerOf( string ticket ) => Find( ticket )?.Owner ?? "";
+
+	/// <summary>The ticket for this value: the same one as before for the same owner. None for a blank value.</summary>
+	public static string Keep( string owner, float number, string message )
+	{
+		message = CircuitValue.Of( message ?? "" ).Text;
+		if ( number == 0 && message.Length == 0 ) return "";
+		Load();
+		foreach ( var pair in entries )
+		{
+			if ( pair.Value.Owner != owner || pair.Value.Number != number || pair.Value.Message != message ) continue;
+			pair.Value.Used = Next();
+			return pair.Key;
+		}
+
+		var ticket = Guid.NewGuid().ToString( "N" );
+		entries[ticket] = new CircuitKeptSecret { Owner = owner, Number = number, Message = message, Used = Next() };
+		Drop( entries.Where( x => x.Value.Owner == owner ), PerOwner );
+		Drop( entries, InAll );
+		try
+		{
+			FileSystem.Data.CreateDirectory( "circuit" );
+			FileSystem.Data.WriteAllText( File(), Json.Serialize( entries ) );
+		}
+		catch ( Exception error )
+		{
+			Log.Warning( $"Circuit could not write its secrets: {error.Message}" );
+		}
+		return ticket;
+	}
+
+	static long Next() => entries.Count == 0 ? 1 : entries.Values.Max( x => x.Used ) + 1;
+
+	static void Drop( IEnumerable<KeyValuePair<string, CircuitKeptSecret>> from, int keep )
+	{
+		foreach ( var ticket in from.OrderByDescending( x => x.Value.Used ).Skip( keep ).Select( x => x.Key ).ToList() )
+			entries.Remove( ticket );
+	}
+
+	static void Load()
+	{
+		if ( loaded[0] ) return;
+		loaded[0] = true;
+		entries.Clear();
+		try
+		{
+			if ( !FileSystem.Data.FileExists( File() ) ) return;
+			foreach ( var pair in Json.Deserialize<Dictionary<string, CircuitKeptSecret>>( FileSystem.Data.ReadAllText( File() ) ) )
+				if ( pair.Value is not null ) entries[pair.Key] = pair.Value;
+		}
+		catch ( Exception error )
+		{
+			Log.Warning( $"Circuit could not read its secrets, starting empty: {error.Message}" );
+		}
+	}
+}
+
+public sealed class CircuitKeptSecret
+{
+	public string Owner { get; set; }
+	public float Number { get; set; }
+	public string Message { get; set; }
+	public long Used { get; set; }
+}
+
+/// <summary>Which port values are only ever shown as stars. Every readout asks here.</summary>
 public static class CircuitSecrets
 {
-	public const string Dots = "••••";
+	// Always this many, so they say nothing about how long a value is.
+	public const string Stars = "****";
 
 	public static bool Hidden( CircuitComponent part, CircuitPort port )
 	{
@@ -158,5 +298,5 @@ public static class CircuitSecrets
 
 	/// <summary>The value as a player may read it.</summary>
 	public static string Shown( CircuitComponent part, CircuitPort port ) =>
-		Hidden( part, port ) ? Dots : port?.Value?.ToString();
+		Hidden( part, port ) ? Stars : port?.Value?.ToString();
 }

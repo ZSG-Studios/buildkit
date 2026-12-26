@@ -118,6 +118,9 @@ chip.title
 chip.tool.name
 hint.wire_other
 hint.wire_cycle
+hint.wire_open
+setting.auto_open
+sheet.step_open
 sheet.step_other
 sheet.step_unwire
 batch.add
