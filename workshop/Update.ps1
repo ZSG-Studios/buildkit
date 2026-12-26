@@ -57,6 +57,7 @@ function Build-Copies( [string[]] $names, [string] $channel, [bool] $write = $Ap
 	$null = New-Item -ItemType Directory -Force ( Join-Path $WorkshopRoot 'Exports\Workshop' )
 	foreach ( $one in $ReleaseItems.Keys ) {
 		$made = Get-Copy $one $channel
+		if ( -not ( Test-Path -LiteralPath $made.Project ) ) { continue }
 		Get-SourceStamp $made | Set-Content -LiteralPath $made.Stamp -Encoding ascii
 	}
 }
@@ -137,7 +138,7 @@ function Open-CopyEditor( [string] $project ) {
 
 function Close-CopyEditor( [int] $editor ) {
 	$ErrorActionPreference = 'Continue'
-	& ( Get-Cli ) --connect $editor --call instance_console_command '{\"command\":\"quit\"}' *> $null
+	& ( Get-Cli ) --connect $editor --call console_command '{\"command\":\"quit\"}' *> $null
 	for ( $i = 0; $i -lt 30 -and ( Get-Process -Id $editor -ErrorAction SilentlyContinue ); $i++ ) { Start-Sleep -Seconds 2 }
 	if ( Get-Process -Id $editor -ErrorAction SilentlyContinue ) { "  the editor this command opened (process $editor) is still open: close it by hand." | Out-Host }
 }

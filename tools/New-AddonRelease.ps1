@@ -32,6 +32,12 @@ if ( $Out -eq $Source -or $Out -eq ( Split-Path -Parent $Source ) ) { throw "Ref
 $plan = foreach ( $name in $ReleaseItems.Keys ) {
 	$folder = Get-ProjectFolder $Source $name
 	$project = Join-Path $folder "$name.sbproj"
+	# The turret has its own repository, which need not be on this PC. Its old copy goes, so nobody uploads it.
+	if ( $name -eq 'circuit_turret' -and -not ( Test-Path -LiteralPath $folder ) ) {
+		Write-Host "note: $folder is not there, no copy of the turret"
+		Remove-Item -LiteralPath ( Join-Path $Out $name ) -Recurse -Force -ErrorAction SilentlyContinue
+		continue
+	}
 	if ( -not ( Test-Path -LiteralPath $project ) ) { throw "Missing $project" }
 	$named = ( Get-Content -Raw -LiteralPath $project | ConvertFrom-Json ).Metadata.ParentPackage
 	if ( $named -cne $ReleaseParent ) { throw "$name refused: its project loads in '$named', not $ReleaseParent." }
