@@ -91,7 +91,6 @@ function Invoke-PictureSession( [string] $Owner, [scriptblock] $Pictures ) {
 
 # Takes the editor's lock, starts Play at 1920x1080, runs the pictures and puts everything back.
 function Invoke-PictureRun( [string] $Owner, [scriptblock] $Pictures ) {
-	$env:FACEPUNCH_ENGINE = Get-MasterEngine
 	New-Item -ItemType Directory -Force $script:PictureFolder | Out-Null
 	Enter-Harness "test:$Owner" 1200
 	$scenePath = $null

@@ -2,7 +2,7 @@
 $ErrorActionPreference = 'Stop'
 $core = Join-Path $PSScriptRoot '../Assets/Code/Core'
 . ( Join-Path $PSScriptRoot '../../tools/Engine.ps1' )
-$managed = Join-Path ( Get-MasterEngine ) 'bin/managed'
+$managed = Join-Path ( Get-SteamEngine ) 'bin/managed'
 $refs = @(Get-ChildItem "$PSHOME/ref/*.dll" -File | Select-Object -ExpandProperty FullName)
 $refs += @("$managed/Sandbox.Engine.dll", "$managed/Sandbox.System.dll", "$managed/Sandbox.UI.dll")
 $sources = @(Get-ChildItem -LiteralPath $core -File -Filter '*.Server.cs' | Select-Object -ExpandProperty FullName)

@@ -7,7 +7,6 @@ param( [string] $Out = '' )
 
 $ErrorActionPreference = 'Stop'
 . ( Join-Path $PSScriptRoot '../../tools/Harness.ps1' )
-$env:FACEPUNCH_ENGINE = Get-MasterEngine
 
 $body = @'
 var refusal = Game.Scripting.Run<string>( @"CircuitHoverballRig.Cleanup(); var lane = 0;

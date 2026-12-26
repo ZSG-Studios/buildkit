@@ -50,7 +50,7 @@ the source.
 The eyedropper reads props, models placed in a map, the faces of maps built from meshes in the scene,
 and the layer of terrain under the crosshair. The walls, floors and ceilings of a compiled map can't be
 picked: s&box does not let scripts ask what is drawn there (`SceneWorld.Trace` and its result's
-`Material` are refused on Steam 26.12.18 and on the master build of 21 December 2026, and
+`Material` are refused on Steam 26.12.18, and
 `SceneTrace.UseRenderMeshes` works in the editor only). For the same reason a model with several
 materials can't be picked by the part you aim at: it gives the one in the chosen slot, or its first.
 

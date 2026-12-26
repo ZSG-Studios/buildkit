@@ -1,4 +1,4 @@
-# C# compiler lines the script engine accepts; the same on master (2026-12-24). Format: file code message.
+# C# compiler lines the script engine accepts (2026-12-24). Format: file code message.
 blueprint/server/blueprintblocklist.server.csx CS0103 The name 'MoviePlayer' does not exist in the current context
 blueprint/server/blueprintblocklist.server.csx CS0104 'WorldInput' is an ambiguous reference between 'Sandbox.WorldInput' and 'Sandbox.UI.WorldInput'
 blueprint/server/blueprintblocklist.server.csx CS0122 'PlayerObserver' is inaccessible due to its protection level
@@ -19,7 +19,7 @@ circuittestlistener.csx CS0266 Cannot implicitly convert type 'System.Collection
 # Scripts may use Sandbox's internal classes; the member check asks the engine about each member.
 signsignaltests.csx CS0122 'SignalPortDescription.Id' is inaccessible due to its protection level
 signsignaltests.csx CS0122 'SignalSystem' is inaccessible due to its protection level
-# The same: internal, but open to scripts. LimitsSystem.MaxPropsPerPlayer was read by a script on both engines.
+# The same: internal, but open to scripts. LimitsSystem.MaxPropsPerPlayer was read by a script.
 stacksandboxlimitstests.csx CS0122 'LimitsSystem' is inaccessible due to its protection level
 # The same as the line above.
 stacksandboxrunningtests.csx CS0122 'LimitsSystem' is inaccessible due to its protection level

@@ -1,16 +1,14 @@
 # Compiles the addons as players will, with Steam's s&box: plain Sandbox (code whitelist on), then every addon script
 # on it, then asks Steam's script resolver for the engine type names they use. The Server pass also asks it for every
 # engine and .NET member they use, as the script engine refuses one only when its line first runs (SteamCheck/ScriptMembers.cs).
-# Compile only: Steam's folder is only read and copied from, nothing there is started. Play tests stay on master.
+# Compile only: Steam's folder is only read and copied from, nothing there is started.
 #   .\tools\Check-Steam.ps1                     Steam's engine with Steam's own Sandbox, what players have
-#   .\tools\Check-Steam.ps1 -Master             our master build with its own Sandbox instead, what players get next
 #   .\tools\Check-Steam.ps1 -Sandbox <folder>   another addons/sandbox folder
 #   -Code <folder>              check on this game code (a host game's whole Code) instead of Sandbox's
 #   -Scripts <folder>,<folder>  check the scripts under these folders too, along with ours, which they may use
 #   -Tests                      check all test scripts too, in the Server pass (tests run on the host)
 #   -Realm Client|Server|Both   a client has no SERVER symbol and no .server.csx; Both (default) checks each
 param(
-	[switch] $Master,
 	[string] $Steam,
 	[string] $Sandbox,
 	[string] $Code,
@@ -24,20 +22,11 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-if ( $Master ) {
-	. ( Join-Path $PSScriptRoot 'Engine.ps1' )
-	$Steam = Get-MasterEngine
-}
 if ( -not $Steam ) {
-	$client = ( Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction SilentlyContinue ).SteamPath
-	if ( -not $client ) { $client = Join-Path ${env:ProgramFiles(x86)} 'Steam' }
-	$libraries = @( $client )
-	$list = Join-Path $client 'steamapps/libraryfolders.vdf'
-	if ( Test-Path -LiteralPath $list ) { $libraries += [regex]::Matches( [IO.File]::ReadAllText( $list ), '"path"\s+"([^"]+)"' ) | ForEach-Object { $_.Groups[1].Value.Replace( '\\', '\' ) } }
-	$Steam = $libraries | ForEach-Object { Join-Path $_ 'steamapps/common/sbox' } | Where-Object { Test-Path -LiteralPath ( Join-Path $_ 'bin/managed/Sandbox.Engine.dll' ) } | Select-Object -First 1
+	. ( Join-Path $PSScriptRoot 'Engine.ps1' )
+	$Steam = Get-SteamEngine
 }
-if ( -not $Steam -or -not ( Test-Path -LiteralPath ( Join-Path $Steam 'bin/managed/Sandbox.Engine.dll' ) ) ) { throw 'No Steam s&box found. Pass -Steam <folder of sbox>.' }
-$engineName = if ( $Master ) { 'master' } else { 'Steam' }
+if ( -not ( Test-Path -LiteralPath ( Join-Path $Steam 'bin/managed/Sandbox.Engine.dll' ) ) ) { throw "No s&box at $Steam." }
 if ( -not $Sandbox ) { $Sandbox = Join-Path $Steam 'addons/sandbox' }
 if ( -not $Code ) {
 	$Code = Join-Path $Sandbox 'Code'
@@ -117,7 +106,7 @@ try {
 		# Only with every script there: a client's files name host types in places they never reach.
 		if ( $pass -ne 'Server' ) { continue }
 
-		# The C# pass reads scripts more strictly than the script engine. What it says on master too is in
+		# The C# pass reads scripts more strictly than the script engine. What it says though they run is in
 		# csharp-expected.txt; anything else is likely a member this engine does not have.
 		$found = @( $said | Where-Object { $_ -like 'C#: *' } | ForEach-Object { $_.Substring( 4 ) } | Sort-Object -Unique )
 		$new = @( $found | Where-Object { $_ -cnotin $expected } )
@@ -130,5 +119,5 @@ try {
 finally {
 	Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 }
-if ( $exit -ne 0 ) { Write-Host "FAIL $engineName compile"; exit 1 }
-Write-Host "PASS $engineName compile"
+if ( $exit -ne 0 ) { Write-Host "FAIL Steam compile"; exit 1 }
+Write-Host "PASS Steam compile"

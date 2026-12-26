@@ -19,7 +19,6 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . ( Join-Path $PSScriptRoot '..\..\tools\Harness.ps1' )
-$env:FACEPUNCH_ENGINE = Get-MasterEngine
 
 $phaseBody = @'
 var samples = new List<string>();

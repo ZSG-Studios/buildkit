@@ -48,7 +48,7 @@ The existing sampled timing limits and 600-step completion deadline still apply.
 
 ### Scheduled cleanup results, December 21, 2026
 
-These measurements used the Steam editor before the switch to local engine builds.
+These measurements used the Steam editor.
 The strict run after competing build work finished created all 512 holograms and
 queued all 4,960 roots. The player Undo and bulk submission together took 3.388 ms.
 Cleanup took 225 steps, averaging 5.694 ms per step. The slowest cleanup step took

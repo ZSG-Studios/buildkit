@@ -3,8 +3,8 @@
 Opens a game that joins our editor's private session, to picture the screens an editor cannot show.
 
 .DESCRIPTION
-Host first from the editor (network_start_hosting, lobby privacy Private). Client then starts one sbox.exe from the
-master engine as network_spawn_instance does, but at any size and without taking focus. No dedicated server, so
+Host first from the editor (network_start_hosting, lobby privacy Private). Client then starts Steam's sbox.exe
+as network_spawn_instance does, but at any size and without taking focus. No dedicated server, so
 nothing is listed in Steam's server browser. Key and Click go through the engine's input router. Shot asks Windows
 for the game window's own picture, never the desktop. Stop closes the game this script started.
 
@@ -32,7 +32,6 @@ $ErrorActionPreference = 'Stop'
 . ( Join-Path $PSScriptRoot 'Harness.ps1' )
 . ( Join-Path $PSScriptRoot 'SharedAssets.ps1' )
 $engine = Split-Path -Parent ( Split-Path -Parent ( Split-Path -Parent ( Get-SboxCli ) ) )
-$env:FACEPUNCH_ENGINE = $engine
 $work = Join-Path ( [IO.Path]::GetTempPath() ) 'buildkit-compare'
 $stateFile = Join-Path $work 'game.pid'
 New-Item -ItemType Directory -Force $work | Out-Null

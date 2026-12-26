@@ -6,7 +6,7 @@ and is what the run must confirm.
 
 ## Setup
 
-- Buildkit Play on the master build, editor owned by Engineering. Agree a time first; nothing else
+- Buildkit Play in Steam's editor, owned by Engineering. Agree a time first; nothing else
   may run tests while play is on.
 - Start play (host, player **H**), then add one local second instance from the editor (player **G**).
   Do not join any external server. Confirm the exact menu entry on the first run and record it here.

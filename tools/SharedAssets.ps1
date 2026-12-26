@@ -48,7 +48,7 @@ function Get-OurHost( [int] $Port ) {
 		$editor = Get-CimInstance Win32_Process -Filter "ProcessId = $id"
 		$project = [regex]::Match( "$( $editor.CommandLine )", '(?i)-project\s+"([^"]+)"' ).Groups[1].Value
 		$ours = $project -and [IO.Path]::GetFullPath( $project ).StartsWith( "$script:BuildkitRoot\", [StringComparison]::OrdinalIgnoreCase )
-		$sandbox = $project -like '*\game\addons\sandbox\sandbox.sbproj'
+		$sandbox = $project -and [IO.Path]::GetFullPath( $project ) -eq ( Join-Path ( Get-SteamEngine ) 'addons\sandbox\sandbox.sbproj' )
 		if ( $editor.Name -ne 'sbox-dev.exe' -or -not ( $ours -or $sandbox ) ) { throw "Port $Port is hosted by process $id ($( if ( $project ) { $project } else { $editor.Name } )), which is not ours. No game was started. Ask its owner to stop hosting, then host again." }
 	}
 	return $project

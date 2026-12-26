@@ -12,8 +12,8 @@ Static checks (always run, no editor needed):
   - every top-level type a script declares starts with the addon's prefix (or I + prefix)
   - every "#<addon>.key" phrase a script uses exists in that addon's .lang file
 
-The optional compile check first compiles against Steam's s&box and its Sandbox, which players have, and against the
-master build's (Check-Steam.ps1), then uses the same main-branch Play editor as Test.ps1.
+The optional compile check first compiles against Steam's s&box and its Sandbox, which players have
+(Check-Steam.ps1), then uses the same main-branch Play editor as Test.ps1.
 #>
 param(
 	# Also compile the scripts in Buildkit Play.
@@ -32,7 +32,7 @@ $declared = New-Object System.Collections.Generic.List[string]
 
 function Fail( [string] $message ) { $failures.Add( $message ) }
 
-# The compile check drives an editor and compiles twice more beside it, so it waits while memory is nearly gone.
+# The compile check drives an editor and compiles once more beside it, so it waits while memory is nearly gone.
 if ( $Compile ) {
 	. ( Join-Path $PSScriptRoot 'Harness.ps1' )
 	Wait-HarnessRoom
@@ -178,15 +178,12 @@ foreach ( $name in @( $addons.Folder ) + @( 'integration' ) ) {
 # Across addons: a top-level type name declared twice would collide when the addons load together.
 $declared | Group-Object { ( $_ -split ' ' )[0] } | Where-Object { $_.Count -gt 1 } | ForEach-Object { Fail "type $( $_.Name ) is declared more than once: $( $_.Group -join ', ' )" }
 
-# Players run Steam's engine and Sandbox, which can lack what master has; master shows what they get next. Both compile
-# everything from a copy and never start Steam's s&box. Not filtered by -Only, so no later check can skip them.
+# Compiles everything from a copy and never starts Steam's s&box. Not filtered by -Only, so no later check can skip it.
 if ( $Compile ) {
-	foreach ( $engine in 'steam', 'master' ) {
-		$options = @( if ( $engine -eq 'master' ) { '-Master' } ) + @( if ( $SeparateTurret ) { '-NoTurret' } )
-		& powershell -NoProfile -ExecutionPolicy Bypass -File ( Join-Path $PSScriptRoot 'Check-Steam.ps1' ) @options
-		if ( $LASTEXITCODE -ne 0 ) { Fail "${engine}: does not compile with that engine and its Sandbox (tools/Check-Steam.ps1 $options)" }
-		else { Write-Host "PASS ${engine}: compiles with that engine and its Sandbox" }
-	}
+	$options = @( if ( $SeparateTurret ) { '-NoTurret' } )
+	& powershell -NoProfile -ExecutionPolicy Bypass -File ( Join-Path $PSScriptRoot 'Check-Steam.ps1' ) @options
+	if ( $LASTEXITCODE -ne 0 ) { Fail "steam: does not compile with Steam's engine and its Sandbox (tools/Check-Steam.ps1 $options)" }
+	else { Write-Host "PASS steam: compiles with Steam's engine and its Sandbox" }
 }
 
 if ( $Compile ) {

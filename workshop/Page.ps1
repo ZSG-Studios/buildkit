@@ -106,10 +106,9 @@ function Get-Problems( $local ) {
 }
 
 function Open-Steam {
-	$engine = [Environment]::GetEnvironmentVariable( 'FACEPUNCH_ENGINE', 'User' )
-	if ( -not $engine ) { $engine = $env:FACEPUNCH_ENGINE }
-	$dll = 'game/bin/win64', 'bin/win64' | ForEach-Object { Join-Path $engine $_ } | Where-Object { Test-Path -LiteralPath ( Join-Path $_ 'steam_api64.dll' ) } | Select-Object -First 1
-	if ( -not $dll ) { throw "steam_api64.dll not found under '$engine' (FACEPUNCH_ENGINE)." }
+	. ( Join-Path $PSScriptRoot '..\tools\Engine.ps1' )
+	$dll = Join-Path ( Get-SteamEngine ) 'bin/win64'
+	if ( -not ( Test-Path -LiteralPath ( Join-Path $dll 'steam_api64.dll' ) ) ) { throw "steam_api64.dll not found in $dll." }
 	if ( -not ( 'SteamPage' -as [type] ) ) { Add-Type -Path ( Join-Path $PSScriptRoot 'SteamPage.cs' ) }
 	[SteamPage]::Open( ( Resolve-Path -LiteralPath $dll ).Path )
 }

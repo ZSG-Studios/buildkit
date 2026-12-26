@@ -123,7 +123,6 @@ return new { Item = publisher.WorkshopTargetItemId, Files = publisher.WorkshopFi
 # Opens an editor on a copy without taking focus, and waits until it answers.
 function Open-CopyEditor( [string] $project ) {
 	$engine = Split-Path -Parent ( Split-Path -Parent ( Split-Path -Parent ( Get-Cli ) ) )
-	$env:FACEPUNCH_ENGINE = $engine
 	$started = Start-HarnessWindow ( Join-Path $engine 'sbox-dev.exe' ) "-project `"$project`" -mcp"
 	"  editor $started opening on $project" | Out-Host
 	$ErrorActionPreference = 'Continue'

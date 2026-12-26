@@ -24,8 +24,10 @@ function Test-HarnessSlotOpen( [int] $Slot ) {
 	return [bool] $open
 }
 
+# Everything we start goes through here first, so what we start inherits the right engine.
 function Get-SboxCli {
-	return Join-Path ( Get-MasterEngine ) 'bin/managed/sbox-cli.exe'
+	$env:FACEPUNCH_ENGINE = Get-SteamEngine
+	return Join-Path $env:FACEPUNCH_ENGINE 'bin/managed/sbox-cli.exe'
 }
 
 # Waiters are served in arrival order; -Front is for repairing the shared editor. A lock is abandoned when its process is gone, or when it is old:
@@ -192,8 +194,6 @@ function Start-HarnessEditor {
 	if ( Get-HarnessProcess ) { return }
 	$engine = Split-Path -Parent ( Split-Path -Parent ( Split-Path -Parent ( Get-SboxCli ) ) )
 	$project = Join-Path $script:HarnessFolder 'play.sbproj'
-	# The editor inherits this, so it cannot pick up a stale Steam path.
-	$env:FACEPUNCH_ENGINE = $engine
 	Start-HarnessWindow ( Join-Path $engine 'sbox-dev.exe' ) "-project `"$project`" -mcp" | Out-Null
 }
 

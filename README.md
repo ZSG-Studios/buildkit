@@ -63,7 +63,7 @@ Use the [permission API](safeguard/Api.md) from a host adapter for tools that ne
 
 ## Working on it
 
-Put the path of your local Facepunch master build's `game` directory in `tools/engine.local.txt` (one line, not committed). Without that file the tools use `FACEPUNCH_ENGINE`, which the s&box launcher changes to whichever engine started last. They refuse Steam's engine. Use `tools/Open-Play.ps1` to verify the links and reuse the existing Buildkit Play editor. Preserve manual sessions. Run automated checks only when the scene is available. The test runner uses `play/.lock` to serialize runs. Filters select tests while every addon remains mounted.
+The tools run on the s&box that Steam installed and find it through Steam's library list. Use `tools/Open-Play.ps1` to verify the links and reuse the existing Buildkit Play editor. Preserve manual sessions. Run automated checks only when the scene is available. The test runner uses `play/.lock` to serialize runs. Filters select tests while every addon remains mounted.
 
 Use one asset compiler for each physical addon folder. Two projects linked to the same files can repeatedly rebuild the same materials and cause temporary file-open errors. If this happens, check the project links and compiler logs. Wait for a quiet build and verify the affected materials before testing or publishing.
 

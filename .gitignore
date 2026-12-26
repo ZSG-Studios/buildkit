@@ -43,8 +43,5 @@ play/Assets/surface
 play/Assets/turret
 play/Assets/kestrel_circuit
 
-# This computer's engine folder (tools/Engine.ps1)
-tools/engine.local.txt
-
 # Python caches
 __pycache__/

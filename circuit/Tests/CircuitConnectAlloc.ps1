@@ -5,8 +5,6 @@
 param( [Parameter( Mandatory )][int] $EditorPid )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent ( Split-Path -Parent $PSScriptRoot )
-. "$root\tools\Engine.ps1"
-$env:FACEPUNCH_ENGINE = Get-MasterEngine
 . "$root\tools\Harness.ps1"
 $script:HarnessEditorId = $EditorPid
 

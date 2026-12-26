@@ -13,8 +13,6 @@
 param( [string] $Map = 'facepunch.flatgrass' )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent ( Split-Path -Parent $PSScriptRoot )
-. "$root\tools\Engine.ps1"
-$env:FACEPUNCH_ENGINE = Get-MasterEngine
 . "$root\tools\Workshop\Pictures.ps1"
 $out = "$root\Exports\TwoPlayerSurface"
 New-Item -ItemType Directory -Force $out | Out-Null

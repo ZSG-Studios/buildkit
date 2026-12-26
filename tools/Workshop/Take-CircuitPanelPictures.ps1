@@ -152,7 +152,6 @@ $pictures = {
 	}
 }
 
-$env:FACEPUNCH_ENGINE = Get-MasterEngine
 New-Item -ItemType Directory -Force $script:PictureFolder | Out-Null
 Enter-Harness 'test:circuit-panel-pictures' 600 -Editor $Editor
 $attached = $false

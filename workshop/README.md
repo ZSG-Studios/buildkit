@@ -2,7 +2,7 @@
 
 A tool of its own: not part of any addon or release copy. Every command only shows unless `-Apply`
 is given. It works on our own Workshop items, with Steam running and signed in to the account that owns them, and
-reads the engine's folder from `FACEPUNCH_ENGINE`.
+uses the s&box that Steam installed.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File workshop/Workshop.ps1 status

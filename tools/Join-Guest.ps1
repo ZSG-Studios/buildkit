@@ -20,21 +20,19 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'Engine.ps1')
-$engine = Get-MasterEngine
-$cli = Join-Path $engine 'bin\managed\sbox-cli.exe'
+. (Join-Path $PSScriptRoot 'Harness.ps1')
+$cli = Get-SboxCli
+$engine = Get-SteamEngine
 $project = Join-Path (Split-Path -Parent $PSScriptRoot) 'play\play.sbproj'
 
 # The host also advertises whatever this Steam account subscribes to, and a guest prefers those files over
 # the local ones. Published Buildkit copies are older than the checkout, so take them out of the host's
 # list for this session. Subscriptions and downloaded files are not touched.
-$steam = (Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction SilentlyContinue).SteamPath
-$stale = @()
-if ($steam) {
-	$stale = @(Get-ChildItem (Join-Path $steam 'steamapps\workshop\content\590830\*\metadata.json') -ErrorAction SilentlyContinue |
-		Where-Object { (Get-Content -LiteralPath $_.FullName -Raw) -match '"Title"\s*:\s*"(\[DEV\] )?(Buildkit|Kestrel) \|' } |
-		ForEach-Object { $_.Directory.Name })
-}
+# Steam keeps them in the library that holds the game.
+$library = Split-Path -Parent (Split-Path -Parent $engine)
+$stale = @(Get-ChildItem (Join-Path $library 'workshop\content\590830\*\metadata.json') -ErrorAction SilentlyContinue |
+	Where-Object { (Get-Content -LiteralPath $_.FullName -Raw) -match '"Title"\s*:\s*"(\[DEV\] )?(Buildkit|Kestrel) \|' } |
+	ForEach-Object { $_.Directory.Name })
 if ($stale.Count) {
 	$ids = ($stale | ForEach-Object { "`"$_`"" }) -join ', '
 	$hide = @"
@@ -55,7 +53,6 @@ return "guest-hidden";
 	if ($answer -notmatch 'guest-hidden') { throw "Could not hide the old Workshop copies from the guest: $answer" }
 }
 
-. (Join-Path $PSScriptRoot 'Harness.ps1')
 . (Join-Path $PSScriptRoot 'SharedAssets.ps1')
 if ( ( Get-OurHost 55333 ) -ne $project ) { throw 'Port 55333 is not hosted by Buildkit Play.' }
 Wait-SharedAssets $project

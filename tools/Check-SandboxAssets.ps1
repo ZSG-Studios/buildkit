@@ -1,6 +1,6 @@
 # A release copy and the public copy may hold only our code and our own assets (Fixes.md item 65). Lists every
 # file under -Folder that is not code and is Sandbox's: the same content, or the same path with other content, source or
-# compiled. Compared with the fetched and engine Sandboxes and, read only, with the Steam install's.
+# compiled. Compared with the fetched Sandboxes and, read only, with the Steam install's.
 # Exits 1 when anything is left that SandboxAssets-Allowed.txt does not allow; with -Report it only prints.
 #
 #   tools/Check-SandboxAssets.ps1 -Folder <release copy, unpacked snapshot or publish preview> [-Report] [-List <file>]
@@ -9,23 +9,20 @@ param(
 	[switch] $Report,
 	[string] $List,
 	[string] $Sandbox,
-	[string] $Steam = 'C:\Program Files (x86)\Steam\steamapps\common\sbox\addons\sandbox',
 	[string] $Allowed
 )
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 if (!$Allowed) { $Allowed = Join-Path $PSScriptRoot 'SandboxAssets-Allowed.txt' }
+. (Join-Path $PSScriptRoot 'Engine.ps1')
 if ($Sandbox) { $references = @($Sandbox) }
 else {
-	# Every Sandbox fetched earlier beside the repository, and the engine's own.
-	. (Join-Path $PSScriptRoot 'Engine.ps1')
+	# Every Sandbox fetched earlier beside the repository.
 	$fetched = Join-Path (Split-Path -Parent $repo) 'SandboxBase'
 	$references = @(Get-ChildItem -Path "$fetched/*/addons/sandbox" -Directory -ErrorAction SilentlyContinue | ForEach-Object FullName)
-	$own = Join-Path (Get-MasterEngine) 'addons/sandbox'
-	if (Test-Path -LiteralPath $own) { $references += $own }
 }
-if (!$references.Count) { throw 'No Sandbox to compare with: no fetched one and none in the engine folder.' }
+$references += Join-Path (Get-SteamEngine) 'addons/sandbox'
 foreach ($one in $references) { if (!(Test-Path -LiteralPath $one)) { throw "No Sandbox at $one." } }
 if (!(Test-Path -LiteralPath $Folder)) { throw "No folder $Folder." }
 
@@ -55,9 +52,7 @@ function Get-Files([string]$root) {
 # Sandbox's non-code files by path (with and without the leading Assets/, as packages have none) and by content.
 $paths = @{}
 $contents = @{}
-$sources = @($references)
-if (Test-Path -LiteralPath $Steam) { $sources += $Steam } else { Write-Warning "No Steam Sandbox at $Steam; compared with the others only." }
-foreach ($source in $sources) {
+foreach ($source in $references) {
 	foreach ($f in Get-Files $source) {
 		if ($f.Path -match $code) { continue }
 		$hash = Get-ContentHash $f.Full

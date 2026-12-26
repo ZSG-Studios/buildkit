@@ -75,7 +75,7 @@ ignores tint.
 - The eyedropper reads map faces from `MeshComponent`, and terrain from
   `Terrain.GetMaterialAtWorldPosition`; a terrain layer is pasted as a copy of `materials/default.vmat`
   with the layer's colour and normal pictures. Compiled-map geometry is not read: `SceneWorld.Trace` and
-  its result's `Material` are refused to scripts (Check-Steam, Steam 26.12.18 and master).
+  its result's `Material` are refused to scripts (Check-Steam, Steam 26.12.18).
 - Seen in Play since (solo): the eyedropper on a prop and a map face, tool presets, and a Facepunch
   cloud material applied to a prop.
 - Not verified: two players, a late joiner, footstep sounds by ear, and the real Sandbox duplicator and

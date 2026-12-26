@@ -1,35 +1,18 @@
-# The one place that decides which engine our tools run on. Dot-source it and call Get-MasterEngine.
-# The s&box launcher rewrites the user's FACEPUNCH_ENGINE to whichever engine started last, so that variable alone
-# can name Steam's engine. Nothing here writes it.
+# The one place that decides which engine our tools run on: the s&box that Steam installed. Dot-source it and call
+# Get-SteamEngine. FACEPUNCH_ENGINE is never read: the s&box launcher rewrites it, and it can name a folder that is gone.
 
-# The "game" folder of the local sbox-public build. Taken from -Engine, else from tools/engine.local.txt (one line
-# with the path, never committed), else from FACEPUNCH_ENGINE. Throws on Steam's engine or anything not a source build.
-function Get-MasterEngine( [string] $Engine ) {
-	$file = Join-Path $PSScriptRoot 'engine.local.txt'
-	$how = "Put the path of your sbox-public build's game folder in $file, or pass it."
-	$found = @()
-	if ( $Engine ) { $found = @( , @( 'the given engine', $Engine ) ) }
-	elseif ( Test-Path -LiteralPath $file ) { $found = @( , @( $file, "$( Get-Content -LiteralPath $file -TotalCount 1 )".Trim() ) ) }
-	else {
-		# The launcher changes only the user setting; a shell can still hold the right one, or the other way round.
-		foreach ( $scope in 'User', 'Process' ) {
-			$value = [Environment]::GetEnvironmentVariable( 'FACEPUNCH_ENGINE', $scope )
-			if ( $value ) { $found += , @( "FACEPUNCH_ENGINE ($scope)", $value ) }
-		}
+# The s&box folder in the Steam library that has it installed, from Steam's own list of libraries.
+function Get-SteamEngine {
+	$client = ( Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction SilentlyContinue ).SteamPath
+	if ( -not $client ) { $client = Join-Path ${env:ProgramFiles(x86)} 'Steam' }
+	$libraries = @( $client )
+	$list = Join-Path $client 'steamapps/libraryfolders.vdf'
+	if ( Test-Path -LiteralPath $list ) { $libraries += [regex]::Matches( [IO.File]::ReadAllText( $list ), '"path"\s+"([^"]+)"' ) | ForEach-Object { $_.Groups[1].Value.Replace( '\\', '\' ) } }
+	foreach ( $library in $libraries ) {
+		# Not Join-Path: it throws for a library on a drive that is not there now.
+		$engine = [IO.Path]::GetFullPath( "$library/steamapps/common/sbox" )
+		# A folder left behind in another library has no manifest.
+		if ( [IO.File]::Exists( "$library/steamapps/appmanifest_590830.acf" ) -and [IO.File]::Exists( "$engine/bin/managed/Sandbox.Engine.dll" ) ) { return $engine }
 	}
-	if ( -not $found ) { throw "No engine set. $how" }
-
-	$refused = foreach ( $entry in $found ) {
-		$source, $path = $entry
-		if ( -not $path -or -not ( Test-Path -LiteralPath $path -PathType Container ) ) { "$source names no folder: '$path'."; continue }
-		$path = ( Resolve-Path -LiteralPath $path ).ProviderPath.TrimEnd( '\', '/' )
-		if ( $path -match '[\\/]steamapps([\\/]|$)' ) { "$source names Steam's engine: $path."; continue }
-		# The folder above game/ is accepted too.
-		if ( Test-Path -LiteralPath ( Join-Path $path 'game/bin/managed' ) ) { $path = Join-Path $path 'game' }
-		if ( -not ( Test-Path -LiteralPath ( Join-Path ( Split-Path -Parent $path ) 'engine/Sandbox.Engine' ) ) -or -not ( Test-Path -LiteralPath ( Join-Path $path 'bin/managed/Sandbox.Engine.dll' ) ) ) {
-			"$source is not a built sbox-public checkout: $path."; continue
-		}
-		return $path
-	}
-	throw "$( $refused -join ' ' ) $how"
+	throw "Steam's s&box was not found in: $( $libraries -join ', ' ). Install s&box in Steam."
 }
