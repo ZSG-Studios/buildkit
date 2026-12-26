@@ -39,7 +39,7 @@ Games can [restrict individual items and actions](Docs/GameItems.md) without cha
 
 ## Try the latest features
 
-- **Control one light from two buttons.** In [Circuit](circuit/README.md), open **Wire → Advanced → Combine inputs** and select **Any**. Connect both buttons to the same **On** input. Either button can now switch the light on.
+- **Control one light from two buttons.** In [Circuit](circuit/README.md), connect the first button's **Out** to the light's **On**. Click **On** again, choose **Any** under **Combine inputs** in the Wire settings, then click the second button's **Out**. Either button can now switch the light on.
 - **Check your cameras.** Enable matching editions of Circuit and [Access](access/README.md). Aim a camera when you place it and name it in Wire settings. Hold left-click on the Camera Tablet to view your feeds and right-click to turn the page. Release left-click to return to standby.
 
 ## Using Safeguard

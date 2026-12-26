@@ -55,7 +55,7 @@ public static class CircuitTabTests
 				check.True( rows.Count > 0, "editable fields for " + entry.Id );
 			}
 			check.True( CircuitCatalog.Find( "input.camera" ) is null, "no player camera tool" );
-			check.Equal( 34, count, "all configurable gate and component drafts" );
+			check.True( count >= 71, $"no configurable part lost its settings ({count}, 71 before)" );
 			part.Choose( "display.lamp" );
 			var lamp = CircuitPartSettings.For( part ) as CircuitLampDraft;
 			if ( lamp is null ) return "missing lamp settings";
@@ -85,9 +85,9 @@ public static class CircuitTabTests
 		var gates = CircuitCatalog.Gates().Where( entry => CircuitMenu.Visible( entry.Id ) ).ToList();
 		var deviceTitles = devices.Select( entry => CircuitSheetPhrase.Resolve( entry.Title ) ).ToList();
 		var gateTitles = gates.Select( entry => CircuitSheetPhrase.Resolve( entry.Title ) ).ToList();
-		var added = devices.Count( entry => entry.IsExtension );
-		check.Equal( 24, deviceTitles.Count - added, "24 built-in device families" );
-		check.Equal( 66, gateTitles.Count, "all 66 gates are directly discoverable" );
+		foreach ( var entry in CircuitCatalog.All().Where( x => !x.IsGate && !x.IsExtension && x.Id != "control.fading_door" && x.Id != "chip" ) )
+			check.True( devices.Any( x => x.Id == CircuitMenu.Family( entry.Id ) ), entry.Id + " is found through a device row" );
+		check.Equal( CircuitCatalog.Gates().Count(), gateTitles.Count, "all gates are directly discoverable" );
 		var actions = new List<string>
 		{
 			CircuitSheetPhrase.Resolve( "#circuit.tool.wire.name" ),
@@ -101,7 +101,7 @@ public static class CircuitTabTests
 			.FirstOrDefault( label => label.HasClass( "ct-name" ) )?.Text ).ToList();
 		check.Equal( 3, topRows.Count, "only Wire, Expression chip and Door are top-level actions" );
 		check.True( topTitles.SequenceEqual( actions ), "top-level actions keep their order" );
-		check.Equal( 90 + added, tab.Descendants.OfType<Panel>().Count( row => row.HasClass( "ct-entry" ) ), "all device families and gate rows" );
+		check.Equal( devices.Count + gates.Count, tab.Descendants.OfType<Panel>().Count( row => row.HasClass( "ct-entry" ) ), "all device families and gate rows" );
 		CheckCategories( check, tab, devices.Concat( gates ), "initial Circuit list" );
 		check.True( tab.Descendants.OfType<Label>().Any( label => label.Text == CircuitSheetPhrase.Resolve( "#circuit.tab.title" ) ),
 			"Circuit heading uses its own tab phrase" );
@@ -123,7 +123,7 @@ public static class CircuitTabTests
 		{
 			filter.Text = term;
 			tab.Tick();
-			CheckRows( check, gateTitles, RowTitles( tab ), term + " returns the 66 direct gate rows" );
+			CheckRows( check, gateTitles, RowTitles( tab ), term + " returns every direct gate row" );
 			CheckCategories( check, tab, gates, term + " headers" );
 		}
 

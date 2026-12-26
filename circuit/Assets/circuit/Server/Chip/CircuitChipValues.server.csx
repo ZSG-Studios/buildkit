@@ -130,7 +130,7 @@ public static class CircuitChipValues
 	/// <summary>
 	/// A run-time value as a Circuit port value of <paramref name="port"/>'s kind.
 	/// </summary>
-	public static CircuitValue ToCircuit( object value, CircuitType port ) => ToCircuit( value, 0, new[] { MaxNodes } ).To( port );
+	public static CircuitValue ToCircuit( object value, CircuitType port ) => ToCircuit( value, 0, new[] { MaxNodes } ).Strict( port );
 
 	/// <summary>
 	/// The most values one conversion visits (arrays and tables inside tables add up).
@@ -184,7 +184,8 @@ public static class CircuitChipValues
 	/// </summary>
 	public static object FromCircuit( CircuitValue value, CircuitChipType type )
 	{
-		var converted = FromCircuit( value, 0, new[] { MaxNodes } );
+		// A wire has already converted the value; anything else converts by the same rule.
+		var converted = FromCircuit( value?.To( CircuitChipTypes.Port( type ) ), 0, new[] { MaxNodes } );
 		return TypeOf( converted ) == type ? converted : Default( type );
 	}
 

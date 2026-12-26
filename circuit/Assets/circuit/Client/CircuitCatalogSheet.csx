@@ -15,6 +15,14 @@ public sealed class CircuitCatalogSheet : CircuitClickPanel
 	readonly Panel settings;
 	readonly bool single;
 	readonly bool live;
+	// The placed part whose live settings these are, if any.
+	readonly CircuitComponent target;
+	string wiredShown, endsShown, paintsShown;
+	readonly List<Color> inks = new();
+	string readingShown;
+	readonly List<CircuitPort> wired = new();
+	Panel wiredRows;
+	readonly List<Label> wiredValues = new();
 	bool editingShown;
 
 	public static bool Configurable( CircuitComponent part )
@@ -66,7 +74,6 @@ public sealed class CircuitCatalogSheet : CircuitClickPanel
 		if ( text.StartsWith( "#circuit.", StringComparison.Ordinal ) ) CircuitSheetPhrase.Set( label, text );
 		else label.Text = text;
 	}
-	bool advanced;
 	readonly CircuitConnectionList connections;
 	readonly List<CircuitWireEnd> ends = new();
 	CircuitComponent observed;
@@ -110,18 +117,13 @@ public sealed class CircuitCatalogSheet : CircuitClickPanel
 		if ( door.IsValid() ) door.Fading = true;
 	}
 
-	public void ToggleAdvanced()
-	{
-		advanced = !advanced;
-		BuildSettings();
-	}
-
 	/// <summary>
 	/// Makes the sheet for the placer <paramref name="place"/> belongs to.
 	/// </summary>
-	public CircuitCatalogSheet( CircuitPlacer place, bool single = false, bool live = false )
+	public CircuitCatalogSheet( CircuitPlacer place, bool single = false, bool live = false, CircuitComponent target = null )
 	{
 		this.place = place;
+		this.target = target;
 		this.single = single || live;
 		this.live = live;
 		AddClass( "circuit-catalog" );
@@ -222,14 +224,27 @@ public sealed class CircuitCatalogSheet : CircuitClickPanel
 						gap: 8px;
 						.part-fields { width: 100%; min-width: 0; flex-shrink: 0; .sheet-row { padding: 6px 0; > .label { white-space: normal; } } }
 						.part-note { width: 100%; min-width: 0; flex-shrink: 0; white-space: normal; color: $ui-text; }
-						.part-reset {
-							align-self: flex-end;
+						.part-wired-rows { width: 100%; flex-shrink: 0; flex-direction: column; }
+						.part-wired {
+							width: 100%;
+							flex-shrink: 0;
 							align-items: center;
-							max-width: 100%;
+							gap: 8px;
+							min-height: $ui-menu-control-height; padding: 6px 8px;
+							color: $ui-text-label;
+							.wired-name { flex-grow: 1; min-width: 0; }
+							.wired-value { color: $ui-text-strong; white-space: nowrap; }
+							.wire-dots { flex-shrink: 0; flex-wrap: wrap; align-items: center; gap: 3px; }
+							.wire-dot { width: 10px; height: 10px; flex-shrink: 0; border-radius: 5px; }
+						}
+						.part-reset {
+							width: 100%;
+							align-items: center;
 							flex-shrink: 0;
 							gap: 8px;
 							min-height: $ui-menu-control-height; padding: 6px 8px;
-							color: $ui-sidebar-heading-text;
+							color: $ui-text-strong;
+							background-color: $ui-well;
 							border-radius: $ui-menu-radius;
 							pointer-events: all;
 							cursor: pointer;
@@ -288,7 +303,9 @@ public sealed class CircuitCatalogSheet : CircuitClickPanel
 	{
 		base.Tick();
 
-		if ( editingShown != place.Editing ) BuildSettings();
+		if ( editingShown != place.Editing || (target.IsValid() && (wiredShown != target.WiredInputs || endsShown != target.WireEnds || paintsShown != target.WirePaints)) ) { Keep(); BuildSettings(); }
+		if ( wired.Count > 0 && target.IsValid() && readingShown != target.Readout ) ShowWired();
+		Restore();
 		if ( search?.Text != shownSearch || place.Entry != shownEntry || catalogRevision != CircuitExtensions.Revision() ) Rebuild();
 		// A receipt can arrive, expire or be consumed between aim samples.
 		if ( !live && IsVisible && (Time.NowDouble >= refreshAt || previousLoss != Receipt( observed )) )
@@ -318,6 +335,27 @@ public sealed class CircuitCatalogSheet : CircuitClickPanel
 		var chosen = list.Children.FirstOrDefault( x => x.HasClass( "selected" ) );
 		list.ScrollTo( Vector2.Zero );
 		if ( chosen is not null ) list.ScrollIntoView( chosen.Box.Rect );
+	}
+
+	// A rebuilt settings block is empty for a frame, which would pull the menu back up. Hold its place.
+	readonly Dictionary<Panel, Vector2> kept = new();
+	int keepTicks;
+
+	void Keep()
+	{
+		if ( keepTicks > 0 ) return;
+		kept.Clear();
+		for ( var panel = Parent; panel is not null; panel = panel.Parent )
+			if ( panel.ScrollOffset.y > 0 ) kept[panel] = panel.ScrollOffset;
+		keepTicks = 4;
+	}
+
+	void Restore()
+	{
+		if ( keepTicks <= 0 ) return;
+		keepTicks--;
+		foreach ( var pair in kept )
+			if ( pair.Key.IsValid() ) pair.Key.ScrollOffset = pair.Value;
 	}
 
 	double listShownAt;
@@ -486,13 +524,11 @@ public sealed class CircuitCatalogSheet : CircuitClickPanel
 		else if ( click.Act == "size-submit" ) { CommitSize(); size.Blur(); }
 		else if ( click.Act == "size-blur" ) CommitSize();
 		else if ( click.Act == "size-escape" ) { size.Text = place.TvScale.ToString(); size.Blur(); }
-		else if ( click.Act == "link" ) { place.Editing = false; place.Linking = !place.Linking; BuildSettings(); }
+		else if ( click.Act == "link" ) { Keep(); place.Editing = false; place.Linking = !place.Linking; BuildSettings(); }
 		else if ( click.Act == "mode" ) place.Choose( click.Name );
-		else if ( click.Act == "advanced" ) ToggleAdvanced();
-		else if ( click.Act == "edit" ) { place.Linking = false; place.Editing = !place.Editing; BuildSettings(); }
-		else if ( click.Act == "reset" ) { place.ResetSettings(); BuildSettings(); }
+		else if ( click.Act == "edit" ) { Keep(); place.Linking = false; place.Editing = !place.Editing; BuildSettings(); }
+		else if ( click.Act == "reset" ) { Keep(); place.ResetSettings(); BuildSettings(); }
 		else if ( click.Act == "fade" ) SelectFade();
-		else if ( click.Act == "mute" ) CircuitChoicePicker.ToggleSpeech( (UIButton)click.On );
 		else if ( click.Act == "row" )
 		{
 			if ( CircuitCatalog.Find( click.Entry.Id ) == click.Entry ) place.Choose( click.Entry.Id );
@@ -508,7 +544,7 @@ public sealed class CircuitCatalogSheet : CircuitClickPanel
 			if ( Guid.TryParse( name, out var id ) )
 			{
 				var other = CircuitWireRegistry.Find( id );
-				if ( other.IsValid() ) name = other.Name + " [" + id.ToString( "N" ).Substring( 0, 8 ) + "]";
+				if ( other.IsValid() ) name = CircuitNames.Of( other ) + " [" + id.ToString( "N" ).Substring( 0, 8 ) + "]";
 			}
 			var row = connections.Line( "port-link" );
 			row.Text = end.Port + (inputs ? " ← " : " → ") + name + " / " + end.OtherPort;
@@ -582,24 +618,113 @@ public sealed class CircuitCatalogSheet : CircuitClickPanel
 		var rows = pendingFields.Descendants.Where( x => x.HasClass( "sheet-row" ) ).ToList();
 		if ( rows.Count == 0 && ++captionTicks < 3 ) return;
 		pendingFields = null;
+		var titles = WiredTitles();
 		foreach ( var row in rows )
 		{
-			foreach ( var label in row.Children.OfType<Label>() )
+			foreach ( var label in row.Children.OfType<Label>().ToList() )
 			{
 				if ( !label.HasClass( "label" ) || string.IsNullOrEmpty( label.Text ) ) continue;
 				label.Style.WhiteSpace = WhiteSpace.Normal;
 				var text = label.Text;
 				var id = text.StartsWith( "#" ) ? text.Substring( 1 ) : text;
-				if ( id.StartsWith( "circuit.setting.", StringComparison.Ordinal ) )
+				if ( titles.TryGetValue( text, out var port ) )
+				{
+					AddWired( port );
+					row.Style.Display = DisplayMode.None;
+				}
+				if ( id.StartsWith( "circuit.setting.", StringComparison.Ordinal ) || id.StartsWith( "circuit.filter.", StringComparison.Ordinal ) )
 					CircuitSheetPhrase.Set( label, "#" + id );
 				if ( label is UIHintLabel caption && string.IsNullOrEmpty( caption.Hint ) )
 					caption.Hint = CircuitSheetPhrase.FieldHint( label.Text );
 			}
+			Choices( row );
+		}
+		if ( wired.Count > 0 ) ShowWired();
+	}
+
+	// The engine builds a choice's buttons from the titles on the enum, which are phrase keys.
+	static void Choices( Panel row )
+	{
+		foreach ( var button in row.Descendants.OfType<Button>().ToList() )
+			if ( Choice( button.Text ) is { } text ) button.Text = text;
+	}
+
+	static string Choice( string title )
+	{
+		var id = title?.TrimStart( '#' );
+		if ( id is null || !id.StartsWith( "circuit.choice.", StringComparison.Ordinal ) ) return null;
+		var text = CircuitSheetPhrase.Resolve( "#" + id );
+		return string.IsNullOrEmpty( text ) || text.TrimStart( '#' ) == id ? null : text;
+	}
+
+	// The setting titles that can name an input.
+	static List<string> SettingKeys( string port )
+	{
+		// A list, as the script engine refuses "yield return".
+		var keys = new List<string> { string.Concat( port.Select( ( c, i ) => i > 0 && char.IsUpper( c ) ? "_" + char.ToLowerInvariant( c ) : char.ToLowerInvariant( c ).ToString() ) ) };
+		if ( port == "Min" ) keys.Add( "minimum" );
+		if ( port == "Max" ) keys.Add( "maximum" );
+		if ( port == "Speed" ) keys.Add( "move_speed" );
+		if ( port == "Torque" ) keys.Add( "wheel_torque" );
+		if ( port == "Limit" ) keys.Add( "pickup_limit" );
+		return keys;
+	}
+
+	// The titles of the settings whose wired input wins over them. A row's label holds the translated title,
+	// and scripts can't read a setting's property name, so the title is what ties a row to its input.
+	Dictionary<string, CircuitPort> WiredTitles()
+	{
+		var titles = new Dictionary<string, CircuitPort>();
+		if ( !target.IsValid() || wiredRows is null ) return titles;
+		foreach ( var port in target.Ports.Inputs )
+		{
+			// If, Select and the typed gate inputs are values that a wire also wins over.
+			var typed = target is CircuitIfGate || target is CircuitSelectGate || CircuitTypedInput.Owns( target, port.Id + "Value" );
+			if ( !target.IsWired( port.Id ) || (!port.IsSetting && !typed) ) continue;
+			foreach ( var key in SettingKeys( port.Id ) )
+			{
+				// Translated by a label, as the sheet's own rows are.
+				var label = new Label { Text = "#circuit.setting." + key };
+				titles[label.Text] = port;
+				label.Delete( true );
+			}
+		}
+		return titles;
+	}
+
+	// A setting whose input is wired is not the player's to change here: show what the wire sets.
+	void AddWired( CircuitPort port )
+	{
+		var row = wiredRows.AddChild<Panel>( "part-wired" );
+		row.Tooltip = CircuitSheetPhrase.Resolve( "#circuit.wire.wired_setting" );
+		row.AddChild<IconPanel>().Text = "cable";
+		CircuitWireToolSheet.PortDots( row, target, port, inks );
+		row.AddChild<Label>( "wired-name" ).Text = port.Id;
+		wired.Add( port );
+		wiredValues.Add( row.AddChild<Label>( "wired-value" ) );
+	}
+
+	// Host readings arrive as new text; a value that didn't change is left alone.
+	void ShowWired()
+	{
+		readingShown = target.Readout;
+		for ( var i = 0; i < wired.Count; i++ )
+		{
+			var value = string.IsNullOrEmpty( readingShown )
+				? null
+				: CircuitWireToolSheet.ValueFor( readingShown, wired[i], target.Ports );
+			wiredValues[i].Tokenize = false;
+			wiredValues[i].Text = value ?? "—";
 		}
 	}
 
 	void BuildSettings()
 	{
+		wired.Clear();
+		wiredValues.Clear();
+		wiredShown = target.IsValid() ? target.WiredInputs : null;
+		endsShown = target.IsValid() ? target.WireEnds : null;
+		paintsShown = target.IsValid() ? target.WirePaints : null;
 		pendingFields = null;
 		pendingTag = null;
 		settings.DeleteChildren( true );
@@ -641,14 +766,22 @@ public sealed class CircuitCatalogSheet : CircuitClickPanel
 			CircuitDistrictPicker.Add( settings, new CircuitPlacerDistrict { Place = place } );
 		if ( place.Entry == "gate.player_filter" )
 		{
-			settings.AddChild( new CircuitPlayerPicker( place ) );
+			// The rule comes first; the listed players are picked under it.
+			if ( CircuitPartSettings.For( place ) is { } filterRule )
+			{
+				pendingFields = settings.AddChild<UISheet>( "part-fields" );
+				captionTicks = 0;
+				pendingFields.Target = Game.TypeLibrary.GetSerializedObject( filterRule )
+					.Where( p => UISheet.PropertiesAndButtons( p ) ).ToList();
+			}
+			settings.AddChild( new CircuitPlayerPicker( place, target as CircuitPlayerFilterGate ) );
 			AddTag();
 			if ( !live ) Extras();
 			return;
 		}
 		var draft = CircuitPartSettings.For( place );
 		if ( draft is CircuitSoundEmitterDraft speaker )
-			On( CircuitChoicePicker.AddSound( settings, speaker ), new CircuitClick { Act = "mute", Stop = true } );
+			CircuitChoicePicker.AddSound( settings, speaker );
 		if ( draft is null )
 		{
 			if ( single && CircuitMenu.Mode( place.Entry ) is null )
@@ -660,17 +793,18 @@ public sealed class CircuitCatalogSheet : CircuitClickPanel
 
 		if ( !single && place.Chosen is not null )
 			CircuitCatalogSheet.Caption( settings.AddChild<Label>( "circuit-category" ), place.Chosen.Title );
-		var sheet = settings.AddChild<UISheet>( "part-fields" );
 		var fields = Game.TypeLibrary.GetSerializedObject( draft )
 			.Where( p => UISheet.PropertiesAndButtons( p ) ).ToList();
 		// Sandbox script properties don't expose reflection metadata. Draft fields are in UI order.
 		if ( live && draft is CircuitMagnetDraft && fields.Count > 0 ) fields.RemoveAt( 0 ); // Multiple changes the ports.
-		var basic = CircuitPartSettings.Essential( place.Entry, fields.Count );
+		// Wired settings are listed above the fields, once the rows below name their settings.
+		wiredRows = target.IsValid() ? settings.AddChild<Panel>( "part-wired-rows" ) : null;
+		var sheet = settings.AddChild<UISheet>( "part-fields" );
 		captionTicks = 0;
 		pendingFields = sheet;
-		sheet.Target = advanced ? fields : fields.Take( basic ).ToList();
+		sheet.Target = fields;
 		AddTag();
-		if ( !live || fields.Count > basic ) Extras();
+		if ( !live ) Extras();
 	}
 
 	// The nameplate's tag colour, offered for every part and door fitting.
@@ -683,26 +817,20 @@ public sealed class CircuitCatalogSheet : CircuitClickPanel
 			.Where( p => UISheet.PropertiesAndButtons( p ) ).ToList();
 	}
 
+	// The actions close the placement list.
 	void Extras()
 	{
-		var more = settings.AddChild<Panel>( "part-reset" );
-		more.AddClass( "part-advanced" );
-		more.Tooltip = CircuitSheetPhrase.Resolve( live ? "#circuit.wire.advanced_hint" : "#circuit.setting.advanced_hint" );
-		more.SetClass( "expanded", advanced );
-		more.AddChild<IconPanel>().Text = advanced ? "expand_less" : "expand_more";
-		CircuitSheetPhrase.Set( more.AddChild<Label>(), "#circuit.setting.advanced" );
-		On( more, new CircuitClick { Act = "advanced" } );
-		if ( live || (!advanced && !place.Editing) ) return;
 		if ( place.Entry != "control.fading_door" )
 		{
 			var edit = settings.AddChild<Panel>( "part-reset" );
+			edit.AddClass( "part-edit" );
 			edit.Tooltip = CircuitSheetPhrase.Resolve( "#circuit.setting.edit_hint" );
 			edit.AddChild<IconPanel>().Text = place.Editing ? "check_box" : "check_box_outline_blank";
 			CircuitSheetPhrase.Set( edit.AddChild<Label>(), "#circuit.hint.edit" );
 			On( edit, new CircuitClick { Act = "edit" } );
 		}
-		if ( !advanced ) return;
 		var reset = settings.AddChild<Panel>( "part-reset" );
+		reset.AddClass( "part-default" );
 		reset.Tooltip = CircuitSheetPhrase.Resolve( "#circuit.setting.reset_hint" );
 		reset.AddChild<IconPanel>().Text = "restart_alt";
 		reset.AddChild<Label>().Text = "#circuit.hint.reset_settings";
@@ -714,7 +842,6 @@ public sealed class CircuitCatalogSheet : CircuitClickPanel
 		if ( !single && search.Text != shownSearch ) list.ScrollOffset = Vector2.Zero;
 		if ( place.Entry != shownEntry || catalogRevision != CircuitExtensions.Revision() )
 		{
-			advanced = false;
 			BuildSize();
 			BuildSettings();
 		}
@@ -825,8 +952,12 @@ public sealed class CircuitPlayerPicker : CircuitClickPanel
 	int page;
 	double nextRefresh;
 
-	public CircuitPlayerPicker( CircuitPlacer target )
+	// The placed filter being edited, which keeps the names of players who have left.
+	readonly CircuitPlayerFilterGate part;
+
+	public CircuitPlayerPicker( CircuitPlacer target, CircuitPlayerFilterGate placed = null )
 	{
+		part = placed;
 		place = target;
 		values = new CircuitDraftValues( target );
 		AddClass( "filter-picker" );
@@ -966,6 +1097,9 @@ public sealed class CircuitPlayerPicker : CircuitClickPanel
 			ids = names.Keys.ToList();
 			if ( CircuitPlayerFilterGate.PlayerId( filter ) && !ids.Contains( filter ) ) ids.Add( filter );
 		}
+		// After the online list is made, so a player who has left shows only among the selected.
+		foreach ( var id in ids )
+			if ( part.IsValid() && !names.ContainsKey( id ) && part.NameOf( id ) is { Length: > 0 } last ) names[id] = last;
 		var matches = ids.Where( id => filter == "" || id.Contains( filter ) ||
 			(names.ContainsKey( id ) && names[id].IndexOf( filter, StringComparison.OrdinalIgnoreCase ) >= 0) ).ToList();
 		page = Math.Clamp( page, 0, Math.Max( 0, (matches.Count - 1) / PageSize ) );

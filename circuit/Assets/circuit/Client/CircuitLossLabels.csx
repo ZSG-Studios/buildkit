@@ -12,7 +12,8 @@ public static class CircuitLossLabels
 	static string Title( string kind )
 	{
 		if ( kind == "Button" ) return "Button";
-		if ( kind == "PointLight" ) return "Light";
+		if ( kind == "PointLight" || kind == "SpotLight" ) return "Light";
+		if ( kind == "Thruster" || kind == "Wheel" ) return kind;
 		if ( kind == "control.door" ) return "Door";
 		if ( kind == "chip" ) return "Chip";
 		switch ( CircuitMenu.Family( kind ) )

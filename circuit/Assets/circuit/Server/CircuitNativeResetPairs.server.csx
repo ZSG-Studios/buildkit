@@ -31,8 +31,18 @@ public sealed class CircuitNativeResetPairs
 		return true;
 	}
 
-	static bool Input( Component target, string id )
+	// A wire to a Sandbox part leaves from a bridge on the Circuit part, and one from a Sandbox button ends at a
+	// receiver on it. Both are that part's own wires: a reset lists and cuts them like a direct one.
+	static bool From( Component source, CircuitComponent part ) =>
+		source == part || (source is CircuitWireBridge bridge && bridge.Source == part);
+
+	static bool Into( Component target, CircuitComponent part ) =>
+		target == part || (target is CircuitWireReceiver receiver && receiver.Part == part);
+
+	static bool Input( Component target, string id, Component source )
 	{
+		if ( target is CircuitWireReceiver ) return id == nameof( CircuitWireReceiver.In );
+		if ( source is CircuitWireBridge ) return CircuitSandboxWire.Inputs( target ).Contains( id );
 		if ( target is CircuitNotGate || target is CircuitUnaryNumberGate ) return id == "A";
 		// Extra native setters exist only on the expandable subclasses. A
 		// disconnected slot may be hidden from the current Circuit port list.
@@ -59,10 +69,10 @@ public sealed class CircuitNativeResetPairs
 		if ( !partner.IsValid() || partner.Body != link.GameObject ) return false;
 		var source = link.SignalSource;
 		var target = link.SignalTarget;
-		if ( source != part && target != part ) return partner.SignalSource != part && partner.SignalTarget != part;
+		if ( !From( source, part ) && !Into( target, part ) ) return !From( partner.SignalSource, part ) && !Into( partner.SignalTarget, part );
 		if ( partner.SignalSource != source || partner.SignalTarget != target || partner.SignalInputId != link.SignalInputId ||
 			partner.SignalOutputId != link.SignalOutputId || !Authorized( source, caller ) || !Authorized( target, caller ) ||
-			!Input( target, link.SignalInputId ) ) return false;
+			!Input( target, link.SignalInputId, source ) ) return false;
 		var from = source.GameObject.Root;
 		var to = target.GameObject.Root;
 		if ( from == to ) return false;
@@ -76,8 +86,11 @@ public sealed class CircuitNativeResetPairs
 		if ( !Dedicated( link, from ) || !Dedicated( partner, to ) ||
 			carriers.Count >= Math.Min( 16, policy.MaxNativeResetPairs ) ||
 			(policy.RemoveObjectsPerTick > 0 && carriers.Count >= policy.RemoveObjectsPerTick / 2) ) return false;
+		// A direct input has one driver. Several bridges may drive one Sandbox input, and several buttons one receiver.
+		var shared = source is CircuitWireBridge || target is CircuitWireReceiver;
 		foreach ( var existing in carriers )
-			if ( existing.SignalTarget == target && existing.SignalInputId == link.SignalInputId ) return false;
+			if ( existing.SignalTarget == target && existing.SignalInputId == link.SignalInputId &&
+				(!shared || existing.SignalSource == source) ) return false;
 		carriers.Add( link );
 		return true;
 	}
@@ -88,7 +101,7 @@ public sealed class CircuitNativeResetPairs
 		foreach ( var row in output.Connections )
 		{
 			if ( --remaining < 0 || row is null || !row.Target.IsValid() ) return false;
-			if ( source != part && row.Target != part ) continue;
+			if ( !From( source, part ) && !Into( row.Target, part ) ) continue;
 			ManualLink found = null;
 			foreach ( var link in carriers )
 				if ( link.SignalSource == source && link.SignalOutputId == id && link.SignalTarget == row.Target &&
@@ -112,6 +125,7 @@ public sealed class CircuitNativeResetPairs
 		if ( source is CircuitNotGate inverter ) return Rows( part, source, "Out", inverter.Out );
 		if ( source is CircuitButton button ) return Rows( part, source, "Out", button.Out );
 		if ( source is CircuitConstant constant ) return Rows( part, source, "Out", constant.Out );
+		if ( source is CircuitWireBridge bridge ) return Rows( part, source, nameof( CircuitWireBridge.Out ), bridge.Out );
 		if ( source is ButtonEntity stock ) return Rows( part, source, "Pressed", stock.Pressed );
 		return source is CircuitComponent peer && !peer.NativeLinked();
 	}
@@ -143,7 +157,7 @@ public sealed class CircuitNativeResetPairs
 				if ( !item.IsValid() || item.GameObject.IsDestroyed ) return "retiring producer";
 				// Prop is extensible. A derived prop may contribute additional native signal rows.
 				if ( item is BuilderProp || (item is Prop prop && StockProp( prop )) ) continue;
-				if ( item is not CircuitComponent && item is not ButtonEntity )
+				if ( item is not CircuitComponent && item is not ButtonEntity && item is not CircuitWireBridge )
 				{
 					// No signal output, so it can't be the source of a wire. A wire into it is still found above, by its link
 					// or by the row on this part.
@@ -168,8 +182,14 @@ public sealed class CircuitNativeResetPairs
 		foreach ( var link in carriers )
 		{
 			// Inspect matched each source carrier to exactly one reciprocal end and signal row.
-			if ( loss is not null && (!authorized ||
-				!loss.Add( link.SignalSource, link.SignalOutputId, link.SignalTarget, link.SignalInputId, true )) ) return null;
+			// The player sees the port they wired, not the bridge or receiver behind it.
+			Component source = link.SignalSource;
+			var output = link.SignalOutputId;
+			if ( source is CircuitWireBridge bridge ) { source = bridge.Source; output = bridge.Port; }
+			Component target = link.SignalTarget;
+			var input = link.SignalInputId;
+			if ( target is CircuitWireReceiver receiver ) { target = receiver.Part; input = receiver.Port; }
+			if ( loss is not null && (!authorized || !loss.Add( source, output, target, input, true )) ) return null;
 			var from = link.SignalSource.GameObject.Root.GetComponent<Ownable>( true )?.Owner;
 			var to = link.SignalTarget.GameObject.Root.GetComponent<Ownable>( true )?.Owner;
 			result += $"|{link.GameObject.Id}/{link.Body.Id}/{link.SignalSource.Id}/{link.SignalOutputId}/{link.SignalTarget.Id}/{link.SignalInputId}/{from?.Id}/{to?.Id}";

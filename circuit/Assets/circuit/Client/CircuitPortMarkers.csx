@@ -22,6 +22,7 @@ public sealed class CircuitPortMarkers
 	int rowCount;
 	readonly List<Panel> cards = new();
 	readonly List<Panel> signals = new();
+	readonly List<IReadOnlyList<Color>> striped = new();
 
 	public void Hide()
 	{
@@ -42,6 +43,7 @@ public sealed class CircuitPortMarkers
 		first = null;
 		cards.Clear();
 		signals.Clear();
+		striped.Clear();
 		nameLabels.Clear();
 	}
 
@@ -71,6 +73,7 @@ public sealed class CircuitPortMarkers
 		body.SetClass( "wire-motion", layout.Motion );
 		cards.Clear();
 		signals.Clear();
+		striped.Clear();
 		nameLabels.Clear();
 		panel.PanelSize = new Vector2( layout.Columns * CircuitPortCardLayout.CellWidth * Density, layout.Rows * CircuitPortCardLayout.CellHeight * Density );
 		var columns = new List<Panel>();
@@ -92,6 +95,7 @@ public sealed class CircuitPortMarkers
 			var card = cell.AddChild<Panel>( "wire-card" );
 			cards.Add( card );
 			signals.Add( card.AddChild<Panel>( "wire-signal" ) );
+			striped.Add( null );
 			CircuitSheetPhrase.Set( card.AddChild<Label>( "wire-direction" ), input ? "#circuit.wire.in" : "#circuit.wire.out" );
 			var name = card.AddChild<Label>( "wire-port-id" );
 			name.Tokenize = false;
@@ -106,6 +110,23 @@ public sealed class CircuitPortMarkers
 		first = markers[0];
 		columnCount = layout.Columns;
 		rowCount = layout.Rows;
+	}
+
+	// Several wires show side by side, not mixed.
+	void Stripe( int at, IReadOnlyList<Color> inks )
+	{
+		striped[at] = inks;
+		var signal = signals[at];
+		signal.DeleteChildren( true );
+		if ( inks is null ) return;
+		signal.Style.FlexDirection = FlexDirection.Row;
+		foreach ( var ink in inks )
+		{
+			var part = signal.AddChild<Panel>();
+			part.Style.FlexGrow = 1;
+			part.Style.Height = Length.Percent( 100 );
+			part.Style.BackgroundColor = ink;
+		}
 	}
 
 	public void Draw( IReadOnlyList<CircuitPortMarker> markers, bool names, CircuitPort hovered, CircuitPortCardLayout layout )
@@ -130,8 +151,9 @@ public sealed class CircuitPortMarkers
 			card.SetClass( "hot", marker.Port == hovered );
 			card.SetClass( "linked", marker.Wired );
 			card.SetClass( "incompatible", marker.Colour == Dimmed );
-			card.SetClass( "compatible", marker.Colour == Glow );
+			card.SetClass( "compatible", marker.Colour == Glow || marker.Colour == CircuitWireTool.ConvertedColour );
 			signals[i].Style.BackgroundColor = marker.Colour;
+			if ( striped[i] != marker.Inks ) Stripe( i, marker.Inks );
 			nameLabels[i].Text = NameAt( marker.Port.Id, Time.Now );
 		}
 	}

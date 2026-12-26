@@ -1,5 +1,6 @@
 /// <summary>
-/// Memory: each time In turns on, Out flips between off and on. Reset turns Out off.
+/// Memory: each time In turns on, Out flips between off and on. Set turns Out on and Reset turns it
+/// off; Reset wins.
 /// All ports are also Sandbox signal ports.
 /// </summary>
 [Title( "#circuit.gate.toggle" ), Icon( "toggle_on" )]
@@ -50,6 +51,10 @@ public sealed class CircuitToggleGate : CircuitComponent
 	[SignalInput]
 	public bool Reset { get => Bool( "Reset" ); set => Receive( "Reset", value ); }
 
+	/// <summary>Turns Out on while on, as a stock Sandbox signal input. The port is Set.</summary>
+	[SignalInput]
+	public bool SetOn { get => Bool( "Set" ); set => Receive( "Set", value ); }
+
 	/// <summary>
 	/// The toggled state, as a stock Sandbox signal output.
 	/// </summary>
@@ -60,6 +65,7 @@ public sealed class CircuitToggleGate : CircuitComponent
 	{
 		ports.Input( "In", CircuitType.Bool );
 		ports.Input( "Reset", CircuitType.Bool );
+		ports.Input( "Set", CircuitType.Bool );
 		ports.Output( "Out", CircuitType.Bool, native: true );
 	}
 
@@ -76,6 +82,7 @@ public sealed class CircuitToggleGate : CircuitComponent
 		wasOn = on;
 
 		if ( Bool( "Reset" ) ) Set( "Out", false );
+		else if ( Bool( "Set" ) ) Set( "Out", true );
 		else if ( rising ) Set( "Out", !Output( "Out" ).IsOn );
 	}
 }

@@ -9,8 +9,8 @@ public static class CircuitSplitChoiceTests
 		var ids = CircuitCatalog.All().Where( any => !any.IsExtension ).ToList().Select( entry => entry.Id ).ToList();
 		var gateIds = ids.Where( id => id.StartsWith( "gate.", StringComparison.Ordinal ) ).ToList();
 		var componentIds = ids.Except( gateIds ).ToList();
-		check.Equal( 66, gateIds.Count, "the catalog has 66 gates" );
-		check.Equal( 37, componentIds.Count, "the catalog has 37 non-gate placement records" );
+		check.True( gateIds.SequenceEqual( CircuitCatalog.Gates().Select( entry => entry.Id ) ), "the gate list holds every catalog gate" );
+		check.True( componentIds.Count > 0, "the catalog has non-gate placement records" );
 		check.True( gateIds.Contains( "gate.player_filter" ), "Player Filter belongs to the Gate catalog" );
 		check.True( gate.Choices.Select( entry => entry.Id ).SequenceEqual( gateIds ), "Gate shows each gate once, in catalog order" );
 		// An installed add-on (the test project links the Kestrel turret) adds rows after the built-ins.

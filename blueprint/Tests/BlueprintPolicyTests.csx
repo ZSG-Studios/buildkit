@@ -60,7 +60,7 @@ public static class BlueprintPolicyTests
 			check.Equal( 8, policy.PrepareObjectsPerTick, "Reset restores 8 objects read per tick" );
 			check.True( policy.PasteMsPerTick == 1.5, "Reset restores 1.5 ms of paste work per step" );
 			check.Equal( 8, policy.ReadSliceObjects, "Reset restores 8 objects per read slice" );
-			check.Equal( 24, policy.MaxGroupObjects, "Reset restores the 24 object group cap" );
+			check.Equal( 2000, policy.MaxGroupObjects, "Reset restores the 2000 object cap on one root" );
 			check.True( policy.CopyMsPerTick == 1.0, "Reset restores 1.0 ms of copy work per step" );
 			check.Equal( 16, policy.CopySliceRoots, "Reset restores 16 roots per copy slice" );
 			check.True( policy.RemovalMsPerTick == 0.5, "Reset restores 0.5 ms of removal per step" );

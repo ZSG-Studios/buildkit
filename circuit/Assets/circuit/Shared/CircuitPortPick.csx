@@ -10,6 +10,9 @@
 /// </summary>
 public sealed class CircuitPortMarker
 {
+	/// <summary>The colour of each wire at this port when there is more than one, else null.</summary>
+	public IReadOnlyList<Color> Inks { get; set; }
+
 	/// <summary>
 	/// The port this marker stands for.
 	/// </summary>
@@ -280,6 +283,7 @@ public sealed class CircuitPortCardLayout
 		(card.Port.IsInput ? 0 : InputColumns) + card.Column / (Motion ? 4 : wrap);
 
 	int wrap = RowsPerColumn;
+	int keptWrap;
 	// The cards' centre measured from the body: how far up and how far right.
 	float approach;
 	float side;
@@ -341,6 +345,93 @@ public sealed class CircuitPortCardLayout
 		Arrange( markers, centre - forward * inset, depth, Math.Min( height + 2f, distance * 0.22f ) * depth / distance );
 	}
 
+	/// <summary>Hang the cards just above a point on a part too large to sit above.</summary>
+	public void PlaceContact( IReadOnlyList<CircuitPortMarker> markers, Vector3 contact, Vector3 eye, Rotation camera, CircuitCardArea area = null )
+	{
+		var delta = contact - eye;
+		var depth = Math.Max( Vector3.Dot( delta, camera.Forward ), 1f );
+		var plane = depth * 0.9f;
+		View = camera;
+		var anchor = eye + (camera.Forward + camera.Right * (Vector3.Dot( delta, camera.Right ) / depth) + camera.Up * (Vector3.Dot( delta, camera.Up ) / depth)) * plane;
+		Arrange( markers, anchor, plane, 0.04f * plane, area, eye );
+	}
+
+	/// <summary>Whether the next placement keeps the present order of the cards, unless they would shrink a lot.</summary>
+	public void KeepColumns( bool keep ) => keptWrap = keep && Rows > 0 ? wrap : 0;
+
+	void CopyShape( CircuitPortCardLayout other )
+	{
+		Rows = other.Rows;
+		Columns = other.Columns;
+		InputColumns = other.InputColumns;
+		Motion = other.Motion;
+		wrap = other.wrap;
+	}
+
+	/// <summary>Copy a layout, measured from <paramref name="origin"/>.</summary>
+	public void Take( CircuitPortCardLayout other, Vector3 origin )
+	{
+		CopyShape( other );
+		Centre = other.Centre - origin;
+		View = other.View;
+		Unit = other.Unit;
+		approach = other.approach;
+		side = other.side;
+		slide = other.slide;
+	}
+
+	/// <summary>Stand between two layouts measured from <paramref name="origin"/>, with the shape of the second.</summary>
+	public void Blend( CircuitPortCardLayout from, CircuitPortCardLayout to, float part, Vector3 origin, IReadOnlyList<CircuitPortMarker> markers )
+	{
+		Take( to, -origin );
+		if ( part < 1f )
+		{
+			Centre = origin + from.Centre + (to.Centre - from.Centre) * part;
+			View = Rotation.Slerp( from.View, to.View, part );
+			Unit = from.Unit + (to.Unit - from.Unit) * part;
+			approach = from.approach + (to.approach - from.approach) * part;
+			side = from.side + (to.side - from.side) * part;
+			slide = from.slide + (to.slide - from.slide) * part;
+		}
+		if ( Rows > 0 ) Seat( markers );
+	}
+
+	/// <summary>Fit other ports of the same part in: the size and the lower edge stay.</summary>
+	public void Reshape( IReadOnlyList<CircuitPortMarker> markers )
+	{
+		if ( Rows == 0 || Motion || markers.Count == 0 ) return;
+		var inputs = 0;
+		for ( var i = 0; i < markers.Count; i++ )
+			if ( markers[i].Port.IsInput ) inputs++;
+		var before = Rows;
+		Rows = Math.Min( wrap, Math.Max( inputs, markers.Count - inputs ) );
+		InputColumns = ColumnsFor( inputs, wrap );
+		Columns = InputColumns + ColumnsFor( markers.Count - inputs, wrap );
+		var grown = (Rows - before) * 0.5f * CellHeight * Unit;
+		Centre += View.Up * grown;
+		approach += grown;
+	}
+
+	/// <summary>Whether every card is in the free part of the view.</summary>
+	public bool Inside( CircuitCardArea area, Vector3 eye, Rotation camera, float slack )
+	{
+		var right = View.Right * (Columns * CellWidth * Unit * 0.5f);
+		var up = View.Up * (Rows * CellHeight * Unit * 0.5f);
+		return InArea( area, Centre - right - up - eye, camera, slack ) && InArea( area, Centre - right + up - eye, camera, slack ) &&
+			InArea( area, Centre + right - up - eye, camera, slack ) && InArea( area, Centre + right + up - eye, camera, slack );
+	}
+
+	public bool CentreInside( CircuitCardArea area, Vector3 eye, Rotation camera ) => InArea( area, Centre - eye, camera, 0f );
+
+	static bool InArea( CircuitCardArea area, Vector3 offset, Rotation camera, float slack )
+	{
+		var depth = Vector3.Dot( offset, camera.Forward );
+		if ( depth < 0.1f ) return false;
+		var x = Vector3.Dot( offset, camera.Right ) / depth;
+		var y = Vector3.Dot( offset, camera.Up ) / depth;
+		return x >= area.Left - slack && x <= area.Right + slack && y >= area.Bottom - slack && y <= area.Top + slack;
+	}
+
 	// Card size per unit of depth for a grid of this shape: the usual size, or what the area holds.
 	float SizeFor( int columns, int rows, CircuitCardArea area )
 	{
@@ -367,14 +458,19 @@ public sealed class CircuitPortCardLayout
 		var bestScore = 0f;
 		for ( var rows = RowsPerColumn; rows >= 2; rows-- )
 		{
-			var used = Math.Min( rows, Math.Max( inputs, outputs ) );
-			var size = SizeFor( ColumnsFor( inputs, rows ) + ColumnsFor( outputs, rows ), used, area );
-			var score = used * CellHeight * size <= free.Top * 1.001f ? size : size * 0.6f;
+			var score = ScoreFor( inputs, outputs, rows, free );
 			if ( score <= bestScore * 1.001f ) continue;
 			best = rows;
 			bestScore = score;
 		}
-		return best;
+		return keptWrap > 0 && ScoreFor( inputs, outputs, keptWrap, area ) >= bestScore * 0.75f ? keptWrap : best;
+	}
+
+	float ScoreFor( int inputs, int outputs, int rows, CircuitCardArea free )
+	{
+		var used = Math.Min( rows, Math.Max( inputs, outputs ) );
+		var size = SizeFor( ColumnsFor( inputs, rows ) + ColumnsFor( outputs, rows ), used, free );
+		return used * CellHeight * size <= free.Top * 1.001f ? size : size * 0.6f;
 	}
 
 	void Arrange( IReadOnlyList<CircuitPortMarker> markers, Vector3 anchor, float depth, float baseLift, CircuitCardArea area = null, Vector3 eye = default )
@@ -408,6 +504,11 @@ public sealed class CircuitPortCardLayout
 			slide = View.Right * side + View.Up * (approach - natural);
 		}
 		Centre = anchor + View.Up * approach + View.Right * side;
+		Seat( markers );
+	}
+
+	void Seat( IReadOnlyList<CircuitPortMarker> markers )
+	{
 		for ( var i = 0; i < markers.Count; i++ )
 		{
 			var card = markers[i];
@@ -427,7 +528,8 @@ public sealed class CircuitPortCardLayout
 
 	// Keep the whole card rectangle and the approach from the body centre.
 	// Empty cells and the gap keep the UI visible but never select a port.
-	public float Reach( Ray ray )
+	// A margin, as a slope from the eye, widens the rectangle.
+	public float Reach( Ray ray, float margin = 0f )
 	{
 		var distance = PlaneDistance( ray );
 		if ( distance <= 0f ) return 0f;
@@ -436,8 +538,9 @@ public sealed class CircuitPortCardLayout
 		var y = Vector3.Dot( offset, View.Up );
 		var width = Columns * CellWidth * Unit * 0.5f;
 		var height = Rows * CellHeight * Unit * 0.5f;
-		if ( x < Math.Min( -width, -side ) || x > Math.Max( width, -side ) || y > Math.Max( height, -approach ) ) return 0f;
-		return y >= Math.Min( -height, -approach ) - 0.001f ? distance : 0f;
+		margin *= distance;
+		if ( x < Math.Min( -width, -side ) - margin || x > Math.Max( width, -side ) + margin || y > Math.Max( height, -approach ) + margin ) return 0f;
+		return y >= Math.Min( -height, -approach ) - margin - 0.001f ? distance : 0f;
 	}
 
 	/// <summary>

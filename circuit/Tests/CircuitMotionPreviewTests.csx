@@ -20,12 +20,8 @@ public static class CircuitMotionPreviewTests
 			sheet.Tick();
 			sheet.ShowConnections( sensor );
 			Groups( check, sheet, "existing" );
-			sheet.ToggleAdvanced();
-			sheet.ToggleAdvanced();
-			check.True( sheet.Descendants.OfType<Panel>().Any( p => p.HasClass( "part-advanced" ) && !p.HasClass( "expanded" ) ), "Advanced collapsed" );
 			check.True( sheet.Descendants.OfType<Label>().Any( l => l.HasClass( "port-link" ) && l.Text.StartsWith( "X →" ) ), "existing link stays visible" );
-			sheet.ToggleAdvanced();
-			check.True( wire is not null && add.WireInto( "A" ) == wire, "reopening keeps the original wire" );
+			check.True( wire is not null && add.WireInto( "A" ) == wire, "the preview keeps the original wire" );
 			sheet.ShowConnections( button );
 			Groups( check, sheet, "proposed" );
 			place.Choose( "input.button" );

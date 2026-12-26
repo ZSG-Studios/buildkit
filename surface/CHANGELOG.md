@@ -1,5 +1,10 @@
 # Changelog
 
+## 26 December 2026
+
+- The eyedropper picks up the terrain layer under the crosshair.
+- On a compiled map's walls and floors it now says that the game doesn't let tools read them.
+
 ## 24 December 2026 (normal Sandbox version)
 
 - Runs in normal Sandbox again and needs nothing else: Sandbox Extender is no longer needed.

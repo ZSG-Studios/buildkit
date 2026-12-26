@@ -1,0 +1,117 @@
+SignCircuit.Install();
+
+/// <summary>A Sign screen's Circuit ports. A wired input shows in place of the owner's value while its wire lasts.</summary>
+[Title( "Sign screen" ), Icon( "subtitles" )]
+public sealed class SignCircuit : CircuitComponent
+{
+	public const string Key = "sign.screen";
+
+	public static void Install()
+	{
+		if ( CircuitExtensions.Find( Key ) is not null ) return;
+		// An object, not callbacks: a script reload keeps the registration working.
+		CircuitExtensions.RegisterPart( 1, Key, "Sign screen", "Display", "subtitles",
+			"models/dev/box.vmdl", new SignCircuitPart(), "sign text screen words display" );
+	}
+
+	bool? toggleWas;
+	float nextLook;
+
+	public override bool Thinks => true;
+
+	protected override void DefinePorts( CircuitPorts ports )
+	{
+		ports.Input( "Text", CircuitType.String );
+		ports.Input( "Number", CircuitType.Number );
+		ports.Input( "Color", CircuitType.Vector );
+		ports.Input( "Shown", CircuitType.Bool );
+		ports.Input( "Toggle", CircuitType.Bool );
+		ports.Input( "Size", CircuitType.Number );
+		ports.Input( "Brightness", CircuitType.Number );
+		ports.Input( "ScrollSpeed", CircuitType.Number );
+
+		ports.Output( "Shown", CircuitType.Bool );
+		ports.Output( "Text", CircuitType.String );
+	}
+
+	// Removing a wire changes no input, so the screen is also looked at a few times a second.
+	protected override void Think( float delta )
+	{
+		if ( Time.Now < nextLook && nextLook - Time.Now <= 0.25f ) return;
+		nextLook = Time.Now + 0.25f;
+		Evaluate();
+	}
+
+	bool Linked( string port )
+	{
+		var wire = WireInto( port );
+		return wire is not null && wire.IsLive && wire.Source.Active && wire.Source.Scene == Scene;
+	}
+
+	float? Read( string port, float min, float max )
+	{
+		if ( !Linked( port ) ) return null;
+		var value = (float)Number( port );
+		return float.IsFinite( value ) ? Math.Clamp( value, min, max ) : null;
+	}
+
+	protected override void Evaluate()
+	{
+		if ( !Networking.IsHost ) return;
+		var screen = GameObject.GetComponent<SignScreen>();
+		if ( !screen.IsValid() ) return;
+
+		Color? colour = null;
+		if ( Linked( "Color" ) )
+		{
+			// Circuit's colours are 0 to 255 on each axis, as for a lamp.
+			var rgb = Vector( "Color" );
+			colour = new Color( Math.Clamp( rgb.x, 0, 255 ) / 255, Math.Clamp( rgb.y, 0, 255 ) / 255, Math.Clamp( rgb.z, 0, 255 ) / 255 );
+		}
+
+		SignHost.Hooks().Wire( screen, new SignWired
+		{
+			Text = Linked( "Text" ) ? Text( "Text" ) : null,
+			Number = Read( "Number", float.MinValue, float.MaxValue ),
+			Colour = colour,
+			Shown = Linked( "Shown" ) ? Bool( "Shown" ) : null,
+			Size = Read( "Size", SignDesign.MinScale, SignDesign.MaxScale ),
+			Brightness = Read( "Brightness", 0f, 1f ),
+			Scroll = Read( "ScrollSpeed", -SignWired.MaxScrollRate, SignWired.MaxScrollRate )
+		} );
+
+		// Flips on a rising edge. The first sample of a new wire only remembers where it stands.
+		bool? toggle = Linked( "Toggle" ) ? Bool( "Toggle" ) : null;
+		if ( toggle == true && toggleWas == false ) screen.ToggleShown();
+		toggleWas = toggle;
+
+		Set( "Shown", screen.Visible() );
+		Set( "Text", screen.ShowingText() );
+	}
+
+	protected override void OnDisabled()
+	{
+		if ( Networking.IsHost && GameObject.GetComponent<SignScreen>() is { } screen && screen.IsValid() )
+			SignHost.Hooks().Wire( screen, null );
+		base.OnDisabled();
+	}
+}
+
+/// <summary>Sign screens are placed with the Sign tool; Circuit only wires the ones that stand.</summary>
+public sealed class SignCircuitPart : CircuitExtensionPart
+{
+	public override CircuitComponent Create( GameObject root )
+	{
+		if ( root.GetComponent<SignScreen>( true ).IsValid() ) return root.AddComponent<SignCircuit>();
+		SignRefuse.Send( Rpc.Caller, "sign.refuse.use_tool" );
+		// Circuit shows nothing more for a root marked like this.
+		root.Tags.Add( "circuit_refused" );
+		return null;
+	}
+
+	public override bool HasBody() => true;
+	public override GameObject Body() => new GameObject( false, "sign_circuit" );
+
+	public override bool MatchesRestored( CircuitComponent part ) =>
+		part is SignCircuit && part.GameObject.GetComponent<SignScreen>( true ).IsValid();
+}

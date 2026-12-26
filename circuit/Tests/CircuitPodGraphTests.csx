@@ -57,6 +57,18 @@ public static class CircuitPodGraphTests
 			stock.Pressed.Connections.Clear();
 			check.True( Read( pod.Scene ).Sole( first ), "unstamped competitor gone" );
 
+			// A Circuit wire to a Sandbox light goes through a bridge, which competes for the light like any producer.
+			var gate = rig.Spawn( "gate.not" );
+			var bridge = gate.GameObject.AddComponent<CircuitWireBridge>();
+			bridge.Bind( gate, "Out", CircuitType.Bool );
+			gate.GameObject.AddComponent<CircuitWireReceiver>().Bind( gate, "A" );
+			bridge.Out.Connections.Add( new SignalConnection { Target = first.Target, Input = "Toggle" } );
+			var bridged = Read( pod.Scene );
+			check.True( bridged.Refusal is null && !bridged.Sole( first ) && bridged.Sole( sibling ),
+				"a bridge only blocks its own light, and a receiver nothing: " + bridged.Refusal );
+			bridge.Out.Connections.Clear();
+			check.True( Read( pod.Scene ).Sole( first ), "the bridge let go" );
+
 			// A weld, rope or other stock constraint anywhere in the scene is not a producer.
 			var joined = new GameObject( outside, true, "constraint" );
 			joined.AddComponent<FixedJoint>();

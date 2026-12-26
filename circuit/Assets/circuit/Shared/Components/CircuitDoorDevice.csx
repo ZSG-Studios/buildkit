@@ -88,9 +88,44 @@ public sealed class CircuitDoorDevice : CircuitComponent, Component.IPressable
 		ports.Input( "Close", CircuitType.Bool );
 		ports.Input( "Lock", CircuitType.Bool );
 		ports.Input( "Unlock", CircuitType.Bool );
+		ports.Input( "Toggle", CircuitType.Bool );
+		ports.Input( "Filter", CircuitType.Entity );
+		// Keypad hardware only: replaces the PIN set at the keypad.
+		ports.Any( "PIN", true );
 		ports.Output( "IsOpen", CircuitType.Bool );
 		ports.Output( "Locked", CircuitType.Bool );
 		ports.Output( "Denied", CircuitType.Bool );
+		ports.Output( "User", CircuitType.Entity );
+		ports.Output( "Picked", CircuitType.Bool );
+		ports.Output( "Hacked", CircuitType.Bool );
+	}
+
+	float picked;
+	float hacked;
+	int? wiredPin;
+
+	[Rpc.Broadcast( NetFlags.HostOnly )]
+	void ClearEntry() => digits.Clear();
+
+	/// <summary>Host: <paramref name="caller"/> used the fitting. Says who, and whether the Filter lets them.</summary>
+	public bool Admit( Connection caller )
+	{
+		var pawn = Player.FindForConnection( caller )?.GameObject;
+		Set( "User", CircuitValue.Of( pawn ) );
+		// The owner always passes their own filter. A fitting on a map door belongs to who fitted it.
+		var mine = MapInstaller != Guid.Empty ? caller?.Id == MapInstaller : caller is not null && caller == Owner;
+		return mine || FilterAllows( "Filter", pawn );
+	}
+
+	/// <summary>Host: a lockpick (not electronic) or hackpad opened this lock.</summary>
+	public void ReportForced( GameObject actor, bool electronic )
+	{
+		if ( !Networking.IsHost || !Active ) return;
+		Set( "User", CircuitValue.Of( actor ) );
+		if ( electronic ) hacked = 0.5f;
+		else picked = 0.5f;
+		Set( "Picked", picked > 0 );
+		Set( "Hacked", hacked > 0 );
 	}
 
 	void Publish()
@@ -117,13 +152,20 @@ public sealed class CircuitDoorDevice : CircuitComponent, Component.IPressable
 		else if ( input == "Close" ) held |= 2;
 		else if ( input == "Lock" ) held |= 4;
 		else if ( input == "Unlock" ) held |= 8;
+		else if ( input == "Toggle" ) held |= 16;
 	}
 
 	protected override void Evaluate()
 	{
 		if ( !Networking.IsHost || !Active || CatalogId != "control.door" ) return;
+		var pin = CircuitPinWire.Read( this );
+		if ( pin != wiredPin )
+		{
+			wiredPin = pin;
+			ClearEntry();
+		}
 		var high = (Bool( "Open" ) ? 1 : 0) | (Bool( "Close" ) ? 2 : 0) |
-			(Bool( "Lock" ) ? 4 : 0) | (Bool( "Unlock" ) ? 8 : 0);
+			(Bool( "Lock" ) ? 4 : 0) | (Bool( "Unlock" ) ? 8 : 0) | (Bool( "Toggle" ) ? 16 : 0);
 		var rise = high & ~held;
 		held = high;
 		if ( rise == 0 ) { Publish(); return; }
@@ -133,6 +175,8 @@ public sealed class CircuitDoorDevice : CircuitComponent, Component.IPressable
 		if ( (rise & 4) != 0 ) ok = Drive( "Lock", "lock" ) && ok;
 		else if ( (rise & 8) != 0 && (high & 4) == 0 ) ok = Drive( "Unlock", "unlock" ) && ok;
 		if ( (rise & 1) != 0 && (high & 6) == 0 ) ok = Drive( "Open", "open" ) && ok;
+		if ( (rise & 16) != 0 && (high & 7) == 0 )
+			ok = Drive( "Toggle", CircuitDoorApi.Open( GameObject ) ? "close" : "open" ) && ok;
 		Report( ok );
 	}
 
@@ -210,6 +254,10 @@ public sealed class CircuitDoorDevice : CircuitComponent, Component.IPressable
 		refresh -= delta;
 		var pulse = denied > 0;
 		if ( pulse ) denied = Math.Max( 0f, denied - delta );
+		if ( picked > 0 && (picked = Math.Max( 0f, picked - delta )) == 0 ) Set( "Picked", false );
+		if ( hacked > 0 && (hacked = Math.Max( 0f, hacked - delta )) == 0 ) Set( "Hacked", false );
+		var user = Output( "User" )?.Entity;
+		if ( user is not null && !user.IsValid() ) Set( "User", CircuitValue.Of( (GameObject)null ) );
 		if ( refresh <= 0 || (pulse && denied == 0) ) Publish();
 	}
 
@@ -428,6 +476,7 @@ public sealed class CircuitDoorDevice : CircuitComponent, Component.IPressable
 		if ( Networking.IsHost ) CircuitDoorAccess.Hooks().Release( this );
 		held = 0;
 		denied = 0;
+		picked = hacked = 0;
 		base.OnDisabled();
 	}
 }

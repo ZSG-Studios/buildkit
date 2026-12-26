@@ -18,7 +18,7 @@ public sealed class CircuitRanger : CircuitComponent
 	public float Range
 	{
 		get => range;
-		set => range = Clean( value, 1, 4096, 256 );
+		set { if ( MayEditSettings( Rpc.Caller ) ) range = Clean( value, 1, 4096, 256 ); }
 	}
 
 	/// <summary>

@@ -41,7 +41,20 @@ public static class CircuitValueTests
 		check.True( CircuitValue.Of( 3.0 ).To( CircuitType.Bool ).IsOn, "non-zero number is on" );
 		check.True( !CircuitValue.Of( 0.0 ).To( CircuitType.Bool ).IsOn, "zero is off" );
 		check.Equal( 1.0, CircuitValue.Of( true ).To( CircuitType.Number ).Number, "Bool converts to Number" );
-		check.Equal( "", CircuitValue.Of( 5.0 ).To( CircuitType.String ).Text, "unrelated kinds give the default" );
+		check.Equal( "5", CircuitValue.Of( 5.0 ).To( CircuitType.String ).Text, "a number reads as text" );
+		check.Equal( "", CircuitValue.Of( 5.0 ).Strict( CircuitType.String ).Text, "the strict rule keeps unrelated kinds apart" );
+		check.Equal( 2.5, CircuitValue.Of( "2.5" ).To( CircuitType.Number ).Number, "text gives its number" );
+		check.Equal( 0.0, CircuitValue.Of( "abc" ).To( CircuitType.Number ).Number, "text without a number gives 0" );
+		check.Equal( 5.0, CircuitValue.Of( new Vector3( 3, 4, 0 ) ).To( CircuitType.Number ).Number, "a position gives its length" );
+		check.Equal( new Vector3( 2, 2, 2 ), CircuitValue.Of( 2.0 ).To( CircuitType.Vector ).Vector, "a number fills all three axes" );
+		check.Equal( 90.0, CircuitValue.Of( new Angles( 10, 90, 0 ) ).To( CircuitType.Number ).Number, "an angle gives its yaw" );
+		var heading = CircuitValue.Of( new Vector3( 0, 1, 0 ) ).To( CircuitType.Angle );
+		check.True( Math.Abs( heading.Angle.yaw - 90 ) < 0.01, "a direction gives its heading" );
+		check.True( heading.To( CircuitType.Vector ).Vector.Distance( new Vector3( 0, 1, 0 ) ) < 0.001f, "and back" );
+		check.Equal( 7.0, CircuitValue.ArrayOf( new[] { CircuitValue.Of( 7.0 ), CircuitValue.Of( 8.0 ) } ).To( CircuitType.Number ).Number, "a list gives its first entry" );
+		check.Equal( 1, CircuitValue.Of( "x" ).To( CircuitType.Array ).Items.Count, "a single value makes a list of one" );
+		check.Equal( 0, CircuitValue.Default( CircuitType.Entity ).To( CircuitType.Array ).Items.Count, "no object makes an empty list" );
+		check.Equal( "a, 2", CircuitValue.ArrayOf( new[] { CircuitValue.Of( "a" ), CircuitValue.Of( 2.0 ) } ).To( CircuitType.String ).Text, "a list reads as its entries" );
 		var same = CircuitValue.Of( "s" );
 		check.True( same == same.To( CircuitType.String ), "same kind converts to itself" );
 

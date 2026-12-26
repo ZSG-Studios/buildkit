@@ -48,6 +48,7 @@ public static class CircuitRemovedPartTests
 				check.True( CircuitChipLibrary.Removed( name )?.StartsWith( name + "() was removed from Circuit" ) == true, name + " has a clear message" );
 			check.True( CircuitChipLibrary.Removed( "holoCreate" ) is null, "other names have none" );
 			Chips( check );
+			SpokenSpeaker( check, rig );
 		}
 		finally { rig.Dispose(); }
 		return check.Result();
@@ -75,6 +76,36 @@ public static class CircuitRemovedPartTests
 		check.True( renderer?.Model is { IsError: false }, name + " shows no error model" );
 		check.True( string.IsNullOrEmpty( renderer?.MaterialGroup ), name + " keeps no old face" );
 		check.True( box.IsValid() && renderer?.Model is not null && box.Scale.AlmostEqual( renderer.Model.Bounds.Size, 0.01f ), name + " has a collider of the same size" );
+	}
+
+	// A Speaker saved while it could talk: it loads with its sound settings and its Play, Volume and Pitch wires.
+	// The speech settings are ignored, and wires into Say and Text are dropped without an error.
+	static void SpokenSpeaker( CircuitCheck check, CircuitTestRig rig )
+	{
+		var saved = Restore( rig, "CircuitSoundEmitter", "display.sound_emitter",
+			new JsonObject { ["Speech"] = "door open", ["Voice"] = 2, ["SpeechRate"] = 1.4, ["Volume"] = 0.5, ["Pitch"] = 1.5 },
+			"sound_emitter_commercial", null ) as CircuitSoundEmitter;
+		check.True( saved is not null && saved.Volume == 0.5f && saved.Pitch == 1.5f, "an old talking Speaker loads with its Volume and Pitch" );
+
+		var root = rig.Object( "circuit_test_old_speaker" );
+		var button = rig.Spawn( "input.button" );
+		var number = rig.Spawn( "gate.add" );
+		var speaker = rig.Spawn( "display.sound_emitter" );
+		foreach ( var part in new[] { button, number, speaker } ) part.GameObject.SetParent( root );
+		check.Equal( null, rig.Wire( button, "Out", speaker, "Play" ), "button to Play" );
+		check.Equal( null, rig.Wire( number, "Out", speaker, "Volume" ), "number to Volume" );
+		check.Equal( null, rig.Wire( number, "Out", speaker, "Pitch" ), "number to Pitch" );
+		var play = speaker.WireInto( "Play" );
+		if ( play is null ) return;
+		foreach ( var input in new[] { "Say", "Text" } )
+			speaker.Wires.Add( new CircuitWire { Format = 1, Input = input, Source = play.Source, Output = play.Output } );
+
+		var copy = rig.Keep( root.Clone() );
+		CircuitSystem.Step( 0 );
+		var loaded = copy.Components.GetAll<CircuitSoundEmitter>( FindMode.EverythingInDescendants ).FirstOrDefault();
+		check.True( loaded is not null, "the old build loads" );
+		check.Equal( "Pitch|Play|Volume", string.Join( "|", (loaded?.Wires ?? new()).Select( w => w.Input ).OrderBy( x => x ) ),
+			"Play, Volume and Pitch wires stay; Say and Text wires are gone" );
 	}
 
 	// As a save holds it: the component by its class name, with a setting that no longer exists, on its old body.

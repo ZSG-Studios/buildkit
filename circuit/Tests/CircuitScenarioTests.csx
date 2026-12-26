@@ -45,16 +45,16 @@ public static class CircuitScenarioTests
 			submit( new CircuitKeypadRequest { Pad = pad, Caller = user, Action = CircuitKeypad.Configure, Entry = 12345 } );
 			submit( new CircuitKeypadRequest { Pad = pad, Caller = user, Action = CircuitKeypad.Enter, Entry = 12346 } );
 			rig.Run( 1, 0.02f );
-			check.True( pad.Output( "Deny" ).IsOn && !door.IsOpen && box.Enabled, "denial keeps passage closed" );
+			check.True( pad.Output( "Deny" ).IsOn && !door.IsOpen && !box.Tags.Has( "noclip" ), "denial keeps passage closed" );
 			submit( new CircuitKeypadRequest { Pad = pad, Caller = user, Action = CircuitKeypad.Configure, Entry = 12345 } );
 			submit( new CircuitKeypadRequest { Pad = pad, Caller = user, Action = CircuitKeypad.Enter, Entry = 12345 } );
 			rig.Run( 1, 0.02f );
-			check.True( pad.Output( "Grant" ).IsOn && door.IsOpen && !box.Enabled, "grant releases barrier" );
+			check.True( pad.Output( "Grant" ).IsOn && door.IsOpen && box.Tags.Has( "noclip" ), "grant releases barrier" );
 			pad.RunThink( 0.6f );
 			rig.Run( 1, 0.02f );
 			check.True( !pad.Output( "Grant" ).IsOn && door.IsOpen, "timed hold after pulse" );
 			door.RunThink( 2.1f );
-			check.True( box.Enabled && !door.IsOpen && door.IsWired( "Open" ), "door closes wired" );
+			check.True( !box.Tags.Has( "noclip" ) && !door.IsOpen && door.IsWired( "Open" ), "door closes wired" );
 		}
 		finally
 		{

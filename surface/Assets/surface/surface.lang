@@ -49,6 +49,7 @@
   "pick.done": { "en": "Picked up the material" },
   "pick.look": { "en": "Picked up the look" },
   "pick.nothing": { "en": "No material can be read there" },
+  "pick.world": { "en": "s&box doesn't let addons read this map's wall textures. Try a prop, or choose a material in the list." },
   "hint.restore": { "en": "Restore original" },
   "undo": { "en": "Surface" },
   "refuse.unavailable": { "en": "Surface isn't available here" },

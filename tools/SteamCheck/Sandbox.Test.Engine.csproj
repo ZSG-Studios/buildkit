@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
+    <Compile Include="ScriptMembers.cs" />
     <Reference Include="$(Managed)\Sandbox.*.dll" Exclude="$(Managed)\Sandbox.Test*.dll" />
     <Reference Include="$(Managed)\Microsoft.CodeAnalysis*.dll" />
   </ItemGroup>

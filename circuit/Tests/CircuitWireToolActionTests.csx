@@ -72,10 +72,10 @@ public static class CircuitWireToolActionTests
 			var posted = listener.Posted;
 			tool.Link( listener, "Out", b, "A", 3 );
 			check.Equal( posted, listener.Posted, "a component that isn't Circuit's" );
-			var text = rig.Spawn( "gate.string_upper" );
+			var info = rig.Spawn( "sensor.object_info" );
 			var c = rig.Spawn( "gate.negate" );
-			tool.Link( text, "Out", c, "A", 4 );
-			check.True( c.WireInto( "A" ) is null && listener.Posted == posted, "kinds that don't match" );
+			tool.Link( a, "Out", info, "Object", 4 );
+			check.True( info.WireInto( "Object" ) is null && listener.Posted == posted, "kinds that don't match: a number is no object" );
 			tool.Link( a, "Nope", c, "A", 5 );
 			check.True( c.WireInto( "A" ) is null && listener.Posted == posted, "a port that doesn't exist" );
 

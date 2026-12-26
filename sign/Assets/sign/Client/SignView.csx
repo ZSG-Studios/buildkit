@@ -175,7 +175,8 @@ public sealed class SignView
 					var text = label.Text?.Length ?? 0;
 					var length = text * line.Size * SignLayout.GlyphWidth;
 					var travel = width + length;
-					var x = travel <= 0f ? 0f : width - (Time.Now * line.Size * 2f) % travel;
+					var rate = screen.IsValid() ? screen.ScrollRate : 1f;
+					var x = travel <= 0f ? 0f : width - ((Time.Now * line.Size * 2f * rate) % travel + travel) % travel;
 					label.Style.Set( "transform", $"translateX( {Px( x )} )" );
 				}
 			}
@@ -193,7 +194,7 @@ public sealed class SignView
 			Owner = owner?.DisplayName ?? "",
 			Server = Networking.ServerName ?? "",
 			Map = Networking.MapName ?? "",
-			Number = screen.IsValid() ? screen.Number : 0f
+			Number = screen.IsValid() ? screen.ShownNumber() : 0f
 		};
 	}
 

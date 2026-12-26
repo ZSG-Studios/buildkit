@@ -1,6 +1,10 @@
 /// <summary>
 /// One extension part. Derive from this and pass it to <see cref="CircuitExtensions.RegisterPart"/>: the
 /// object and its methods survive a script reload, where a stored callback would not.
+/// <para><see cref="Body"/> only builds the object, disabled: the placement preview calls it too and draws
+/// every model in it. <see cref="Create"/> runs when the part is really placed. To refuse a placement
+/// there, having told the player why, add <see cref="CircuitExtensions.RefusedTag"/> to the root and
+/// return null: Circuit then shows no message of its own.</para>
 /// </summary>
 public class CircuitExtensionPart
 {
@@ -23,6 +27,7 @@ public class CircuitExtensionPart
 public sealed class CircuitExtensions
 {
 	public const int Version = 1;
+	public const string RefusedTag = "circuit_refused";
 	static readonly CircuitExtensions registry = new();
 	readonly Dictionary<string, CircuitCatalogEntry> byId = new();
 	readonly Dictionary<string, System.Func<CircuitComponent, bool>> restoreChecks = new();

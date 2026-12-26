@@ -123,7 +123,7 @@ public static class BuildkitBlockDoorBlueprintTests
 	{
 		var tint = Tint();
 		check.True( MathF.Abs( actual.r - tint.r ) < 0.01f && MathF.Abs( actual.g - tint.g ) < 0.01f &&
-			MathF.Abs( actual.b - tint.b ) < 0.01f, label + " RGB " + actual );
+			MathF.Abs( actual.b - tint.b ) < 0.01f, label + " RGB " + actual.ToString() );
 		check.Near( alpha, actual.a, 0.01f, label + " alpha" );
 	}
 
@@ -150,9 +150,7 @@ public static class BuildkitBlockDoorBlueprintTests
 		if ( model is null || model.IsError ) return;
 		var centre = go.WorldTransform.PointToWorld( model.Bounds.Center );
 		var span = go.WorldRotation.Forward * 24f;
-		var trace = go.Scene.Trace.Ray( centre - span, centre + span ).Run();
-		check.True( open ? !trace.Hit : trace.Hit && trace.GameObject == go,
-			label + (open ? " open trace must miss" : " closed trace must hit this block") +
-			$" at {centre}, hit={trace.Hit}, object={trace.GameObject?.Name}, origin={trace.GameObject?.WorldPosition}, scale={trace.GameObject?.WorldScale}, inside={trace.StartedSolid}, position={trace.HitPosition}, same={trace.GameObject == go}" );
+		var walked = open ? CircuitDoorWalk.Through( go, centre, span ) : CircuitDoorWalk.Stopped( go, centre, span );
+		check.True( walked, label + (open ? " open door must let a body through" : " closed door must stop a body") + $" at {centre}" );
 	}
 }

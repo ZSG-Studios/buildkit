@@ -43,6 +43,25 @@ function Wait-HarnessRoom( [double] $Need = 0.8, [int] $Minutes = 10 ) {
 		Start-Sleep -Seconds 3
 	}
 }
+# Removes the lock at $Path if it is abandoned. It is judged and removed through one open handle, so a lock that is just being
+# released or written, or a new one in its place, is never taken for the old one. Returns who holds it, and whether it was removed.
+function Clear-AbandonedLock( [string] $Path ) {
+	try { $file = [IO.File]::Open( $Path, 'Open', 'Read', 'Delete' ) }
+	catch { return @{ Holder = ''; Removed = $false } }
+	try {
+		$holder = ( New-Object IO.StreamReader( $file ) ).ReadToEnd().Trim()
+		$holderPid = ( $holder -split ' ' )[1]
+		$minutes = if ( $holder -match '^(test|check-compile):' ) { 20 } else { 5 }
+		$gone = $holderPid -and -not ( Get-Process -Id $holderPid -ErrorAction SilentlyContinue )
+		$old = ( ( Get-Date ) - [IO.File]::GetLastWriteTime( $Path ) ).TotalMinutes
+		# A file that has just gone reads as written in 1601.
+		if ( -not ( $gone -or ( $old -gt $minutes -and $old -lt 1e6 ) ) ) { return @{ Holder = $holder; Removed = $false } }
+		Write-Warning "Removing an abandoned Play lock: $holder"
+		Remove-Item -LiteralPath $Path -ErrorAction SilentlyContinue
+		return @{ Holder = $holder; Removed = $true }
+	}
+	finally { $file.Dispose() }
+}
 function Enter-Harness( [string] $Owner = 'check', [int] $TimeoutSeconds = 3600, [switch] $Front, [switch] $AnyEditor, [int] $Editor = 0 ) {
 	if ( -not $Editor -and $env:BUILDKIT_EDITOR ) { $Editor = [int] $env:BUILDKIT_EDITOR }
 	$want = if ( $Editor ) { "$Editor" } elseif ( $AnyEditor ) { 'any' } else { '1' }
@@ -72,17 +91,10 @@ function Enter-Harness( [string] $Owner = 'check', [int] $TimeoutSeconds = 3600,
 			$removed = $false
 			foreach ( $slot in $slots ) {
 				$path = Join-Path ( Get-HarnessSlotFolder $slot ) '.lock'
-				$lock = Get-Item -LiteralPath $path -ErrorAction SilentlyContinue
-				if ( $lock ) {
-					$holder = "$( Get-Content -LiteralPath $path -ErrorAction SilentlyContinue )"
-					$holderPid = ( $holder -split ' ' )[1]
-					$minutes = if ( $holder -match '^(test|check-compile):' ) { 20 } else { 5 }
-					$gone = $holderPid -and -not ( Get-Process -Id $holderPid -ErrorAction SilentlyContinue )
-					if ( $gone -or ( ( Get-Date ) - $lock.LastWriteTime ).TotalMinutes -gt $minutes ) {
-						Write-Warning "Removing an abandoned Play lock: $holder"
-						Remove-Item -LiteralPath $path -ErrorAction SilentlyContinue
-						$removed = $true
-					}
+				if ( Test-Path -LiteralPath $path ) {
+					$found = Clear-AbandonedLock $path
+					$holder = $found.Holder
+					if ( $found.Removed ) { $removed = $true }
 					continue
 				}
 				# Waiters for either editor go first, unless the second one is not open for them to use.
@@ -233,15 +245,25 @@ $script:ConsoleNoise = @( '^\[hotload/', '^\[engine/ResourceCompilerSystem\] War
 
 # Every warning and error logged since $Since, except engine noise, as distinct message texts
 # (first line, with its first indented detail line). A run holds the lock, so they are its own.
+# read_console gives back the newest 500 entries at most, whatever limit asks for. Errors are read on their own,
+# so a flood of warnings cannot push them out, and a full answer is a problem itself: something older is missing.
 function Get-HarnessConsoleProblems( [int] $Since ) {
-	$output = Invoke-HarnessTool 'read_console' @{ since = $Since; minimumLevel = 'Warn'; limit = 2000 }
+	$errors = Invoke-HarnessTool 'read_console' @{ since = $Since; minimumLevel = 'Error'; limit = 500 }
+	$all = Invoke-HarnessTool 'read_console' @{ since = $Since; minimumLevel = 'Warn'; limit = 500 }
 	$problems = [System.Collections.Generic.List[string]]::new()
 	$current = $null
-	foreach ( $line in ( $output -split "`r?`n" ) ) {
+	foreach ( $answer in $errors, $all ) {
+		if ( $answer -match '^500 entries' ) { $problems.Add( 'the console gave back 500 entries, its most: older ones are missing from this list' ) }
+	}
+	# Errors from the first answer, warnings from the second.
+	$lines = @( $errors -split "`r?`n" ) + @( '00:00:00 [hotload/' ) + @( $all -split "`r?`n" )
+	$second = $false
+	foreach ( $line in $lines ) {
+		if ( $line -eq '00:00:00 [hotload/' ) { $second = $true }
 		if ( $line -match '^\d\d:\d\d:\d\d (\[.*)$' ) {
 			if ( $current ) { $problems.Add( $current ) }
 			$entry = $Matches[1]
-			$current = if ( $script:ConsoleNoise | Where-Object { $entry -match $_ } ) { $null } else { $entry }
+			$current = if ( ( $second -and $entry -notmatch '^\[[^\]]*\] Warn:' ) -or ( $script:ConsoleNoise | Where-Object { $entry -match $_ } ) ) { $null } else { $entry }
 		}
 		elseif ( $current -and $line -match '^\s+(\S.*)$' -and $current -notmatch ' \| ' ) {
 			$current = "$current | $( $Matches[1] )"
@@ -258,6 +280,14 @@ function Get-HarnessConsoleProblems( [int] $Since ) {
 # fails keeps its last good version loaded, so the refresh is not recorded then and the next run queues it again.
 function Update-HarnessScripts {
 	$scripts = Get-HarnessScriptHashes
+	# Refresh.cs goes by modification time, and Copy-Item keeps the old one: a file with other content than at the
+	# last compile gets the time of now, or the editor would keep running the old code.
+	if ( Test-Path -LiteralPath ( Get-HarnessScriptRecord ) ) {
+		foreach ( $name in Get-HarnessChangedScripts ) {
+			$file = Join-Path ( Join-Path $script:HarnessFolder 'Assets' ) $name
+			if ( Test-Path -LiteralPath $file ) { [IO.File]::SetLastWriteTimeUtc( $file, [DateTime]::UtcNow ) }
+		}
+	}
 	if ( ( Invoke-HarnessTool 'editor_status' | ConvertFrom-Json ).IsPlaying ) {
 		if ( -not ( Test-HarnessOwnPlay ) ) { throw 'Someone is playing in this editor. Stop Play there first; it was left running.' }
 		Invoke-HarnessTool 'play_stop' | Out-Null
@@ -284,6 +314,7 @@ function Update-HarnessScripts {
 		if ( $before ) { [IO.File]::WriteAllLines( $state, $before.Lines ); ( Get-Item $state ).LastWriteTimeUtc = $before.Time }
 		else { Remove-Item -LiteralPath $state -ErrorAction SilentlyContinue }
 	}
+	Invoke-HarnessScript ( Join-Path $PSScriptRoot 'CodeProof.cs' ) @{ ASSETS = ( Join-Path $script:HarnessFolder 'Assets' ); REPAIR = 'true' } | Out-Null
 	# Read before the compile, so a file saved while it compiled counts as changed.
 	[IO.File]::WriteAllLines( ( Get-HarnessScriptRecord ), @( $scripts.Keys | ForEach-Object { "$( $scripts[$_] ) $_" } ) )
 	return $errors
@@ -395,6 +426,42 @@ function Wait-HarnessPlay {
 	}
 	Start-Sleep -Seconds 3
 	Assert-HarnessNoWorkshopAddons
+	Assert-HarnessCode
+}
+
+# Prints which code a game runs, by content, in front of every result: loaded = on disk, and what on disk is not
+# the commit. Anything loaded that is not on disk ends the run, because a result from older code does not count.
+function Assert-HarnessCode( [int] $Game = $script:HarnessEditorId ) {
+	$editor = $script:HarnessEditorId
+	$script:HarnessEditorId = $Game
+	try { $code = Invoke-HarnessScript ( Join-Path $PSScriptRoot 'CodeProof.cs' ) @{ ASSETS = ( Join-Path $script:HarnessFolder 'Assets' ); REPAIR = 'false' } }
+	finally { $script:HarnessEditorId = $editor }
+	$who = if ( $code.joined ) { "second game $Game" } else { "editor $Game" }
+	$wrong = @( $code.other ) + @( $code.stale | ForEach-Object { "text $_" } ) | Where-Object { $_ }
+	if ( @( $wrong ).Count ) { throw "NO RESULT: $who does not run the code on disk: $( ( $wrong | Select-Object -First 12 ) -join ', ' ) ($( @( $wrong ).Count ) in all)" }
+	$turret = Join-Path ( Split-Path -Parent $script:BuildkitRoot ) 'circuit_turret'
+	$commits = foreach ( $repo in $script:BuildkitRoot, $turret ) {
+		if ( -not ( Test-Path ( Join-Path $repo '.git' ) ) ) { continue }
+		$changed = @( Get-HarnessUncommitted $repo )
+		"$( Split-Path -Leaf $repo ) $( & git -C $repo rev-parse --short HEAD )$( if ( $changed.Count ) { " with $( $changed.Count ) uncommitted: $( $changed -join ', ' )" } )"
+	}
+	Write-Host "CODE $who`: $( $code.same ) scripts and $( $code.texts ) texts same as on disk; $( $commits -join '; ' )"
+}
+
+# Files that differ from the commit, by content: a fresh index knows no times, so git reads every file.
+function Get-HarnessUncommitted( [string] $Repo ) {
+	$before = $env:GIT_INDEX_FILE
+	$env:GIT_INDEX_FILE = Join-Path ( [IO.Path]::GetTempPath() ) "buildkit-index-$( [guid]::NewGuid() )"
+	try {
+		& git -C $Repo read-tree HEAD
+		& git -C $Repo update-index -q --refresh | Out-Null
+		$kinds = '*.csx', '*.lang', '*.scss', '*.prefab', '*.vmdl', '*.vmat'
+		return @( & git -C $Repo diff-files --name-only -- $kinds ) + @( & git -C $Repo ls-files --others --exclude-standard -- $kinds )
+	}
+	finally {
+		Remove-Item -LiteralPath $env:GIT_INDEX_FILE -ErrorAction SilentlyContinue
+		$env:GIT_INDEX_FILE = $before
+	}
 }
 
 # The engine mounts every subscribed, enabled Workshop addon for facepunch.sandbox when Play hosts, a new
@@ -406,7 +473,14 @@ function Assert-HarnessNoWorkshopAddons {
 }
 
 function Exit-Harness {
-	Remove-Item -LiteralPath $script:HarnessLock -ErrorAction SilentlyContinue
+	# Only our own: a run that outlived its time may have lost the lock to the next one.
+	# A waiter may be reading it at this moment, so ask again.
+	for ( $i = 0; $i -lt 20; $i++ ) {
+		$holder = "$( Get-Content -LiteralPath $script:HarnessLock -ErrorAction SilentlyContinue )"
+		if ( $holder -or -not ( Test-Path -LiteralPath $script:HarnessLock ) ) { break }
+		Start-Sleep -Milliseconds 100
+	}
+	if ( ( $holder -split ' ' )[1] -eq "$PID" ) { Remove-Item -LiteralPath $script:HarnessLock -ErrorAction SilentlyContinue }
 }
 
 # The engine retitles its window while its main thread is stuck.

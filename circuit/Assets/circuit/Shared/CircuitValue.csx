@@ -188,10 +188,100 @@ public sealed class CircuitValue
 	}
 
 	/// <summary>
-	/// This value as kind <paramref name="type"/>: itself when it already is, Number and Bool
-	/// converted into each other, and the default of <paramref name="type"/> for anything else.
+	/// This value as kind <paramref name="type"/>, by the rules of <see cref="CircuitTypes.Compatible"/>:
+	/// itself when it already is, and the default of <paramref name="type"/> when there is no sensible reading.
+	/// Where a player is or looks stays zero unless the server allows hidden players. Wires go through
+	/// <see cref="CircuitSight"/>, which also gives it when the part can see them.
 	/// </summary>
 	public CircuitValue To( CircuitType type )
+	{
+		if ( Type == type ) return this;
+		if ( type == CircuitType.Bool ) return Of( IsOn );
+		if ( type == CircuitType.String ) return Of( Words() );
+		if ( type == CircuitType.Array )
+			return Type == CircuitType.Table || Type == CircuitType.Entity && !Entity.IsValid() ? Default( type ) : ArrayOf( new[] { this } );
+		if ( Type == CircuitType.Array )
+		{
+			var first = First();
+			return first is null || first.Type == CircuitType.Array ? Default( type ) : first.To( type );
+		}
+		if ( !CircuitTypes.Compatible( Type, type ) ) return Default( type );
+		if ( Type == CircuitType.Entity && type != CircuitType.Number )
+			return CircuitSight.IsPlayer( Entity ) && CircuitHost.Limits()?.AllowHiddenPlayers != true ? Default( type ) : Placed( type );
+
+		if ( type == CircuitType.Number ) return Of( Amount() );
+		if ( type == CircuitType.Vector )
+			return Type == CircuitType.Angle ? Of( Angle.Forward ) : Of( Vector3.One * (float)Number );
+		// Angle, from a direction or a yaw.
+		if ( Type == CircuitType.Vector ) return Of( Vector.IsNearZeroLength ? Angles.Zero : Rotation.LookAt( Vector ).Angles() );
+		return Of( new Angles( 0, (float)Number, 0 ) );
+	}
+
+	/// <summary>The first entry of a list, looking through lists in lists, or null when there is none.</summary>
+	public CircuitValue First()
+	{
+		var value = this;
+		for ( var depth = 0; depth < 8 && value.Type == CircuitType.Array; depth++ )
+		{
+			if ( value.Items.Count == 0 ) return null;
+			value = value.Items[0];
+		}
+		return value;
+	}
+
+	/// <summary>Where an object is or which way it faces, without asking whether anybody may know.
+	/// Check <see cref="CircuitSight"/> first.</summary>
+	public CircuitValue Placed( CircuitType type )
+	{
+		if ( !Entity.IsValid() ) return Default( type );
+		if ( type == CircuitType.Vector ) return Of( Entity.WorldPosition );
+		if ( type != CircuitType.Angle ) return Default( type );
+		var player = Entity.GetComponent<Player>();
+		return Of( player.IsValid() ? player.EyeTransform.Rotation.Angles() : Entity.WorldRotation.Angles() );
+	}
+
+	double Amount()
+	{
+		switch ( Type )
+		{
+			case CircuitType.String:
+				return double.TryParse( Text, System.Globalization.NumberStyles.Float,
+					System.Globalization.CultureInfo.InvariantCulture, out var parsed ) ? parsed : 0;
+			case CircuitType.Vector: return Vector.Length;
+			case CircuitType.Angle: return Angle.yaw;
+			case CircuitType.Entity: return Entity.IsValid() ? 1 : 0;
+			default: return Number;
+		}
+	}
+
+	/// <summary>The value as readable text: a player gives their name, a list its entries.</summary>
+	public string Words()
+	{
+		if ( Type == CircuitType.String ) return Text;
+		if ( Type == CircuitType.Entity )
+		{
+			if ( !Entity.IsValid() ) return "";
+			var player = Entity.GetComponent<Player>();
+			return (player.IsValid() ? player.Network.Owner?.DisplayName : null) ?? CircuitNames.Of( Entity );
+		}
+		if ( Type != CircuitType.Array ) return ToString();
+
+		var text = new System.Text.StringBuilder();
+		foreach ( var item in Items )
+		{
+			if ( text.Length >= MaxTextLength ) break;
+			if ( text.Length > 0 ) text.Append( ", " );
+			// A list in a list shows its size, so nesting can't grow the work.
+			text.Append( item.Type == CircuitType.Array ? item.ToString() : item.Words() );
+		}
+		return text.ToString();
+	}
+
+	/// <summary>
+	/// The rule from before free connections: Number and Bool into each other, and the default for any
+	/// other pair. For values a part or chip writes to its own typed output.
+	/// </summary>
+	public CircuitValue Strict( CircuitType type )
 	{
 		if ( Type == type ) return this;
 		if ( type == CircuitType.Bool && Type == CircuitType.Number ) return Of( IsOn );
@@ -255,7 +345,7 @@ public sealed class CircuitValue
 			case CircuitType.String: return "\"" + (Text.Length > 32 ? Text.Substring( 0, 32 ) + "…" : Text) + "\"";
 			case CircuitType.Vector: return $"[{Vector.x:0.##}, {Vector.y:0.##}, {Vector.z:0.##}]";
 			case CircuitType.Angle: return $"({Angle.pitch:0.##}, {Angle.yaw:0.##}, {Angle.roll:0.##})";
-			case CircuitType.Entity: return Entity.IsValid() ? Entity.Name : "-";
+			case CircuitType.Entity: return Entity.IsValid() ? CircuitNames.Of( Entity ) : "-";
 			case CircuitType.Array: return $"[{Items.Count}]";
 			default: return $"{{{Fields.Count}}}";
 		}

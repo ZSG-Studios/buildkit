@@ -4,10 +4,10 @@
 // (BlueprintSplitReadTests), so the components are read in reference order - a component another one
 // refers to comes first - and packed into slices of at most ReadSliceObjects objects
 // (BlueprintPasteJob). Roots that refer to each other in a cycle (a link pair, a wire loop) form one
-// component and are read together; roots that share nothing are each their own. A component of more
-// objects than the policy's MaxGroupObjects can't be read within one bounded item, so the blueprint is
-// refused with group_too_big; a single root holding more than that is refused during the walk itself,
-// without walking the rest of its tree. Found with one walk over the blueprint's JSON, which also
+// component; a paste reads it in slices like the rest and puts the references around the cycle back
+// once every root is in. A single root is read in one piece, so one holding more than the policy's
+// MaxGroupObjects is refused with group_too_big during the walk, without walking the rest of its tree.
+// Found with one walk over the blueprint's JSON, which also
 // collects every id it holds. The walk is itself sliced: a paste walks a few roots per tick within the
 // runner's read budget, a copy job a batch per step, and the held blueprint keeps the finished result
 // for its next pastes.
@@ -25,7 +25,7 @@ public sealed class BlueprintClusters
 	// created before the format check was installed cannot vouch for any of its roots.
 	JsonArray checkedRoots;
 	// Internal walk revision, independent of the on-disk Circuit format.
-	const int WalkRevision = 5;
+	const int WalkRevision = 6;
 	int checkedVersion;
 	int itemRevision;
 	int refusedCap;
@@ -297,12 +297,15 @@ public sealed class BlueprintClusters
 		}
 
 		// Only the components, ids and sizes are kept with the held blueprint.
+		// Who holds each id is kept: a group bigger than a slice is read root by root.
 		references.Clear();
-		owner.Clear();
 		seen.Clear();
 		linked.Clear();
 		IsComplete = true;
 	}
+
+	/// <summary>The root that holds <paramref name="id"/> as its own, or -1.</summary>
+	public int RootOf( string id ) => owner.TryGetValue( id, out var root ) ? root : -1;
 
 	// The ids a root's objects and components hold as their own, and every other id-looking value in it.
 	static void Walk( JsonNode node, List<string> defined, List<string> referenced )
@@ -324,6 +327,13 @@ public sealed class BlueprintClusters
 		foreach ( var pair in obj )
 		{
 			if ( pair.Key == BlueprintSanitizer.IdKey && BlueprintSanitizer.ReadGuid( pair.Value ) is { } id ) defined.Add( id );
+			else if ( pair.Key == BlueprintSanitizer.PrefabIdsKey && pair.Value is JsonObject lookup )
+			{
+				foreach ( var entry in lookup )
+				{
+					if ( BlueprintSanitizer.ReadGuid( entry.Value ) is { } instance ) defined.Add( instance );
+				}
+			}
 			else Walk( pair.Value, defined, referenced );
 		}
 	}

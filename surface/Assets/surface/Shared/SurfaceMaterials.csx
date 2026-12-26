@@ -1,5 +1,6 @@
 /// <summary>
-/// Loads a material by local path or cloud ident on this machine.
+/// Loads a material by local path or cloud ident on this machine. A terrain layer's path (.tmat) gives
+/// a material made here from that layer's pictures, on every machine that has the terrain.
 /// </summary>
 public static class SurfaceMaterials
 {
@@ -21,6 +22,7 @@ public static class SurfaceMaterials
 	public static bool Known( string path )
 	{
 		if ( state.Loaded.ContainsKey( path ) ) return true;
+		if ( path.EndsWith( ".tmat" ) ) return Ground( path );
 
 		// Loading a missing file hands back the error material, not null, so ask the file system first.
 		if ( !FileSystem.Mounted.FileExists( path + "_c" ) && !FileSystem.Mounted.FileExists( path ) ) return false;
@@ -48,11 +50,35 @@ public static class SurfaceMaterials
 		return null;
 	}
 
+	// A terrain layer is pictures, not a material: put them on a copy of the plain material. Scripts
+	// can't load a layer by path, so it is found on the scene's terrain.
+	static bool Ground( string path )
+	{
+		var scene = Game.ActiveScene;
+		if ( !scene.IsValid() ) return false;
+		foreach ( var terrain in scene.GetAllComponents<Terrain>() )
+		{
+			foreach ( var layer in terrain.Storage?.Materials ?? new() )
+			{
+				if ( layer is null || layer.ResourcePath != path ) continue;
+				var material = Material.Load( "materials/default.vmat" )?.CreateCopy();
+				if ( material is null ) return false;
+				// Every value before the material is first drawn. A dedicated server has no textures: it
+				// draws nothing, and only has to accept the path and pass it on.
+				if ( (layer.BCRTexture ?? Texture.Load( layer.AlbedoImage )) is { } colour ) material.Set( "g_tColor", colour );
+				if ( Texture.Load( layer.NormalImage ) is { } normal ) material.Set( "g_tNormal", normal );
+				state.Loaded[path] = material;
+				return true;
+			}
+		}
+		return false;
+	}
+
 	static async System.Threading.Tasks.Task Fetch( string path )
 	{
 		// Scripts can't await inside a try; the engine answers null when it can't load the package.
 		// A file path that isn't here is not a package name: nothing to ask for.
-		var material = path.EndsWith( ".vmat" ) ? null : await Cloud.Load<Material>( path );
+		var material = path.EndsWith( ".vmat" ) || path.EndsWith( ".tmat" ) ? null : await Cloud.Load<Material>( path );
 
 		var waiting = state.Waiting[path];
 		state.Waiting.Remove( path );

@@ -26,11 +26,7 @@ public static class CircuitWiring
 		var output = source.Ports.FindOutput( outputId );
 		var input = target.Ports.FindInput( inputId );
 		if ( output is null || input is null ) return "circuit.refuse.no_port";
-		if ( !CircuitPort.Compatible( output, input ) ) return "circuit.refuse.type_mismatch";
-		if ( output.Auto && (source is not CircuitSelector from || !from.CanBind( input.Type )) )
-			return "circuit.refuse.type_mismatch";
-		if ( input.Auto && (target is not CircuitSelector to || !to.CanBind( output.Type )) )
-			return "circuit.refuse.type_mismatch";
+		if ( !CircuitPort.Compatible( output, input ) ) return CircuitTypes.Refusal( output.Type, input.Type );
 
 		var replacing = transfer || target.WireInto( input.Id ) is not null;
 		if ( !replacing && target.Wires.Count >= CircuitPolicy.Current().MaxWiresPerComponent ) return "circuit.refuse.too_many_wires";
@@ -107,7 +103,7 @@ public static class CircuitWiring
 	public static bool CanRemove( Connection caller, CircuitComponent target, CircuitWire wire, bool replacing = false )
 	{
 		if ( caller is null || !target.IsValid() || wire?.Source is not CircuitComponent source ||
-			!EditableEnd( target, target.Scene, caller ) ) return false;
+			!target.MayRewire( caller, wire.Input ) || !EditableEnd( target, target.Scene, caller ) ) return false;
 		// Undo also checks a detached wire it intends to restore. That route must still be fully valid.
 		var attached = target.Wires.Contains( wire );
 		if ( !EditableEnd( source, target.Scene, caller, replacing && attached ) ||
@@ -153,7 +149,8 @@ public static class CircuitWiring
 			!origin.Wires.Contains( old ) || origin.Scene != Game.ActiveScene ) return Stale;
 		var scene = origin.Scene;
 		if ( !EditableEnd( origin, scene, caller ) || !EditableEnd( prior, scene, caller ) ||
-			!EditableEnd( target, scene, caller ) || !EditableEnd( source, scene, caller ) ) return "circuit.refuse.not_yours";
+			!EditableEnd( target, scene, caller ) || !EditableEnd( source, scene, caller ) ||
+			!origin.MayRewire( caller, old.Input ) || !target.MayRewire( caller, input ) ) return "circuit.refuse.not_yours";
 		if ( origin.Wires.Count > CircuitWireEnds.Max || target.Wires.Count > CircuitWireEnds.Max ||
 			origin.Wires.Count( w => w is not null && w.Source == prior && Same( w.Output, old.Output ) && Same( w.Input, old.Input ) ) != 1 ||
 			origin.Ports.FindInput( old.Input ) is null || prior.Ports.FindOutput( old.Output ) is null ) return Stale;
@@ -220,6 +217,8 @@ public static class CircuitWiring
 		token.Remember( target, applied );
 		var record = token.Records[0];
 		record.PreviousTarget = origin;
+		// A changed cable path alone keeps the wire, and leaves an old build's Constant as it was.
+		if ( applied != old ) record.MadeSecret = CircuitPinSecret.Wired( caller, target, applied );
 		// Endpoint swaps retire the original instance. Reuse it on undo so an earlier
 		// promotion token still recognizes the exact restored driver.
 		record.Previous = applied == old ? previous : old;
@@ -239,6 +238,7 @@ public static class CircuitWiring
 			AdmitEdit( caller, record.Target, record.Wire, source, restore.Output, record.PreviousTarget, restore.Input, restore.Route, record.PriorSiblings ) is not null ||
 			RouteKey( record.Wire.Route ) != record.AppliedKey || RouteKey( restore.Route ) != record.PreviousKey ) return false;
 		Swap( record.Target, record.Wire, record.PreviousTarget, restore );
+		CircuitPinSecret.Unwired( record.MadeSecret );
 		return true;
 	}
 
@@ -264,7 +264,6 @@ public static class CircuitWiring
 				return old;
 			}
 
-			BindSelection( source, next.Output, target, next.Input );
 			if ( origin == target ) origin.Wires[origin.Wires.IndexOf( old )] = next;
 			else
 			{
@@ -279,14 +278,12 @@ public static class CircuitWiring
 			if ( target != origin ) CircuitSystem.Recount( target );
 			if ( !sameInput )
 			{
-				ResetSelection( origin );
-				if ( CircuitSystem.RefreshInput( origin, old.Input ) || origin is CircuitLamp || origin is CircuitSoundEmitter ||
-					origin is CircuitWirelessRadio ) CircuitSystem.MarkDirty( origin );
+				CircuitSystem.RefreshInput( origin, old.Input );
+				CircuitSystem.MarkDirty( origin );
 			}
-			if ( prior != source ) ResetSelection( prior );
 			// Never publish an intervening default level on a retained input.
-			if ( CircuitSystem.RefreshInput( target, next.Input ) || target is CircuitWirelessRadio ||
-				target is CircuitLamp || target is CircuitSoundEmitter ) CircuitSystem.MarkDirty( target );
+			CircuitSystem.RefreshInput( target, next.Input );
+			CircuitSystem.MarkDirty( target );
 			if ( !samePair )
 			{
 				CircuitGrouping.Release( prior.GameObject.Root, origin.GameObject.Root );
@@ -349,6 +346,7 @@ public static class CircuitWiring
 				if ( output is null ) return CircuitHostResult.Refuse( "circuit.refuse.no_port" );
 				var issue = Check( from, output.Id, to, input.Id );
 				if ( issue is not null ) return CircuitHostResult.Refuse( issue );
+				if ( !to.MayRewire( request.Caller, input.Id ) ) return CircuitHostResult.Refuse( "circuit.refuse.not_yours" );
 				var previous = to.WireInto( input.Id );
 				if ( previous is not null && (previous.Combine != 0 || HasSibling( to, previous )) ) return CircuitHostResult.Refuse( Multiple );
 				if ( previous is null ) extra++;
@@ -397,11 +395,6 @@ public static class CircuitWiring
 		try
 		{
 			foreach ( var link in links ) Commit( link, token, true );
-			// A displaced selector can receive data from a later row. Reconcile
-			// its binding only after the complete consumer set is in place.
-			foreach ( var record in token.Records )
-				if ( record.Previous?.Source is CircuitSelector old && old != from && old.IsValid() )
-					ResetSelection( old );
 		}
 		finally { state.Flushing = flushing; }
 		CircuitSystem.Flush();
@@ -459,7 +452,8 @@ public static class CircuitWiring
 			if ( target.Wires.Count >= CircuitWireEnds.Max || CircuitLimits.Full( request.Caller, target ) )
 				return CircuitHostResult.Refuse( "circuit.refuse.wire_limit" );
 		}
-		if ( !EditableEnd( source, target.Scene, request.Caller ) || !EditableEnd( target, target.Scene, request.Caller ) ||
+		if ( !target.MayRewire( request.Caller, inputId ) ||
+			!EditableEnd( source, target.Scene, request.Caller ) || !EditableEnd( target, target.Scene, request.Caller ) ||
 			!ValidPath( request.Path, target.Scene, request.Caller ) ||
 			(request.Combine == 0 && previous is not null && !CanRemove( request.Caller, target, previous, true )) )
 			return CircuitHostResult.Refuse( "circuit.refuse.not_yours" );
@@ -483,23 +477,18 @@ public static class CircuitWiring
 		var output = source.Ports.FindOutput( request.Output );
 		var input = target.Ports.FindInput( request.Input );
 		var paint = request.WirePaint;
-		if ( output.Auto || input.Auto ) BindSelection( source, output.Id, target, input.Id );
 		var existing = target.WireInto( input.Id );
 		var previous = batch && existing is not null ? new CircuitWire { Source = existing.Source, Input = existing.Input,
 			Output = existing.Output, Format = 1, Route = existing.Route } : null;
 		var promote = request.Combine != 0 && existing is not null && existing.Combine == 0;
 		if ( promote ) existing.Combine = request.Combine;
-		if ( existing is not null && request.Combine == 0 )
-		{
-			var earlier = existing.Source as CircuitSelector;
-			Remove( target, existing, true );
-			if ( !batch && earlier.IsValid() && earlier != source ) ResetSelection( earlier );
-		}
+		if ( existing is not null && request.Combine == 0 ) Remove( target, existing );
 
 		var wire = new CircuitWire { Combine = request.Combine, Input = input.Id, Source = source, Output = output.Id, Format = 1, Link = null, Route = request.Path ?? (paint == 0 ? null : new CircuitRoute { Paint = paint }) };
 		target.Wires.Add( wire );
 		if ( target is CircuitMultiGate multi ) multi.Connected( input.Id );
 		token.Remember( target, wire );
+		token.Records[token.Records.Count - 1].MadeSecret = CircuitPinSecret.Wired( request.Caller, target, wire );
 		if ( promote ) token.Records[token.Records.Count - 1].Promoted = existing;
 		if ( batch )
 		{
@@ -514,8 +503,10 @@ public static class CircuitWiring
 
 		CircuitSystem.Listen( source, target );
 		CircuitSystem.Recount( target );
-		var changed = request.Combine == 0 ? target.Accept( input.Id, output.Value ) : CircuitSystem.RefreshInput( target, input.Id );
-		if ( changed || target is CircuitWirelessRadio || target is CircuitLamp || target is CircuitSoundEmitter ) CircuitSystem.MarkDirty( target );
+		// Evaluated even when the value stays the same: a wired 0 replaces a setting or a typed value.
+		if ( request.Combine == 0 ) CircuitSystem.Deliver( target, input.Id, source, output.Value );
+		else CircuitSystem.RefreshInput( target, input.Id );
+		CircuitSystem.MarkDirty( target );
 
 		// One contraption, the way the old per-wire pairs made it: a group pair when joints and
 		// any existing pair fall short. Charged to the grouping lane (carried into its next window
@@ -575,42 +566,20 @@ public static class CircuitWiring
 		Remove( target, wire );
 	}
 
-	// Call after Check succeeds, including when restoring a previous batch wire.
-	public static void BindSelection( CircuitComponent source, string outputId, CircuitComponent target, string inputId )
-	{
-		var output = source.Ports.FindOutput( outputId );
-		var input = target.Ports.FindInput( inputId );
-		if ( output.Auto && source is CircuitSelector from ) from.Bind( input.Type );
-		if ( input.Auto && target is CircuitSelector to ) to.Bind( output.Type );
-	}
-
-	public static void ResetSelection( CircuitComponent component )
-	{
-		if ( component is not CircuitSelector gate || gate.Binding == 0 ) return;
-		foreach ( var input in gate.Wires )
-			if ( input is not null && input.IsLive && input.Input != "Condition" && input.Input != "Index" ) return;
-		if ( CircuitSystem.State().Listeners.TryGetValue( gate, out var consumers ) )
-			foreach ( var item in consumers )
-				if ( item.IsValid() && !item.GameObject.IsDestroyed && item.Wires.Any( w => w is not null && w.Source == gate && w.IsLive ) ) return;
-		if ( gate.HasNativeData() ) return;
-		gate.Binding = 0;
-		gate.UpdateTypes( gate.Ports );
-	}
-
-	static void Remove( CircuitComponent target, CircuitWire wire, bool replacing = false )
+	static void Remove( CircuitComponent target, CircuitWire wire )
 	{
 		var sourceRoot = wire.Source?.GameObject?.Root;
 
 		target.Wires.Remove( wire );
 		target.WireRevision++;
-		if ( !replacing ) ResetSelection( target );
-		if ( wire.Source is CircuitSelector old && old.IsValid() && !replacing ) ResetSelection( old );
 		if ( wire.Route?.Custom == true ) SyncPaths( target );
 		wire.Route = null;
 		CircuitSystem.Recount( target );
 
 		if ( sourceRoot is not null && target.GameObject is { } go ) CircuitGrouping.Release( sourceRoot, go.Root );
 
-		if ( CircuitSystem.RefreshInput( target, wire.Input ) || target is CircuitLamp || target is CircuitSoundEmitter || target is CircuitWirelessRadio ) CircuitSystem.MarkDirty( target );
+		// The setting or typed value counts again, even when the input already held 0.
+		CircuitSystem.RefreshInput( target, wire.Input );
+		CircuitSystem.MarkDirty( target );
 	}
 }

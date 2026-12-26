@@ -18,12 +18,13 @@ public sealed class CircuitNotifier : CircuitComponent, Component.IPressable
 	public string Message
 	{
 		get => message;
-		set => message = CleanLabel( value );
+		set { if ( MayEditSettings( Rpc.Caller ) ) message = CleanLabel( value ); }
 	}
 
+	bool ownOthers;
 	/// <summary>Whether other players may ask for this device's notices. Off: only the owner gets them.</summary>
 	[Property, ClientEditable, Sync( SyncFlags.FromHost ), Title( "#circuit.setting.notifier_others" )]
-	public bool Others { get; set; }
+	public bool Others { get => ownOthers; set { if ( MayEditSettings( Rpc.Caller ) ) ownOthers = value; } }
 
 	/// <summary>Sends when it turns on, as a stock Sandbox signal input.</summary>
 	[SignalInput]

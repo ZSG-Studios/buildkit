@@ -82,7 +82,7 @@ public static class CircuitSystem
 			}
 
 			state.Inert.Remove( component );
-			var entry = new CircuitComponentEntry { Owner = owner, AttachedAt = state.Tick, Chip = component is CircuitChipComponent };
+			var entry = new CircuitComponentEntry { Owner = owner, AttachedAt = state.Tick, Chip = component is CircuitChipComponent, OpenOutputs = CircuitOutputKinds.Open( component ) };
 			state.Entries[component] = entry;
 			state.Live.Add( component );
 			state.Order.Add( component );
@@ -93,19 +93,12 @@ public static class CircuitSystem
 			if ( entry.Owner == Guid.Empty ) state.Recent.Add( component );
 		}
 
-		if ( component is CircuitSelector selector && selector.Binding != 0 ) selector.CheckSavedBinding = true;
 		HashSet<string> combined = null;
 		foreach ( var wire in component.Wires )
 		{
 			if ( wire is null || !wire.IsLive || wire.Source is not CircuitComponent source ) continue;
 
 			Listen( source, component );
-			if ( source is CircuitSelector gate && gate.Binding == 0 &&
-				string.Equals( wire.Output, "Out", StringComparison.OrdinalIgnoreCase ) )
-			{
-				gate.RestoreConsumer( component.Ports.FindInput( wire.Input ) );
-				if ( gate.Binding != 0 ) MarkDirty( gate );
-			}
 			if ( wire.Combine != CircuitCombine.Single )
 			{
 				combined ??= new HashSet<string>( StringComparer.OrdinalIgnoreCase );
@@ -113,22 +106,22 @@ public static class CircuitSystem
 				continue;
 			}
 			var value = source.Output( wire.Output );
-			if ( value is not null ) component.Accept( wire.Input, value );
+			if ( value is not null ) Deliver( component, wire.Input, source, value );
 		}
 
 		if ( combined is not null )
 			foreach ( var id in combined ) RefreshInput( component, id );
 		Recount( component );
-		if ( attaching && component is CircuitDoorDevice door )
+		if ( attaching && KeepsLevels( component ) )
 		{
-			foreach ( var wire in door.Wires )
+			foreach ( var wire in component.Wires )
 			{
 				if ( wire?.IsLive != true ) continue;
-				var input = door.Ports.FindInput( wire.Input );
+				var input = component.Ports.FindInput( wire.Input );
 				if ( input is null ) continue;
-				door.SampleRestoredInput( input.Id );
+				SampleRestored( component, input.Id );
 				if ( !PendingSource( wire, 1 ) ) continue;
-				var entry = state.Entries[door];
+				var entry = state.Entries[component];
 				entry.Sample ??= new CircuitMemorySample { Combined = new List<CircuitWire>() };
 				entry.Sample.Combined.Add( wire );
 			}
@@ -147,6 +140,7 @@ public static class CircuitSystem
 	public static void Detach( CircuitComponent component )
 	{
 		if ( component is null ) return;
+		CircuitPinFeeds.Touch( component );
 
 		if ( state.Entries.TryGetValue( component, out var entry ) )
 		{
@@ -163,14 +157,14 @@ public static class CircuitSystem
 		state.Order.Remove( component );
 		state.Thinkers.Remove( component );
 		state.Emitters.Remove( component );
+		CircuitFollow.Forget( component );
 		state.Readouts.Remove( component );
 
 		if ( state.Sources.TryGetValue( component, out var sources ) )
 		{
 			foreach ( var source in sources )
 			{
-				if ( state.Listeners.TryGetValue( source, out var listeners ) && listeners.Remove( component ) && !Gone( source ) )
-					CircuitWiring.ResetSelection( source );
+				if ( state.Listeners.TryGetValue( source, out var listeners ) ) listeners.Remove( component );
 			}
 
 			state.Sources.Remove( component );
@@ -182,7 +176,7 @@ public static class CircuitSystem
 			foreach ( var target in targets )
 			{
 				if ( !state.Entries.TryGetValue( target, out var other ) || other.Sample is null || !target.IsValid() ) continue;
-				if ( target is CircuitDoorDevice )
+				if ( KeepsLevels( target ) )
 				{
 					FinishDoorSources( target, other, component );
 					continue;
@@ -207,6 +201,12 @@ public static class CircuitSystem
 	{
 		if ( source is null || port is null ) return;
 
+		if ( port.Any && state.Entries.TryGetValue( source, out var record ) )
+		{
+			// A gate set to another kind can gain an open output after it attached.
+			record.OpenOutputs = true;
+			CircuitKindSync.Changed( source, record );
+		}
 		Touched( source );
 		if ( !state.Listeners.TryGetValue( source, out var listeners ) ) return;
 
@@ -221,17 +221,45 @@ public static class CircuitSystem
 				if ( !string.Equals( wire.Output, port.Id, StringComparison.OrdinalIgnoreCase ) ) continue;
 
 				var changed = wire.Combine == CircuitCombine.Single
-					? target.Accept( wire.Input, port.Value )
-					: CircuitAggregate.Apply( target, wire.Input, wire.Combine );
+					? Deliver( target, wire.Input, source, port.Value )
+					: Fold( target, wire.Input, wire.Combine );
 				if ( !changed ) continue;
-				if ( target is CircuitDoorDevice door && state.Entries.TryGetValue( door, out var entry ) &&
+				if ( KeepsLevels( target ) && state.Entries.TryGetValue( target, out var entry ) &&
 					entry.Sample?.Combined?.Contains( wire ) == true )
-					door.SampleRestoredInput( door.Ports.FindInput( wire.Input ).Id );
+					SampleRestored( target, target.Ports.FindInput( wire.Input ).Id );
 				MarkDirty( target );
 			}
 		}
 
 		Flush();
+	}
+
+	/// <summary>Puts one source's value into an input. An object's place is followed from now on.
+	/// Returns whether the input changed.</summary>
+	public static bool Deliver( CircuitComponent target, string input, CircuitComponent source, CircuitValue value )
+	{
+		var port = target.Ports.FindInput( input );
+		if ( port is null || value is null ) return false;
+		var changed = target.Accept( input, value, source );
+		if ( !port.Any && CircuitSight.Moves( value, port.Type ) ) CircuitFollow.Track( target );
+		return changed;
+	}
+
+	static bool Fold( CircuitComponent target, string input, int mode )
+	{
+		var changed = CircuitAggregate.Apply( target, input, mode );
+		if ( CircuitAggregate.Moves( target, input, mode ) ) CircuitFollow.Track( target );
+		return changed;
+	}
+
+	// Live values may use what is left of the gate lane, or half of it while gates wait to evaluate, so neither
+	// holds up the other.
+	static void FollowMoving( float delta )
+	{
+		var limit = state.Gates.LimitMs;
+		var share = limit <= 0 ? 0 : Math.Max( 0.01, limit - (state.Gates.Spent - state.Carried) );
+		if ( limit > 0 && (state.Queued.Count > 0 || state.Deferred.Count > 0) ) share = Math.Min( share, limit / 2 );
+		CircuitFollow.Step( delta, state.Gates, share );
 	}
 
 	/// <summary>
@@ -251,7 +279,11 @@ public static class CircuitSystem
 		if ( source is null || target is null ) return;
 
 		if ( !state.Listeners.TryGetValue( source, out var listeners ) )
+		{
 			state.Listeners[source] = listeners = new HashSet<CircuitComponent>();
+			// A source that isn't live yet may be destroyed without ever being enabled, and then never detaches.
+			if ( !state.Entries.ContainsKey( source ) ) state.Departed.Enqueue( source );
+		}
 		listeners.Add( target );
 
 		if ( !state.Sources.TryGetValue( target, out var sources ) )
@@ -295,6 +327,7 @@ public static class CircuitSystem
 	{
 		if ( state.Flushing ) return;
 
+		CircuitPinFeeds.Mark();
 		var policy = CircuitPolicy.Current();
 		var perOwner = policy.MaxWorkPerOwnerPerTick;
 		var perTick = policy.MaxWorkPerTick;
@@ -409,9 +442,14 @@ public static class CircuitSystem
 	}
 
 	/// <summary>
-	/// How many items a sweep (prune, departed, inert, recent) does between checks of the gate lane.
+	/// How many items a sweep (departed, inert, recent) does between checks of the gate lane.
 	/// </summary>
 	public const int SweepBatch = 16;
+
+	/// <summary>
+	/// The same for the sweep of live components, whose checks cost more.
+	/// </summary>
+	public const int PruneBatch = 8;
 
 	/// <summary>
 	/// Runs one tick of <paramref name="delta"/> seconds: resets the loop guard and budgets, sweeps
@@ -452,11 +490,13 @@ public static class CircuitSystem
 		{
 			RefreshRecent( RecentChecksPerTick );
 			CircuitGrouping.StepDrain();
-			Sweep();
 			CheckDeparted();
+			ClearOrphans();
+			Sweep();
 			RetryInert();
 			CircuitBus.Step();
 			Requeue();
+			FollowMoving( delta );
 			Flush();
 
 			Think( delta );
@@ -464,6 +504,7 @@ public static class CircuitSystem
 			Flush();
 
 			EmitNative();
+			CircuitKindSync.Step( delta );
 
 			var every = Math.Max( 1, policy.ReadoutEveryTicks );
 			if ( state.Tick % every == 0 ) SendReadouts();
@@ -609,8 +650,8 @@ public static class CircuitSystem
 		foreach ( var wire in target.Wires )
 		{
 			if ( wire is null || !string.Equals( wire.Input, input, StringComparison.OrdinalIgnoreCase ) || !wire.IsLive ) continue;
-			if ( wire.Combine != CircuitCombine.Single ) return CircuitAggregate.Apply( target, input, wire.Combine );
-			if ( wire.Source is CircuitComponent source ) return target.Accept( input, source.Output( wire.Output ) );
+			if ( wire.Combine != CircuitCombine.Single ) return Fold( target, input, wire.Combine );
+			if ( wire.Source is CircuitComponent source ) return Deliver( target, input, source, source.Output( wire.Output ) );
 		}
 		return ResetInput( target, input );
 	}
@@ -623,7 +664,7 @@ public static class CircuitSystem
 		if ( component is CircuitWirelessRadio radio ) CircuitBus.ReleaseRadio( radio, inputId );
 		var port = component.Ports.FindInput( inputId );
 		if ( component is CircuitLamp lamp && port?.Id == "Level" ) return lamp.ResetLevel();
-		return port is not null && component.Accept( port.Id, CircuitValue.Default( port.Type ) );
+		return port is not null && component.Accept( port.Id, port.Empty );
 	}
 
 	/// <summary>
@@ -634,6 +675,7 @@ public static class CircuitSystem
 	{
 		if ( component is null ) return;
 
+		CircuitPinFeeds.Changed( component );
 		var wired = component.ListWiredInputs();
 		if ( component.WiredInputs != wired ) component.WiredInputs = wired;
 
@@ -649,10 +691,12 @@ public static class CircuitSystem
 		if ( !state.Entries.TryGetValue( component, out var entry ) ) return;
 
 		var wires = component.Wires.Count;
+		if ( wires == 0 && entry.Wires > 0 ) CircuitKindSync.Emptied( entry );
+		CircuitKindSync.Changed( component, entry );
 		Count( state.WiresByOwner, entry.Owner, wires - entry.Wires );
 		entry.Wires = wires;
 		if ( entry.Sample is null ) return;
-		if ( component is CircuitDoorDevice ) FinishDoorSources( component, entry, null );
+		if ( KeepsLevels( component ) ) FinishDoorSources( component, entry, null );
 		else if ( !SameSample( component, entry.Sample ) ) CancelSample( component, entry );
 	}
 
@@ -848,6 +892,10 @@ public static class CircuitSystem
 		buffer.Clear();
 	}
 
+	/// <summary>The host's record of a live component, or null.</summary>
+	public static CircuitComponentEntry Entry( CircuitComponent component ) =>
+		state.Entries.TryGetValue( component, out var entry ) ? entry : null;
+
 	static void Requeue()
 	{
 		var held = state.Deferred;
@@ -866,6 +914,27 @@ public static class CircuitSystem
 		buffer.Clear();
 	}
 
+	// Inputs of deleted parts go back to unwired in the next tick, not when the sweep comes round: up to half the
+	// gate lane, always at least one, the rest next tick. Their wires are dead already and deliver nothing.
+	static void ClearOrphans()
+	{
+		var gates = state.Gates;
+		var share = gates.LimitMs / 2;
+		var spent = 0.0;
+		var first = true;
+		while ( state.Orphans.Count > 0 && (first || gates.LimitMs <= 0 || spent < share && StepRoom()) )
+		{
+			first = false;
+			var part = state.Orphans.Take();
+			if ( Gone( part ) || !state.Entries.ContainsKey( part ) ) continue;
+			var mark = gates.Mark();
+			var before = gates.Spent;
+			PruneWires( part );
+			gates.Charge( mark );
+			spent += gates.Spent - before;
+		}
+	}
+
 	static void Sweep()
 	{
 		var order = state.Order;
@@ -878,19 +947,21 @@ public static class CircuitSystem
 		var start = state.SweepCursor;
 		order.Slice( start, count, slice );
 
-		// In the gate lane, in batches of SweepBatch: what doesn't fit carries on next tick.
+		// In a quarter of the gate lane, in batches of PruneBatch: it runs first and has something to do every
+		// tick, so with the whole lane it would leave live values and gates nothing. The rest carries on next tick.
 		var gates = state.Gates;
+		var share = gates.LimitMs / 4;
+		var spent = 0.0;
 		var done = 0;
-		var mark = gates.Mark();
-		while ( done < slice.Count && SweepHas( done ) )
+		while ( done < slice.Count && (done == 0 || gates.LimitMs <= 0 || spent < share && StepRoom()) )
 		{
-			Check( slice[done] );
-			done++;
-			if ( done % SweepBatch == 0 || done == slice.Count )
-			{
-				gates.Charge( mark );
-				mark = gates.Mark();
-			}
+			var mark = gates.Mark();
+			var grouped = state.Grouping.Spent;
+			for ( var end = Math.Min( done + PruneBatch, slice.Count ); done < end; done++ ) Check( slice[done] );
+			// Checking groups has a lane of its own and is charged there.
+			var took = Math.Max( 0.0, CircuitClock.Now() - mark - (state.Grouping.Spent - grouped) );
+			gates.ChargeMs( took );
+			spent += took;
 		}
 
 		state.SweepCursor = (start + done) % total;
@@ -905,22 +976,10 @@ public static class CircuitSystem
 			return;
 		}
 
-		// A partial paste can omit the only output consumer without leaving any
-		// dead input wire. Reconcile once in the bounded sweep after attachment,
-		// when other roots enabled in the same slice have registered listeners.
-		if ( component is CircuitSelector selector && selector.CheckSavedBinding )
-		{
-			selector.CheckSavedBinding = false;
-			var saved = selector.Binding;
-			CircuitWiring.ResetSelection( selector );
-			if ( saved != 0 && selector.Binding == 0 ) selector.SavedOutputBinding = saved;
-		}
-		// A stock disconnect can retire the last data link without changing Circuit wires.
-		else if ( component is CircuitSelector native && native.CheckNativeBinding() )
-			CircuitWiring.ResetSelection( native );
 		PruneWires( component );
 		Rekey( component );
-		if ( !state.Entries.ContainsKey( component ) ) return;
+		if ( !state.Entries.TryGetValue( component, out var entry ) ) return;
+		CircuitKindSync.Recheck( component, entry );
 		if ( component is CircuitLamp lamp && lamp.CheckLevelLink() ) MarkDirty( lamp );
 		if ( component.EmitsNative && !state.Emitters.Contains( component ) && component.NativeLinked() ) state.Emitters.Add( component );
 
@@ -974,14 +1033,13 @@ public static class CircuitSystem
 			var sourceRoot = wire.Source?.GameObject?.Root;
 			if ( sourceRoot is not null && component.GameObject.IsValid() ) CircuitGrouping.Release( sourceRoot, component.GameObject.Root );
 
-			if ( RefreshInput( component, wire.Input ) )
-				MarkDirty( component );
+			RefreshInput( component, wire.Input );
+			MarkDirty( component );
 		}
 
 		if ( removed )
 		{
 			Recount( component );
-			CircuitWiring.ResetSelection( component );
 			if ( component.GameObject.GetComponent<CircuitCableView>().IsValid() ) CircuitWiring.SyncPaths( component );
 		}
 	}
@@ -1269,6 +1327,7 @@ public static class CircuitSystem
 		foreach ( var target in targets )
 		{
 			if ( state.Sources.TryGetValue( target, out var sources ) ) sources.Remove( source );
+			if ( state.Entries.TryGetValue( target, out var entry ) ) state.Orphans.Add( target, entry.Owner );
 		}
 
 		state.Listeners.Remove( source );
@@ -1278,7 +1337,15 @@ public static class CircuitSystem
 
 	// The owner a component counts under: its Ownable owner, or the simulated owner a test keyed its
 	// root to (CircuitOwners; production never writes there).
-	static Guid OwnerKey( CircuitComponent component ) => component.IsValid() ? CircuitOwners.KeyOf( component.GameObject, component.Owner?.Id ?? Guid.Empty ) : Guid.Empty;
+	// Read when a part attaches, in the ticks after that and on every sweep, so this is also where a part's
+	// having an owner is remembered for when that player is away.
+	static Guid OwnerKey( CircuitComponent component )
+	{
+		if ( !component.IsValid() ) return Guid.Empty;
+		var owner = component.Owner;
+		CircuitPinFeeds.Note( component, owner );
+		return CircuitOwners.KeyOf( component.GameObject, owner?.Id ?? Guid.Empty );
+	}
 
 	static void Count( Dictionary<Guid, int> counts, Guid key, int by )
 	{
@@ -1304,12 +1371,28 @@ public static class CircuitSystem
 		state.Runner = CircuitTickRunner.Ensure( component.Scene );
 	}
 
+	// Parts whose saved state a wire's edge would change: a wire that arrives high with a paste or a load is the
+	// level they rested at, not a new command.
+	static bool KeepsLevels( CircuitComponent part ) => part is CircuitDoorDevice or CircuitButton;
+
+	static void SampleRestored( CircuitComponent part, string input )
+	{
+		if ( part is CircuitDoorDevice door ) door.SampleRestoredInput( input );
+		else if ( part is CircuitButton button ) button.SampleRestoredInput( input );
+	}
+
+	// Devices evaluate as soon as they arrive, whatever is wired into them, so a gate can wait for their first
+	// value. Gates may wait themselves and a chip may never run: those count only without inputs.
+	static bool StartsAlone( CircuitComponent source ) => source.Ports.Inputs.Count == 0 ||
+		source is not CircuitChipComponent && !string.IsNullOrEmpty( source.CatalogId ) &&
+		!source.CatalogId.StartsWith( "gate.", StringComparison.Ordinal );
+
 	// A fresh root can already resolve a sibling whose GameObject is still disabled.
-	// Only wait for direct input devices. Never introduce a dependency through a gate loop.
+	// Only wait for devices. Never introduce a dependency through a gate loop.
 	static bool PendingSource( CircuitWire wire, int bit )
 	{
 		if ( bit == 0 || wire is null || !wire.IsLive || wire.Source is not CircuitComponent source ||
-			!source.Enabled || source.Ports.Inputs.Count != 0 || state.Inert.Contains( source ) ) return false;
+			!source.Enabled || !StartsAlone( source ) || state.Inert.Contains( source ) ) return false;
 		if ( state.Entries.TryGetValue( source, out var entry ) ) return !entry.Evaluated;
 		return !source.GameObject.Enabled && !source.GameObject.Network.Active;
 	}
@@ -1390,7 +1473,7 @@ public static class CircuitSystem
 		entry.Sample = null;
 	}
 
-	// A fitted door never blocks other controls. Retire just the restored
+	// A fitted door or a button never blocks other controls. Retire just the restored
 	// wires from this source, including zero-to-zero, or prune removed rows on recount.
 	static void FinishDoorSources( CircuitComponent door, CircuitComponentEntry entry, CircuitComponent source )
 	{
@@ -1440,16 +1523,16 @@ public static class CircuitSystem
 	{
 		try
 		{
-			if ( entry.Sample is not null && component is not CircuitDoorDevice && Waiting( component, entry ) ) return;
+			if ( entry.Sample is not null && !KeepsLevels( component ) && Waiting( component, entry ) ) return;
 			component.RunEvaluate();
 			if ( entry.Evaluated ) return;
 			entry.Evaluated = true;
 			// OutputChanged skips zero-to-zero. Wake only existing first-sample listeners.
-			if ( !state.Listeners.TryGetValue( component, out var targets ) || component.Ports.Inputs.Count != 0 ) return;
+			if ( !state.Listeners.TryGetValue( component, out var targets ) || !StartsAlone( component ) ) return;
 			foreach ( var target in targets )
 			{
 				if ( !state.Entries.TryGetValue( target, out var other ) || other.Sample is null ) continue;
-				if ( target is CircuitDoorDevice ) FinishDoorSources( target, other, component );
+				if ( KeepsLevels( target ) ) FinishDoorSources( target, other, component );
 				else MarkDirty( target );
 			}
 		}

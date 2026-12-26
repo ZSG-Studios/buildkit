@@ -58,8 +58,8 @@ public static class CircuitHelpTextTests
 					var text = help.Port( port.Id, port.IsInput );
 					check.True( !string.IsNullOrWhiteSpace( text?.Text ), $"{id} {side} {port.Id} has text" );
 					if ( text is null ) continue;
-					check.True( text.Any == port.Auto && (port.Auto || text.Type == port.Type),
-						$"{id} {side} {port.Id} says {(text.Any ? "any" : text.Type.ToString())}, the part has {(port.Auto ? "any" : port.Type.ToString())}" );
+					check.True( text.Any == (port.Auto || port.Any) && (text.Any || text.Type == port.Type),
+						$"{id} {side} {port.Id} says {(text.Any ? "any" : text.Type.ToString())}, the part has {(port.Auto || port.Any ? "any" : port.Type.ToString())}" );
 				}
 
 				foreach ( var text in help.Ports )
@@ -75,7 +75,7 @@ public static class CircuitHelpTextTests
 					check.True( output is not null && input is not null, name + " names real ports" );
 					// An untyped port takes whatever the other end carries.
 					if ( output is not null && input is not null )
-						check.True( output.Auto || input.Auto || CircuitTypes.Compatible( output.Type, input.Type ), name + " fits" );
+						check.True( output.Auto || input.Auto || output.Any || input.Any || CircuitTypes.Compatible( output.Type, input.Type ), name + " fits" );
 				}
 
 				check.True( help.Wires.Any( x => CircuitHelpWire.PartId( x.From ) == id || CircuitHelpWire.PartId( x.To ) == id ),

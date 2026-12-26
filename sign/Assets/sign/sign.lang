@@ -1,5 +1,6 @@
 {
   "@prefix": "sign",
+  "refuse.use_tool": { "en": "Place a Sign with the Sign tool, then wire it." },
   "refuse.guard_lost": { "en": "Building is paused while the server's permission check reloads." },
   "tool.name": { "en": "Sign" },
   "tool.description": { "en": "Place text screens in the world." },

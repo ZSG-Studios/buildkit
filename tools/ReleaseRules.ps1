@@ -74,8 +74,8 @@ function Set-ProjectValue( [string] $Path, [string] $Key, $Value ) {
 }
 
 # Features that went with the Extender (Fixes.md 96). A copy that still has a file or a word of one is refused.
-# A bare "voice" is not one: the Speaker's Voice pitch, its clip w_voice.wav and engine types such as Sandbox.Voice stay.
-$RemovedWords = 'microphone|voice[ _.-]?(command|matched|speaker|mode|controls|record|listen|permission|adapter|prompt|choice|tap)|CircuitVoice|extender|httpRequest|httpGet|\bHttp\.|web ?page|web ?request|\{web\}|turns damage on|(weapon|part) ?damage|collision ?guard|CollisionSpam|RecordCollision|frozen_collisions|\[\s*Con(Var|Cmd)\b'
+# A bare "voice" or "speech" is not one: engine types such as Sandbox.Voice and Sandbox's SpeechLayer stay.
+$RemovedWords = 'microphone|CircuitSpeech|SpeechRate|SpeakEverywhere|setting\.speech|speech_mute|circuit/speech/|speaker_?announce|voice[ _.-]?(command|matched|speaker|mode|controls|record|listen|permission|adapter|prompt|choice|tap)|CircuitVoice|extender|httpRequest|httpGet|\bHttp\.|web ?page|web ?request|\{web\}|turns damage on|(weapon|part) ?damage|collision ?guard|CollisionSpam|RecordCollision|frozen_collisions|\[\s*Con(Var|Cmd)\b'
 
 # The only places that may still say one, and why. File is matched against the path inside the copy, Text against the
 # line; only the matched text is let through, so anything else on the same line still counts.

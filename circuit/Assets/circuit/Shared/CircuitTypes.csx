@@ -6,14 +6,36 @@ public static class CircuitTypes
 {
 	/// <summary>
 	/// Whether an output of kind <paramref name="output"/> can feed an input of kind <paramref name="input"/>.
-	/// The same kind always can, and Number and Bool convert into each other.
+	/// <see cref="CircuitValue.To"/> does the conversion. Refused is only what has no sensible reading:
+	/// nothing but an object names an object, a text is no place or heading, and a table is only on, off or text.
 	/// </summary>
 	public static bool Compatible( CircuitType output, CircuitType input )
 	{
-		if ( output == input ) return true;
+		if ( output == input || input == CircuitType.Bool || input == CircuitType.String ) return true;
+		if ( output == CircuitType.Table || input == CircuitType.Table ) return false;
+		// A list gives its first entry, and a single value makes a list of one.
+		if ( output == CircuitType.Array || input == CircuitType.Array ) return true;
+		if ( input == CircuitType.Number ) return true;
+		if ( input == CircuitType.Entity ) return false;
 
-		return IsNative( output ) && IsNative( input );
+		return output != CircuitType.String;
 	}
+
+	/// <summary>Why this pair is refused, naming what would fit, or null when it connects.</summary>
+	public static string Refusal( CircuitType output, CircuitType input )
+	{
+		if ( Compatible( output, input ) ) return null;
+		if ( output == CircuitType.Table ) return "circuit.refuse.table_gives";
+		if ( input == CircuitType.Table ) return "circuit.refuse.needs_table";
+		return input == CircuitType.Entity ? "circuit.refuse.needs_object" : "circuit.refuse.needs_place";
+	}
+
+	/// <summary>
+	/// The strict rule: the same kind, or Number and Bool. For whatever wires by itself, such as
+	/// matching names and door fittings, so nothing surprising is connected.
+	/// </summary>
+	public static bool Exact( CircuitType output, CircuitType input ) =>
+		output == input || IsNative( output ) && IsNative( input );
 
 	/// <summary>
 	/// Whether ports of this kind are also real Sandbox signal ports (Number and Bool), so stock

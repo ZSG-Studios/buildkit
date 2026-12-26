@@ -26,7 +26,11 @@ public static class CircuitExamples
 	public const string RangerLamp = "ranger_lamp";
 	public const string FinderAim = "finder_aim";
 	public const string ChipCounter = "chip_io";
-	public const string SpeakerAnnounce = "speaker_announce";
+	public const string ThrusterLift = "thruster_lift";
+	public const string FollowLight = "follow_light";
+	public const string ChosenDoor = "chosen_door";
+	public const string TurretFilter = "turret_filter";
+	public const string AlarmZone = "alarm_zone";
 
 	static readonly List<CircuitExample> all = new()
 	{
@@ -34,15 +38,22 @@ public static class CircuitExamples
 		new CircuitExample { Id = RangerLamp, Parts = new[] { "sensor.ranger", "display.lamp", "display.text_screen" } },
 		new CircuitExample { Id = FinderAim, Parts = new[] { "sensor.target_finder", "display.lamp", "chip" } },
 		new CircuitExample { Id = ChipCounter, Parts = new[] { "input.button", "chip", "display.text_screen", "display.lamp" } },
-		new CircuitExample { Id = SpeakerAnnounce, Parts = new[] { "input.button", "display.sound_emitter" } }
+		new CircuitExample { Id = ThrusterLift, Parts = new[] { "input.button", "physics.vector_thruster" } },
+		new CircuitExample { Id = FollowLight, Parts = new[] { "sensor.target_finder", "physics.vector_thruster", "display.lamp", "chip" } },
+		new CircuitExample { Id = ChosenDoor, Parts = new[] { "gate.player_filter", "input.button", "control.fading_door", "display.lamp" } },
+		new CircuitExample { Id = TurretFilter, Parts = new[] { "kestrel.turret", "gate.player_filter", "input.button" } },
+		new CircuitExample { Id = AlarmZone, Parts = new[] { "sensor.zone", "display.lamp", "display.sound_emitter", "display.text_screen" } }
 	};
 
 	/// <summary>The host's build callback, added when its script loads. Empty on a client.</summary>
 	public static readonly List<CircuitExampleMaker> Builders = new();
 
-	/// <summary>The examples whose parts this server allows, in menu order.</summary>
+	// The chip has its own tool and no catalogue entry. A part from another addon is there only when that is installed.
+	static bool Exists( string part ) => part == "chip" || CircuitCatalog.Find( part ) is not null;
+
+	/// <summary>The examples whose parts exist and are allowed on this server, in menu order.</summary>
 	public static IReadOnlyList<CircuitExample> All() =>
-		all.Where( example => !example.Parts.Any( part => CircuitCatalog.IsExcluded( part ) ) ).ToList();
+		all.Where( example => !example.Parts.Any( part => !Exists( part ) || CircuitCatalog.IsExcluded( part ) ) ).ToList();
 
 	public static CircuitExample Find( string id ) => All().FirstOrDefault( example => example.Id == id );
 

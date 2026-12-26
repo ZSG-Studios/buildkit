@@ -1,6 +1,6 @@
 # Safeguard changelog
 
-## Unreleased
+## 25 December 2026
 
 - Removed: the Axis locks and Collisions choices under Sharing, which changed nothing in Sandbox. Game makers can still grant and check them.
 - Corrected the tagged fixtures hint: they resist physgun grabs, and only tagged NPCs take no damage.

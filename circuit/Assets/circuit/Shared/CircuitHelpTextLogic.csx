@@ -4,20 +4,20 @@ public static class CircuitHelpTextLogic
 	public static void Add( List<CircuitHelpEntry> list )
 	{
 		list.Add( new CircuitHelpEntry( "gate.equal",
-			"On when A and B are exactly equal. Round measured numbers first, as tiny differences count.",
+			"On when A and B are the same: numbers, on/off, texts, positions, players, objects or lists. A text equals a number only if it reads as that number. Round measured numbers first, as tiny differences count.",
 			"Lights a lamp when a counter reaches a fixed number." )
-			.Port( "A", true, CircuitType.Number, false, "any number", "0", "First number." )
-			.Port( "B", true, CircuitType.Number, false, "any number", "0", "Second number." )
-			.Port( "Out", false, CircuitType.Bool, false, "on/off", "off", "On when A equals B." )
+			.Port( "A", true, CircuitType.Number, true, "anything", "0", "First value." )
+			.Port( "B", true, CircuitType.Number, true, "anything", "0", "Second value." )
+			.Port( "Out", false, CircuitType.Bool, false, "on/off", "on", "On when A equals B. With nothing wired both are 0, so it is on." )
 			.Wire( "gate.counter", "Count", "gate.equal", "A" )
 			.Wire( "input.constant", "Out", "gate.equal", "B" )
 			.Wire( "gate.equal", "Out", "display.lamp", "On" )
 		);
 		list.Add( new CircuitHelpEntry( "gate.not_equal",
-			"On when A and B differ.",
+			"On when A and B differ. It takes the same kinds of values as Equal.",
 			"Lights a lamp while the count is not 0." )
-			.Port( "A", true, CircuitType.Number, false, "any number", "0", "First number." )
-			.Port( "B", true, CircuitType.Number, false, "any number", "0", "Second number." )
+			.Port( "A", true, CircuitType.Number, true, "anything", "0", "First value." )
+			.Port( "B", true, CircuitType.Number, true, "anything", "0", "Second value." )
 			.Port( "Out", false, CircuitType.Bool, false, "on/off", "off", "On when A does not equal B." )
 			.Wire( "gate.counter", "Count", "gate.not_equal", "A" )
 			.Wire( "gate.not_equal", "Out", "display.lamp", "On" )
@@ -37,7 +37,7 @@ public static class CircuitHelpTextLogic
 			"Lights a lamp while a count is at most a set number." )
 			.Port( "A", true, CircuitType.Number, false, "any number", "0", "The number being tested." )
 			.Port( "B", true, CircuitType.Number, false, "any number", "0", "The limit." )
-			.Port( "Out", false, CircuitType.Bool, false, "on/off", "off", "On when A <= B." )
+			.Port( "Out", false, CircuitType.Bool, false, "on/off", "on", "On when A <= B. With nothing wired both are 0, so it is on." )
 			.Wire( "gate.counter", "Count", "gate.less_equal", "A" )
 			.Wire( "input.constant", "Out", "gate.less_equal", "B" )
 			.Wire( "gate.less_equal", "Out", "display.lamp", "On" )
@@ -57,7 +57,7 @@ public static class CircuitHelpTextLogic
 			"Opens a fading door once enough button presses are counted." )
 			.Port( "A", true, CircuitType.Number, false, "any number", "0", "The number being tested." )
 			.Port( "B", true, CircuitType.Number, false, "any number", "0", "The limit." )
-			.Port( "Out", false, CircuitType.Bool, false, "on/off", "off", "On when A >= B." )
+			.Port( "Out", false, CircuitType.Bool, false, "on/off", "on", "On when A >= B. With nothing wired both are 0, so it is on." )
 			.Wire( "gate.counter", "Count", "gate.greater_equal", "A" )
 			.Wire( "input.constant", "Out", "gate.greater_equal", "B" )
 			.Wire( "gate.greater_equal", "Out", "control.fading_door", "Open" )
@@ -155,96 +155,102 @@ public static class CircuitHelpTextLogic
 			.Wire( "gate.xnor", "Out", "display.lamp", "On" )
 		);
 		list.Add( new CircuitHelpEntry( "gate.player_filter",
-			"Checks one player against allow and block lists. The player list in its settings and the two text inputs both count, and a block always wins. With no list at all nobody is allowed. A malformed list blocks everyone.",
-			"A door that opens only for listed players who come near." )
+			"Decides which players may pass. Wire its Filter output straight into a turret, button, keypad, door, Target Finder, Zone, Magnet or Force Beam. Who passes picks the rule: only you, listed players (the ones you allowed), or everyone but listed (all except the players you blocked, you included). A blocked player never passes. Your own buttons, keypads and doors always let you in, and a turret never targets its owner. The first choice, Your lists, uses your allow and block lists; with no list at all nobody passes, and a malformed list refuses everyone. To add someone by SteamID, use text: a number lets nobody through, because it can't hold a SteamID exactly. Your picks are kept by SteamID, so they still count after a player rejoins or you load a build. Only you can change your lists.",
+			"Only players the filter lets through can press the button." )
 			.Port( "Player", true, CircuitType.Entity, false, "a player", "none", "The player to check, for example the Target Finder's Target. Anything that is not a connected player gives neither output." )
-			.Port( "AllowList", true, CircuitType.String, false, "SteamID64s separated by commas or spaces", "empty", "Players to let through. While this input is wired the player must be in it." )
-			.Port( "BlockList", true, CircuitType.String, false, "SteamID64s separated by commas or spaces", "empty", "Players to refuse." )
+			.Port( "AllowList", true, CircuitType.Number, true, "a player, a list, or SteamID64s separated by commas or spaces", "empty", "Players to let through. It counts for the lists and for the players you allowed." )
+			.Port( "BlockList", true, CircuitType.Number, true, "a player, a list, or SteamID64s separated by commas or spaces", "empty", "Players to refuse." )
 			.Port( "Allowed", false, CircuitType.Bool, false, "on/off", "off", "On while the checked player passes." )
 			.Port( "Blocked", false, CircuitType.Bool, false, "on/off", "off", "On while a checked player does not pass." )
-			.Wire( "sensor.target_finder", "Target", "gate.player_filter", "Player" )
-			.Wire( "gate.player_filter", "Allowed", "control.fading_door", "Open" )
+			.Port( "Player", false, CircuitType.Entity, false, "a player", "none", "The checked player, passed on only while allowed." )
+			.Port( "Players", false, CircuitType.Array, false, "players", "empty", "Everyone in the game who may pass." )
+			.Port( "Filter", false, CircuitType.Entity, false, "this filter", "this filter", "The rule itself. Wire it into the Filter input of another part." )
+			.Wire( "gate.player_filter", "Filter", "input.button", "Filter" )
 		);
 		list.Add( new CircuitHelpEntry( "gate.latch",
-			"Remembers a number. It copies Data at the moment Store turns on and keeps it.",
-			"Records the speed at the moment a button is pressed." )
-			.Port( "Data", true, CircuitType.Number, false, "any number", "0", "The value to remember." )
+			"Remembers a value of any kind: a number, a text, a player or a position. It copies Data at the moment Store turns on and keeps it.",
+			"Remembers who pressed the button first and shows the name." )
+			.Port( "Data", true, CircuitType.Number, true, "anything", "0", "The value to remember." )
 			.Port( "Store", true, CircuitType.Bool, false, "rising edge", "off", "Each off to on change copies Data." )
 			.Port( "Reset", true, CircuitType.Bool, false, "on/off", "off", "While on, the stored value is 0." )
-			.Port( "Out", false, CircuitType.Number, false, "any number", "0", "The stored value. Kept when saved or copied." )
-			.Wire( "sensor.speedometer", "Speed", "gate.latch", "Data" )
+			.Port( "Out", false, CircuitType.Number, true, "anything", "0", "The stored value." )
+			.Wire( "input.button", "User", "gate.latch", "Data" )
 			.Wire( "input.button", "Out", "gate.latch", "Store" )
-			.Wire( "gate.latch", "Out", "display.text_screen", "Value" )
+			.Wire( "gate.latch", "Out", "display.text_screen", "Text" )
 		);
 		list.Add( new CircuitHelpEntry( "gate.toggle",
 			"Flips between off and on each time In turns on, so one momentary button works as a switch.",
 			"Press once for light, press again for dark." )
 			.Port( "In", true, CircuitType.Bool, false, "rising edge", "off", "Each off to on change flips the output." )
-			.Port( "Reset", true, CircuitType.Bool, false, "on/off", "off", "While on, the output is forced off." )
+			.Port( "Reset", true, CircuitType.Bool, false, "on/off", "off", "While on, the output is off. Wins over Set." )
+			.Port( "Set", true, CircuitType.Bool, false, "on/off", "off", "While on, the output is on." )
 			.Port( "Out", false, CircuitType.Bool, false, "on/off", "off", "The remembered state." )
 			.Wire( "input.button", "Out", "gate.toggle", "In" )
 			.Wire( "gate.toggle", "Out", "display.lamp", "On" )
 		);
 		list.Add( new CircuitHelpEntry( "gate.counter",
-			"Counts rising edges up and down. The Step setting (default 1, -1000 to 1000) is how much each one adds.",
+			"Counts rising edges up and down. The Step setting (default 1, -1000 to 1000) is how much each one adds. Set Minimum and Maximum to keep the count between two numbers; as placed there is no limit.",
 			"Counts button presses on a screen." )
 			.Port( "Increment", true, CircuitType.Bool, false, "rising edge", "off", "Adds one Step." )
 			.Port( "Decrement", true, CircuitType.Bool, false, "rising edge", "off", "Takes away one Step." )
-			.Port( "Reset", true, CircuitType.Bool, false, "on/off", "off", "While on, the count is 0." )
+			.Port( "Reset", true, CircuitType.Bool, false, "on/off", "off", "While on, the count is 0, or the nearest number the limits allow." )
+			.Port( "Step", true, CircuitType.Number, false, "-1000 to 1000", "the Step setting", "Replaces the setting while wired." )
+			.Port( "Minimum", true, CircuitType.Number, false, "any number", "the setting", "The lowest or highest count. Replaces the setting while wired." )
+			.Port( "Maximum", true, CircuitType.Number, false, "any number", "the setting", "The lowest or highest count. Replaces the setting while wired." )
 			.Port( "Count", false, CircuitType.Number, false, "any number", "0", "The running total." )
 			.Wire( "input.button", "Out", "gate.counter", "Increment" )
 			.Wire( "input.button#2", "Out", "gate.counter", "Reset" )
 			.Wire( "gate.counter", "Count", "display.text_screen", "Value" )
 		);
 		list.Add( new CircuitHelpEntry( "gate.timer",
-			"A stopwatch in seconds. It counts while Run is on and holds its value while Run is off.",
+			"A stopwatch in seconds. It counts while Run is on and holds its value while Run is off. Set Target to get a signal after that many seconds.",
 			"Times how long a button is held." )
 			.Port( "Run", true, CircuitType.Bool, false, "on/off", "off", "Count time while on." )
 			.Port( "Reset", true, CircuitType.Bool, false, "on/off", "off", "While on, the time is 0. Wins over Run." )
-			.Port( "Elapsed", false, CircuitType.Number, false, "seconds, 0 or more", "0", "Time counted so far." )
+			.Port( "Target", true, CircuitType.Number, false, "0 to 1000000 seconds", "the Target setting", "When Done turns on; 0 is never. Replaces the setting while wired." )
+			.Port( "Elapsed", false, CircuitType.Number, false, "seconds, 0 or more", "0", "Time counted so far. It keeps counting past Target." )
+			.Port( "Done", false, CircuitType.Bool, false, "on/off", "off", "On once Elapsed reaches Target." )
 			.Wire( "input.button", "Out", "gate.timer", "Run" )
 			.Wire( "gate.timer", "Elapsed", "display.text_screen", "Value" )
 		);
 		list.Add( new CircuitHelpEntry( "gate.pulse",
-			"Blinks while Run is on: one short on signal every Interval. The Interval setting is 0.02 to 3600 seconds, default 1.",
+			"Blinks while Run is on: one short on signal every interval. The Interval (seconds) setting is 0.02 to 3600 seconds, default 1.",
 			"A counter that counts seconds while a toggle button is on." )
 			.Port( "Run", true, CircuitType.Bool, false, "on/off", "off", "Pulse while on. Turning it off stops at once." )
+			.Port( "Interval", true, CircuitType.Number, false, "0.02 to 3600 seconds", "the Interval setting", "Replaces the setting while wired." )
 			.Port( "Out", false, CircuitType.Bool, false, "on/off", "off", "On for one server tick each interval." )
 			.Wire( "input.button", "Out", "gate.pulse", "Run" )
 			.Wire( "gate.pulse", "Out", "gate.counter", "Increment" )
 		);
 		list.Add( new CircuitHelpEntry( "gate.delay",
-			"Passes a number on after a wait. The Seconds setting is 0 to 60, default 1. Up to 1024 changes can be waiting.",
+			"Passes a value of any kind on after a wait. The Delay (seconds) setting is 0 to 60, default 1. Up to 1024 changes can be waiting.",
 			"A lamp that follows a button one second late." )
-			.Port( "In", true, CircuitType.Number, false, "any number", "0", "The value to delay. Each change is queued." )
-			.Port( "Out", false, CircuitType.Number, false, "any number", "0", "The value In had Seconds ago." )
+			.Port( "In", true, CircuitType.Number, true, "anything", "0", "The value to delay. Each change is queued." )
+			.Port( "Seconds", true, CircuitType.Number, false, "0 to 60", "the Delay setting", "Replaces the setting while wired." )
+			.Port( "Out", false, CircuitType.Number, true, "anything", "0", "The value In had that long ago." )
 			.Wire( "input.button", "Out", "gate.delay", "In" )
 			.Wire( "gate.delay", "Out", "display.lamp", "On" )
 		);
 		list.Add( new CircuitHelpEntry( "gate.if",
-			"Sends Then when Condition is on, otherwise Else. The first wire on Then, Else or Out sets what type it carries.",
-			"Shows one of two messages depending on a button." )
-			.Port( "Condition", true, CircuitType.Bool, false, "on/off", "off", "Which value to send." )
-			.Port( "Then", true, CircuitType.Number, true, "any one type", "0", "Sent while Condition is on." )
-			.Port( "Else", true, CircuitType.Number, true, "any one type", "0", "Sent while Condition is off." )
-			.Port( "Out", false, CircuitType.Number, true, "the wired type", "0", "The chosen value." )
+			"Sends Then when Condition is on, otherwise Else. Each can be wired or typed in the settings: a number, on, off or a text. The order of wiring does not matter.",
+			"Shows one of two messages depending on a button. Type them into Then and Else." )
+			.Port( "Condition", true, CircuitType.Number, true, "anything", "off", "On unless it is 0, empty, off, no or false." )
+			.Port( "Then", true, CircuitType.Number, true, "anything", "the typed value", "Sent while Condition is on." )
+			.Port( "Else", true, CircuitType.Number, true, "anything", "the typed value", "Sent while Condition is off." )
+			.Port( "Out", false, CircuitType.Number, true, "the chosen kind", "0", "The chosen value." )
 			.Wire( "input.button", "Out", "gate.if", "Condition" )
-			.Wire( "input.constant", "Text", "gate.if", "Then" )
-			.Wire( "input.constant#2", "Text", "gate.if", "Else" )
 			.Wire( "gate.if", "Out", "display.text_screen", "Text" )
 		);
 		list.Add( new CircuitHelpEntry( "gate.select",
-			"Picks one of four inputs by number. The first wire on A to D or Out sets what type it carries.",
-			"Shows a different message for each count." )
+			"Picks one of four values by number. A to D can each be wired or typed in the settings: a number, on, off or a text.",
+			"Shows a different message for each count. Type them into A to D." )
 			.Port( "Index", true, CircuitType.Number, false, "1 to 4, rounded", "0", "1 sends A, 2 B, 3 C, 4 D. Any other number sends the empty value." )
-			.Port( "A", true, CircuitType.Number, true, "any one type", "0", "A value that can be picked." )
-			.Port( "B", true, CircuitType.Number, true, "any one type", "0", "A value that can be picked." )
-			.Port( "C", true, CircuitType.Number, true, "any one type", "0", "A value that can be picked." )
-			.Port( "D", true, CircuitType.Number, true, "any one type", "0", "A value that can be picked." )
-			.Port( "Out", false, CircuitType.Number, true, "the wired type", "0", "The picked value." )
+			.Port( "A", true, CircuitType.Number, true, "anything", "the typed value", "A value that can be picked." )
+			.Port( "B", true, CircuitType.Number, true, "anything", "the typed value", "A value that can be picked." )
+			.Port( "C", true, CircuitType.Number, true, "anything", "the typed value", "A value that can be picked." )
+			.Port( "D", true, CircuitType.Number, true, "anything", "the typed value", "A value that can be picked." )
+			.Port( "Out", false, CircuitType.Number, true, "the picked kind", "0", "The picked value." )
 			.Wire( "gate.counter", "Count", "gate.select", "Index" )
-			.Wire( "input.constant", "Text", "gate.select", "A" )
-			.Wire( "input.constant#2", "Text", "gate.select", "B" )
 			.Wire( "gate.select", "Out", "display.text_screen", "Text" )
 		);
 	}

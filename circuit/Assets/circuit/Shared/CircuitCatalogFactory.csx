@@ -43,6 +43,13 @@ public sealed class CircuitCatalogFactory
 			case "gate.timer": return CreateTimerGate( go );
 			case "gate.pulse": return CreatePulseGate( go );
 			case "gate.delay": return CreateDelayGate( go );
+			case "gate.on_change": return CreateOnChangeGate( go );
+			case "gate.smooth": return CreateSmoothGate( go );
+			case "gate.sequencer": return CreateSequencerGate( go );
+			case "gate.list": return CreateListGate( go );
+			case "gate.remap": return CreateRemapGate( go );
+			case "gate.random": return CreateRandomGate( go );
+			case "gate.look_at": return CreateLookAtGate( go );
 			case "gate.if": return CreateIfGate( go );
 			case "gate.select": return CreateSelectGate( go );
 			case "gate.sin": return CreateSinGate( go );
@@ -92,6 +99,10 @@ public sealed class CircuitCatalogFactory
 			case "display.digital_screen": return CreateDigitalScreen( go );
 			case "display.console_screen": return CreateConsoleScreen( go );
 			case "display.sound_emitter": return CreateSoundEmitter( go );
+			case "sensor.zone": return CreateZone( go );
+			case "sensor.player_info": return CreatePlayerInfo( go );
+			case "sensor.object_info": return CreateObjectInfo( go );
+			case "physics.prop_control": return CreatePropControl( go );
 			case "sensor.gps": return CreateGps( go );
 			case "sensor.gyroscope": return CreateGyroscope( go );
 			case "sensor.speedometer": return CreateSpeedometer( go );
@@ -188,7 +199,12 @@ public sealed class CircuitCatalogFactory
 	public CircuitComponent CreatePodController( GameObject go ) => go.AddComponent<CircuitPodController>();
 	public CircuitComponent CreateFadingDoor( GameObject go ) => go.AddComponent<CircuitFadingDoor>();
 	public CircuitComponent CreateKeypad( GameObject go ) => go.AddComponent<CircuitKeypad>();
-	public CircuitComponent CreateFeedCamera( GameObject go ) => go.AddComponent<CircuitFeedCamera>();
+	public CircuitComponent CreateFeedCamera( GameObject go )
+	{
+		var camera = go.AddComponent<CircuitFeedCamera>();
+		camera.WorldPlaces = true;
+		return camera;
+	}
 	public CircuitComponent CreateMonitor( GameObject go ) => go.AddComponent<CircuitMonitor>();
 	public CircuitComponent CreateLamp( GameObject go ) => CircuitLamp.Build( go );
 	public CircuitComponent CreateIndicator( GameObject go ) => go.AddComponent<CircuitIndicator>();
@@ -198,6 +214,17 @@ public sealed class CircuitCatalogFactory
 	public CircuitComponent CreateConsoleScreen( GameObject go ) => go.AddComponent<CircuitConsoleScreen>();
 	public CircuitComponent CreateSoundEmitter( GameObject go ) => go.AddComponent<CircuitSoundEmitter>();
 	public CircuitComponent CreateNotifier( GameObject go ) => go.AddComponent<CircuitNotifier>();
+	public CircuitComponent CreateZone( GameObject go ) => go.AddComponent<CircuitZone>();
+	public CircuitComponent CreatePlayerInfo( GameObject go ) => go.AddComponent<CircuitPlayerInfo>();
+	public CircuitComponent CreateObjectInfo( GameObject go ) => go.AddComponent<CircuitObjectInfo>();
+	public CircuitComponent CreatePropControl( GameObject go ) => go.AddComponent<CircuitPropControl>();
+	public CircuitComponent CreateOnChangeGate( GameObject go ) => go.AddComponent<CircuitOnChangeGate>();
+	public CircuitComponent CreateSmoothGate( GameObject go ) => go.AddComponent<CircuitSmoothGate>();
+	public CircuitComponent CreateSequencerGate( GameObject go ) => go.AddComponent<CircuitSequencerGate>();
+	public CircuitComponent CreateListGate( GameObject go ) => go.AddComponent<CircuitListGate>();
+	public CircuitComponent CreateRemapGate( GameObject go ) => go.AddComponent<CircuitRemapGate>();
+	public CircuitComponent CreateRandomGate( GameObject go ) => go.AddComponent<CircuitRandomGate>();
+	public CircuitComponent CreateLookAtGate( GameObject go ) => go.AddComponent<CircuitLookAtGate>();
 	public CircuitComponent CreateGps( GameObject go ) => go.AddComponent<CircuitGps>();
 	public CircuitComponent CreateGyroscope( GameObject go ) => go.AddComponent<CircuitGyroscope>();
 	public CircuitComponent CreateSpeedometer( GameObject go ) => go.AddComponent<CircuitSpeedometer>();

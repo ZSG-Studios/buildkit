@@ -14,10 +14,12 @@ public sealed class CircuitTextScreen : CircuitScreen
 	{
 		ports.Input( "Text", CircuitType.String );
 		ports.Input( "Value", CircuitType.Number );
+		DefineScreenPorts( ports );
 	}
 
 	protected override void Evaluate()
 	{
+		ReadScreenSettings();
 		var text = Text( "Text" );
 		Show( text.Length > 0 ? text : Input( "Value" ).ToString() );
 	}

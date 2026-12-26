@@ -15,6 +15,10 @@ public sealed class SignHostAdapter : SignHostApi
 	public override void Arrived( SignScreen screen ) => SignServerHost.Arrived( screen );
 
 	public override void Removed( SignScreen screen ) => SignServerHost.Removed( screen );
+
+	public override void Wire( SignScreen screen, SignWired wired ) => SignServerHost.Wire( screen, wired );
+
+	public override void Tick( SignScreen screen ) => SignServerHost.Tick( screen );
 }
 
 /// <summary>The host side of Sign: checks each action against the rules, then does it.</summary>
@@ -106,9 +110,58 @@ public static class SignServerHost
 
 		screen.Design = design.Write();
 		screen.ShownChars = policy.MaxShownChars;
+		// Wires keep their say over the new design; the edit has already paid for this write.
+		WriteWired( screen, true );
 		screen.Fit();
 		Log.Info( $"sign: {Who( request.Caller )} edited screen {screen.GameObject.Id} \"{Summary( design )}\"" );
 		return SignResult.Done( screen.GameObject );
+	}
+
+	/// <summary>
+	/// Shows what wires deliver. Shown, the number and the scroll speed are plain values and go at once; text,
+	/// colour, size and brightness are held to the same line length, size limits and rate as typed text.
+	/// </summary>
+	public static void Wire( SignScreen screen, SignWired wired )
+	{
+		if ( !screen.IsValid() || !screen.Admitted ) return;
+		if ( wired is not null && wired.Empty() ) wired = null;
+		if ( SignWired.Same( screen.Wired, wired ) ) return;
+
+		screen.Wired = wired;
+		screen.WiredShown = wired?.Shown is { } shown ? (shown ? 1 : 2) : 0;
+		screen.HasWiredNumber = wired?.Number is { } number && float.IsFinite( number );
+		screen.WiredNumber = screen.HasWiredNumber ? wired.Number.Value : 0f;
+		screen.ScrollRate = wired?.Scroll ?? 1f;
+		WriteWired( screen, false );
+	}
+
+	/// <summary>Writes a wired design that waited for the rate limit; only the latest one is kept.</summary>
+	public static void Tick( SignScreen screen )
+	{
+		if ( !screen.IsValid() || !screen.WirePending ) return;
+		if ( Time.Now < screen.WireRetry && screen.WireRetry - Time.Now <= 0.1f ) return;
+		WriteWired( screen, false );
+	}
+
+	static void WriteWired( SignScreen screen, bool paid )
+	{
+		var design = SignWired.Apply( SignDesign.Read( screen.Design ), screen.Wired, policy.MaxCharsPerLine );
+		if ( design is not null ) Cap( design );
+		var json = design?.Write() ?? "";
+		screen.WirePending = false;
+		if ( json == (screen.WiredDesign ?? "") ) return;
+
+		// The owner's own design comes back at once.
+		if ( json.Length > 0 && !paid && !SignRate.TryWired( OwnerOf( screen ), Time.Now, policy.MaxRequestsPerSecond ) )
+		{
+			screen.WirePending = true;
+			screen.WireRetry = Time.Now + 0.1f;
+			return;
+		}
+
+		screen.WiredDesign = json;
+		screen.ShownChars = policy.MaxShownChars;
+		screen.Fit();
 	}
 
 	// The checks shared by place and update: rate first, so a flood costs a list check each.

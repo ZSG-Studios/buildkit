@@ -1,8 +1,10 @@
 [Title( "#circuit.component.servo" ), Icon( "rotate_right" )]
 public sealed class CircuitServo : CircuitComponent
 {
-	[Property, ClientEditable, Range( 1, 360 ), Title( "#circuit.setting.speed" )] public float Speed { get; set; } = 90;
-	[Property, ClientEditable, Range( 1, 100000 ), Title( "#circuit.setting.torque" )] public float Torque { get; set; } = 10000;
+	float ownTorque = 10000;
+	float ownSpeed = 90;
+	[Property, ClientEditable, Range( 1, 360 ), Title( "#circuit.setting.speed" )] public float Speed { get => ownSpeed; set { if ( MayEditSettings( Rpc.Caller ) ) ownSpeed = value; } }
+	[Property, ClientEditable, Range( 1, 100000 ), Title( "#circuit.setting.torque" )] public float Torque { get => ownTorque; set { if ( MayEditSettings( Rpc.Caller ) ) ownTorque = value; } }
 	[Property, Hide] public List<HingeJoint> Targets { get; set; } = new();
 	[Property, Hide] public bool Selected { get; set; }
 	// Saved, so a copy or a load knows which hinge motors this Servo left on.
@@ -10,6 +12,15 @@ public sealed class CircuitServo : CircuitComponent
 	readonly List<HingeJoint> driving = new();
 	readonly Dictionary<HingeJoint, float> oldTorque = new();
 	readonly Dictionary<HingeJoint, float> oldTarget = new();
+	// The angle each hinge had when it was taken up: where On off returns it.
+	readonly Dictionary<HingeJoint, float> startAngle = new();
+	bool ownToggleOn;
+	/// <summary>Whether a press on On switches it on and the next one off, instead of holding.</summary>
+	[Property, ClientEditable, Title( "#circuit.setting.toggle" )]
+	public bool ToggleOn { get => ownToggleOn; set { if ( MayEditSettings( Rpc.Caller ) ) ownToggleOn = value; } }
+
+	readonly CircuitSwitch power = new();
+
 	public override bool Thinks => true;
 	[Sync( SyncFlags.FromHost )] public float ShaftAngle { get; set; }
 	GameObject rotor;
@@ -43,14 +54,44 @@ public sealed class CircuitServo : CircuitComponent
 
 	/// <summary>Says what is missing before it can move.</summary>
 	public override string Describe() =>
-		(Targets.Count == 0 ? "No hinge linked: use Link mechanisms in the spawn tool | " : "") + (WireInto( "Angle" ) is null ? "Wire Angle to drive | " : "") + base.Describe();
+		(Targets.Count == 0 ? "No hinge linked: use Link mechanisms in the spawn tool | " : "") + (WireInto( "Angle" ) is null && WireInto( "On" ) is null ? "Wire On or Angle to drive | " : "") + base.Describe();
 
 	protected override void DefinePorts( CircuitPorts ports )
 	{
 		ports.Input( "Angle", CircuitType.Number );
+		ports.Input( "On", CircuitType.Bool );
+		ports.Input( "Reverse", CircuitType.Bool );
+		ports.Setting( "Speed", CircuitType.Number );
 		ports.Output( "AngleNow", CircuitType.Number );
 		ports.Output( "Reached", CircuitType.Bool );
 		ports.Output( "Count", CircuitType.Number );
+		ports.Output( "Active", CircuitType.Bool );
+		ports.Setting( "Torque", CircuitType.Number );
+	}
+
+	protected override void Evaluate()
+	{
+		if ( IsWired( "On" ) ) power.Read( Bool( "On" ), ToggleOn );
+	}
+
+	// A wired On goes to the Angle, or to the hinge's far limit (Reverse: its near one; 90 degrees
+	// without limits) and back to where it started while off. Without On the Angle drives.
+	float Goal( HingeJoint joint, bool on )
+	{
+		var reverse = Bool( "Reverse" );
+		if ( IsWired( "On" ) )
+		{
+			if ( !on ) return startAngle.TryGetValue( joint, out var start ) ? start : joint.Angle;
+			if ( !IsWired( "Angle" ) )
+			{
+				var limited = (joint.LimitEnabled ?? (joint.MinAngle < joint.MaxAngle)) && joint.MinAngle <= joint.MaxAngle;
+				if ( limited ) return reverse ? joint.MinAngle : joint.MaxAngle;
+				return reverse ? -90 : 90;
+			}
+		}
+
+		var angle = (float)Number( "Angle" );
+		return reverse ? -angle : angle;
 	}
 
 	bool AllowedEnd( GameObject end )
@@ -103,6 +144,7 @@ public sealed class CircuitServo : CircuitComponent
 		}
 		oldTorque.Remove( joint );
 		oldTarget.Remove( joint );
+		startAngle.Remove( joint );
 		Driven.Remove( joint );
 	}
 
@@ -112,6 +154,7 @@ public sealed class CircuitServo : CircuitComponent
 		driving.Clear();
 		oldTorque.Clear();
 		oldTarget.Clear();
+		startAngle.Clear();
 		if ( rotor.IsValid() ) rotor.Destroy();
 		base.OnDisabled();
 	}
@@ -150,8 +193,11 @@ public sealed class CircuitServo : CircuitComponent
 			else i++;
 		}
 		if ( previous != Targets.Count ) CircuitMechanism.Refresh( this );
-		var angle = (float)Number( "Angle" );
-		var active = IsWired( "Angle" ) && float.IsFinite( angle ) && float.IsFinite( Speed ) && float.IsFinite( Torque );
+		var on = !IsWired( "On" ) || power.Read( Bool( "On" ), ToggleOn );
+		var rate = SettingNumber( "Speed", Speed );
+		var torque = SettingNumber( "Torque", Torque );
+		var active = (IsWired( "Angle" ) || IsWired( "On" )) && float.IsFinite( (float)Number( "Angle" ) )
+			&& float.IsFinite( rate ) && float.IsFinite( torque );
 		for ( var i = driving.Count - 1; i >= 0; i-- )
 		{
 			var joint = driving[i];
@@ -172,13 +218,14 @@ public sealed class CircuitServo : CircuitComponent
 				oldTorque[joint] = joint.MaxTorque;
 				driving.Add( joint );
 				Driven.Add( joint );
+				startAngle[joint] = joint.Angle;
 				joint.TargetAngle = joint.Angle;
 				joint.Motor = HingeJoint.MotorMode.TargetAngle;
 			}
-			var target = Math.Clamp( angle, -360, 360 );
+			var target = Math.Clamp( Goal( joint, on ), -360, 360 );
 			if ( (joint.LimitEnabled ?? (joint.MinAngle < joint.MaxAngle)) && joint.MinAngle <= joint.MaxAngle ) target = Math.Clamp( target, joint.MinAngle, joint.MaxAngle );
-			var step = Math.Clamp( Speed, 1, 360 ) * (float.IsFinite( delta ) ? Math.Max( delta, 0 ) : 0);
-			joint.MaxTorque = Math.Clamp( Torque, 1, 100000 );
+			var step = Math.Clamp( rate, 1, 360 ) * (float.IsFinite( delta ) ? Math.Max( delta, 0 ) : 0);
+			joint.MaxTorque = Math.Clamp( torque, 1, 100000 );
 			joint.TargetAngle += Math.Clamp( target - joint.TargetAngle, -step, step );
 			if ( Math.Abs( target - joint.Angle ) > 1 ) reached = false;
 		}
@@ -186,5 +233,6 @@ public sealed class CircuitServo : CircuitComponent
 		ShaftAngle = MathF.Round( (float)Output( "AngleNow" ).Number * 2 ) * 0.5f;
 		Set( "Count", (double)count );
 		Set( "Reached", count > 0 && reached );
+		Set( "Active", active && on && count > 0 );
 	}
 }

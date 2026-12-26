@@ -38,7 +38,7 @@ public sealed class CircuitBatch
 		CircuitPort match = null;
 		foreach ( var port in from.Ports.Outputs )
 		{
-			if ( port.Auto || !CircuitTypes.Compatible( port.Type, input.Type ) ) continue;
+			if ( port.Auto || !(port.Any || input.Any || CircuitTypes.Exact( port.Type, input.Type )) ) continue;
 			if ( !string.Equals( port.Id, input.Id, StringComparison.OrdinalIgnoreCase ) &&
 				!string.Equals( port.Id, "Out" + input.Id, StringComparison.OrdinalIgnoreCase ) ) continue;
 			if ( match is not null ) return null;

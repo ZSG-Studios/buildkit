@@ -6,7 +6,7 @@ param( [switch] $Check )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).ProviderPath
 $assets = Join-Path $root 'circuit/Assets/circuit'
-$types = @{ N = 'Number'; B = 'Bool'; S = 'String'; V = 'Vector'; A = 'Angle'; E = 'Entity'; '*' = 'Number' }
+$types = @{ N = 'Number'; B = 'Bool'; S = 'String'; V = 'Vector'; A = 'Angle'; E = 'Entity'; L = 'Array'; '*' = 'Number' }
 $parts = [ordered]@{}
 $topics = [ordered]@{}
 $part = $null
@@ -32,13 +32,13 @@ foreach ( $line in [IO.File]::ReadAllLines( (Join-Path $PSScriptRoot 'Help.txt')
 	if ( -not $part ) { Fail 'text before any part' }
 	$entry = $parts[$part]
 	if ( $line -match '^([<>]) (.+)$' ) {
-		$input = $Matches[1] -eq '<'
+		$isInput = $Matches[1] -eq '<'
 		$fields = $Matches[2].Split( '|' )
 		if ( $fields.Count -ne 5 -or -not $types.ContainsKey( $fields[1] ) -or -not $fields[4].Trim() ) { Fail 'a port is Id|Type|Range|Default|Meaning' }
 		foreach ( $id in $fields[0].Split( ',' ) ) {
-			$key = "$(if ($input) { 'in' } else { 'out' }).$id"
+			$key = "$(if ($isInput) { 'in' } else { 'out' }).$id"
 			if ( $entry.Ports.Contains( $key ) ) { Fail "$part $key twice" }
-			$entry.Ports[$key] = @{ Id = $id; Input = $input; Type = $types[$fields[1]]; Any = $fields[1] -eq '*'; Range = $fields[2]; Default = $fields[3]; Text = $fields[4] }
+			$entry.Ports[$key] = @{ Id = $id; Input = $isInput; Type = $types[$fields[1]]; Any = $fields[1] -eq '*'; Range = $fields[2]; Default = $fields[3]; Text = $fields[4] }
 		}
 		continue
 	}
@@ -65,7 +65,7 @@ function Flag($value) { if ( $value ) { 'true' } else { 'false' } }
 $groups = [ordered]@{
 	Math = { $args[0] -match '^gate\.(add|subtract|multiply|divide|modulo|power|min|max|negate|abs|floor|ceil|round|sqrt|clamp|sin|cos|tan|asin|acos|atan|atan2)$' }
 	Logic = { $args[0] -match '^gate\.(equal|not_equal|less|less_equal|greater|greater_equal|and|or|xor|not|nand|nor|xnor|player_filter|latch|toggle|counter|timer|pulse|delay|if|select)$' }
-	Values = { $args[0] -match '^gate\.(vector|angle|string|number)_' }
+	Values = { $args[0] -match '^gate\.((vector|angle|string|number)_|(list|random|remap|smooth|look_at|sequencer|on_change)$)' }
 	Controls = { $args[0] -match '^(input|control|display)\.' }
 	World = { $args[0] -match '^(sensor|physics|comms|kestrel)\.|^chip$' }
 }
@@ -113,7 +113,8 @@ foreach ( $id in $topics.Keys ) {
 foreach ( $id in $parts.Keys ) {
 	$entry = $parts[$id]
 	$phrases["help.part.$id"] = $entry.Text
-	foreach ( $key in $entry.Ports.Keys ) { $phrases["help.port.$id.$key"] = $entry.Ports[$key].Text }
+	# "text" at the end: a key that ends in a port called Sound would be read as a file path.
+	foreach ( $key in $entry.Ports.Keys ) { $phrases["help.port.$id.$key.text"] = $entry.Ports[$key].Text }
 	$phrases["help.example.$id"] = $entry.Example
 }
 $block = @( $phrases.Keys | ForEach-Object { "  $(Quote $_): { `"en`": $(Quote $phrases[$_]) }" } )

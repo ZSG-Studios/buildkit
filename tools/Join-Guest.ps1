@@ -14,7 +14,9 @@ Returns the guest's process id. Stop-Process that id and call network_disconnect
 param(
 	[int] $TimeoutSeconds = 120,
 	# 2 for a second guest beside the first.
-	[ValidateRange( 1, 8 )][int] $Instance = 1
+	[ValidateRange( 1, 8 )][int] $Instance = 1,
+	# A visible 1080p window that takes no focus, for pictures of the window itself. A minimized one draws nothing.
+	[switch] $Window
 )
 
 $ErrorActionPreference = 'Stop'
@@ -57,13 +59,16 @@ return "guest-hidden";
 . (Join-Path $PSScriptRoot 'SharedAssets.ps1')
 if ( ( Get-OurHost 55333 ) -ne $project ) { throw 'Port 55333 is not hosted by Buildkit Play.' }
 Wait-SharedAssets $project
-$guest = (Start-Process (Join-Path $engine 'sbox.exe') -ArgumentList "-joinlocal +net_local_port 55333 +instanceid $Instance -mcp -sw -w 1280 -h 720" -WorkingDirectory $engine -PassThru -WindowStyle Minimized).Id
+$start = "-joinlocal +net_local_port 55333 +instanceid $Instance -mcp -sw"
+$guest = if ( $Window ) { Start-HarnessWindow ( Join-Path $engine 'sbox.exe' ) "$start -w 1920 -h 1080" }
+else { (Start-Process (Join-Path $engine 'sbox.exe') -ArgumentList "$start -w 1280 -h 720" -WorkingDirectory $engine -PassThru -WindowStyle Minimized).Id }
 try {
 	Add-PlayToGuest $guest $TimeoutSeconds
 	Assert-GuestAddons $guest
 	$script:HarnessEditorId = $guest
 	Assert-HarnessNoWorkshopAddons
 	Assert-GuestDownloads $guest
+	Assert-HarnessCode $guest
 }
 catch {
 	Stop-Process -Id $guest -ErrorAction SilentlyContinue

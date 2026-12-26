@@ -203,9 +203,15 @@ public static class CircuitChipSystem
 			leaving.Clear();
 		}
 
-		var count = owners.Count;
-		if ( count == 0 ) return;
+		if ( owners.Count > 0 ) TakeTurns( delta );
+	}
 
+	// Apart from Step, which runs every tick: a method with a lambda in it may allocate before it gets there.
+	static void TakeTurns( float delta )
+	{
+		var ring = state.Ring;
+		var owners = state.TurnOwners;
+		var count = owners.Count;
 		var tick = CircuitSystem.State().Tick;
 		// Keep the comparison within this pass. A static callback can outlive its script.
 		Comparison<CircuitChipMachine> byLastTurn = null;
@@ -736,6 +742,19 @@ public static class CircuitChipSystem
 		Wake( chip );
 		machine.Start( duped );
 		Spend( machine.Owner, machine.Runtime.Quota.TickMs );
+	}
+
+	/// <summary>
+	/// The chip is gone for good. <see cref="Removed"/> also runs for one that is only disabled, which must still
+	/// count as placed when it comes back.
+	/// </summary>
+	public static void Destroyed( CircuitChipComponent chip )
+	{
+		if ( chip is null ) return;
+
+		Forget( chip );
+		state.Placed.Remove( chip );
+		state.Unpasted.Remove( chip );
 	}
 
 	static void Forget( CircuitChipComponent chip )

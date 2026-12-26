@@ -8,9 +8,10 @@ using System.Text.Json.Nodes;
 ///   slice, walks the merged blueprint for its groups a batch at a time, and ends by holding the
 ///   blueprint (the same text as a copy written whole, read back the same);
 /// - a welded and wired contraption with component references (as Circuit's wires hold) copies and
-///   pastes whole, every joint, link and wire pointing at the pasted roots;
+///   pastes whole, every joint, link and wire pointing at the pasted roots, and a cycle of any length
+///   copies too;
 /// - roots that became pending removal in between are dropped from their slice;
-/// - a group no read order can split that is bigger than MaxGroupObjects refuses the copy with
+/// - one root bigger than MaxGroupObjects, which is read in one piece, refuses the copy with
 ///   group_too_big, and a second copy waits while one is being made;
 /// - a build guard that refuses only the last prop it is asked about still refuses the whole copy.
 /// </summary>
@@ -237,7 +238,7 @@ public static class BlueprintCopySliceTests
 		check.True( pasted.All( x => !going.Contains( x ) ), "none of them is a pending root" );
 	}
 
-	// A group no read order can split that is bigger than MaxGroupObjects refuses the copy in the lane.
+	// A long cycle is held; one root bigger than MaxGroupObjects refuses the copy in the lane.
 	static void TooBig( BlueprintCheck check, BlueprintTestWorld world, Scene scene )
 	{
 		var session = BlueprintCallers.For( world.Caller );
@@ -264,7 +265,9 @@ public static class BlueprintCopySliceTests
 		while ( job is not null && !job.IsDone && guard++ < 500 ) driver.StepCopies( false );
 
 		check.True( job is not null && job.IsDone, "the copy ends in the lane" );
-		check.Equal( heldText, session.Clip?.Data?.Text, "the too connected copy is refused, not held" );
+		check.True( session.Clip?.Data?.Count == 25 && session.Clip.Data.Text != heldText, "the cycle of 25 is held" );
+		heldText = session.Clip?.Data?.Text;
+		BlueprintPolicy.Current().MaxGroupObjects = 24;
 
 		// One root with more children than the cap is refused during the walk, without walking them all.
 		var big = world.Prop( new Vector3( 0f, -4800f, 0f ), "big_root_copy_prop" );

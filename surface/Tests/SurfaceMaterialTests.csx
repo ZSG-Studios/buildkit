@@ -33,6 +33,8 @@ public static class SurfaceMaterialTests
 			SurfaceFixture.Destroy( prop );
 			SurfaceFixture.Destroy( pasted );
 		}
+		// A terrain layer is only known while a terrain in the scene has it.
+		check.True( !SurfaceMaterials.Known( "materials/no_such_layer.tmat" ), "a layer no terrain has is unknown" );
 		return check.Result();
 	}
 }

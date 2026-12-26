@@ -9,10 +9,31 @@ public sealed class CircuitHydraulicController : CircuitComponent
 {
 	bool driven;
 	float checkTargets;
+	float speed;
+	// Where each one was before it was first driven, as its own 0 to 1 setting.
+	readonly Dictionary<LengthConstraintEntity, float> starts = new();
+
+	/// <summary>How fast it moves, in units per second; 0 sets the length at once.</summary>
+	[Property, ClientEditable, Title( "#circuit.setting.move_speed" ), Range( 0, 10000 )]
+	public float Speed
+	{
+		get => speed;
+		set { if ( MayEditSettings( Rpc.Caller ) ) speed = Clean( value, 0, 10000, 0 ); }
+	}
+
+	bool ownToggleOn;
+	/// <summary>Whether a press on On switches it on and the next one off, instead of holding.</summary>
+	[Property, ClientEditable, Title( "#circuit.setting.toggle" )]
+	public bool ToggleOn { get => ownToggleOn; set { if ( MayEditSettings( Rpc.Caller ) ) ownToggleOn = value; } }
+
+	readonly CircuitSwitch power = new();
+
+
 	readonly double setupUntil = Time.NowDouble + 1;
 	public override bool Thinks => true;
 	protected override void Think( float delta )
 	{
+		if ( Driving && Rate() > 0 ) Move( delta );
 		checkTargets += delta;
 		if ( checkTargets < 0.2f ) return;
 		checkTargets = 0;
@@ -75,16 +96,56 @@ public sealed class CircuitHydraulicController : CircuitComponent
 	/// <summary>
 	/// Whether it drives its hydraulics: once Length has a wire or a stock signal has set it.
 	/// </summary>
-	public bool Driving => driven || WireInto( "Length" ) is not null;
+	public bool Driving => driven || WireInto( "Length" ) is not null || WireInto( "On" ) is not null;
+
+	float Rate() => Clean( SettingNumber( "Speed", Speed ), 0, 10000, 0 );
+
+	// A wired On goes to the Length, or to the longest (Reverse: the shortest) when none is wired, and
+	// back to where each one started while off. Without On the Length drives, as it always has.
+	float Goal( LengthConstraintEntity hydraulic )
+	{
+		if ( !starts.ContainsKey( hydraulic ) ) starts[hydraulic] = hydraulic.Length;
+		if ( !IsWired( "On" ) ) return Fraction( hydraulic, Number( "Length" ) );
+		if ( !power.Read( Bool( "On" ), ToggleOn ) ) return starts[hydraulic];
+		if ( driven || IsWired( "Length" ) ) return Fraction( hydraulic, Number( "Length" ) );
+		return Bool( "Reverse" ) ? 0 : 1;
+	}
+
+	void Move( float delta )
+	{
+		if ( !Networking.IsHost || !float.IsFinite( delta ) || delta <= 0 ) return;
+		var rate = Rate();
+		foreach ( var hydraulic in Linked )
+		{
+			if ( !Eligible( hydraulic ) ) continue;
+			var span = hydraulic.MaxLength - hydraulic.MinLength;
+			var goal = Goal( hydraulic );
+			var step = span > 0 ? rate * delta / span : 1;
+			if ( hydraulic.Length != goal ) hydraulic.Length += Math.Clamp( goal - hydraulic.Length, -step, step );
+		}
+		Report( Linked );
+	}
+
+	void Report( List<LengthConstraintEntity> targets )
+	{
+		var first = targets.FirstOrDefault( x => x.IsValid() );
+		Set( "Length", first is null ? 0.0 : Math.Round( first.MinLength + first.Length * (first.MaxLength - first.MinLength), 1 ) );
+		Set( "Active", targets.Count > 0 && (IsWired( "On" ) ? power.Read( Bool( "On" ), ToggleOn ) : Driving) );
+	}
 
 	/// <summary>Says what is missing before it can move.</summary>
 	public override string Describe() =>
-		(Targets().Count == 0 ? "No hydraulic linked: use Link mechanisms in the spawn tool | " : "") + (!Driving ? "Wire Length to drive | " : "") + base.Describe();
+		(Targets().Count == 0 ? "No hydraulic linked: use Link mechanisms in the spawn tool | " : "") + (!Driving ? "Wire On or Length to drive | " : "") + base.Describe();
 
 	protected override void DefinePorts( CircuitPorts ports )
 	{
 		ports.Input( "Length", CircuitType.Number );
+		ports.Input( "On", CircuitType.Bool );
+		ports.Input( "Reverse", CircuitType.Bool );
+		ports.Setting( "Speed", CircuitType.Number );
 		ports.Output( "Count", CircuitType.Number );
+		ports.Output( "Active", CircuitType.Bool );
+		ports.Output( "Length", CircuitType.Number );
 	}
 
 	/// <summary>
@@ -138,9 +199,9 @@ public sealed class CircuitHydraulicController : CircuitComponent
 		if ( !Networking.IsHost ) return;
 		var targets = Targets();
 		Set( "Count", (double)targets.Count );
-		if ( !Driving ) return;
-
-		var units = Number( "Length" );
-		foreach ( var hydraulic in targets ) hydraulic.Length = Fraction( hydraulic, units );
+		if ( IsWired( "On" ) ) power.Read( Bool( "On" ), ToggleOn );
+		if ( Driving && Rate() <= 0 )
+			foreach ( var hydraulic in targets ) hydraulic.Length = Goal( hydraulic );
+		Report( targets );
 	}
 }

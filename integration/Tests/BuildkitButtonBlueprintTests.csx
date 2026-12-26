@@ -15,6 +15,10 @@ public static class BuildkitButtonBlueprintTests
 			rig.Base = rig.Player.WorldPosition;
 			Pair( check, rig, false, 80f, "bk_hold" );
 			Pair( check, rig, true, -80f, "bk_toggle" );
+			Held( check, rig, "Toggle", true, 200f );
+			Held( check, rig, "Toggle", false, 350f );
+			Held( check, rig, "Reset", true, 500f );
+			Held( check, rig, "Reset", false, 650f );
 		}
 		finally { rig.Clean(); }
 		return check.Result();
@@ -24,6 +28,45 @@ public static class BuildkitButtonBlueprintTests
 	{
 		CircuitSystem.Step( 0 );
 		CircuitSystem.Step( 0 );
+	}
+
+	// A saved button that is on, with a wire that was already on when it was copied: pasting it is no new press,
+	// whether the button or the wire's source arrives first.
+	static void Held( BuildkitCheck check, BuildkitRig rig, string input, bool buttonFirst, float x )
+	{
+		var label = input + (buttonFirst ? " button first" : " source first");
+		var button = (CircuitButton)rig.Circuit( "input.button", new Vector3( x, 80, 96 ), "bk_held" );
+		var source = (CircuitConstant)rig.Circuit( "input.constant", new Vector3( x + 60f, 80, 96 ), "bk_held_source" );
+		button.Toggle = true;
+		source.Value = 1;
+		Settle();
+		var reason = rig.Wire( source, "Out", button, input );
+		check.Equal( null, reason, label + " wire" );
+		if ( reason != null ) return;
+		Settle();
+		if ( !button.IsOn ) button.Push( true );
+		Settle();
+		check.True( button.IsOn && button.Input( input ).IsOn, label + " on before copy" );
+
+		var text = rig.Copy( buttonFirst ? button.GameObject : source.GameObject );
+		check.True( !string.IsNullOrEmpty( text ) && rig.LastCount == 2, label + " copy " + rig.LastReason );
+		if ( string.IsNullOrEmpty( text ) ) return;
+		var roots = rig.Paste( new Vector3( x, -80, 72 ) );
+		var copy = BuildkitRig.CircuitOn( roots, "bk_held" ) as CircuitButton;
+		var held = BuildkitRig.CircuitOn( roots, "bk_held_source" ) as CircuitConstant;
+		check.True( copy.IsValid() && held.IsValid(), label + " paste " + rig.LastReason );
+		if ( !copy.IsValid() || !held.IsValid() ) return;
+		check.True( roots[0] == (buttonFirst ? copy.GameObject : held.GameObject), label + " arrives in that order" );
+		check.True( copy.IsOn, label + " still on as it arrives" );
+		Settle();
+		check.True( copy.IsOn && copy.Output( "Out" ).IsOn && copy.Input( input ).IsOn, label + " still on after settling" );
+
+		held.Value = 0;
+		Settle();
+		check.True( copy.IsOn, label + " letting go changes nothing" );
+		held.Value = 1;
+		Settle();
+		check.True( !copy.IsOn && button.IsOn, label + " a new press counts, on the copy alone" );
 	}
 
 	static void State( BuildkitCheck check, CircuitButton button, CircuitComponent gate, bool on, string label )

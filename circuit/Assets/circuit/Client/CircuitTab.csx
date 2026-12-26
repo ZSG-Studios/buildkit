@@ -44,7 +44,7 @@ public sealed class CircuitTab : CircuitClickPanel, IUtilityTab
 					.ct-list, .ct-body { scrollbar-width: auto; scrollbar-gutter: stable; scrollbar-color: $color-accent $ui-well; }
 					.ct-filter { @include ui-text-entry; min-height: $ui-menu-tab-height + $hud-radius-sm; min-width: 0; }
 					.ct-rail { @include ui-sidebar; }
-					.ct-pane { background-color: $ui-menu-body; color: $ui-text; }
+					.ct-pane { background-color: $ui-popup-bg-light; color: $ui-text; }
 					.ct-heading {
 						@include ui-menu-window-header;
 						background-color: transparent;

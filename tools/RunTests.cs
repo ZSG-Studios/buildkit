@@ -34,6 +34,24 @@ async System.Threading.Tasks.Task NextPlayFrame()
 	ConfirmPlayScene();
 }
 
+// A physics fixture can throw the player into the air, where a later test finds them out of reach or in its way.
+// Before each test they stand where they started again. Says how far off and how fast they were, or nothing.
+var pawn = Game.Scripting.Run<GameObject>( "return Player.FindLocalPlayer()?.GameObject;" );
+var home = pawn.IsValid() ? pawn.WorldPosition : default;
+var moved = new List<string>();
+string PutPlayerBack()
+{
+	if ( !pawn.IsValid() ) return null;
+	var off = pawn.WorldPosition.Distance( home );
+	if ( off < 1f ) return null;
+	var body = pawn.GetComponent<PlayerController>()?.Body;
+	var speed = body.IsValid() ? body.Velocity : Vector3.Zero;
+	if ( body.IsValid() ) { body.Velocity = Vector3.Zero; body.AngularVelocity = Vector3.Zero; }
+	pawn.WorldPosition = home;
+	pawn.Transform.ClearInterpolation();
+	return $"{off:0} units away, moving at {speed.Length:0} units a second ({speed:0})";
+}
+
 foreach ( var addon in addons )
 {
 	if ( report.Count > 0 )
@@ -67,6 +85,16 @@ foreach ( var addon in addons )
 				await NextPlayFrame();
 			if ( Sandbox.Application.FrameCount == prior )
 				throw new Exception( "Play did not advance between tests." );
+		}
+
+		// The physics body follows on the next tick, so give it that before the test reads anything.
+		var thrown = PutPlayerBack();
+		if ( thrown is not null )
+		{
+			var line = $"the player after {addon}/{results.Keys.LastOrDefault() ?? "the start"}: {thrown}";
+			moved.Add( line );
+			Log.Info( "[buildkit test] PLAYER MOVED " + line );
+			for ( var wait = 0; wait < 2; wait++ ) await NextPlayFrame();
 		}
 
 		string Measure( string body, bool cleanup = false )
@@ -132,7 +160,7 @@ foreach ( var addon in addons )
 				await System.Threading.Tasks.Task.Delay( 1050, cancellationToken );
 				await NextPlayFrame();
 			}
-			if ( spacingFixture || inspectorFixture || budgetFixture || test == "AccessMappedDoorTests" || test == "CircuitWirePanelClickTests" || test == "CircuitChipPortEditTests" || test == "CircuitWheelTests" || test == "CircuitSelectorUiTests" || test == "SurfaceInputTests" || test == "StackToolInputTests" || test == "AlignToolInputTests" || test == "SignInputTests" || test == "BlueprintCopyTextTests" )
+			if ( spacingFixture || inspectorFixture || budgetFixture || test == "AccessMappedDoorTests" || test == "CircuitWirePanelClickTests" || test == "CircuitChipPortEditTests" || test == "CircuitWheelTests" || test == "CircuitSelectorUiTests" || test == "SurfaceInputTests" || test == "StackToolInputTests" || test == "AlignToolInputTests" || test == "SignInputTests" || test == "BlueprintCopyTextTests" || test == "BuildkitPasteSafetyTests" )
 			{
 				var action = spacingFixture || inspectorFixture || budgetFixture || test == "CircuitSelectorUiTests" ? "Advance" : "Run";
 				var setup = test == "CircuitSelectorUiTests" ? Measure( $"return {test}.Run();" ) : "";
@@ -145,7 +173,7 @@ foreach ( var addon in addons )
 				try
 				{
 					var frames = budgetFixture ? 1UL : 2UL;
-					var attempts = inspectorFixture ? 600 : 100;
+					var attempts = inspectorFixture || test == "BuildkitPasteSafetyTests" ? 600 : 100;
 					for ( var attempt = 0; attempt < attempts; attempt++ )
 					{
 						failures = Measure( $"return {test}.{action}();" );
@@ -179,4 +207,5 @@ foreach ( var addon in addons )
 	report[addon] = results;
 }
 
+report["player moved"] = moved;
 return report;

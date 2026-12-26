@@ -124,8 +124,11 @@ public static class CircuitGrouping
 	{
 		if ( a is null || b is null ) return false;
 
-		foreach ( var child in a.Children )
+		// The sweep asks this for every wire: no foreach, as each one allocates in a script.
+		var children = a.Children;
+		for ( var i = 0; i < children.Count; i++ )
 		{
+			var child = children[i];
 			if ( !child.IsValid() || child == except ) continue;
 			var link = child.Components.Get<ManualLink>( FindMode.EverythingInSelf );
 			if ( link is null || !link.Body.IsValid() ) continue;
@@ -325,8 +328,9 @@ public static class CircuitGrouping
 		var wires = component.Wires;
 		var seenRoots = wires.Count > 1 ? state.GroupScratch : null;
 		seenRoots?.Clear();
-		foreach ( var wire in wires )
+		for ( var i = 0; i < wires.Count; i++ )
 		{
+			var wire = wires[i];
 			if ( wire is null || !wire.IsLive ) continue;
 
 			var source = wire.Source?.GameObject;

@@ -3,16 +3,18 @@
 ## Change notes (release)
 
 ```text
-A blueprint with an old Microphone, Voice Command gate or Voice Speaker now pastes that part as Removed, with its wires.
-Clean-up: code the addon never used is gone.
+- Builds that are welded or wired in loops copy and paste at any length. Only one part with more than 2,000 connected objects is refused.
+- Limit notices give the number and what to do, and a copy says when something was left out.
+- A wired turret and a wired Sign copy and paste with their Circuit part.
 ```
 
 ## Change notes (DEV)
 
 ```text
 Development build.
-A blueprint with an old Microphone, Voice Command gate or Voice Speaker now pastes that part as Removed, with its wires.
-Clean-up: code the addon never used is gone.
+- Builds that are welded or wired in loops copy and paste at any length. Only one part with more than 2,000 connected objects is refused.
+- Limit notices give the number and what to do, and a copy says when something was left out.
+- A wired turret and a wired Sign copy and paste with their Circuit part.
 ```
 
 ## Page description (release)

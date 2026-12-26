@@ -9,19 +9,49 @@ public class CircuitBinaryNumberGate : CircuitMultiGate
 	/// Input A, as a stock Sandbox signal input.
 	/// </summary>
 	[SignalInput]
-	public float A { get => (float)Number( "A" ); set => Signal( 0, CircuitValue.Of( (double)value ) ); }
+	public float A
+	{
+		get => (float)Number( "A" );
+		set
+		{
+			var first = typedA.Fed();
+			Signal( 0, CircuitValue.Of( (double)value ) );
+			if ( first ) Refresh();
+		}
+	}
 
 	/// <summary>
 	/// Input B, as a stock Sandbox signal input.
 	/// </summary>
 	[SignalInput]
-	public float B { get => (float)Number( "B" ); set => Signal( 1, CircuitValue.Of( (double)value ) ); }
+	public float B
+	{
+		get => (float)Number( "B" );
+		set
+		{
+			var first = typedB.Fed();
+			Signal( 1, CircuitValue.Of( (double)value ) );
+			if ( first ) Refresh();
+		}
+	}
 
 	/// <summary>
 	/// The result, as a stock Sandbox signal output.
 	/// </summary>
 	[Property, Sync( SyncFlags.FromHost ), Hide, SignalOutput.Analog]
 	public SignalOutput Out { get; set; } = new();
+
+	readonly CircuitTypedInput typedA = new();
+
+	/// <summary>A while nothing is wired into it.</summary>
+	[Property, ClientEditable, Title( "#circuit.setting.a" )]
+	public string AValue { get => typedA.Text; set { if ( !MayEditSettings( Rpc.Caller ) ) return; if ( typedA.Type( this, "A", value ) ) Refresh(); } }
+
+	readonly CircuitTypedInput typedB = new();
+
+	/// <summary>B while nothing is wired into it.</summary>
+	[Property, ClientEditable, Title( "#circuit.setting.b" )]
+	public string BValue { get => typedB.Text; set { if ( !MayEditSettings( Rpc.Caller ) ) return; if ( typedB.Type( this, "B", value ) ) Refresh(); } }
 
 	protected override void DefinePorts( CircuitPorts ports )
 	{
@@ -38,6 +68,8 @@ public class CircuitBinaryNumberGate : CircuitMultiGate
 
 	protected override void Evaluate()
 	{
+		typedA.Apply( this, "A" );
+		typedB.Apply( this, "B" );
 		var result = Compute( Number( "A" ), Number( "B" ) );
 		if ( Slots > 3 )
 			for ( int i = 2; i < 8; i++ )

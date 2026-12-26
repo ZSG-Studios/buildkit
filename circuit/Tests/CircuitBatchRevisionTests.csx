@@ -15,7 +15,7 @@ public static class CircuitBatchRevisionTests
 			path.Points.Add( bend );
 			var link = new CircuitLinkRequest { Caller = Connection.Local, Source = selector, Output = "Out",
 				Target = target, Input = "A", Group = 12760, Path = path };
-			check.True( CircuitWiring.Link( link ).Ok && selector.Binding != 0, "output-first binding" );
+			check.True( CircuitWiring.Link( link ).Ok, "output-first link" );
 			var original = target.WireInto( "A" );
 			var ends = target.WireEnds;
 			var preview = new CircuitBatch { Source = source };
@@ -39,7 +39,7 @@ public static class CircuitBatchRevisionTests
 			preview.Preview( target, true );
 			request.Preview = preview.Ends;
 			var result = CircuitWiring.Batch( request );
-			check.True( result.Ok && target.Wires.Count == 4 && selector.Binding == 0, "batch releases final selector consumer" );
+			check.True( result.Ok && target.Wires.Count == 4, "batch releases final selector consumer" );
 			if ( !result.Ok ) return check.Result();
 			var late = target.WireInto( "D" );
 			var rerouted = target.WireInto( "C" );
@@ -51,8 +51,7 @@ public static class CircuitBatchRevisionTests
 			var restored = target.WireInto( "A" );
 			check.True( restored?.Source == selector && restored.Output == "Out" && restored.Route == path &&
 				path.Visible && path.Paint == 3 && path.Width == 0.6f && path.Points[0] == bend, "restore exact former cable" );
-			check.True( selector.Binding == 1 + (int)CircuitType.Number && !selector.Ports.FindOutput( "Out" ).Auto,
-				"undo rebinds inferred output to the restored consumer" );
+			check.True( selector.Output( "Out" ).Type == CircuitType.Number, "undo rebinds inferred output to the restored consumer" );
 			check.True( target.WireInto( "B" ) is null && target.WireInto( "C" ) == rerouted && rerouted.Route.Width == 0.4f &&
 				target.WireInto( "D" ) == late && late.Route.Visible && late.Route.Paint == 5, "late edits survive independently" );
 			check.Equal( 0, token.RemoveWires(), "undo only once" );

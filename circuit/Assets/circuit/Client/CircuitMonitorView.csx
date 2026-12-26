@@ -1,4 +1,4 @@
-/// <summary>Shared by the two local views. No frame data leaves this client.</summary>
+/// <summary>Shared by the local views. No frame data leaves this client.</summary>
 public sealed class CircuitFeedSchedule
 {
 	public Component Viewer;
@@ -7,21 +7,50 @@ public sealed class CircuitFeedSchedule
 	public double LastAdmission = -1;
 	public double LastSwitch = -1;
 	public double LastCapture = -1;
-	public double LastDetail = -1;
 	public double Decision = -1;
+	public double Frame = 1.0 / 60.0;
 }
 
-/// <summary>Local render targets only. Only the authorized owner receives the host-validated camera pose.</summary>
+/// <summary>One Video Screen's picture on this machine. Screens on the same camera share one feed.</summary>
+public sealed class CircuitMonitorFace
+{
+	public CircuitMonitor Monitor;
+	public CircuitFeedCamera Source;
+	public GameObject Surface;
+	public Sandbox.WorldPanel Panel;
+	public Label Notice;
+	public Texture Shown;
+	public Vector3 BaseScale;
+	public Vector3 ModelCenter;
+	public Vector3 BodySize;
+	/// <summary>How much of the view it fills, for choosing which cameras stay live.</summary>
+	public float Score;
+	/// <summary>How far it counts as for detail, smaller for the screen looked at; negative when out of range.</summary>
+	public float Near = -1;
+}
+
+/// <summary>Local render targets only. Screens show their feed to every player near them, the tablet only its owner's.</summary>
 public sealed class CircuitMonitorView
 {
 	const string ScreenTag = "circuit_monitor_surface";
-	public const int Limit = 2;
+	/// <summary>Cameras showing live pictures on Screens at once.</summary>
+	public const int Limit = 8;
+	/// <summary>Cameras on one tablet page.</summary>
+	public const int ViewerLimit = 2;
+	/// <summary>Screens drawn at once, however many share a camera.</summary>
+	public const int FaceLimit = 32;
+	// A feed nobody looks at captures nothing and is freed after this long, so a glance away keeps the picture.
+	public const double Linger = 2.0;
+	// A feed that waited this long goes before the looked-at one, every other frame at most.
+	public const double Starved = 1.0;
 	public const float Distance = 512f;
-	public const double Interval = 0.1;
+	/// <summary>Hard cap (user): no screen and no tablet picture ever exceeds 15 a second.</summary>
+	public const double Interval = 1.0 / 15.0;
 	// Base dimensions also define Fit() and the wire attachment geometry.
 	public const int DetailWidth = 768;
 	public const int DetailHeight = 432;
-	public const double DetailInterval = 1.0 / 24.0;
+	public const double DetailInterval = Interval;
+	public const double AdmissionInterval = 0.1;
 	public const int FeedWidth = 320;
 	public const int FeedHeight = 180;
 	// At 1x the whole 16:9 picture is 37.33 by 21 inches, on the glass above the name tag.
@@ -31,26 +60,23 @@ public sealed class CircuitMonitorView
 	public const float PanelScale = PictureWidth * 20f / FeedWidth;
 	public const float Clearance = 0.06f;
 	static readonly List<CircuitMonitorView> active = new();
+	static readonly List<CircuitMonitorFace> faces = new();
 	// An on/off pulse or many newly visible monitors cannot force unbounded allocations.
 	static readonly CircuitFeedSchedule schedule = new();
 
-	CircuitMonitor monitor;
 	CircuitFeedCamera source;
+	Guid key;
 	GameObject lens;
-	GameObject surface;
 	CameraComponent camera;
-	Sandbox.WorldPanel panel;
 	Texture texture;
 	Texture detailTexture;
 	bool detailed;
 	bool displayedDetail;
 	bool hasPicture;
 	bool detailUnavailable;
-	Vector3 baseScale;
-	Vector3 modelCenter;
-	Vector3 bodySize;
 	double last = -1;
 	double capturedAt = -1;
+	double seenAt = -1;
 
 	public static bool Visible( Vector3 position, Vector3 normal, Vector3 eye, Vector3 forward )
 		=> InView( position, normal, eye, forward, false );
@@ -63,8 +89,9 @@ public sealed class CircuitMonitorView
 			Vector3.Dot( forward, to ) > (admitted ? 0.45f : 0.5f) * to.Length;
 	}
 
+	// New feeds open at most ten times a second; the picture cap has no say in this.
 	public static bool Due( double now, double previous )
-		=> previous < 0 || now < previous || now - previous >= Interval;
+		=> previous < 0 || now < previous || now - previous >= AdmissionInterval;
 
 	public static bool DetailRange( float distance, bool current )
 		=> distance >= 0 && distance <= (current ? 160f : 128f);
@@ -81,9 +108,6 @@ public sealed class CircuitMonitorView
 		return Math.Min( now, Math.Max( previous + period, now - period * 0.6 ) );
 	}
 
-	bool Ready( double now, bool detail )
-		=> CaptureDue( now, last, detail ) && (!detail || CaptureDue( now, schedule.LastDetail, true ));
-
 	// Compare apparent picture sizes, retaining the ordinary close-up range
 	// for small sets. Visibility still enforces the physical distance limit.
 	public static float DetailDistance( float distance, Vector3 scale, Vector3 reference )
@@ -99,35 +123,74 @@ public sealed class CircuitMonitorView
 	public static Transform PicturePose( Transform fit, bool detail )
 		=> detail ? new Transform( fit.Position, fit.Rotation, fit.Scale * ((float)FeedWidth / DetailWidth) ) : fit;
 
-	// Pick once per update, comparing at most two already admitted TVs. Keep
-	// the current one through small head movements and distance oscillations.
-	static void ChoosePrimary( Vector3 eye, double now )
+	/// <summary>How much a screen matters: bigger, closer and nearer the middle of the view counts more.</summary>
+	public static float Score( float distance, float size, float facing )
+		=> Math.Max( 0f, size ) * Math.Max( 0f, facing ) / Math.Max( 16f, distance );
+
+	/// <summary>
+	/// The cameras that stay live: the best scores, one entry per camera. A camera already live counts a quarter
+	/// more, so two nearly equal screens don't take turns.
+	/// </summary>
+	public static List<Guid> Choose( IReadOnlyList<Guid> cameras, IReadOnlyList<float> scores, ICollection<Guid> live, int limit )
 	{
-		if ( schedule.Decision == now ) return;
-		schedule.Decision = now;
-		var current = schedule.Primary;
-		if ( current is not null && now >= schedule.LastSwitch && now - schedule.LastSwitch < 0.5 ) return;
-		CircuitMonitorView best = null;
-		float nearest = Distance;
-		foreach ( var item in active )
+		var best = new Dictionary<Guid, float>();
+		for ( var i = 0; i < cameras.Count; i++ )
 		{
-			if ( item.detailUnavailable || !item.monitor.IsValid() ) continue;
-			var distance = DetailDistance( eye.Distance( item.monitor.WorldPosition ), item.monitor.WorldScale, item.baseScale );
-			if ( !DetailRange( distance, item == current ) ) continue;
-			var score = item == current ? distance - 16f : distance;
-			if ( score >= nearest ) continue;
-			nearest = score;
-			best = item;
+			var camera = cameras[i];
+			var value = live.Contains( camera ) ? scores[i] * 1.25f : scores[i];
+			if ( !best.TryGetValue( camera, out var known ) || value > known ) best[camera] = value;
 		}
-		if ( best == current ) return;
-		schedule.Primary = best;
-		schedule.LastSwitch = now;
+		return best.OrderByDescending( x => x.Value ).ThenBy( x => x.Key ).Take( limit ).Select( x => x.Key ).ToList();
 	}
 
-	static CircuitMonitorView Find( CircuitMonitor target )
+	/// <summary>
+	/// Cameras captured in one frame. A second one only when more than four cameras need it to keep the cap
+	/// and frames take 20 ms or less: the player's own frame rate comes first.
+	/// </summary>
+	public static int Captures( int cameras, double frame )
+		=> cameras > 4 && frame <= 0.02 && cameras * frame > Interval * 1.05 ? 2 : 1;
+
+	/// <summary>How often the feeds not looked at may update: slower while frames take longer than 20 ms.</summary>
+	public static double OtherInterval( double frame )
+		=> Interval * Math.Clamp( frame / 0.02, 1.0, 4.0 );
+
+	/// <summary>
+	/// The next feed to capture, or -1. The looked-at feed goes first when due; a feed that waited
+	/// <see cref="Starved"/> seconds, or never ran, gets every other turn; the rest go longest-waiting first.
+	/// </summary>
+	public static int Pick( double now, IReadOnlyList<double> last, int looked, double others, bool lookedWasLast )
+	{
+		var primary = -1;
+		var starved = -1;
+		var waiting = -1;
+		for ( var i = 0; i < last.Count; i++ )
+		{
+			var before = last[i];
+			var never = before < 0 || now < before;
+			var due = never || now - before + 0.00000001 >= (i == looked ? DetailInterval : others);
+			if ( !due ) continue;
+			if ( i == looked ) primary = i;
+			else
+			{
+				if ( waiting < 0 || before < last[waiting] ) waiting = i;
+				if ( (never || now - before >= Starved) && (starved < 0 || before < last[starved]) ) starved = i;
+			}
+		}
+		if ( starved >= 0 && (primary < 0 || lookedWasLast) ) return starved;
+		return primary >= 0 ? primary : waiting;
+	}
+
+	static CircuitMonitorFace Face( CircuitMonitor target )
+	{
+		foreach ( var item in faces )
+			if ( item.Monitor == target ) return item;
+		return null;
+	}
+
+	static CircuitMonitorView Find( Guid camera )
 	{
 		foreach ( var item in active )
-			if ( item.monitor == target ) return item;
+			if ( item.key == camera ) return item;
 		return null;
 	}
 
@@ -142,14 +205,16 @@ public sealed class CircuitMonitorView
 			if ( schedule.Viewer.IsValid() && schedule.Viewer.Active && schedule.Viewer.Scene == Game.ActiveScene ) return;
 			EndViewer( schedule.Viewer );
 		}
-		var slot = Find( target );
-		if ( slot is null && (active.Count >= Limit || target.FeedId == Guid.Empty) ) return;
 		var scene = Game.ActiveScene;
 		var eye = scene?.Camera;
+		var now = Time.NowDouble;
+		if ( eye.IsValid() && schedule.Decision != now ) Plan( eye.WorldPosition, now );
+
+		var face = Face( target );
 		if ( !eye.IsValid() || target.GameObject.Scene != scene ||
-			!InView( target.WorldPosition, target.WorldRotation.Forward, eye.WorldPosition, eye.WorldRotation.Forward, slot is not null ) )
+			!InView( target.WorldPosition, target.WorldRotation.Forward, eye.WorldPosition, eye.WorldRotation.Forward, face is not null ) )
 		{
-			if ( slot is not null ) Release( target );
+			if ( face is not null ) Remove( face );
 			return;
 		}
 
@@ -157,39 +222,201 @@ public sealed class CircuitMonitorView
 		var housing = target.GameObject.GetComponent<ModelRenderer>()?.Model;
 		if ( !feed.IsValid() || !feed.HasPose || !HousingsReady( housing, feed.GameObject.GetComponent<ModelRenderer>()?.Model ) )
 		{
-			if ( slot is not null ) Release( target );
+			if ( face is not null ) Remove( face );
 			return;
 		}
-		if ( slot is null )
+		if ( face is not null && (!face.Surface.IsValid() || !face.Panel.IsValid()) )
 		{
-			var now = Time.NowDouble;
-			if ( !Due( now, schedule.LastAdmission ) ) return;
-			schedule.LastAdmission = now;
-			slot = new CircuitMonitorView { monitor = target, source = feed };
-			active.Add( slot );
+			Remove( face );
+			face = null;
 		}
-		else if ( !slot.lens.IsValid() || !slot.surface.IsValid() || !slot.camera.IsValid() || !slot.panel.IsValid() )
+		if ( face is null )
 		{
-			Release( target );
-			return;
-		}
-		try
-		{
-			if ( !slot.lens.IsValid() ) slot.Open( housing );
-			if ( slot.source != feed )
+			if ( faces.Count >= FaceLimit ) return;
+			face = new CircuitMonitorFace { Monitor = target };
+			faces.Add( face );
+			try
 			{
-				slot.source = feed;
-				slot.camera.Enabled = false;
-				slot.hasPicture = false;
-				slot.panel.GetPanel().Style.Opacity = 0f;
+				Open( face, housing );
 			}
-			slot.Draw( eye.WorldPosition );
+			catch
+			{
+				Remove( face );
+				throw;
+			}
 		}
-		catch
+
+		face.Source = feed;
+		var to = target.WorldPosition - eye.WorldPosition;
+		var distance = to.Length;
+		var facing = distance > 0 ? Vector3.Dot( eye.WorldRotation.Forward, to ) / distance : 1f;
+		var detail = DetailDistance( distance, target.WorldScale, face.BaseScale );
+		var looked = schedule.Primary is not null && schedule.Primary.key == feed.GameObject.Id;
+		face.Score = Score( distance, distance / Math.Max( 1f, detail ), facing );
+		face.Near = DetailRange( detail, looked ) ? detail * (2f - facing) : -1f;
+		Show( face );
+	}
+
+	// Once a frame, before any screen draws: finish last frame's pictures, choose the live cameras and capture.
+	static void Plan( Vector3 eye, double now )
+	{
+		schedule.Decision = now;
+		schedule.Frame += (Math.Min( Time.Delta, 0.25f ) - schedule.Frame) * 0.05;
+		foreach ( var item in active )
 		{
-			Release( target );
-			throw;
+			if ( !item.camera.IsValid() || !item.camera.Enabled ) continue;
+			item.camera.Enabled = false;
+			// Only expose the new target after its first render. Until then
+			// the previous picture keeps its own dimensions and scale.
+			item.displayedDetail = item.detailed;
+			item.hasPicture = true;
 		}
+
+		for ( var i = faces.Count - 1; i >= 0; i-- )
+			if ( !faces[i].Monitor.IsValid() || !faces[i].Source.IsValid() ) Remove( faces[i] );
+		var cameras = faces.Select( x => x.Source.GameObject.Id ).ToList();
+		var chosen = Choose( cameras, faces.Select( x => x.Score ).ToList(), active.Select( x => x.key ).ToList(), Limit );
+		for ( var i = active.Count - 1; i >= 0; i-- )
+		{
+			var item = active[i];
+			var seen = item.source.IsValid() && faces.Any( x => x.Source == item.source );
+			if ( chosen.Contains( item.key ) && item.lens.IsValid() && item.camera.IsValid() ) item.seenAt = now;
+			// A camera that lost to better ones closes now; one nobody looks at waits a moment.
+			else if ( seen || !item.lens.IsValid() || !item.camera.IsValid() || !item.source.IsValid() || now - item.seenAt > Linger )
+				Close( item );
+		}
+		foreach ( var id in chosen )
+		{
+			if ( Find( id ) is not null ) continue;
+			if ( !Due( now, schedule.LastAdmission ) ) break;
+			// A lingering feed gives its place up first.
+			if ( active.Count >= Limit ) Close( active.Where( x => !chosen.Contains( x.key ) ).OrderBy( x => x.seenAt ).First() );
+			schedule.LastAdmission = now;
+			var item = new CircuitMonitorView { key = id, source = faces.First( x => x.Source.GameObject.Id == id ).Source, seenAt = now };
+			active.Add( item );
+			try
+			{
+				item.OpenLens( id.ToString(), new Vector2( FeedWidth, FeedHeight ) );
+			}
+			catch
+			{
+				Close( item );
+				throw;
+			}
+		}
+
+		ChoosePrimary( now );
+		var live = active.Where( x => chosen.Contains( x.key ) ).ToList();
+		var looked = live.FindIndex( x => x == schedule.Primary && !x.detailUnavailable );
+		for ( var turn = Captures( live.Count, schedule.Frame ); turn > 0; turn-- )
+		{
+			// A feed just captured is no longer due, so the second turn goes to another.
+			var next = Pick( now, live.Select( x => x.last ).ToList(), looked, OtherInterval( schedule.Frame ), schedule.Previous is not null && schedule.Previous == schedule.Primary );
+			if ( next < 0 ) break;
+			live[next].Capture( now, next == looked );
+		}
+	}
+
+	// The screen looked at up close gets the larger, faster picture. Kept for half a second through head movements.
+	static void ChoosePrimary( double now )
+	{
+		var current = schedule.Primary;
+		if ( current is not null && now >= schedule.LastSwitch && now - schedule.LastSwitch < 0.5 ) return;
+		CircuitMonitorView best = null;
+		var nearest = float.MaxValue;
+		foreach ( var face in faces )
+		{
+			if ( face.Near < 0 ) continue;
+			var item = Find( face.Source.GameObject.Id );
+			if ( item is null || item.detailUnavailable ) continue;
+			var score = item == current ? face.Near - 16f : face.Near;
+			if ( score >= nearest ) continue;
+			nearest = score;
+			best = item;
+		}
+		if ( best == current ) return;
+		schedule.Primary = best;
+		schedule.LastSwitch = now;
+	}
+
+	static void Show( CircuitMonitorFace face )
+	{
+		var item = Find( face.Source.GameObject.Id );
+		var panel = face.Panel.GetPanel();
+		var fit = Fit( face.Monitor.WorldTransform, face.BaseScale, face.BodySize, face.ModelCenter );
+		var detail = item is not null && item.displayedDetail;
+		face.Surface.WorldTransform = PicturePose( fit, detail );
+		face.Panel.PanelSize = detail ? new Vector2( DetailWidth, DetailHeight ) : new Vector2( FeedWidth, FeedHeight );
+		var picture = item is null || !item.hasPicture ? null : detail ? item.detailTexture : item.texture;
+		// Every camera is taken: say so instead of showing a frozen or empty screen.
+		var full = item is null && active.Count >= Limit;
+		face.Notice.Style.Display = full ? DisplayMode.Flex : DisplayMode.None;
+		panel.Style.BackgroundColor = full ? new Color( 0.02f, 0.03f, 0.04f ) : Color.Transparent;
+		if ( face.Shown != picture )
+		{
+			face.Shown = picture;
+			panel.Style.BackgroundImage = picture;
+		}
+		panel.Style.Opacity = picture is not null || full ? 1f : 0f;
+	}
+
+	static void Open( CircuitMonitorFace face, Model housing )
+	{
+		var bounds = housing.Bounds;
+		face.BodySize = new Vector3( bounds.Size.y, bounds.Size.x, bounds.Size.z );
+		face.ModelCenter = bounds.Center;
+		face.BaseScale = Vector3.One;
+		var size = new Vector2( FeedWidth, FeedHeight );
+		face.Surface = LocalObject( "circuit_monitor_surface" );
+		face.Surface.Tags.Add( ScreenTag );
+		face.Panel = face.Surface.AddComponent<Sandbox.WorldPanel>();
+		face.Panel.PanelSize = size;
+		face.Panel.LookAtCamera = false;
+		face.Panel.InteractionRange = 0f;
+		face.Surface.Enabled = true;
+		var panel = face.Panel.GetPanel();
+		panel.Style.Opacity = 0f;
+		panel.Style.JustifyContent = Justify.Center;
+		panel.Style.AlignItems = Align.Center;
+		face.Notice = panel.AddChild<Label>();
+		face.Notice.Style.FontSize = 22;
+		face.Notice.Style.FontColor = Color.White;
+		face.Notice.Style.Display = DisplayMode.None;
+		CircuitSheetPhrase.Set( face.Notice, "#circuit.monitor.too_many" );
+	}
+
+	static void Remove( CircuitMonitorFace face )
+	{
+		faces.Remove( face );
+		if ( !face.Surface.IsValid() ) return;
+		face.Surface.Enabled = false;
+		face.Surface.Destroy();
+	}
+
+	/// <summary>
+	/// What a camera of ours leaves out, so its picture shows only the world: Screen pictures and port cards, the
+	/// local player's first person body and held tool, and every debug drawing. The engine puts "debugoverlay" on
+	/// all of those: wire lines, readouts, ranges, ghosts and outlines, from any addon or Sandbox tool. So anything
+	/// that belongs to the world must not be drawn through DebugOverlay (see CircuitDigitalScreen).
+	/// </summary>
+	public static TagSet WorldOnly()
+	{
+		var excluded = new TagSet();
+		excluded.Add( ScreenTag );
+		excluded.Add( "firstperson" );
+		excluded.Add( "viewmodel" );
+		excluded.Add( "debugoverlay" );
+		return excluded;
+	}
+
+	// A new target stays see-through until its camera has drawn into it, so a screen that has no picture yet looks
+	// like any waiting screen. The engine's own default is solid magenta, and a game window that isn't drawing
+	// (minimised) never draws the camera.
+	static Texture Target( string name, Vector2 size )
+	{
+		var target = Texture.CreateRenderTarget( name, ImageFormat.RGBA8888, size );
+		target?.Update( new Color32( 0, 0, 0, 0 ), new Rect( 0, 0, size.x, size.y ) );
+		return target;
 	}
 
 	static GameObject LocalObject( string name )
@@ -202,7 +429,7 @@ public sealed class CircuitMonitorView
 
 	void OpenLens( string key, Vector2 size )
 	{
-		texture = Texture.CreateRenderTarget( "circuit_feed_" + key, ImageFormat.RGBA8888, size );
+		texture = Target( "circuit_feed_" + key, size );
 		if ( texture is null ) throw new Exception( "Circuit monitor render target unavailable" );
 		lens = LocalObject( "circuit_feed_lens" );
 		camera = lens.AddComponent<CameraComponent>( false );
@@ -212,31 +439,8 @@ public sealed class CircuitMonitorView
 		camera.ZNear = 1f;
 		camera.ZFar = 4096f;
 		camera.EnablePostProcessing = false;
-		var excluded = new TagSet();
-		excluded.Add( ScreenTag );
-		excluded.Add( "firstperson" );
-		camera.RenderExcludeTags = excluded;
+		camera.RenderExcludeTags = WorldOnly();
 		lens.Enabled = true;
-	}
-
-	void Open( Model housing )
-	{
-		var bounds = housing.Bounds;
-		bodySize = new Vector3( bounds.Size.y, bounds.Size.x, bounds.Size.z );
-		modelCenter = bounds.Center;
-		baseScale = Vector3.One;
-		var size = new Vector2( FeedWidth, FeedHeight );
-		OpenLens( monitor.GameObject.Id.ToString(), size );
-
-		surface = LocalObject( "circuit_monitor_surface" );
-		surface.Tags.Add( ScreenTag );
-		panel = surface.AddComponent<Sandbox.WorldPanel>();
-		panel.PanelSize = size;
-		panel.LookAtCamera = false;
-		panel.InteractionRange = 0f;
-		surface.Enabled = true;
-		panel.GetPanel().Style.BackgroundImage = texture;
-		panel.GetPanel().Style.Opacity = 0f;
 	}
 
 	// X is outward depth, Y is width, Z is height. CircuitLookEntry.Size stores width first.
@@ -264,8 +468,7 @@ public sealed class CircuitMonitorView
 			// base target bound and do not retry for this slot's lifetime.
 			try
 			{
-				detailTexture = Texture.CreateRenderTarget( "circuit_detail_" + monitor.GameObject.Id.ToString(),
-					ImageFormat.RGBA8888, new Vector2( DetailWidth, DetailHeight ) );
+				detailTexture = Target( "circuit_detail_" + key.ToString(), new Vector2( DetailWidth, DetailHeight ) );
 			}
 			catch ( Exception error )
 			{
@@ -282,53 +485,21 @@ public sealed class CircuitMonitorView
 		camera.RenderTarget = value ? detailTexture : texture;
 	}
 
-	void Draw( Vector3 eye )
-	{
-		// One frame per refresh. The camera is never enabled without its own target.
-		if ( camera.Enabled )
-		{
-			camera.Enabled = false;
-			// Only expose the new target after its first render. Until then
-			// the previous picture keeps its own dimensions and scale.
-			if ( displayedDetail != detailed )
-			{
-				displayedDetail = detailed;
-				panel.PanelSize = detailed ? new Vector2( DetailWidth, DetailHeight ) : new Vector2( FeedWidth, FeedHeight );
-				panel.GetPanel().Style.BackgroundImage = detailed ? detailTexture : texture;
-			}
-			if ( !hasPicture )
-			{
-				panel.GetPanel().Style.Opacity = 1f;
-				hasPicture = true;
-			}
-		}
-		var now = Time.NowDouble;
-		ChoosePrimary( eye, now );
-		var detail = !detailUnavailable && schedule.Primary == this;
-		var fit = Fit( monitor.WorldTransform, baseScale, bodySize, modelCenter );
-		surface.WorldTransform = PicturePose( fit, displayedDetail );
-		Capture( now, detail );
-	}
-
 	void Capture( double now, bool detail )
 	{
-		var due = Ready( now, detail );
-		var otherDue = false;
-		if ( due && schedule.Previous == this && active.Count == Limit )
-		{
-			var other = active[0] == this ? active[1] : active[0];
-			otherDue = other.Ready( now, schedule.Primary == other );
-		}
-		if ( !CanCapture( schedule.LastCapture == now, due, schedule.Previous == this, otherDue ) ) return;
 		SetDetail( detail );
-		// Promotion may have failed at the detail boundary. The base feed
-		// must still wait for its own 100 ms interval.
-		if ( detail && !detailed && !CaptureDue( now, last, false ) ) return;
 		schedule.Previous = this;
 		schedule.LastCapture = now;
 		capturedAt = now;
-		last = CaptureStamp( now, detailed ? Math.Max( last, schedule.LastDetail ) : last, detailed );
-		if ( detailed ) schedule.LastDetail = last;
+		last = CaptureStamp( now, last, detailed );
+		// A view a wire put next to its own camera would show only that camera's housing.
+		var own = CircuitFeedCamera.OwnTag( source.GameObject.Id );
+		if ( !camera.RenderExcludeTags.Has( own ) )
+		{
+			var excluded = WorldOnly();
+			excluded.Add( own );
+			camera.RenderExcludeTags = excluded;
+		}
 		lens.WorldTransform = source.FeedPose;
 		camera.FieldOfView = source.Fov > 0 ? source.Fov : 75f;
 		camera.Enabled = true;
@@ -336,27 +507,35 @@ public sealed class CircuitMonitorView
 
 	public static void Release( CircuitMonitor target )
 	{
-		var slot = Find( target );
-		if ( slot is null ) return;
-		Close( slot );
+		var face = Face( target );
+		if ( face is not null ) Remove( face );
+		// With no screen left nothing runs Plan, so no feed may stay behind.
+		if ( faces.Count == 0 && schedule.Viewer == null )
+			while ( active.Count > 0 ) Close( active[0] );
 	}
 
-	// A local viewer borrows the existing two admissions, cadence and capture clock.
-	// No third render target or independent camera schedule is opened.
+	static void CloseAll()
+	{
+		while ( faces.Count > 0 ) Remove( faces[0] );
+		while ( active.Count > 0 ) Close( active[0] );
+	}
+
+	// A local viewer takes over the feeds, cadence and capture clock: the screens stop while it is open.
 	public static void BeginViewer( Component viewer )
 	{
 		if ( !viewer.IsValid() || !viewer.Active || viewer.Scene != Game.ActiveScene || schedule.Viewer == viewer ) return;
-		while ( active.Count > 0 ) Close( active[0] );
+		CloseAll();
 		schedule.Viewer = viewer;
 	}
 
 	public static void EndViewer( Component viewer )
 	{
 		if ( schedule.Viewer != viewer ) return;
-		while ( active.Count > 0 ) Close( active[0] );
+		CloseAll();
 		schedule.Viewer = null;
 	}
 
+	/// <summary>For the Camera Tablet: a running camera of the local player's own.</summary>
 	public static bool Live( CircuitFeedCamera feed ) =>
 		feed.IsValid() && feed.Active && !feed.GameObject.IsDestroyed && feed.Scene == Game.ActiveScene &&
 		Connection.Local != null && Connection.Local.Id != Guid.Empty && feed.Owner == Connection.Local &&
@@ -366,7 +545,7 @@ public sealed class CircuitMonitorView
 	int tile;
 	public static Texture ViewerPicture( Component viewer, int index, CircuitFeedCamera feed )
 	{
-		if ( schedule.Viewer != viewer || !viewer.IsValid() || !viewer.Active || viewer.Scene != Game.ActiveScene || index < 0 || index >= Limit ) return null;
+		if ( schedule.Viewer != viewer || !viewer.IsValid() || !viewer.Active || viewer.Scene != Game.ActiveScene || index < 0 || index >= ViewerLimit ) return null;
 		CircuitMonitorView slot = null;
 		foreach ( var candidate in active )
 			if ( candidate.tile == index ) slot = candidate;
@@ -384,7 +563,7 @@ public sealed class CircuitMonitorView
 		}
 		if ( slot == null )
 		{
-			if ( active.Count >= Limit || !Due( now, schedule.LastAdmission ) ) return null;
+			if ( active.Count >= ViewerLimit || !Due( now, schedule.LastAdmission ) ) return null;
 			schedule.LastAdmission = now;
 			slot = new CircuitMonitorView { tile = index, source = feed };
 			active.Add( slot );
@@ -409,7 +588,9 @@ public sealed class CircuitMonitorView
 			slot.camera.Enabled = false;
 			slot.hasPicture = true;
 		}
-		slot.Capture( now, false );
+		var other = active.FirstOrDefault( x => x != slot );
+		if ( CanCapture( schedule.LastCapture == now, CaptureDue( now, slot.last, false ), schedule.Previous == slot,
+			other is not null && CaptureDue( now, other.last, false ) ) ) slot.Capture( now, false );
 		return slot.hasPicture ? slot.texture : null;
 	}
 
@@ -424,10 +605,16 @@ public sealed class CircuitMonitorView
 			slot.camera.RenderTarget = null;
 		}
 		if ( slot.lens.IsValid() ) slot.lens.Destroy();
-		if ( slot.surface.IsValid() )
+		// Take the picture off every screen before its texture goes.
+		foreach ( var face in faces )
 		{
-			slot.surface.Enabled = false;
-			slot.surface.Destroy();
+			if ( face.Shown is null || (face.Shown != slot.texture && face.Shown != slot.detailTexture) ) continue;
+			face.Shown = null;
+			if ( face.Panel.IsValid() )
+			{
+				face.Panel.GetPanel().Style.BackgroundImage = null;
+				face.Panel.GetPanel().Style.Opacity = 0f;
+			}
 		}
 		slot.texture?.Dispose();
 		slot.detailTexture?.Dispose();

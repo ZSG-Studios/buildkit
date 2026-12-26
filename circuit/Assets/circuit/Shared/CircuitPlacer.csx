@@ -453,10 +453,54 @@ public sealed class CircuitPlacer
 		if ( !CircuitPlacement.IsFinite( surface.Position ) ) return;
 		var look = CircuitLooks.Find( Entry, District );
 		if ( look is null || !AttachmentsReady( Entry ) ) return;
-		var transform = CircuitExtensions.BodyOf( Entry ) is null
-			? CircuitTvSize.Place( surface, look, TvScale ) : CircuitExtensions.BodyPose( surface );
-		DrawBody( tool, look, transform, valid );
+		if ( CircuitExtensions.BodyOf( Entry ) is not { } make )
+			DrawBody( tool, look, CircuitTvSize.Place( surface, look, TvScale ), valid );
+		else if ( !DrawPieces( tool, make, CircuitLooks.GhostTint( look, valid ), CircuitExtensions.BodyPose( surface ) ) )
+			DrawBody( tool, look, CircuitExtensions.BodyPose( surface ), valid );
 	}
+
+	// An extension's own object, drawn model by model from one disabled copy of it.
+	bool DrawPieces( ToolMode tool, System.Func<GameObject> make, Color tint, Transform at )
+	{
+		var revision = CircuitExtensions.Revision();
+		if ( piecesEntry != Entry || piecesRevision != revision || (pieces.Count == 0 && Time.NowDouble >= piecesRetry) )
+		{
+			piecesEntry = Entry;
+			piecesRevision = revision;
+			piecesRetry = Time.NowDouble + 1;
+			pieces = Pieces( make );
+		}
+		foreach ( var piece in pieces )
+			tool.DebugOverlay.Model( piece.Model, color: tint, transform: at.ToWorld( piece.Local ), castShadows: false );
+		return pieces.Count > 0;
+	}
+
+	/// <summary>Every model a body shows, placed relative to its root. The copy never runs and is removed.</summary>
+	public static List<CircuitGhostPiece> Pieces( System.Func<GameObject> make )
+	{
+		var found = new List<CircuitGhostPiece>();
+		GameObject copy = null;
+		try
+		{
+			copy = make();
+			if ( !copy.IsValid() || copy.Enabled ) return found;
+			foreach ( var renderer in copy.Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ) )
+			{
+				var shown = renderer.Enabled && renderer.Model is not null && !renderer.Model.IsError;
+				for ( var at = renderer.GameObject; shown && at != copy; at = at.Parent ) shown = at.Enabled;
+				if ( shown ) found.Add( new CircuitGhostPiece { Model = renderer.Model,
+					Local = copy.WorldTransform.ToLocal( renderer.WorldTransform ) } );
+			}
+		}
+		catch ( Exception e ) { Log.Warning( $"Circuit preview failed: {e.Message}" ); }
+		finally { if ( copy.IsValid() && !copy.Enabled ) copy.Destroy(); }
+		return found;
+	}
+
+	string piecesEntry;
+	int piecesRevision;
+	double piecesRetry;
+	List<CircuitGhostPiece> pieces = new();
 
 	void DrawBody( ToolMode tool, CircuitLookEntry look, Transform transform, bool valid )
 	{
@@ -610,4 +654,11 @@ public sealed class CircuitPlacer
 		hooks.Post( ToolInput.Primary );
 		return part;
 	}
+}
+
+/// <summary>One model of an extension body, placed relative to its root.</summary>
+public sealed class CircuitGhostPiece
+{
+	public Model Model;
+	public Transform Local;
 }

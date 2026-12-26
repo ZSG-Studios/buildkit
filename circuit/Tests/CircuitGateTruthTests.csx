@@ -17,16 +17,89 @@ public static class CircuitGateTruthTests
 			Stateful( check, rig, covered );
 			Vectors( check, rig, covered );
 			Strings( check, rig, covered );
+			NewGates( check, rig, covered );
 			WiredGates( check, rig );
 
 			var catalog = CircuitCatalog.Gates().Select( gate => gate.Id ).ToList();
-			check.Equal( 66, catalog.Count, "gate catalogue size" );
-			check.Equal( 66, covered.Count, "unique gates with expected values" );
+			check.Equal( catalog.Count, covered.Count, "unique gates with expected values" );
 			foreach ( var id in catalog )
 				check.True( covered.Contains( id ), id + " has an expected-value case" );
 		}
 		finally { rig.Dispose(); }
 		return check.Result();
+	}
+
+	static void NewGates( CircuitCheck check, CircuitTestRig rig, HashSet<string> covered )
+	{
+		var remap = Spawn( rig, covered, "remap" );
+		Drive( check, remap, "In", new[] { Number( 25 ) } );
+		Expect( check, remap, "Out", Number( 0.25 ) );
+
+		// With one number in the range, the roll has one answer.
+		var random = (CircuitRandomGate)Spawn( rig, covered, "random" );
+		random.Min = 7;
+		random.Max = 7;
+		Drive( check, random, "Trigger", new[] { CircuitValue.Of( true ) } );
+		Expect( check, random, "Out", Number( 7 ) );
+		// Every roll is a whole number inside the limits, and both ends come up.
+		random.Min = 10;
+		random.Max = 12;
+		var seen = new HashSet<double>();
+		for ( var roll = 0; roll < 100; roll++ )
+		{
+			Drive( check, random, "Trigger", new[] { CircuitValue.Of( false ) } );
+			Drive( check, random, "Trigger", new[] { CircuitValue.Of( true ) } );
+			var got = random.Output( "Out" ).Number;
+			check.True( got == 10 || got == 11 || got == 12, "gate.random Out within its limits: " + got );
+			seen.Add( got );
+		}
+		check.True( seen.Contains( 10 ) && seen.Contains( 12 ), "gate.random reaches both limits" );
+
+		var change = Spawn( rig, covered, "on_change" );
+		Drive( check, change, "In", new[] { Number( 5 ) } );
+		Drive( check, change, "In", new[] { Number( 9 ) } );
+		Expect( check, change, "Changed", CircuitValue.Of( true ) );
+		Expect( check, change, "Previous", Number( 5 ) );
+
+		var smooth = Spawn( rig, covered, "smooth" );
+		Drive( check, smooth, "In", new[] { Number( 4 ) } );
+		smooth.RunThink( 0.5f );
+		Expect( check, smooth, "Out", Number( 0.5 ) );
+		Expect( check, smooth, "Arrived", CircuitValue.Of( false ) );
+		smooth.RunThink( 10 );
+		Expect( check, smooth, "Out", Number( 4 ) );
+		Expect( check, smooth, "Arrived", CircuitValue.Of( true ) );
+
+		var sequencer = Spawn( rig, covered, "sequencer" );
+		Drive( check, sequencer, "Next", new[] { CircuitValue.Of( true ) } );
+		Expect( check, sequencer, "Out1", CircuitValue.Of( true ) );
+		Expect( check, sequencer, "Step", Number( 1 ) );
+		Drive( check, sequencer, "Next", new[] { CircuitValue.Of( false ) } );
+		Drive( check, sequencer, "Next", new[] { CircuitValue.Of( true ) } );
+		Expect( check, sequencer, "Out1", CircuitValue.Of( false ) );
+		Expect( check, sequencer, "Out2", CircuitValue.Of( true ) );
+		Expect( check, sequencer, "Step", Number( 2 ) );
+
+		var list = Spawn( rig, covered, "list" );
+		Drive( check, list, "List", new[] { CircuitValue.ArrayOf( new[] { Number( 5 ), Number( 7 ) } ) } );
+		Expect( check, list, "Count", Number( 2 ) );
+		Expect( check, list, "Item", Number( 5 ) );
+
+		// Look At reads only what is wired.
+		var from = rig.Spawn( "gate.vector_compose" );
+		var to = rig.Spawn( "gate.vector_compose" );
+		Drive( check, from, "X Y Z", new[] { Number( 0 ), Number( 0 ), Number( 0 ) } );
+		Drive( check, to, "X Y Z", new[] { Number( 0 ), Number( 100 ), Number( 0 ) } );
+		var look = Spawn( rig, covered, "look_at" );
+		rig.Run( 1, 0 );
+		check.Equal( null, rig.Wire( from, "Out", look, "A" ), "a position wires into Look At A" );
+		rig.Run( 1, 0 );
+		check.Equal( null, rig.Wire( to, "Out", look, "B" ), "a position wires into Look At B" );
+		rig.Run( 1, 0 );
+		look.RunEvaluate();
+		Expect( check, look, "Found", CircuitValue.Of( true ) );
+		Expect( check, look, "Distance", Number( 100 ) );
+		check.Near( 90, look.Output( "Angle" ).Angle.yaw, 0.01f, "gate.look_at Angle points from A to B" );
 	}
 
 	static void PlayerFilter( CircuitCheck check, CircuitTestRig rig, HashSet<string> covered )
@@ -276,17 +349,15 @@ public static class CircuitGateTruthTests
 		var text = rig.Spawn( "gate.string_upper" );
 		Drive( check, text, "A", new[] { Text( "ready" ) } );
 		check.Equal( null, rig.Wire( low, "Out", selector, "Condition" ), "control-first link is valid" );
-		check.Equal( null, rig.Wire( text, "Out", selector, "Else" ), "a String data link can bind after the Boolean control" );
+		check.Equal( null, rig.Wire( text, "Out", selector, "Else" ), "a String data link after the Boolean control" );
 		rig.Run( 1, 0 );
 		Expect( check, selector, "Out", Text( "READY" ) );
 		var bound = selector.WireInto( "Else" );
 		var vector = rig.Spawn( "gate.vector_compose" );
-		check.True( rig.Wire( vector, "Out", selector, "Else" ) is not null, "a Vector cannot replace String data" );
-		check.True( bound is not null && selector.WireInto( "Else" ) == bound, "incompatible replacement preserves the data wire" );
-		check.Equal( null, CircuitWiring.Unlink( Connection.Local, selector, "Else" ), "remove the last data wire" );
-		check.Equal( null, rig.Wire( vector, "Out", selector, "Else" ), "the remaining control wire does not block a new Vector binding" );
+		check.Equal( null, rig.Wire( vector, "Out", selector, "Else" ), "a Vector replaces String data" );
 		rig.Run( 1, 0 );
 		Expect( check, selector, "Out", CircuitValue.Of( Vector3.Zero ) );
+		check.True( bound is not null && selector.WireInto( "Else" ) != bound, "with a new wire" );
 	}
 
 	static CircuitComponent Spawn( CircuitTestRig rig, HashSet<string> covered, string name )

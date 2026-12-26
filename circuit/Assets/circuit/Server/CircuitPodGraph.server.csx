@@ -87,8 +87,11 @@ public sealed class CircuitPodGraph
 		if ( c is ButtonEntity button ) return Add( button.Pressed );
 		if ( c is LengthConstraintEntity hydraulic ) return Add( hydraulic.Position );
 		if ( c is MotorEntity motor ) return Add( motor.AngleOutput );
+		if ( c is CircuitWireBridge bridge ) return Add( bridge.Out );
 		if ( c is CircuitComponent part )
 		{
+			// The Sign addon's part has no Sandbox signal outputs, so it can't drive a light.
+			if ( part.CatalogId == "sign.screen" ) return true;
 			var entry = CircuitCatalog.Find( part.CatalogId );
 			if ( entry is null || entry.IsExtension ) return Reject( "unknown catalog " + part.CatalogId );
 			return Circuit( part );
@@ -111,6 +114,7 @@ public sealed class CircuitPodGraph
 		if ( c is CircuitPodController p10 ) return Add( p10.Driving ) && Add( p10.Forward ) && Add( p10.Backward ) && Add( p10.Left ) && Add( p10.Right ) && Add( p10.Jump ) && Add( p10.Duck ) && Add( p10.Run ) && Add( p10.Walk ) && Add( p10.Attack1 ) && Add( p10.Attack2 ) && Add( p10.Reload ) && Add( p10.Use );
 		if ( c is CircuitRanger p11 ) return Add( p11.Hit ) && Add( p11.Distance );
 		if ( c is CircuitSpeedometer p12 ) return Add( p12.Speed );
+		if ( c is CircuitZone zone ) return Add( zone.Inside ) && Add( zone.Count );
 		if ( c is CircuitTargetFinder p13 ) return Add( p13.Found ) && Add( p13.Distance ) && Add( p13.Count );
 		if ( c is CircuitWeldLatch p14 ) return Add( p14.Welded );
 		if ( c is CircuitWirelessRadio p15 ) return Add( p15.OutA ) && Add( p15.OutB ) && Add( p15.OutC ) && Add( p15.OutD );
@@ -130,12 +134,20 @@ public sealed class CircuitPodGraph
 		if ( c is CircuitStringFindGate p29 ) return Add( p29.Out );
 		if ( c is CircuitStringLengthGate p30 ) return Add( p30.Out );
 		if ( c is CircuitStringToNumberGate p31 ) return Add( p31.Out ) && Add( p31.Valid );
-		if ( c is CircuitTimerGate p32 ) return Add( p32.Elapsed );
+		if ( c is CircuitTimerGate p32 ) return Add( p32.Elapsed ) && Add( p32.Done );
 		if ( c is CircuitToggleGate p33 ) return Add( p33.Out );
 		if ( c is CircuitUnaryNumberGate p34 ) return Add( p34.Out );
 		if ( c is CircuitVectorLengthGate p35 ) return Add( p35.Out );
 		if ( c is CircuitVectorMeasureGate p36 ) return Add( p36.Out );
 		if ( c is CircuitVectorSplitGate p37 ) return Add( p37.X ) && Add( p37.Y ) && Add( p37.Z );
+		if ( c is CircuitPlayerFilterGate filter ) return Add( filter.Allowed ) && Add( filter.Blocked );
+		if ( c is CircuitListGate list ) return Add( list.Count ) && Add( list.Item ) && Add( list.Contains );
+		if ( c is CircuitRandomGate random ) return Add( random.Out );
+		if ( c is CircuitRemapGate remap ) return Add( remap.Out );
+		if ( c is CircuitSmoothGate smooth ) return Add( smooth.Out );
+		if ( c is CircuitLookAtGate look ) return Add( look.Distance ) && Add( look.Found );
+		if ( c is CircuitSequencerGate seq ) return Add( seq.Step ) && Add( seq.Out1 ) && Add( seq.Out2 ) && Add( seq.Out3 ) && Add( seq.Out4 ) && Add( seq.Out5 ) && Add( seq.Out6 ) && Add( seq.Out7 ) && Add( seq.Out8 );
+		if ( c is CircuitOnChangeGate change ) return Add( change.Changed ) && Add( change.Previous );
 		foreach ( var port in c.Ports.Outputs )
 			if ( port.Native ) return Reject( "unhandled port " + c.CatalogId + "/" + port.Id );
 		return true;

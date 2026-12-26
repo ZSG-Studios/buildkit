@@ -870,6 +870,8 @@ public sealed class BlueprintPasteDriver : Component
 
 			var spentBefore = budget.Spent;
 			var done = job.Step( budget );
+			if ( job.Refusal == BlueprintPasteJob.FailedReason && job.Owner is not null )
+				BlueprintOnce.Refuse( job.Owner, job.Refusal );
 			var cost = BlueprintClock.Now() - stepMark;
 			paste.ChargeMs( cost );
 			if ( budget.Items > 0 && !job.IsCancelled ) Measure( stage, cost );

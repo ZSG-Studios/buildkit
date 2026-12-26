@@ -70,8 +70,8 @@ static class Check
 			foreach ( var file in Directory.GetFiles( assets, "*", SearchOption.AllDirectories ) )
 			{
 				var key = Path.GetRelativePath( assets, file ).Replace( '\\', '/' ).ToLowerInvariant();
-				// A part is script text the turret runs only when Circuit is there.
-				var part = key.EndsWith( ".txt" ) && key.StartsWith( "turret/circuit/" );
+				// A part is script text the turret and Sign run only when Circuit is there.
+				var part = key.EndsWith( ".txt" ) && (key.StartsWith( "turret/circuit/" ) || key.StartsWith( "sign/circuit/" ));
 				if ( !key.EndsWith( ".csx" ) && !part ) continue;
 				if ( !server && key.EndsWith( ".server.csx" ) ) continue;
 				// Two folders may hold the same relative path.
@@ -86,7 +86,9 @@ static class Check
 
 		var types = TypeNames( names );
 		await Members( group, compiler, gameCode, files, Path.Combine( code, "..", "..", "typed" ) );
-		return types && scripts ? 0 : 1;
+		// A client's scripts name host types that are not there.
+		var members = !server || ScriptMembers.Check( files, compiler.Output.AssemblyData, managed, Usings( gameCode ) );
+		return types && scripts && members ? 0 : 1;
 	}
 
 
@@ -115,13 +117,17 @@ static class Check
 		}
 		var plain = group.CreateCompiler( "local.scripts", typed, new Compiler.Configuration { Whitelist = false } );
 		plain.AddReference( compiler );
-		plain.GeneratedCode.AppendLine( "global using static Sandbox.Internal.GlobalGameNamespace;" );
-		var spaces = gameCode.GetTypes().Select( x => x.Namespace ).Where( x => x is not null && !x.StartsWith( "Microsoft" ) && !x.Contains( '<' ) );
-		foreach ( var space in spaces.Concat( new[] { "System", "System.Collections.Generic", "System.Linq", "System.Threading.Tasks", "Sandbox" } ).Distinct() )
-			plain.GeneratedCode.AppendLine( $"global using {space};" );
+		plain.GeneratedCode.AppendLine( Usings( gameCode ) );
 		await group.BuildAsync();
 		foreach ( var d in group.BuildResult.Diagnostics.Where( x => x.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error ) )
 			Console.WriteLine( $"C#: {Path.GetFileNameWithoutExtension( d.Location.GetLineSpan().Path ).Replace( '~', '/' )} {d.Id} {d.GetMessage()}" );
+	}
+
+	// What every script may name without a using.
+	static string Usings( Assembly gameCode )
+	{
+		var spaces = gameCode.GetTypes().Select( x => x.Namespace ).Where( x => x is not null && !x.StartsWith( "Microsoft" ) && !x.Contains( '<' ) );
+		return "global using static Sandbox.Internal.GlobalGameNamespace;\n" + string.Concat( spaces.Concat( new[] { "System", "System.Collections.Generic", "System.Linq", "System.Threading.Tasks", "Sandbox" } ).Distinct().Select( x => $"global using {x};\n" ) );
 	}
 
 	// The same question tools/ScriptTypes.ps1 asks a running editor: does the script resolver know the name?

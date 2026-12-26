@@ -1,9 +1,35 @@
 # Circuit changelog
 
-## Unreleased
+## 26 December 2026
 
+- **Connect almost anything to anything.** A wire converts the value for you: a found player switches a lamp or shows their name on a screen, and an object gives its position. The guide explains it under **What can I connect?**, and the readme has a table. Your existing wires work as before.
+- **One button is enough.** Thrusters, force beams, hydraulics, servos, wheels, magnets, weights and latches have an **On** input, and most have **Reverse**, **Active** and a **Toggle** setting. A Vector Thruster flies with one wire.
+- **Player Filter** has a **Filter** output that goes straight into buttons, keypads, doors, the Target Finder, the Zone, the Magnet and the Force Beam. New rules: only you, listed players, everyone but listed. It also passes the player on. (Zone with a filter not yet checked in game)
+- New parts: **Zone**, **Player Info**, **Object Info** and **Prop Control**. New gates: **List**, **Look At**, **On Change**, **Random**, **Remap**, **Sequencer** and **Smooth**.
+- **Who did it:** Button, Keypad and door hardware have a **User** output. Doors also say when they were **Picked** or **Hacked**.
+- Keypads and door keypads take their **PIN** over a wire, so one **Constant** can set the PIN of three doors. The wire replaces the typed PIN for good: after you remove it, set a new one. Wiring a Constant into a PIN turns on its **Secret** setting, and players see only dots. Only its owner or the server host can change a Constant, or the settings and wires of a part that feeds a PIN.
+- **Fading Door:** attached parts and props no longer fall off while it is open.
+- **If** and **Select** work in whatever order you wire them, and each value can be a different kind. You can also type the values in the settings instead of wiring them.
+- **Target Finder** lists all targets, finds NPCs, and can pick the nearest, the farthest or the one with the lowest health.
+- **Memory**, **Delay**, **Radio** and **Data Connector** carry any value, not only numbers.
+- Many settings are inputs too, such as range, speed, colour and text size. Unwired, the setting counts.
+- **Expression chip:** new functions `playerName()`, `steamId()`, `health()`, `aim()`, `allows()` and `toText()`. Your programs work as before.
+- **Equal** and **Not equal** compare any kind of value, such as two players or two texts. **Counter** has a lowest and highest count, **Timer** has a target time with a **Done** output, and **Toggle** has a **Set** input. The Pulse interval and the Counter step can be wired.
+- The **Wire** tool connects Sandbox's own lights, thrusters, wheels and buttons too.
+- **Automatic** wires take the colour of the value they carry, in saved builds too. Painted wires keep their colour.
+- Several wires into one input work for every kind of value: **First**, **Nearest**, **Join** and **Append**.
+- Five new ready examples in the guide: turret with a Player Filter, door for chosen players only, alarm zone, light that follows you, and one button lifts a platform.
+- You see up to 8 cameras live on Video Screens at once, instead of two. Screens on the same camera share one picture, and none updates more than 15 times a second.
+- Everyone near a **Screen** in **Video** mode sees its camera picture; before, only its owner did. The Camera and the Screen still need the same owner, and the Access **Camera Tablet** still shows your feeds only to you.
+- The **Speaker** no longer says words. **Say**, **Text**, **Words to say**, **Voice**, **Speaking speed** and **Mute speech** are gone, and so is the **Speaker announcement** example. It plays its ten sounds as before. Old saves still load, but wires into **Say** or **Text** are dropped.
+- The **Advanced** dropdown is gone. Parts, gates and the Wire tool show all their options in one list. **Combine inputs** appears in the Wire settings once you click an input.
+- The part guide matches the parts again: the starting values of Equal, Less or equal, Greater or equal and Power, the names of settings and modes, and the four kinds of door hardware. The Kestrel turret page says where to place it.
+- Before you place a part from another addon, such as the Kestrel turret, the preview shows all of it instead of only its base.
+- Addon makers: a part can refuse to be placed with its own message, by adding `CircuitExtensions.RefusedTag` to the root and returning null from `Create`.
+- **Wire** port cards stay in one spot while you look around, also on large objects, where they open beside the point you aim at. They move only when that spot is out of view or hidden, or you have walked away from it.
+- The cards stay open through a small slip or a gap in the object. Aiming clearly at another device still switches at once.
 - The leftover files of the removed Microphone, Voice Command gate and Speaker Voice mode are gone: their models, pictures and materials.
-- An old part of these in a save now looks like an unlit Indicator named **Removed**. It keeps its wires. (not yet checked in game)
+- An old part of these in a save now looks like an unlit Indicator named **Removed**. It keeps its wires.
 
 ## 24 December 2026
 
@@ -13,11 +39,11 @@
 - Game makers: a host game can set or turn off the guide and wire-panel keys from its own script, with `CircuitGameKeyHooks.State().Game`. Its answer comes before a key the player changed, which stays saved and applies again elsewhere.
 - Wiring, unwiring, settings, names and chip programs respect protection addons for every device they change, not only the one you aim at. (not yet checked with a second player)
 - With Access enabled, the Lockpick and Hackpad can open a lock another player fitted. An automatic lock then locks again by itself. (not yet checked in game)
-- Keys tells you when the lock is already locked or unlocked. (not yet checked in game)
+- Keys tells you when the lock is already locked or unlocked.
 - Changing a chip's ports or a part's type, resetting links and undoing a fading door work again next to Safeguard; they were refused. (not yet checked in game)
 - The Seat Controller releases a seat's lights again on maps loaded by the game. (not yet checked in game)
 - The Access Camera Tablet keeps showing your cameras after a script reload. (not yet checked in game)
-- A short stall of the server no longer stops an Expression Chip with "Run time quota exceeded". Chips that are slow themselves still stop. (not yet checked in game)
+- A short stall of the server no longer stops an Expression Chip with "Run time quota exceeded". Chips that are slow themselves still stop.
 - **Wire** port cards stay clear of the tool's title, key hints and readout, and of the open tool menu. The readout of a part with many ports shows the first few on two lines at most. (not yet checked in game)
 - The **Door** tool can fit a plain **Door handle** without a lock.
 - Expression Chips can fly, hover or drive a whole build. The **Hoverball** carries everything joined to its prop.
@@ -40,7 +66,7 @@
 - The physgun can lift a part off a frozen prop wall. Parts on a support that can move stay attached, and door lock hardware stays fixed. (not yet checked in game)
 - **Wire** can edit the settings of wheels, parts added by other addons, the Vector Thruster and Target Finder's straight-ahead trace while they are placed. (not yet checked in game)
 - The door example's panels are solid, so the door opens, and its board sits higher. (not yet checked in game)
-- Sign screens and Surface looks on a build no longer block Circuit from resetting links or finding seats. (not yet checked in game)
+- Sign screens and Surface looks on a build no longer block Circuit from resetting links or finding seats.
 - Circuit no longer treats the undo and paste helpers of Blueprint, Stack, Align and the Access tablet as unknown signal sources around seats. (not yet checked in game)
 - **Speaker** says written words when **Say** turns on, from the wired **Text** or the **Words to say** setting, with **Voice** and **Speaking speed** settings and a mute for you only. It plays the recorded word clips that come with Circuit. (not yet checked by ear)
 - A **Wheel** can take the **Weld** tool's joint as its mount, whichever you pick first. (not yet checked in game)

@@ -16,8 +16,48 @@ public sealed class CircuitKeypad : CircuitComponent, Component.IPressable
 
 	protected override void DefinePorts( CircuitPorts ports )
 	{
+		ports.Input( "Filter", CircuitType.Entity );
+		ports.Input( "Lock", CircuitType.Bool );
+		ports.Input( "Reset", CircuitType.Bool );
+		// Text or a number. While wired it replaces the PIN set at the keypad.
+		ports.Any( "PIN", true );
 		ports.Output( "Grant", CircuitType.Bool );
 		ports.Output( "Deny", CircuitType.Bool );
+		ports.Output( "User", CircuitType.Entity );
+	}
+
+	bool resetHeld;
+	int? wiredPin;
+
+	// A digit half typed against the old PIN is dropped. Changing the PIN never opens anything.
+	[Rpc.Broadcast( NetFlags.HostOnly )]
+	void ClearEntry() => input.Clear();
+
+	// Reset ends the pulse and forgets who was there. It never touches the PIN.
+	protected override void Evaluate()
+	{
+		var pin = CircuitPinWire.Read( this );
+		if ( pin != wiredPin )
+		{
+			wiredPin = pin;
+			ClearEntry();
+		}
+		var reset = Bool( "Reset" );
+		var rose = reset && !resetHeld;
+		resetHeld = reset;
+		if ( !rose ) return;
+		Set( "User", CircuitValue.Of( (GameObject)null ) );
+		Pulse( 0, Guid.Empty );
+	}
+
+	/// <summary>Host: someone asks for entry. Says who, and whether Lock and Filter let them try.</summary>
+	public bool Admit( Connection caller )
+	{
+		var pawn = Player.FindForConnection( caller )?.GameObject;
+		Set( "User", CircuitValue.Of( pawn ) );
+		CircuitHost.Hooks().Thinking( this, true );
+		// The owner always passes their own filter; Lock still holds.
+		return !Bool( "Lock" ) && (caller == Owner || FilterAllows( "Filter", pawn ));
 	}
 
 	public bool CanPress( IPressable.Event e ) => true;
@@ -128,11 +168,13 @@ public sealed class CircuitKeypad : CircuitComponent, Component.IPressable
 		pulseOwner = owner;
 		Set( "Grant", result == 1 );
 		Set( "Deny", result == -1 );
-		CircuitHost.Hooks().Thinking( this, remaining > 0 );
+		CircuitHost.Hooks().Thinking( this, remaining > 0 || (Active && (Output( "User" )?.Entity).IsValid()) );
 	}
 
 	protected override void Think( float delta )
 	{
+		var user = Output( "User" )?.Entity;
+		if ( user is not null && !user.IsValid() ) Set( "User", CircuitValue.Of( (GameObject)null ) );
 		remaining -= delta;
 		if ( remaining <= 0 || GameObject.Root.GetComponent<Ownable>()?.Owner?.Id != pulseOwner )
 			Pulse( 0, Guid.Empty );
@@ -178,12 +220,16 @@ public sealed class CircuitKeypadInput
 		pad?.Feedback( result, Time.NowDouble );
 		if ( result == -1 ) global::Sandbox.Sound.Play( "circuit/sounds/denied.sound" );
 		else if ( result == 1 || result == 2 || result == 3 ) global::Sandbox.Sound.Play( "circuit/sounds/accepted.sound" );
+		else if ( result == WiredPin ) global::Sandbox.Sound.Play( "circuit/sounds/denied.sound" );
 	}
+
+	/// <summary>Reply: a wire sets the PIN, so the keypad cannot set or clear it.</summary>
+	public const int WiredPin = 4;
 
 	public void Feedback( int result, double now )
 	{
 		feedback = result == 1 ? "GRANTED" : result == -1 ? "DENIED" :
-			result == 2 ? "PIN SET" : result == 3 ? "CLEARED" : "";
+			result == 2 ? "PIN SET" : result == 3 ? "CLEARED" : result == WiredPin ? "WIRED PIN" : "";
 		until = now + 1.5;
 	}
 
@@ -247,5 +293,43 @@ public sealed class CircuitKeypadInput
 		Mask = "******".Substring( 0, count );
 		expires = now + 20.0;
 		return -1;
+	}
+}
+
+/// <summary>The PIN a wire sets on a keypad or a door's keypad. Host only.</summary>
+public static class CircuitPinWire
+{
+	/// <summary>Null without a wire. 0 when wired but unusable, which no PIN matches. Else the typed form.</summary>
+	public static int? Read( CircuitComponent part )
+	{
+		if ( !Networking.IsHost || !part.IsValid() || !part.IsWired( "PIN" ) ) return null;
+		var wires = 0;
+		foreach ( var wire in part.Wires )
+			if ( wire is not null && string.Equals( wire.Input, "PIN", StringComparison.OrdinalIgnoreCase ) ) wires++;
+		// Several wires would leave it to chance which PIN counts, so none does.
+		return wires == 1 ? Parse( part.Input( "PIN" ) ) : 0;
+	}
+
+	/// <summary>Four to six digits, as text or as a whole number, behind the leading 1 that keeps zeros. Else 0.</summary>
+	public static int Parse( CircuitValue value )
+	{
+		if ( value is null ) return 0;
+		string text;
+		if ( value.Type == CircuitType.String ) text = value.Text;
+		else if ( value.Type == CircuitType.Number )
+		{
+			var number = value.Number;
+			if ( !double.IsFinite( number ) || number < 0 || number > 999999 || number != Math.Floor( number ) ) return 0;
+			text = ((int)number).ToString();
+		}
+		else return 0;
+		if ( text is null || text.Length < 4 || text.Length > 6 ) return 0;
+		var entry = 1;
+		foreach ( var c in text )
+		{
+			if ( c < '0' || c > '9' ) return 0;
+			entry = entry * 10 + (c - '0');
+		}
+		return entry;
 	}
 }

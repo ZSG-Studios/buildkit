@@ -92,7 +92,11 @@ public sealed class CircuitExampleBuilder : CircuitExampleMaker
 			case CircuitExamples.RangerLamp: RangerLamp( build ); break;
 			case CircuitExamples.FinderAim: FinderAim( build ); break;
 			case CircuitExamples.ChipCounter: ChipCounter( build ); break;
-			case CircuitExamples.SpeakerAnnounce: SpeakerAnnounce( build ); break;
+			case CircuitExamples.ThrusterLift: ThrusterLift( build ); break;
+			case CircuitExamples.FollowLight: FollowLight( build ); break;
+			case CircuitExamples.ChosenDoor: ChosenDoor( build ); break;
+			case CircuitExamples.TurretFilter: TurretFilter( build ); break;
+			case CircuitExamples.AlarmZone: AlarmZone( build ); break;
 			default: return "circuit.refuse.unknown_component";
 		}
 		return build.Refusal;
@@ -102,8 +106,11 @@ public sealed class CircuitExampleBuilder : CircuitExampleMaker
 	static int PartCount( string id ) => id switch
 	{
 		CircuitExamples.DoorButton => 2,
+		CircuitExamples.ThrusterLift => 2,
+		CircuitExamples.FollowLight => 4,
+		CircuitExamples.ChosenDoor => 4,
+		CircuitExamples.AlarmZone => 4,
 		CircuitExamples.ChipCounter => 5,
-		CircuitExamples.SpeakerAnnounce => 2,
 		_ => 3
 	};
 
@@ -111,7 +118,11 @@ public sealed class CircuitExampleBuilder : CircuitExampleMaker
 	{
 		CircuitExamples.DoorButton => 1,
 		CircuitExamples.RangerLamp => 2,
+		CircuitExamples.TurretFilter => 2,
+		CircuitExamples.ChosenDoor => 3,
+		CircuitExamples.AlarmZone => 3,
 		CircuitExamples.FinderAim => 3,
+		CircuitExamples.FollowLight => 4,
 		CircuitExamples.ChipCounter => 4,
 		_ => 1
 	};
@@ -141,9 +152,9 @@ public sealed class CircuitExampleBuilder : CircuitExampleMaker
 		return new Transform( spot.WithZ( floor + 52f ), Rotation.FromYaw( yaw + 180f ) );
 	}
 
-	// A frozen box panel the caller owns. Size is in units, along the pose's forward, left and up.
+	// A box panel the caller owns, frozen unless it is loose. A loose one moves but never tips over. Size is in units, along the pose's forward, left and up.
 	// It counts as a spawned prop: it must have room, and Sandbox's spawn listeners may refuse it.
-	static GameObject Panel( Session build, Transform pose, Vector3 size )
+	static GameObject Panel( Session build, Transform pose, Vector3 size, bool loose = false )
 	{
 		var model = Model.Load( BoxModel );
 		if ( model is null || model.IsError ) { build.Refusal = "circuit.refuse.model_missing"; return null; }
@@ -166,7 +177,9 @@ public sealed class CircuitExampleBuilder : CircuitExampleMaker
 		var box = go.AddComponent<BoxCollider>();
 		box.Scale = model.Bounds.Size;
 		box.Center = model.Bounds.Center;
-		go.AddComponent<Rigidbody>().MotionEnabled = false;
+		var body = go.AddComponent<Rigidbody>();
+		body.MotionEnabled = loose;
+		if ( loose ) body.Locking = new PhysicsLock { Pitch = true, Yaw = true, Roll = true };
 		Ownable.Set( go, build.Caller );
 		go.NetworkSpawn( true, null );
 		build.Made.Add( go );
@@ -184,23 +197,48 @@ public sealed class CircuitExampleBuilder : CircuitExampleMaker
 			rotation.Left * right + rotation.Up * up, rotation );
 	}
 
-	static CircuitComponent Part( Session build, string id, float right, float up, string label )
+	static CircuitComponent Part( Session build, string id, float right, float up, string label ) =>
+		Part( build, id, Spot( build, right, up ), build.BoardObject, label );
+
+	static CircuitComponent Part( Session build, string id, Transform surface, GameObject on, string label )
 	{
 		if ( build.Refusal is not null ) return null;
 		var spawn = CircuitHost.Hooks().Spawn;
 		if ( CircuitHost.Hooks().Host is null ) { build.Refusal = "circuit.refuse.unavailable"; return null; }
 		var result = spawn( new CircuitSpawnRequest { Caller = build.Caller, Entry = id, Label = label,
-			Surface = Spot( build, right, up ), WeldTo = build.BoardObject } );
+			Surface = surface, WeldTo = on } );
 		return Publish( build, result.Ok ? null : result.Reason, result.Object );
 	}
 
-	static CircuitComponent Chip( Session build, string source, float right, float up, string label )
+	// A loose platform lying flat above the floor, beside the board on the player's right.
+	static GameObject Platform( Session build )
+	{
+		if ( build.Refusal is not null ) return null;
+		var pose = build.Board;
+		return Panel( build, new Transform( pose.Position + pose.Rotation.Left * 96f + Vector3.Up * -46f, pose.Rotation ),
+			new Vector3( PlatformSize, PlatformSize, BoardThickness ), loose: true );
+	}
+
+	const float PlatformSize = 48f;
+
+	// A point on top of the platform, facing up.
+	static Transform Top( Session build, GameObject platform, float right, float forward )
+	{
+		var rotation = build.Board.Rotation;
+		return new Transform( platform.WorldPosition + Vector3.Up * (BoardThickness * 0.5f) + rotation.Left * right +
+			rotation.Forward * forward, Rotation.LookAt( Vector3.Up, rotation.Forward ) );
+	}
+
+	static CircuitComponent Chip( Session build, string source, float right, float up, string label ) =>
+		Chip( build, source, Spot( build, right, up ), build.BoardObject, label );
+
+	static CircuitComponent Chip( Session build, string source, Transform surface, GameObject on, string label )
 	{
 		if ( build.Refusal is not null ) return null;
 		var upload = CircuitChipHost.Hooks().Upload;
 		if ( CircuitChipHost.Hooks().Host is null ) { build.Refusal = "circuit.refuse.unavailable"; return null; }
 		var result = upload( new CircuitChipRequest { Caller = build.Caller, Bundle = new CircuitChipBundle { Source = source }.Pack(),
-			Surface = Spot( build, right, up ), WeldTo = build.BoardObject } );
+			Surface = surface, WeldTo = on } );
 		var part = Publish( build, result.Ok ? null : result.Reason, result.Object );
 		if ( part is not null ) part.WireLabel = label;
 		return part;
@@ -230,21 +268,26 @@ public sealed class CircuitExampleBuilder : CircuitExampleMaker
 		var button = Part( build, "input.button", 0, 4, "Door button" ) as CircuitButton;
 		if ( button is null ) return;
 		button.Toggle = true;
+		Wire( build, button, "Out", FadingDoor( build ), "Open" );
+	}
 
+	// A panel beside the board that fades for as long as its Open input is on.
+	static CircuitFadingDoor FadingDoor( Session build )
+	{
+		if ( build.Refusal is not null ) return null;
 		var pose = build.Board;
 		var door = Panel( build, new Transform( pose.Position + pose.Rotation.Left * 92f + pose.Rotation.Up * -4f, pose.Rotation ),
 			new Vector3( 4, 56, 96 ) );
-		if ( door is null ) return;
+		if ( door is null ) return null;
 		var spawn = CircuitHost.Hooks().Spawn;
 		var result = spawn( new CircuitSpawnRequest { Caller = build.Caller, Entry = "control.fading_door",
 			Surface = new Transform( door.WorldPosition, pose.Rotation ), WeldTo = door } );
-		if ( !result.Ok ) { build.Refusal = result.Reason; return; }
+		if ( !result.Ok ) { build.Refusal = result.Reason; return null; }
 		// The marker only serves the tool's undo; this build's undo removes the whole panel.
 		result.Object.Destroy();
 		var fading = door.GetComponent<CircuitFadingDoor>();
-		// Open for as long as the toggled button stays on.
 		fading.Activation = CircuitDoorActivation.Hold;
-		Wire( build, button, "Out", fading, "Open" );
+		return fading;
 	}
 
 	// Stand in front of the ranger and the lamp lights; the screen reads the distance.
@@ -315,12 +358,111 @@ Odd = Count % 2
 		Wire( build, chip, "Odd", lamp, "On" );
 	}
 
-	// Press the button and the speaker says the line.
-	static void SpeakerAnnounce( Session build )
+	// Hold the button and the thruster lifts its platform; let go and it comes down.
+	static void ThrusterLift( Session build )
 	{
-		var button = Part( build, "input.button", -20, 0, "Announce" );
-		var speaker = Part( build, "display.sound_emitter", 20, 0, "Announcement" ) as CircuitSoundEmitter;
-		if ( speaker is not null ) speaker.Speech = "Attention please. This is a test announcement.";
-		Wire( build, button, "Out", speaker, "Say" );
+		var button = Part( build, "input.button", 0, 4, "Lift" );
+		var platform = Platform( build );
+		if ( platform is null ) return;
+		var thruster = Part( build, "physics.vector_thruster", Top( build, platform, 0, 0 ), platform, "Lift thruster" ) as CircuitVectorThruster;
+		if ( thruster is null ) return;
+		// Out of its face, which is up here. Gravity is 800.
+		thruster.Thrust = 1100;
+		Wire( build, button, "Out", thruster, "On" );
+	}
+
+	// The filter goes straight into the button: a press by anyone else is refused and lights the lamp.
+	static void ChosenDoor( Session build )
+	{
+		var filter = Part( build, "gate.player_filter", -34, 4, "Chosen players" ) as CircuitPlayerFilterGate;
+		var button = Part( build, "input.button", 0, 4, "Door button" ) as CircuitButton;
+		var lamp = Part( build, "display.lamp", 34, 4, "Refused" ) as CircuitLamp;
+		if ( filter is null || button is null || lamp is null ) return;
+		// The owner picks who else passes in the filter's settings.
+		filter.Who = CircuitFilterRule.ListedPlayers;
+		button.Toggle = true;
+		lamp.Colour = Color.Red;
+		Wire( build, filter, "Filter", button, "Filter" );
+		Wire( build, button, "Denied", lamp, "On" );
+		Wire( build, button, "Out", FadingDoor( build ), "Open" );
+	}
+
+	// The filter tells the turret who it may aim at; it shoots only while the button is on.
+	static void TurretFilter( Session build )
+	{
+		var filter = Part( build, "gate.player_filter", -20, 4, "Who to target" ) as CircuitPlayerFilterGate;
+		var button = Part( build, "input.button", 20, 4, "Fire" ) as CircuitButton;
+		if ( filter is null || button is null ) return;
+		filter.Who = CircuitFilterRule.EveryoneExceptListed;
+		button.Toggle = true;
+
+		var facing = build.Board.Rotation;
+		var above = build.Board.Position + facing.Left * 96f;
+		var down = build.Scene.Trace.Ray( above, above + Vector3.Down * 200f ).Run();
+		if ( !down.Hit || down.StartedSolid ) { build.Refusal = "circuit.example.no_room"; return; }
+		// Standing on the floor, facing away from the player.
+		var surface = new Transform( down.HitPosition, Rotation.LookAt( Vector3.Up, facing.Backward ) );
+		var turret = Part( build, "kestrel.turret", surface, null, "Turret" );
+		Wire( build, filter, "Filter", turret, "Filter" );
+		Wire( build, button, "Out", turret, "Fire" );
+	}
+
+	// Somebody inside sounds the alarm; the list of players turns into their names on the screen.
+	static void AlarmZone( Session build )
+	{
+		var zone = Part( build, "sensor.zone", -44, 4, "Alarm zone" ) as CircuitZone;
+		var lamp = Part( build, "display.lamp", -18, 4, "Alarm light" ) as CircuitLamp;
+		var speaker = Part( build, "display.sound_emitter", 8, 4, "Alarm" ) as CircuitSoundEmitter;
+		var screen = Part( build, "display.text_screen", 38, 0, "Who is here" );
+		if ( zone is null || lamp is null || speaker is null ) return;
+		// Short enough that the player starts outside it.
+		zone.Range = 80;
+		lamp.Colour = Color.Red;
+		speaker.Sound = CircuitSounds.Path( 7 );
+		speaker.Loop = true;
+		Wire( build, zone, "Inside", lamp, "On" );
+		Wire( build, zone, "Inside", speaker, "Play" );
+		Wire( build, zone, "Players", screen, "Text" );
+	}
+
+	const string Follow = @"@name Follow Light
+@inputs Target:vector Seen
+@outputs Push:vector
+@persist Want:vector
+
+if (first()) {
+    Want = entity():pos() + vec(0, 0, 60)
+    runOnTick(1)
+}
+
+if (Seen) { Want = Target + vec(0, 0, 100) }
+
+local Way = Want - entity():pos()
+if (Way:length() > 200) { Way = Way:normalized() * 200 }
+
+# Towards the spot, less the speed it already has, plus enough to beat gravity.
+Push = Way * 6 - entity():vel() * 4 + vec(0, 0, 800)
+";
+
+	// The finder on the board sees the player; the chip steers a floating platform with a lamp over them.
+	static void FollowLight( Session build )
+	{
+		var finder = Part( build, "sensor.target_finder", 0, 4, "Finds you" ) as CircuitTargetFinder;
+		if ( finder is null ) return;
+		finder.Range = 1000;
+		finder.Players = true;
+		finder.Props = false;
+		var platform = Platform( build );
+		if ( platform is null ) return;
+		var chip = Chip( build, Follow, Top( build, platform, -13, 0 ), platform, "Follow light" );
+		var thruster = Part( build, "physics.vector_thruster", Top( build, platform, 13, -13 ), platform, "Carries the light" ) as CircuitVectorThruster;
+		var lamp = Part( build, "display.lamp", Top( build, platform, 13, 13 ), platform, "Light" );
+		if ( thruster is null ) return;
+		// The chip works in world directions.
+		thruster.Relative = false;
+		Wire( build, finder, "Position", chip, "Target" );
+		Wire( build, finder, "Found", chip, "Seen" );
+		Wire( build, chip, "Push", thruster, "Force" );
+		Wire( build, finder, "Found", lamp, "On" );
 	}
 }

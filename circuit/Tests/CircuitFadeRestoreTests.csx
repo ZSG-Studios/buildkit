@@ -23,7 +23,7 @@ public static class CircuitFadeRestoreTests
 			Drive( source, 1 );
 			door.AdvanceFade( 0.2f );
 			check.True( Open( door ) && before.Renderer.Tint == original.WithAlpha( original.a * 0.55f ) &&
-				!HitBlock( before ), "live Hold opens, fades and releases the original block" );
+				PassesBlock( before ), "live Hold opens, fades and releases the original block" );
 			Drive( source, 0 );
 			door.AdvanceFade( 0.045f );
 			var fading = door.FadeActive;
@@ -32,7 +32,7 @@ public static class CircuitFadeRestoreTests
 			var saved = door.SavedBlockTint;
 			var partial = before.Renderer.Tint;
 			if ( open || CircuitTestRig.Bool( door, "IsOpen" ) || !fading || originalTint != original ||
-				saved is null || saved.Value != original || partial.a <= 0f || partial.a >= original.a || !HitBlock( before ) )
+				saved is null || saved.Value != original || partial.a <= 0f || partial.a >= original.a || PassesBlock( before ) )
 				return "expected a solid block partway through a wired close with the original tint recorded";
 
 			// Recreate the relevant scene properties on a fresh body. The captured sync
@@ -61,7 +61,7 @@ public static class CircuitFadeRestoreTests
 			door.Enabled = false;
 			block.Renderer.Tint = repaint;
 			Drive( source, 1 );
-			check.True( Open( restored ) && restored.OriginalTint == repaint && !HitBlock( block ),
+			check.True( Open( restored ) && restored.OriginalTint == repaint && PassesBlock( block ),
 				"first genuine open after restore snapshots the new RGB and alpha" );
 			restored.AdvanceFade( 0.2f );
 			check.True( block.Renderer.Tint == repaint.WithAlpha( repaint.a * 0.55f ), "next fade uses the repaint RGB" );
@@ -74,7 +74,7 @@ public static class CircuitFadeRestoreTests
 				closing == repaint.WithAlpha( closing.a ), "genuine closing fade is partial and solid" );
 
 			Drive( source, 1 );
-			check.True( Open( restored ) && !HitBlock( block ) && restored.OriginalTint == repaint &&
+			check.True( Open( restored ) && PassesBlock( block ) && restored.OriginalTint == repaint &&
 				block.Renderer.Tint == closing, "reversal retains the unfaded repaint and current partial tint" );
 			restored.AdvanceFade( 0.2f );
 			Drive( source, 0 );
@@ -116,12 +116,16 @@ public static class CircuitFadeRestoreTests
 	static bool Open( CircuitFadingDoor door ) =>
 		door.IsOpen && CircuitTestRig.Bool( door, "IsOpen" ) && door.FadeActive;
 
-	static bool HitBlock( BuilderProp block )
+	static bool PassesBlock( BuilderProp block ) => Walk( block, true );
+
+	static bool HitBlock( BuilderProp block ) => Walk( block, false );
+
+	static bool Walk( BuilderProp block, bool through )
 	{
 		var root = block.GameObject;
 		var centre = root.WorldTransform.PointToWorld( block.Renderer.Model.Bounds.Center );
 		var axis = root.WorldRotation.Forward * 24f;
-		return root.Scene.Trace.Ray( centre - axis, centre + axis ).Run().GameObject == root;
+		return through ? CircuitDoorWalk.Through( root, centre, axis ) : CircuitDoorWalk.Stopped( root, centre, axis );
 	}
 
 	static void Drive( CircuitConstant source, float value )

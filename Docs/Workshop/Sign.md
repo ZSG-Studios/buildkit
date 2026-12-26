@@ -15,14 +15,16 @@ Pictures, in `Exports/Workshop/new`: `sign_screens.png` (first), `sign_panel.png
 ## Change notes (release)
 
 ```text
-Clean-up: code the addon never used is gone. Nothing changes for you.
+- With Buildkit | Circuit installed, wires can set a screen's text, number, colour, size and brightness, and show or hide it. Your own design comes back when you remove the wire.
+- Clean-up: code the addon never used is gone.
 ```
 
 ## Change notes (DEV)
 
 ```text
 Development build.
-Clean-up: code the addon never used is gone. Nothing changes for you.
+- With Buildkit | Circuit installed, wires can set a screen's text, number, colour, size and brightness, and show or hide it. Your own design comes back when you remove the wire.
+- Clean-up: code the addon never used is gone.
 ```
 
 ## Page description (release)
@@ -54,6 +56,7 @@ Put text screens in the world. Type your lines, give each its own look and click
 [h2]Wires and limits[/h2]
 [list]
 [*]Sandbox wires can show, hide or toggle a screen and set its number.
+[*]With [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3858906407]Buildkit | Circuit[/url], the Wire tool also sets its text, colour, size and brightness. Wire in a player and the screen shows their name.
 [*]The host checks every placement. Each player can have up to 40 screens.
 [/list]
 
@@ -102,6 +105,7 @@ Put text screens in the world. Type your lines, give each its own look and click
 [h2]Wires and limits[/h2]
 [list]
 [*]Sandbox wires can show, hide or toggle a screen and set its number.
+[*]With [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3860468182]Buildkit | Circuit[/url], the Wire tool also sets its text, colour, size and brightness. Wire in a player and the screen shows their name.
 [*]The host checks every placement. Each player can have up to 40 screens.
 [/list]
 

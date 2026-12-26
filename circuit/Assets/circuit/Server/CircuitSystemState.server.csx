@@ -10,6 +10,14 @@
 /// </summary>
 public sealed class CircuitSystemState
 {
+	/// <summary>The parts that feed a PIN, and whether wires changed since they were marked.</summary>
+	public readonly HashSet<CircuitComponent> PinFeeders = new();
+	public bool PinStale;
+	public int PinWalks;
+
+	/// <summary>Keypads and the parts behind their PIN that nobody has owned, looked at every tick.</summary>
+	public readonly List<CircuitComponent> PinUnowned = new();
+
 	/// <summary>
 	/// Components alive on the host.
 	/// </summary>
@@ -38,6 +46,12 @@ public sealed class CircuitSystemState
 	public readonly CircuitComponentRing Emitters = new();
 
 	/// <summary>
+	/// Components with an input that follows something that moves: an object wired into a position or
+	/// angle, or the nearest of several objects. <see cref="CircuitFollow"/> keeps them up to date.
+	/// </summary>
+	public readonly CircuitComponentRing Moving = new();
+
+	/// <summary>
 	/// For each source, the components with a wire from it.
 	/// </summary>
 	public readonly Dictionary<CircuitComponent, HashSet<CircuitComponent>> Listeners = new();
@@ -53,6 +67,9 @@ public sealed class CircuitSystemState
 	/// destroyed source's <see cref="Listeners"/> entry is dropped.
 	/// </summary>
 	public readonly Queue<CircuitComponent> Departed = new();
+
+	/// <summary>Parts that a deleted part fed: their dead wires go before the sweep comes round.</summary>
+	public readonly CircuitOrphans Orphans = new();
 
 	/// <summary>
 	/// The evaluation queue of each owner (Guid.Empty: nobody's).

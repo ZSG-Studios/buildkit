@@ -15,12 +15,13 @@ public sealed class CircuitNumpadInput : CircuitChannelComponent, IPlayerControl
 	bool initialized;
 	bool waitForRelease;
 
+	ClientInput ownKey;
 	/// <summary>
 	/// The key or input action that presses it, read from its owner, or from whoever sits in a
 	/// seat it's built into.
 	/// </summary>
 	[Property, ClientEditable, Title( "#circuit.setting.key" )]
-	public ClientInput Key { get; set; }
+	public ClientInput Key { get => ownKey; set { if ( MayEditSettings( Rpc.Caller ) ) ownKey = value; } }
 
 	/// <summary>
 	/// The numpad key (0–9) its owner's numpad outputs press it on.
@@ -31,6 +32,7 @@ public sealed class CircuitNumpadInput : CircuitChannelComponent, IPlayerControl
 		get => pad;
 		set
 		{
+			if ( !MayEditSettings( Rpc.Caller ) ) return;
 			pad = Math.Clamp( value, 0, 9 );
 			if ( Joined is not null ) Tune();
 		}
@@ -45,6 +47,7 @@ public sealed class CircuitNumpadInput : CircuitChannelComponent, IPlayerControl
 		get => toggle;
 		set
 		{
+			if ( !MayEditSettings( Rpc.Caller ) ) return;
 			if ( value == toggle ) return;
 			toggle = value;
 			// IsOn can deserialize before Toggle. Only a subsequent host edit resets a latch.
@@ -64,6 +67,7 @@ public sealed class CircuitNumpadInput : CircuitChannelComponent, IPlayerControl
 		get => onValue;
 		set
 		{
+			if ( !MayEditSettings( Rpc.Caller ) ) return;
 			onValue = Clean( value, -1000000, 1000000, 1 );
 			Refresh();
 		}
@@ -83,14 +87,27 @@ public sealed class CircuitNumpadInput : CircuitChannelComponent, IPlayerControl
 
 	protected override void DefinePorts( CircuitPorts ports )
 	{
+		ports.Input( "Lock", CircuitType.Bool );
+		ports.Input( "Reset", CircuitType.Bool );
 		ports.Output( "Out", CircuitType.Number, native: true );
+		ports.Output( "Active", CircuitType.Bool );
 	}
 
 	protected override SignalOutput NativeOutput( string id ) => id == "Out" ? Out : null;
 
 	protected override string ChannelName() => CircuitNumpadOutput.ChannelFor( Owner, Pad );
 
-	protected override void Evaluate() => Set( "Out", IsOn ? (double)OnValue : 0.0 );
+	protected override void Evaluate()
+	{
+		// Lock holds it off, Reset clears a latch. A key still down must be released first.
+		if ( IsOn && (Bool( "Lock" ) || Bool( "Reset" )) )
+		{
+			waitForRelease = held;
+			IsOn = false;
+		}
+		Set( "Out", IsOn ? (double)OnValue : 0.0 );
+		Set( "Active", IsOn );
+	}
 
 	protected override void OnEnabled()
 	{
@@ -144,7 +161,7 @@ public sealed class CircuitNumpadInput : CircuitChannelComponent, IPlayerControl
 	{
 		if ( !Networking.IsHost ) return;
 
-		var down = keyDown || padDown;
+		var down = (keyDown || padDown) && !Bool( "Lock" );
 		if ( !down ) waitForRelease = false;
 		if ( waitForRelease ) return;
 		var pressed = down && !held;

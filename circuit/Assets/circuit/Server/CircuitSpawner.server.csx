@@ -107,8 +107,10 @@ public static class CircuitSpawner
 		var component = CreateExtension( entry, go );
 		if ( !component.IsValid() || component.GameObject != go )
 		{
+			// A part that refused has told the player why: an empty reason sends nothing more.
+			var told = go.IsValid() && !go.IsDestroyed && go.Tags.Has( CircuitExtensions.RefusedTag );
 			if ( go.IsValid() && !go.IsDestroyed ) go.Destroy();
-			return CircuitHostResult.Refuse( "circuit.refuse.unknown_component" );
+			return CircuitHostResult.Refuse( told ? "" : "circuit.refuse.unknown_component" );
 		}
 		component.WireLabel = request.Label;
 

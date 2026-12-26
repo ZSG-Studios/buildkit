@@ -35,6 +35,7 @@ public static class CircuitCameraSetupTests
 			check.True( lens.IsValid() && lens.Active && !lens.IsMainCamera && lens.RenderTarget is not null &&
 				lens.RenderExcludeTags.Has( "firstperson" ) && lens.RenderExcludeTags.Has( "viewmodel" ),
 				"the local render target excludes first-person hands and weapon models" );
+			check.True( lens.RenderExcludeTags.Has( "debugoverlay" ), "tool lines and readouts are not in the setup view" );
 			var groups = preview.GetComponent<ScreenPanel>().GetPanel().Descendants.Where( p => p.HasClass( "aim-group" ) ).ToList();
 			check.True( groups.Count == 4 && groups.All( group => group.Children.Count( p => p.HasClass( "aim-caption" ) ) == 1 ) &&
 				groups[2].Children.Count( p => p.HasClass( "aim-glyph" ) ) == 1 &&

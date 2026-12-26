@@ -54,6 +54,9 @@ public static class CircuitDiscoveryTests
 			check.Equal( 0, Count( gates, "door-redirect" ), "separate Gate catalogue" );
 			search.Text = "";
 			sheet.Tick();
+			// The sheets above may have used up this tick's time on a cold host, and a press then waits a tick.
+			rig.DriveClock( 0.001 );
+			rig.Run( 2, 0 );
 			var button = (CircuitButton)rig.Spawn( "input.button" );
 			var light = (CircuitLamp)rig.Spawn( "display.lamp" );
 			rig.Wire( button, "Out", light, "On" );
@@ -63,17 +66,15 @@ public static class CircuitDiscoveryTests
 			button.Push( false );
 			CircuitSystem.Step( 0.02f );
 			check.True( !light.ShowingLit, "default release" );
+			rig.RealClock();
 			var wire = light.WireInto( "On" );
 			var settings = "{\"Toggle\":true,\"OffValue\":-7}";
 			place.Settings = settings;
 			sheet.ShowConnections( button );
-			check.Equal( 1, Count( sheet, "port-link" ), "connected output with Advanced closed" );
-			sheet.ToggleAdvanced();
-			check.Equal( 1, Count( sheet, "port-link" ), "connected output still visible" );
+			check.Equal( 1, Count( sheet, "port-link" ), "connected output" );
 			sheet.ShowConnections( light );
-			sheet.ToggleAdvanced();
 			check.Equal( 1, Count( sheet, "port-link" ), "connected input still visible" );
-			check.Equal( settings, place.Settings, "disclosure preserves draft" );
+			check.Equal( settings, place.Settings, "showing connections preserves draft" );
 			check.True( wire is not null && wire == light.WireInto( "On" ), "same connection" );
 			sheet.ShowConnections( null );
 			check.Equal( 0, Count( sheet, "port-link" ), "lost aim clears connections" );
@@ -82,7 +83,8 @@ public static class CircuitDiscoveryTests
 				if ( item.IsGate || !CircuitMenu.Visible( item.Id ) ) continue;
 				place.Choose( item.Id );
 				sheet.Tick();
-				check.Equal( 1, Count( sheet, "part-advanced" ), item.Id + " has one Advanced section" );
+				check.Equal( 0, Count( sheet, "part-advanced" ), item.Id + " hides nothing behind Advanced" );
+				check.Equal( 1, Count( sheet, "part-default" ), item.Id + " always offers the draft reset" );
 			}
 			return check.Result();
 		}

@@ -185,8 +185,7 @@ public sealed class BuildkitRig
 		FinishCopy();
 		var clip = BlueprintCallers.For( Caller )?.Clip?.Data;
 		LastCount = clip?.Count ?? 0;
-		LastText = clip?.Text;
-		return LastText;
+		return clip?.Text;
 	}
 
 	/// <summary>
@@ -212,8 +211,7 @@ public sealed class BuildkitRig
 		FinishCopy();
 		var clip = BlueprintCallers.For( Caller )?.Clip?.Data;
 		LastCount = clip?.Count ?? 0;
-		LastText = clip?.Text;
-		return LastText;
+		return clip?.Text;
 	}
 
 	/// <summary>

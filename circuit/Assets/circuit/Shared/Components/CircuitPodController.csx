@@ -62,8 +62,30 @@ public sealed class CircuitPodController : CircuitComponent, IPlayerControllable
 		NativeRestore().Handle( this, false );
 	}
 
+	bool ejectHeld;
+
+	protected override void Evaluate()
+	{
+		var eject = Bool( "Eject" );
+		var rose = eject && !ejectHeld;
+		ejectHeld = eject;
+		if ( (rose || Bool( "Lock" )) && Output( "Driver" )?.Entity is { } driver && driver.IsValid() ) Unseat( driver );
+	}
+
+	/// <summary>Host: stand the driver up, only from a seat that belongs to this part's owner.</summary>
+	void Unseat( GameObject driver )
+	{
+		var controller = driver.GetComponent<PlayerController>();
+		var chair = driver.GetComponentInParent<BaseChair>();
+		if ( !controller.IsValid() || !chair.IsValid() || Owner is null ||
+			chair.GetComponentInParent<Ownable>( true )?.Owner != Owner ) return;
+		chair.Eject( controller );
+	}
+
 	protected override void DefinePorts( CircuitPorts ports )
 	{
+		ports.Input( "Eject", CircuitType.Bool );
+		ports.Input( "Lock", CircuitType.Bool );
 		ports.Output( "Driving", CircuitType.Bool, native: true );
 		foreach ( var key in Keys ) ports.Output( key, CircuitType.Bool, native: true );
 		ports.Output( "Aim", CircuitType.Angle );
@@ -104,6 +126,12 @@ public sealed class CircuitPodController : CircuitComponent, IPlayerControllable
 			return;
 		}
 
+		if ( Bool( "Lock" ) )
+		{
+			Unseat( player.GameObject );
+			// A seat that is not the owner's cannot be locked, so it still drives.
+			if ( !player.IsDriving ) { Drive( null, null, Angles.Zero ); return; }
+		}
 		Drive( player.GameObject, ( string action ) => connection.Down( action ), player.EyeTransform.Rotation.Angles() );
 	}
 

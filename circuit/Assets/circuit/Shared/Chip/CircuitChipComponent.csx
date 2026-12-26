@@ -325,6 +325,13 @@ public sealed class CircuitChipComponent : CircuitComponent
 		base.OnDisabled();
 	}
 
+	// Also runs for a chip that was already disabled, as an undo leaves it, or never enabled.
+	protected override void OnDestroy()
+	{
+		CircuitChipHost.Hooks().Destroyed( this );
+		base.OnDestroy();
+	}
+
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();

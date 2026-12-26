@@ -20,7 +20,7 @@ Part of [Buildkit](../README.md). Idea credit: material-editor-tool for Garry's 
 | Input | Does |
 |---|---|
 | Primary | Apply the settings to the aimed prop |
-| Secondary | Eyedropper: pick up the material and colour of a prop or a map face |
+| Secondary | Eyedropper: pick up the material of a prop, a map model, a scene map's face or terrain |
 | Reload | Put the original look back |
 
 With **Preview on aimed prop** on, the prop under the crosshair wears the settings until you look
@@ -45,7 +45,14 @@ away or apply them. Each apply or restore is one undo.
 your computer.
 
 You can change props you are allowed to use, never players or the map. Picking changes nothing on
-the source. Terrain and compiled-map geometry do not give their material to scripts.
+the source.
+
+The eyedropper reads props, models placed in a map, the faces of maps built from meshes in the scene,
+and the layer of terrain under the crosshair. The walls, floors and ceilings of a compiled map can't be
+picked: s&box does not let scripts ask what is drawn there (`SceneWorld.Trace` and its result's
+`Material` are refused on Steam 26.12.18 and on the master build of 21 December 2026, and
+`SceneTrace.UseRenderMeshes` works in the editor only). For the same reason a model with several
+materials can't be picked by the part you aim at: it gives the one in the chosen slot, or its first.
 
 ## Server rules
 

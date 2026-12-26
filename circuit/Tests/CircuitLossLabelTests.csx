@@ -14,6 +14,9 @@ public static class CircuitLossLabelTests
 		var plain = $"input.button [{Button}].Out → gate.and [{Gate}].B";
 		check.Equal( 0, CircuitLossLabels.Format( null ).Count, "no receipt has no labels" );
 		check.Equal( 0, CircuitLossLabels.Format( "" ).Count, "zero losses have no labels" );
+		var id = Guid.NewGuid();
+		foreach ( var kind in new[] { "SpotLight", "Thruster", "Wheel" } )
+			check.True( CircuitLossLabels.Format( $"* gate.not [{Guid.NewGuid()}].Out → {kind} [{id}].Reverse" )[0].Contains( "→ " + (kind == "SpotLight" ? "Light" : kind) + ".Reverse\n" ), "Sandbox part has a short name: " + kind );
 		var simple = CircuitLossLabels.Format( native + "\n" + loop + "\n" + plain );
 		check.Equal( 3, simple.Count, "one label per connection in receipt order" );
 		if ( simple.Count == 3 )

@@ -28,7 +28,24 @@ Each client fills these in: `{players}`, `{maxplayers}`, `{time}` (the host's cl
 
 ## Wiring
 
-A screen has three signal inputs for Sandbox's wiring: **Shown** (on/off), **Number** (the value of `{number}`) and **Show or hide** (flips it each time the signal turns on). Circuit's Wire tool does not target them.
+A screen has three signal inputs for Sandbox's wiring: **Shown** (on/off), **Number** (the value of `{number}`) and **Show or hide** (flips it each time the signal turns on). Sandbox's own link tool uses these.
+
+With Circuit installed, a screen is also a Circuit part, so the **Wire** tool connects to it. The ports appear once the map holds another Circuit part. Place screens with the Sign tool, not from Circuit's list. (not yet checked in game)
+
+| Port | What it does |
+| --- | --- |
+| Text | Replaces the lines. Each line of the text becomes a line on the screen, up to eight, in the style of your line at that place. |
+| Number | The value of `{number}`. |
+| Color | The text colour: red, green and blue from 0 to 255. |
+| Shown | Shows the screen while on and hides it while off. |
+| Toggle | Shows or hides the screen each time it turns on. A wired **Shown** wins. |
+| Size | The size of the whole screen, 0.1 to 8. |
+| Brightness | 0 is black, 1 is the full colour. |
+| ScrollSpeed | How fast lines with the Scroll effect move, -4 to 4. 1 is normal, a negative number runs backwards. |
+
+**Shown** and **Text** also come out. A wire never changes your design: remove it and your own text and settings are back. Saves and copies keep your own text. Wired text follows the same limits as typed text, and text that is too long is cut. While a Circuit wire is connected, it wins over Sandbox's own link.
+
+First example: wire a Zone's **Players** into **Text** and the screen shows who is there.
 
 ## Drawing
 

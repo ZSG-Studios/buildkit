@@ -17,12 +17,12 @@ public static class BlueprintSelector
 	/// objects (0 for no cap), so the caller can refuse it as too many. <paramref name="links"/> is a shared
 	/// joint index (<see cref="JointLinks"/>), or null to build one.
 	/// </summary>
-	public static List<GameObject> Connected( GameObject target, System.Func<GameObject, bool> canAccess, int cap = 0, Dictionary<GameObject, List<GameObject>> links = null )
+	public static List<GameObject> Connected( GameObject target, System.Func<GameObject, bool> canAccess, int cap = 0, Dictionary<GameObject, List<GameObject>> links = null, System.Action blocked = null )
 	{
 		var builder = new LinkedGameObjectBuilder { RejectPlayers = true };
 		builder.AddConnected( target );
 		if ( !Over( builder, cap ) ) FollowJoints( target.IsValid() ? target.Scene : null, builder, cap, links );
-		return Filter( builder.Objects, canAccess );
+		return Filter( builder.Objects, canAccess, blocked: blocked );
 	}
 
 	/// <summary>
@@ -31,7 +31,7 @@ public static class BlueprintSelector
 	/// growing once it holds more than <paramref name="cap"/> objects (0 for no cap). <paramref name="links"/>
 	/// is a shared joint index, or null to build one.
 	/// </summary>
-	public static List<GameObject> Area( Scene scene, BBox box, bool connected, System.Func<GameObject, bool> canAccess, int cap = 0, Dictionary<GameObject, List<GameObject>> links = null )
+	public static List<GameObject> Area( Scene scene, BBox box, bool connected, System.Func<GameObject, bool> canAccess, int cap = 0, Dictionary<GameObject, List<GameObject>> links = null, System.Action blocked = null )
 	{
 		var builder = new LinkedGameObjectBuilder { RejectPlayers = true };
 		if ( !scene.IsValid() ) return new List<GameObject>();
@@ -53,7 +53,7 @@ public static class BlueprintSelector
 		// entries before player and blocklist filtering in both cases.
 		if ( connected && !Over( builder, cap ) ) FollowJoints( scene, builder, cap, links );
 
-		return Filter( builder.Objects, canAccess, checkedAreaRoots: !connected );
+		return Filter( builder.Objects, canAccess, checkedAreaRoots: !connected, blocked: blocked );
 	}
 
 	static bool Over( LinkedGameObjectBuilder builder, int cap ) => cap > 0 && builder.Objects.Count > cap;
@@ -179,7 +179,7 @@ public static class BlueprintSelector
 			&& !IsLeaving( root ) && root.GetComponent<Ownable>( true ).IsValid();
 	}
 
-	static List<GameObject> Filter( List<GameObject> objects, System.Func<GameObject, bool> canAccess, bool checkedAreaRoots = false )
+	static List<GameObject> Filter( List<GameObject> objects, System.Func<GameObject, bool> canAccess, bool checkedAreaRoots = false, System.Action blocked = null )
 	{
 		var result = new List<GameObject>( objects.Count );
 		foreach ( var go in objects )
@@ -188,7 +188,11 @@ public static class BlueprintSelector
 			if ( !checkedAreaRoots && (ToolMode.IsWorldObject( go ) || IsLeaving( go )) ) continue;
 			if ( go.Tags.Has( "player" ) || OwnableExtensions.FindPlayer( go ).IsValid() ) continue;
 			if ( !checkedAreaRoots && !canAccess( go ) ) continue;
-			if ( BlueprintBlocklist.FindBlocked( go ) is not null ) continue;
+			if ( BlueprintBlocklist.FindBlocked( go ) is not null )
+			{
+				blocked?.Invoke();
+				continue;
+			}
 
 			result.Add( go );
 		}

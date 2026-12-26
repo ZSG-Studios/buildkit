@@ -2,11 +2,25 @@
 [Title( "#circuit.component.magnet" ), Icon( "attractions" )]
 public sealed class CircuitMagnet : CircuitComponent
 {
-	[Property, ClientEditable, Title( "#circuit.setting.multiple" )] public bool Multiple { get; set; }
-	[Property, ClientEditable, Range( 1, 8 ), Title( "#circuit.setting.pickup_limit" )] public int Limit { get; set; } = 4;
-	[Property, ClientEditable, Range( 1, 512 ), Title( "#circuit.setting.range" )] public float Range { get; set; } = 96;
-	[Property, ClientEditable, Range( 0, 10000 ), Title( "#circuit.setting.strength" )] public float Strength { get; set; } = 2000;
-	public float Reach => CircuitPhysics.Range( Math.Clamp( IsWired( "Range" ) ? (float)Number( "Range" ) : Range, 0, 512 ) );
+	bool ownToggleOn;
+	float ownThrowSpeed = 1000;
+	float ownRange = 96;
+	bool ownMultiple;
+	[Property, ClientEditable, Title( "#circuit.setting.multiple" )] public bool Multiple { get => ownMultiple; set { if ( MayEditSettings( Rpc.Caller ) ) ownMultiple = value; } }
+	int ownLimit = 4;
+	[Property, ClientEditable, Range( 1, 8 ), Title( "#circuit.setting.pickup_limit" )] public int Limit { get => ownLimit; set { if ( MayEditSettings( Rpc.Caller ) ) ownLimit = value; } }
+	[Property, ClientEditable, Range( 1, 512 ), Title( "#circuit.setting.range" )] public float Range { get => ownRange; set { if ( MayEditSettings( Rpc.Caller ) ) ownRange = value; } }
+	float ownStrength = 2000;
+	[Property, ClientEditable, Range( 0, 10000 ), Title( "#circuit.setting.strength" )] public float Strength { get => ownStrength; set { if ( MayEditSettings( Rpc.Caller ) ) ownStrength = value; } }
+	[Property, ClientEditable, Range( 0, 4000 ), Title( "#circuit.setting.throw_speed" )] public float ThrowSpeed { get => ownThrowSpeed; set { if ( MayEditSettings( Rpc.Caller ) ) ownThrowSpeed = value; } }
+	/// <summary>Whether a press on On switches it on and the next one off, instead of holding.</summary>
+	[Property, ClientEditable, Title( "#circuit.setting.toggle" )]
+	public bool ToggleOn { get => ownToggleOn; set { if ( MayEditSettings( Rpc.Caller ) ) ownToggleOn = value; } }
+	readonly CircuitSwitch power = new();
+
+	bool throwHeld;
+	double grabAfter;
+	public float Reach => CircuitPhysics.Range( Math.Clamp( SettingNumber( "Range", Range ), 0, 512 ) );
 	readonly List<Rigidbody> held = new();
 	readonly CircuitMechanismAssembly assembly = new();
 	double next;
@@ -41,10 +55,40 @@ public sealed class CircuitMagnet : CircuitComponent
 	protected override void DefinePorts( CircuitPorts ports )
 	{
 		ports.Input( "On", CircuitType.Bool );
-		ports.Input( "Strength", CircuitType.Number );
-		ports.Input( "Range", CircuitType.Number );
+		ports.Setting( "Strength", CircuitType.Number );
+		ports.Setting( "Range", CircuitType.Number );
+		ports.Input( "Release", CircuitType.Bool );
+		ports.Input( "Throw", CircuitType.Bool );
+		ports.Input( "Reverse", CircuitType.Bool );
 		ports.Output( "Holding", CircuitType.Bool );
 		ports.Output( "Count", CircuitType.Number );
+		ports.Output( "Active", CircuitType.Bool );
+		ports.Input( "Filter", CircuitType.Entity );
+		ports.Setting( "ThrowSpeed", CircuitType.Number );
+		ports.Setting( "Multiple", CircuitType.Bool );
+		ports.Setting( "Limit", CircuitType.Number );
+	}
+
+	protected override void Evaluate()
+	{
+		if ( !Networking.IsHost ) return;
+		power.Read( Bool( "On" ), ToggleOn );
+		Fling();
+	}
+
+	// A new press on Throw sends what it holds out of its face and waits a second before grabbing again.
+	void Fling()
+	{
+		var press = Bool( "Throw" );
+		if ( press && !throwHeld && held.Count > 0 )
+		{
+			var velocity = WorldRotation.Forward * Clean( SettingNumber( "ThrowSpeed", ThrowSpeed ), 0, 4000, 1000 );
+			foreach ( var body in held )
+				if ( body.IsValid() && CircuitPhysics.MayTouch( this, body.GameObject ) ) body.Velocity = velocity;
+			held.Clear();
+			grabAfter = Time.NowDouble + 1;
+		}
+		throwHeld = press;
 	}
 
 	bool Eligible( Rigidbody body, float reach )
@@ -54,18 +98,21 @@ public sealed class CircuitMagnet : CircuitComponent
 		return root != GameObject.Root && root != CircuitPhysics.Welded( this )?.Root &&
 			!body.GameObject.Tags.Has( "player" ) && !root.Tags.Has( "player" ) && OwnableExtensions.FindPlayer( root ) is null &&
 			!ToolMode.IsWorldObject( root ) && body.WorldPosition.Distance( WorldPosition ) <= reach &&
-			OwnableExtensions.FindPlayer( body.GameObject ) is null && CircuitPhysics.MayTouch( this, body.GameObject ) && !assembly.Excludes( root );
+			OwnableExtensions.FindPlayer( body.GameObject ) is null && CircuitPhysics.MayTouch( this, body.GameObject ) && !assembly.Excludes( root ) &&
+			FilterAllows( "Filter", CircuitPhysics.Whose( body.GameObject ) );
 	}
 
 	protected override void Think( float delta )
 	{
 		if ( !Networking.IsHost ) return;
 		var reach = Reach;
-		var power = Clean( IsWired( "Strength" ) ? (float)Number( "Strength" ) : Strength, 0,
+		var strength = Clean( SettingNumber( "Strength", Strength ), 0,
 			Math.Clamp( CircuitHost.Limits().MaxAcceleration, 0, 10000 ), 0 );
-		var count = Multiple ? Math.Clamp( Limit, 1, 8 ) : 1;
+		var count = SettingBool( "Multiple", Multiple ) ? (int)Math.Clamp( SettingNumber( "Limit", (double)Limit ), 1, 8 ) : 1;
 		var owner = Owner;
-		Powered = Bool( "On" ) && owner is not null && power > 0 && reach > 0 && Connection.All.Any( c => c.Id == owner.Id );
+		var on = power.Read( Bool( "On" ), ToggleOn );
+		Fling();
+		Powered = on && !Bool( "Release" ) && owner is not null && strength > 0 && reach > 0 && Connection.All.Any( c => c.Id == owner.Id );
 		if ( !Powered )
 		{
 			held.Clear();
@@ -73,7 +120,7 @@ public sealed class CircuitMagnet : CircuitComponent
 		}
 		else
 		{
-			var search = Time.NowDouble >= next && MayQuery();
+			var search = Time.NowDouble >= next && Time.NowDouble >= grabAfter && MayQuery();
 			if ( (search || held.Count > 0) && !assembly.Collect( GameObject ) )
 			{
 				held.Clear();
@@ -101,11 +148,13 @@ public sealed class CircuitMagnet : CircuitComponent
 				var body = held[i];
 				if ( i >= count || !Eligible( body, reach ) ) { held.RemoveAt( i ); continue; }
 				var pull = (WorldPosition + WorldRotation.Forward * 5 - body.WorldPosition) * 100 - body.Velocity * 20;
-				CircuitPhysics.Push( body, pull.Length > power ? pull.Normal * power : pull );
+				if ( Bool( "Reverse" ) ) pull = (body.WorldPosition - WorldPosition).Normal * strength;
+				CircuitPhysics.Push( body, pull.Length > strength ? pull.Normal * strength : pull );
 			}
 		}
 		assembly.Clear();
 		Set( "Count", (double)held.Count );
 		Set( "Holding", held.Count > 0 );
+		Set( "Active", Powered );
 	}
 }

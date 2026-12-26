@@ -11,11 +11,12 @@ public static class BlueprintCachedGroupCapTests
 		try
 		{
 			var a = world.Prop( Vector3.Zero );
-			var b = world.Prop( new Vector3( 80f, 0f, 0f ) );
-			world.Link( a, b );
+			new GameObject( a, false, "cap_cached_child" );
+			new GameObject( a, false, "cap_cached_child" );
+			new GameObject( a, false, "cap_cached_child" );
 			var origin = new Transform( a.WorldPosition );
-			var data = BlueprintData.Read( BlueprintData.Write( DuplicationData.CreateFromObjects( new[] { a, b }, origin ), origin ) );
-			check.True( data is not null && data.Count == 2 && data.TotalObjects == 4, "two roots and two link children" );
+			var data = BlueprintData.Read( BlueprintData.Write( DuplicationData.CreateFromObjects( new[] { a }, origin ), origin ) );
+			check.True( data is not null && data.Count == 1 && data.TotalObjects == 4, "one root and three children" );
 			if ( data is null ) return check.Result();
 
 			var graph = BlueprintClusters.Find( data.Objects );
@@ -35,14 +36,11 @@ public static class BlueprintCachedGroupCapTests
 			allowed = new BlueprintPasteJob( Game.ActiveScene, world.Caller, data, at, true, true ) { Clusters = graph };
 			check.Equal( null, allowed.Prepare(), "cap four accepts the same cached group" );
 			check.True( allowed.Clusters == denied.Clusters && graph.Groups.Count == 1 && graph.Groups[0] == group &&
-				graph.Largest == 4 && allowed.IsPrepared && allowed.ReadObjects == 4 && allowed.Roots.Count == 2,
+				graph.Largest == 4 && allowed.IsPrepared && allowed.ReadObjects == 4 && allowed.Roots.Count == 1,
 				"the original group is reused and read whole" );
-			if ( !allowed.IsPrepared || allowed.Roots.Count != 2 ) return check.Result();
+			if ( !allowed.IsPrepared || allowed.Roots.Count != 1 ) return check.Result();
 			allowed.RunToEnd();
-			check.True( allowed.IsDone && !allowed.IsCancelled && allowed.Spawned == 2, "both roots finish" );
-			var left = allowed.Roots[0].GetComponentsInChildren<ManualLink>( true, true ).Single();
-			var right = allowed.Roots[1].GetComponentsInChildren<ManualLink>( true, true ).Single();
-			check.True( left.Body == right.GameObject && right.Body == left.GameObject, "both references stay within the new pair" );
+			check.True( allowed.IsDone && !allowed.IsCancelled && allowed.Spawned == 1, "the root finishes" );
 		}
 		finally
 		{

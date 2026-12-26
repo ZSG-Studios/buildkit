@@ -4,8 +4,11 @@ public static class CircuitModernMenuTests
 	{
 		var check = new CircuitCheck();
 		var choices = CircuitCatalog.All().Where( any => !any.IsExtension ).ToList().Where( item => !item.IsGate && CircuitMenu.Visible( item.Id ) ).ToList();
-		check.Equal( 24, choices.Count, "visible component families" );
-		check.Equal( 66, CircuitCatalog.Gates().Count(), "66 gates separate" );
+		// Every part is found in the menu: in a row of its own, in its family's row, or through its own tool.
+		foreach ( var entry in CircuitCatalog.All().Where( item => !item.IsGate && !item.IsExtension && item.Id != "control.fading_door" && item.Id != "chip" ) )
+			check.True( choices.Any( item => item.Id == CircuitMenu.Family( entry.Id ) ), entry.Id + " is reached from a menu row" );
+		foreach ( var gate in CircuitCatalog.Gates() )
+			check.True( CircuitMenu.Visible( gate.Id ), gate.Id + " has a row of its own" );
 		check.Equal( 7, CircuitCatalog.All().Where( any => !any.IsExtension ).ToList().Count( item => CircuitTvSize.Screen( item.Id ) ), "seven screens" );
 		check.True( choices.Any( item => item.Id == "sensor.gps" && item.Matches( "gps" ) && item.Matches( "speedometer" ) ), "motion aliases" );
 		check.True( !choices.Any( item => item.Id == "control.fading_door" || item.Id == "chip" ), "dedicated tools" );

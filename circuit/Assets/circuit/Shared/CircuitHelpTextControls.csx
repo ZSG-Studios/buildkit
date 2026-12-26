@@ -4,33 +4,48 @@ public static class CircuitHelpTextControls
 	public static void Add( List<CircuitHelpEntry> list )
 	{
 		list.Add( new CircuitHelpEntry( "input.button",
-			"A button players press with the Use key. It is momentary (on while held) unless the Toggle setting is on. Anyone close enough may press it unless protection stops them.",
+			"A button players press with the Use key. It is momentary (on while held) unless the Toggle setting is on. Anyone close enough may press it unless Filter, Lock or protection stops them.",
 			"Press to light a lamp." )
-			.Port( "Out", false, CircuitType.Number, false, "On value or Off value, -1000000 to 1000000", "0", "The On value (default 1) while pressed or latched, otherwise the Off value (default 0)." )
+			.Port( "Filter", true, CircuitType.Entity, false, "a Player Filter's Filter output", "none", "Who may press it. You always may. Unwired, everyone may." )
+			.Port( "Lock", true, CircuitType.Bool, false, "on/off", "off", "While on, nobody can press it." )
+			.Port( "Toggle", true, CircuitType.Bool, false, "rising edge", "off", "Flips the button without a press." )
+			.Port( "Reset", true, CircuitType.Bool, false, "rising edge", "off", "Switches the button off." )
+			.Port( "Out", false, CircuitType.Number, false, "-1000000 to 1000000", "0", "The Value when on setting (default 1) while pressed or switched on, otherwise Value when off (default 0)." )
+			.Port( "Active", false, CircuitType.Bool, false, "on/off", "off", "On while the button is on, whatever its values are." )
+			.Port( "Denied", false, CircuitType.Bool, false, "on/off", "off", "On for half a second when Lock or Filter refuses a press." )
+			.Port( "User", false, CircuitType.Entity, false, "a player", "none", "Who pressed or tried last. Empty once that player dies or leaves." )
 			.Wire( "input.button", "Out", "display.lamp", "On" )
 		);
 		list.Add( new CircuitHelpEntry( "input.constant",
-			"Outputs a fixed number and a fixed text that you type in its settings.",
-			"Shows a typed sign on a screen." )
+			"Outputs a fixed number and a fixed text that you type in its settings. Turn Secret on before you type to hide the value: players see only dots, and it is not saved or copied. Turning Secret off clears it. Only you or the server host can change its values. While a part feeds a PIN, only its owner or the server host can change its settings or wires. Sandbox's own links and radio channels are not protected like this, so don't send a PIN that way. Wiring a Constant into a PIN turns Secret on by itself. If players could read the value before, choose a new PIN. Secret does not hide a value you also send to a screen, radio or chip.",
+			"One Constant sets the PIN of three doors with a Keypad. Type it into Text." )
 			.Port( "Out", false, CircuitType.Number, false, "any number", "0", "The Value setting." )
 			.Port( "Text", false, CircuitType.String, false, "up to 4096 characters", "empty", "The Text setting." )
-			.Wire( "input.constant", "Text", "display.text_screen", "Text" )
+			.Wire( "input.constant", "Text", "control.door", "PIN" )
+			.Wire( "input.constant", "Text", "control.door#2", "PIN" )
+			.Wire( "input.constant", "Text", "control.door#3", "PIN" )
 		);
 		list.Add( new CircuitHelpEntry( "input.numpad",
-			"Turns on while its key is held, either your bound key while you control the contraption it is built on, or a Numpad Output with the same pad number. Toggle makes each press flip it.",
-			"A keyboard key switches a thruster that already has a Force vector." )
-			.Port( "Out", false, CircuitType.Number, false, "0 or On value", "0", "The On value (default 1) while on, otherwise 0." )
-			.Wire( "input.numpad", "Out", "physics.vector_thruster", "Multiplier" )
+			"Turns on while its key is held, either the Key you set, while you sit in the seat of the build it is on, or a Numpad in Send mode with the same Numpad key. Toggle makes each press flip it.",
+			"Hold a key in the seat to fire a thruster." )
+			.Port( "Lock", true, CircuitType.Bool, false, "on/off", "off", "Holds it off while on." )
+			.Port( "Reset", true, CircuitType.Bool, false, "on/off", "off", "Switches it off. A key still held must be released first." )
+			.Port( "Out", false, CircuitType.Number, false, "0 or Value when on", "0", "The Value when on setting (default 1) while on, otherwise 0." )
+			.Port( "Active", false, CircuitType.Bool, false, "on/off", "off", "On while it is on." )
+			.Wire( "input.numpad", "Out", "physics.vector_thruster", "On" )
 		);
 		list.Add( new CircuitHelpEntry( "input.numpad_output",
-			"Presses a numpad number for your own Numpad Inputs, with no wire between them. Pad setting 0 to 9.",
-			"A button that presses pad 0 for every Numpad Input of yours set to pad 0." )
+			"The Send mode of the Numpad. It presses a numpad key for your own Numpads in Listen mode, with no wire between them. Numpad key setting 0 to 9.",
+			"A button that presses key 0 for each of your Numpads that listens to key 0." )
 			.Port( "On", true, CircuitType.Bool, false, "on/off", "off", "Hold the numpad key down while on." )
+			.Port( "Active", false, CircuitType.Bool, false, "on/off", "off", "On while it holds the key down." )
 			.Wire( "input.button", "Out", "input.numpad_output", "On" )
 		);
 		list.Add( new CircuitHelpEntry( "input.pod",
 			"Reads the controls of the player in the seat of the contraption it is built on. Every key is off and Driver is empty while nobody is in control.",
-			"Hold forward to push a vehicle. Set the Constant to the thrust you want." )
+			"Hold forward to drive a wheel." )
+			.Port( "Eject", true, CircuitType.Bool, false, "rising edge", "off", "Makes the driver stand up. Works on your own seats." )
+			.Port( "Lock", true, CircuitType.Bool, false, "on/off", "off", "While on, nobody can drive from your seat." )
 			.Port( "Driving", false, CircuitType.Bool, false, "on/off", "off", "On while somebody is in the seat." )
 			.Port( "Forward", false, CircuitType.Bool, false, "on/off", "off", "On while the driver holds that movement key." )
 			.Port( "Backward", false, CircuitType.Bool, false, "on/off", "off", "On while the driver holds that movement key." )
@@ -46,49 +61,61 @@ public static class CircuitHelpTextControls
 			.Port( "Use", false, CircuitType.Bool, false, "on/off", "off", "On while the driver holds that key." )
 			.Port( "Aim", false, CircuitType.Angle, false, "degrees", "0, 0, 0", "Where the driver is looking." )
 			.Port( "Driver", false, CircuitType.Entity, false, "a player", "none", "The player in control." )
-			.Wire( "input.constant", "Out", "gate.vector_compose", "X" )
-			.Wire( "gate.vector_compose", "Out", "physics.vector_thruster", "Force" )
-			.Wire( "input.pod", "Forward", "physics.vector_thruster", "Multiplier" )
+			.Wire( "input.pod", "Forward", "physics.wheel", "On" )
 		);
 		list.Add( new CircuitHelpEntry( "control.fading_door",
-			"Attached to your own prop, it lets players walk through it for a while. It will not close onto a player. Settings: Activation (Timed, Hold or Toggle) and Seconds (0.25 to 30, default 3, for Timed).",
-			"A keypad that opens a prop." )
-			.Port( "Open", true, CircuitType.Bool, false, "on/off", "off", "Timed: each rising edge opens for Seconds. Hold: open while on. Toggle: each rising edge opens or closes." )
+			"Attached to your own prop, it lets players walk through it for a while. It will not close onto a player. What is attached to the prop stays on while it is open. Settings: Activation (Timed, Hold or Toggle) and Delay (0.25 to 30 seconds, default 3, for Timed).",
+			"One button opens a prop and closes it again." )
+			.Port( "Open", true, CircuitType.Bool, false, "on/off", "off", "Timed: each rising edge opens it for the Delay. Hold: open while on. Toggle: each rising edge opens or closes." )
 			.Port( "Close", true, CircuitType.Bool, false, "on/off", "off", "While on, closes the door and stops it opening." )
+			.Port( "Toggle", true, CircuitType.Bool, false, "rising edge", "off", "Opens the door and keeps it open; the next time closes it. Activation does not matter here." )
+			.Port( "Seconds", true, CircuitType.Number, false, "0.25 to 30", "the Delay setting", "How long Timed stays open. Replaces the setting while wired." )
+			.Port( "Activation", true, CircuitType.Number, false, "0 Timed, 1 Hold, 2 Toggle", "the Activation setting", "Replaces the setting while wired." )
 			.Port( "IsOpen", false, CircuitType.Bool, false, "on/off", "off", "On while the door is passable." )
-			.Wire( "input.keypad", "Grant", "control.fading_door", "Open" )
+			.Wire( "input.button", "Out", "control.fading_door", "Toggle" )
 		);
 		list.Add( new CircuitHelpEntry( "control.door",
-			"Lock hardware fitted to a map or prop door with the Door tool: key, keypad or smart reader. Each input acts once when it turns on, and only while the player who owns the wires may use the door. Close and Lock win over Open and Unlock.",
-			"A button that opens the door." )
+			"Hardware fitted to a map or prop door with the Door tool: Door handle, Key lock, Keypad or Smart lock. A Door handle has no lock and refuses Lock and Unlock. Keypad and Smart lock have an unlock time of 1 to 60 seconds, default 5. Each input acts once when it turns on, and only while the player who owns the wires may use the door. Close and Lock win over Open and Unlock.",
+			"One button opens the door and closes it again." )
 			.Port( "Open", true, CircuitType.Bool, false, "rising edge", "off", "Opens the door, unless Close or Lock is on." )
 			.Port( "Close", true, CircuitType.Bool, false, "rising edge", "off", "Closes the door." )
 			.Port( "Lock", true, CircuitType.Bool, false, "rising edge", "off", "Locks the door." )
 			.Port( "Unlock", true, CircuitType.Bool, false, "rising edge", "off", "Unlocks the door, unless Lock is on." )
+			.Port( "Toggle", true, CircuitType.Bool, false, "rising edge", "off", "Opens a closed door and closes an open one." )
+			.Port( "Filter", true, CircuitType.Entity, false, "a Player Filter's Filter output", "none", "Who may use the fitted hardware. Whoever fitted it always may. It never opens a lock, and wires into Open and Close still work. A map door itself can still be used by everyone." )
+			.Port( "PIN", true, CircuitType.Number, true, "4 to 6 digits, as text or a whole number", "the PIN set at the keypad", "Keypad hardware only. Replaces the typed PIN for good: after unwiring there is no PIN until you set one again." )
 			.Port( "IsOpen", false, CircuitType.Bool, false, "on/off", "off", "On while the door is open." )
 			.Port( "Locked", false, CircuitType.Bool, false, "on/off", "off", "On while the door is locked." )
 			.Port( "Denied", false, CircuitType.Bool, false, "on/off", "off", "On for half a second after a refused request." )
-			.Wire( "input.button", "Out", "control.door", "Open" )
+			.Port( "User", false, CircuitType.Entity, false, "a player", "none", "Who used the hardware last, or forced it. Empty once that player dies or leaves." )
+			.Port( "Picked", false, CircuitType.Bool, false, "on/off", "off", "On for half a second when a lockpick opens the lock." )
+			.Port( "Hacked", false, CircuitType.Bool, false, "on/off", "off", "On for half a second when a hackpad opens the lock." )
+			.Wire( "input.button", "Out", "control.door", "Toggle" )
 		);
 		list.Add( new CircuitHelpEntry( "input.keypad",
-			"A PIN pad. Type 4 to 6 digits and press OK with the Use key. The owner sets or clears the PIN with the keys on the pad; OK with nothing typed asks for access without a PIN.",
+			"A PIN pad. Type 4 to 6 digits and press OK with the Use key. The owner sets the PIN with SET and clears it by pressing RESET twice; OK with nothing typed asks for access without a PIN.",
 			"Open a fading door with the right code and flash a lamp with a wrong one." )
+			.Port( "Filter", true, CircuitType.Entity, false, "a Player Filter's Filter output", "none", "Who may use the keypad. You always may." )
+			.Port( "Lock", true, CircuitType.Bool, false, "on/off", "off", "While on, it refuses everyone." )
+			.Port( "Reset", true, CircuitType.Bool, false, "rising edge", "off", "Ends the Grant or Deny pulse and forgets the last user. The PIN stays." )
+			.Port( "PIN", true, CircuitType.Number, true, "4 to 6 digits, as text or a whole number", "the PIN set at the keypad", "Replaces the typed PIN for good: after unwiring there is no PIN until you set one again. Use text for a PIN that starts with 0. A Constant with Secret on keeps it hidden, and one can set the PIN of several keypads. Anything else, or several wires, lets no PIN through." )
 			.Port( "Grant", false, CircuitType.Bool, false, "on/off", "off", "On for half a second when access is granted." )
 			.Port( "Deny", false, CircuitType.Bool, false, "on/off", "off", "On for half a second when access is refused." )
+			.Port( "User", false, CircuitType.Entity, false, "a player", "none", "Who asked last, also when refused. Empty once that player dies or leaves." )
 			.Wire( "input.keypad", "Grant", "control.fading_door", "Open" )
 			.Wire( "input.keypad", "Deny", "display.lamp", "On" )
 		);
 		list.Add( new CircuitHelpEntry( "display.camera",
-			"A camera whose picture you watch on your own Monitors. Settings: Local (inputs are relative to the part, on by default) and field of view (10 to 150, 0 for normal).",
-			"Watch a camera on a monitor." )
-			.Port( "Position", true, CircuitType.Vector, false, "within 4096 units of the part", "at the lens", "Where to view from, when wired." )
-			.Port( "Angle", true, CircuitType.Angle, false, "degrees", "the camera's aim", "Which way to look, when wired." )
+			"A camera whose picture shows on a Screen in Video mode. Everyone near that Screen sees it. Settings: Relative to itself (inputs are relative to the part, on by default) and Field of view (10 to 150, 0 for the normal 75).",
+			"Watch a camera on a Screen." )
+			.Port( "Position", true, CircuitType.Vector, false, "within 4096 units of the part", "at the lens", "Where to view from. With Relative on, a plain vector counts from the camera. Wire an object or a sensor's Position instead, and the camera stays where it is and looks there. With an angle wired into Angle too, it views from there." )
+			.Port( "Angle", true, CircuitType.Angle, false, "degrees", "the camera's aim", "Which way to look, when wired. Wire an object here and the camera looks at it." )
 			.Port( "Off", true, CircuitType.Bool, false, "on/off", "off", "Stop broadcasting while on." )
-			.Port( "Camera", false, CircuitType.Entity, false, "this camera", "this camera", "Wire to a Monitor. Empty while off." )
+			.Port( "Camera", false, CircuitType.Entity, false, "this camera", "this camera", "Wire to a Screen in Video mode. Empty while off." )
 			.Wire( "display.camera", "Camera", "display.monitor", "Camera" )
 		);
 		list.Add( new CircuitHelpEntry( "display.monitor",
-			"A screen that shows the picture of one of your own Cameras. Other players do not see the feed.",
+			"The Video mode of the Screen. It shows the picture of one of your own Cameras to everyone near the Screen. You see up to 8 cameras live at once, the nearest first; Screens on the same camera count once. The rest say so.",
 			"Watch a camera, switched off with a toggle button." )
 			.Port( "Camera", true, CircuitType.Entity, false, "a Camera you own", "none", "The Camera output of a Camera." )
 			.Port( "Off", true, CircuitType.Bool, false, "on/off", "off", "Blank the screen while on." )
@@ -96,53 +123,95 @@ public static class CircuitHelpTextControls
 			.Wire( "input.button", "Out", "display.monitor", "Off" )
 		);
 		list.Add( new CircuitHelpEntry( "display.lamp",
-			"A coloured light. Settings cover the colour, radius (16 to 1024, default 256), brightness (0.1 to 10), whether it casts light, and the off and on colours for Level.",
-			"A status lamp that turns from red to green as a count rises." )
+			"A coloured light. Settings: Colour, Brightness (0.1 to 10, default 1), Light radius (16 to 1024, default 256), Cast Light, and the colours and values when on and off for Level.",
+			"One button lights the lamp, and a number sets how bright it is." )
 			.Port( "On", true, CircuitType.Bool, false, "on/off", "off", "Lights the lamp while on." )
-			.Port( "Level", true, CircuitType.Number, false, "Off value to On value, 0 to 1 by default", "0", "Blends from the off colour (red) to the on colour (green). It does not switch the light on by itself." )
+			.Port( "Level", true, CircuitType.Number, false, "Value when off to Value when on, 0 to 1 by default", "0", "Blends from the off colour (red) to the on colour (green). It does not switch the light on by itself." )
 			.Port( "Color", true, CircuitType.Vector, false, "red, green, blue, 0 to 255", "0, 0, 0", "Sets the colour directly and wins over Level. Unwired and zero uses the Colour setting." )
+			.Port( "Brightness", true, CircuitType.Number, false, "0.1 to 10", "the Brightness setting", "Replaces the setting while wired." )
+			.Port( "Radius", true, CircuitType.Number, false, "16 to 1024 units", "the Light radius setting", "Replaces the setting while wired." )
+			.Port( "CastLight", true, CircuitType.Bool, false, "on/off", "the Cast Light setting", "Whether it lights its surroundings. Replaces the setting while wired." )
+			.Port( "OffColor", true, CircuitType.Vector, false, "red, green, blue, 0 to 255", "the colour setting", "The colour Level blends from or to. Replaces the setting while wired." )
+			.Port( "OnColor", true, CircuitType.Vector, false, "red, green, blue, 0 to 255", "the colour setting", "The colour Level blends from or to. Replaces the setting while wired." )
+			.Port( "OffValue", true, CircuitType.Number, false, "any number", "the value setting", "The Level that gives this colour. Replaces the setting while wired." )
+			.Port( "OnValue", true, CircuitType.Number, false, "any number", "the value setting", "The Level that gives this colour. Replaces the setting while wired." )
+			.Port( "Active", false, CircuitType.Bool, false, "on/off", "off", "On while the lamp is lit." )
 			.Wire( "input.button", "Out", "display.lamp", "On" )
-			.Wire( "gate.counter", "Count", "display.lamp", "Level" )
+			.Wire( "input.constant", "Out", "display.lamp", "Brightness" )
 		);
 		list.Add( new CircuitHelpEntry( "display.indicator",
 			"A small part that changes colour with a number, without casting light.",
 			"Green while a door is open." )
-			.Port( "A", true, CircuitType.Number, false, "Off value to On value, 0 to 1 by default", "0", "At the Off value it shows the off colour (red), at the On value the on colour (green), blended between." )
+			.Port( "A", true, CircuitType.Number, false, "Value when off to Value when on, 0 to 1 by default", "0", "Shows the off colour (red) at the first value and the on colour (green) at the second, blended between." )
+			.Port( "On", true, CircuitType.Bool, false, "on/off", "on", "While wired and off, it shows the off colour whatever A says." )
+			.Port( "OffColor", true, CircuitType.Vector, false, "red, green, blue, 0 to 255", "the colour setting", "Replaces the colour setting while wired." )
+			.Port( "OnColor", true, CircuitType.Vector, false, "red, green, blue, 0 to 255", "the colour setting", "Replaces the colour setting while wired." )
+			.Port( "OffValue", true, CircuitType.Number, false, "any number", "the value setting", "The A that gives this colour. Replaces the setting while wired." )
+			.Port( "OnValue", true, CircuitType.Number, false, "any number", "the value setting", "The A that gives this colour. Replaces the setting while wired." )
+			.Port( "Active", false, CircuitType.Bool, false, "on/off", "off", "On while it shows anything but the off colour." )
 			.Wire( "control.fading_door", "IsOpen", "display.indicator", "A" )
 		);
 		list.Add( new CircuitHelpEntry( "display.text_screen",
-			"Shows text. When Text is empty it shows Value instead. Settings: colour and text size (4 to 64). Up to 1024 characters, updated at most 8 times a second.",
-			"A live speed readout." )
+			"Shows text. When Text is empty it shows Value instead. Settings: Colour and Text size (4 to 64, default 16). Every Screen mode also has a Screen size, from half to double. Up to 1024 characters, updated at most 8 times a second.",
+			"Shows the name of the nearest player. The wire turns the player into text." )
 			.Port( "Text", true, CircuitType.String, false, "up to 1024 characters", "empty", "The message. Takes priority when not empty." )
 			.Port( "Value", true, CircuitType.Number, false, "any number", "0", "A number to show while Text is empty." )
-			.Wire( "sensor.speedometer", "Speed", "display.text_screen", "Value" )
+			.Port( "On", true, CircuitType.Bool, false, "on/off", "on", "While wired and off, the screen is blank." )
+			.Port( "Color", true, CircuitType.Vector, false, "red, green, blue, 0 to 255", "the Colour setting", "Replaces the setting while wired." )
+			.Port( "TextSize", true, CircuitType.Number, false, "4 to 64", "the Text size setting", "Replaces the setting while wired." )
+			.Port( "Active", false, CircuitType.Bool, false, "on/off", "on", "On while the screen is not switched off." )
+			.Wire( "sensor.target_finder", "Target", "display.text_screen", "Text" )
 		);
 		list.Add( new CircuitHelpEntry( "display.gauge",
 			"A needle between a Minimum and Maximum setting (0 and 100 by default), with a units label of up to 8 characters.",
 			"A speed gauge." )
 			.Port( "Value", true, CircuitType.Number, false, "Minimum to Maximum", "0", "The reading. Outside the range the needle stops at the end; the number still shows." )
+			.Port( "On", true, CircuitType.Bool, false, "on/off", "on", "While wired and off, the screen is blank." )
+			.Port( "Color", true, CircuitType.Vector, false, "red, green, blue, 0 to 255", "the Colour setting", "Replaces the setting while wired." )
+			.Port( "TextSize", true, CircuitType.Number, false, "4 to 64", "the Text size setting", "Replaces the setting while wired." )
+			.Port( "Minimum", true, CircuitType.Number, false, "any number", "the setting", "One end of the range. Replaces the setting while wired." )
+			.Port( "Maximum", true, CircuitType.Number, false, "any number", "the setting", "One end of the range. Replaces the setting while wired." )
+			.Port( "Units", true, CircuitType.String, false, "up to 8 characters", "the Units setting", "The label after the number. Replaces the setting while wired." )
+			.Port( "Active", false, CircuitType.Bool, false, "on/off", "on", "On while the screen is not switched off." )
 			.Wire( "sensor.speedometer", "Speed", "display.gauge", "Value" )
 		);
 		list.Add( new CircuitHelpEntry( "display.progress",
 			"A bar that fills between a Minimum and Maximum setting (0 and 100 by default).",
 			"A countdown bar driven by a timer." )
 			.Port( "Value", true, CircuitType.Number, false, "Minimum to Maximum", "0", "How full the bar is." )
+			.Port( "On", true, CircuitType.Bool, false, "on/off", "on", "While wired and off, the screen is blank." )
+			.Port( "Color", true, CircuitType.Vector, false, "red, green, blue, 0 to 255", "the Colour setting", "Replaces the setting while wired." )
+			.Port( "TextSize", true, CircuitType.Number, false, "4 to 64", "the Text size setting", "Replaces the setting while wired." )
+			.Port( "Minimum", true, CircuitType.Number, false, "any number", "the setting", "One end of the range. Replaces the setting while wired." )
+			.Port( "Maximum", true, CircuitType.Number, false, "any number", "the setting", "One end of the range. Replaces the setting while wired." )
+			.Port( "Units", true, CircuitType.String, false, "up to 8 characters", "the Units setting", "The label after the number. Replaces the setting while wired." )
+			.Port( "Active", false, CircuitType.Bool, false, "on/off", "on", "On while the screen is not switched off." )
 			.Wire( "gate.timer", "Elapsed", "display.progress", "Value" )
 		);
 		list.Add( new CircuitHelpEntry( "display.graph",
 			"Draws the last 24 readings, one every tenth of a second, between a Minimum and Maximum setting (0 and 100 by default).",
 			"Graph a vehicle's speed." )
 			.Port( "Value", true, CircuitType.Number, false, "Minimum to Maximum", "0", "The reading to plot." )
+			.Port( "On", true, CircuitType.Bool, false, "on/off", "on", "While wired and off, the screen is blank." )
+			.Port( "Color", true, CircuitType.Vector, false, "red, green, blue, 0 to 255", "the Colour setting", "Replaces the setting while wired." )
+			.Port( "TextSize", true, CircuitType.Number, false, "4 to 64", "the Text size setting", "Replaces the setting while wired." )
+			.Port( "Minimum", true, CircuitType.Number, false, "any number", "the setting", "One end of the range. Replaces the setting while wired." )
+			.Port( "Maximum", true, CircuitType.Number, false, "any number", "the setting", "One end of the range. Replaces the setting while wired." )
+			.Port( "Units", true, CircuitType.String, false, "up to 8 characters", "the Units setting", "The label after the number. Replaces the setting while wired." )
+			.Port( "Active", false, CircuitType.Bool, false, "on/off", "on", "On while the screen is not switched off." )
 			.Wire( "sensor.speedometer", "Speed", "display.graph", "Value" )
 		);
 		list.Add( new CircuitHelpEntry( "display.digital_screen",
-			"A grid of pixels you paint one at a time. Settings: resolution (1 to 32, default 16) and width (8 to 256). X 0, Y 0 is the top left.",
+			"A grid of pixels you paint one at a time. Settings: Pixels per side (1 to 32, default 16) and Width (8 to 256, default 48). X 0, Y 0 is the top left.",
 			"Press a button to paint the pixel a counter points at, in red. Set the Constant to 255." )
-			.Port( "X", true, CircuitType.Number, false, "0 to resolution - 1, rounded down", "0", "Column to paint." )
-			.Port( "Y", true, CircuitType.Number, false, "0 to resolution - 1, rounded down", "0", "Row to paint." )
+			.Port( "X", true, CircuitType.Number, false, "0 to Pixels per side minus 1, rounded down", "0", "Column to paint." )
+			.Port( "Y", true, CircuitType.Number, false, "0 to Pixels per side minus 1, rounded down", "0", "Row to paint." )
 			.Port( "Color", true, CircuitType.Vector, false, "red, green, blue, 0 to 255", "0, 0, 0", "Pixel colour. Black clears the pixel." )
 			.Port( "Draw", true, CircuitType.Bool, false, "rising edge", "off", "Paints the pixel at X, Y." )
 			.Port( "Clear", true, CircuitType.Bool, false, "rising edge", "off", "Blanks the whole screen." )
+			.Port( "On", true, CircuitType.Bool, false, "on/off", "on", "While wired and off, nothing is drawn. The picture stays stored." )
+			.Port( "Width", true, CircuitType.Number, false, "8 to 256", "the Width setting", "Replaces the setting while wired." )
+			.Port( "Active", false, CircuitType.Bool, false, "on/off", "on", "On while the screen is not switched off." )
 			.Wire( "gate.counter", "Count", "display.digital_screen", "X" )
 			.Wire( "input.constant", "Out", "gate.vector_compose", "X" )
 			.Wire( "gate.vector_compose", "Out", "display.digital_screen", "Color" )
@@ -154,17 +223,23 @@ public static class CircuitHelpTextControls
 			.Port( "Text", true, CircuitType.String, false, "text", "empty", "The line to add. Line breaks make several lines." )
 			.Port( "Write", true, CircuitType.Bool, false, "rising edge", "off", "Adds Text as a new line." )
 			.Port( "Clear", true, CircuitType.Bool, false, "rising edge", "off", "Empties the screen." )
+			.Port( "On", true, CircuitType.Bool, false, "on/off", "on", "While wired and off, the screen is blank." )
+			.Port( "Color", true, CircuitType.Vector, false, "red, green, blue, 0 to 255", "the Colour setting", "Replaces the setting while wired." )
+			.Port( "TextSize", true, CircuitType.Number, false, "4 to 64", "the Text size setting", "Replaces the setting while wired." )
+			.Port( "Lines", true, CircuitType.Number, false, "1 to 16", "the Lines setting", "Replaces the setting while wired." )
+			.Port( "Active", false, CircuitType.Bool, false, "on/off", "on", "On while the screen is not switched off." )
 			.Wire( "input.constant", "Text", "display.console_screen", "Text" )
 			.Wire( "input.button", "Out", "display.console_screen", "Write" )
 		);
 		list.Add( new CircuitHelpEntry( "display.sound_emitter",
-			"Plays a game sound, and says written words. Pick the sound in its settings; Loop repeats it while Play stays on. Speech settings: Words to say, Voice (0 low, 1 normal, 2 high) and Speaking speed (0.6 to 1.6); Mute speech silences it for you only.",
+			"Plays one of ten sounds. Pick the Sound in its settings. Loop repeats it while Play stays on. With Toggle, one press starts it and the next stops it. Volume is 0 to 1 and Pitch 0.5 to 2, both 1 by default.",
 			"A horn button." )
 			.Port( "Play", true, CircuitType.Bool, false, "on/off", "off", "Turning on starts the sound, turning off stops it." )
 			.Port( "Volume", true, CircuitType.Number, false, "0 to 1", "1", "Loudness. When wired it replaces the Volume setting." )
 			.Port( "Pitch", true, CircuitType.Number, false, "0.5 to 2", "1", "Speed and pitch. When wired it replaces the Pitch setting." )
-			.Port( "Say", true, CircuitType.Bool, false, "rising edge", "off", "Say the words once. At most one line every two seconds." )
-			.Port( "Text", true, CircuitType.String, false, "160 characters", "Words to say", "The words. When wired it replaces the setting." )
+			.Port( "Sound", true, CircuitType.Number, false, "1 to 10, in the order of the settings list", "the Sound setting", "Which sound to play. Another number keeps the setting." )
+			.Port( "Loop", true, CircuitType.Bool, false, "on/off", "the Loop setting", "Replaces the setting while wired." )
+			.Port( "Active", false, CircuitType.Bool, false, "on/off", "off", "On while Play has it switched on." )
 			.Wire( "input.button", "Out", "display.sound_emitter", "Play" )
 		);
 	}

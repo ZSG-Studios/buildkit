@@ -76,11 +76,14 @@ public static class BuildkitDoorBlueprintTests
 		var model = go.Components.Get<ModelRenderer>( FindMode.EverythingInSelf );
 		var box = go.Components.Get<BoxCollider>( FindMode.EverythingInSelf );
 		var body = go.GetComponent<Rigidbody>();
-		return prop.IsValid() && prop.Model == Model.Cube && Match( prop.Tint, 0.8f ) &&
+		var centre = go.WorldTransform.PointToWorld( Model.Cube.Bounds.Center );
+		var walked = open ? CircuitDoorWalk.Through( go, centre, go.WorldRotation.Forward )
+			: CircuitDoorWalk.Stopped( go, centre, go.WorldRotation.Forward );
+		return walked && prop.IsValid() && prop.Model == Model.Cube && Match( prop.Tint, 0.8f ) &&
 			model.IsValid() && model.Enabled && Match( model.Tint, open ? 0.44f : 0.8f ) &&
 			door.IsOpen == open && door.Output( "IsOpen" ).IsOn == open &&
-			body.IsValid() && body.PhysicsBody is not null && body.PhysicsBody.Enabled != open &&
-			box.IsValid() && (open ? !box.Enabled || box.Rigidbody == body : box.Enabled) &&
+			body.IsValid() && body.PhysicsBody is not null && body.PhysicsBody.Enabled && body.Tags.Has( "noclip" ) == open &&
+			box.IsValid() && box.Enabled &&
 			(box.Scale - Model.Cube.Bounds.Size).Length < 0.01f &&
 			(box.Center - Model.Cube.Bounds.Center).Length < 0.01f && (go.WorldScale - Scale()).Length < 0.01f;
 	}

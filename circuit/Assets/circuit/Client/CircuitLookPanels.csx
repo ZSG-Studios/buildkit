@@ -301,15 +301,20 @@ public sealed class CircuitLookPanels : Component
 		var scale = PanelScale;
 		if ( component is CircuitScreen screen )
 		{
+			if ( screen.Dark )
+			{
+				ClearFace( target.Id );
+				return;
+			}
 			var idle = string.IsNullOrEmpty( screen.Shown );
 			text = idle ? look.Name : screen.Shown;
-			color = idle || (look.Face == CircuitLookFace.Console && screen.Colour == Color.White)
-				? look.FaceColor : screen.Colour;
-			font = idle ? look.NameSize : Math.Max( 4, screen.TextSize );
+			color = idle || (look.Face == CircuitLookFace.Console && screen.Ink == Color.White)
+				? look.FaceColor : screen.Ink;
+			font = idle ? look.NameSize : Math.Max( 4, screen.InkSize );
 			if ( screen is CircuitConsoleScreen )
 			{
 				font = 32f;
-				scale = 2.5f * (idle ? 1f : screen.TextSize / 16f) / font;
+				scale = 2.5f * (idle ? 1f : screen.InkSize / 16f) / font;
 			}
 		}
 		else

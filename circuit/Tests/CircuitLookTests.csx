@@ -61,7 +61,8 @@ public static class CircuitLookTests
 	static void Table( CircuitCheck check )
 	{
 		var all = CircuitCatalog.All().Where( any => !any.IsExtension ).ToList();
-		check.Equal( 103, all.Count, "catalogue includes devices, gates and the prop attachment" );
+		check.Equal( CircuitCatalog.Builtins().Count( any => CircuitGameItems.Allows( any.Id ) ), all.Count,
+			"catalogue lists every built-in part the server allows" );
 
 		foreach ( var entry in all )
 		{
@@ -241,6 +242,11 @@ public static class CircuitLookTests
 				var group = id.Replace( '.', '_' );
 				check.Equal( group, renderer.MaterialGroup, $"{id} selects its operation marking" );
 				check.True( renderer.Model.GetMaterialGroupIndex( group ) > 0, $"{id} marking exists in the loaded model" );
+				for ( var district = 1; district <= 3; district++ )
+				{
+					var styled = CircuitLooks.Model( CircuitDistrict.Path( look.ModelPath, district ) );
+					check.True( styled is not null && styled.GetMaterialGroupIndex( group ) > 0, $"{id} marking exists in district {district}" );
+				}
 			}
 			if ( id == "chip" )
 			{

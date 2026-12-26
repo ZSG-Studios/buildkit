@@ -25,7 +25,7 @@ public class CircuitScreen : CircuitComponent
 	public Color Colour
 	{
 		get => color;
-		set => color = value;
+		set { if ( MayEditSettings( Rpc.Caller ) ) color = value; }
 	}
 
 	/// <summary>
@@ -35,8 +35,48 @@ public class CircuitScreen : CircuitComponent
 	public float TextSize
 	{
 		get => textSize;
-		set => textSize = Clean( value, 4, 64, 16 );
+		set { if ( MayEditSettings( Rpc.Caller ) ) textSize = Clean( value, 4, 64, 16 ); }
 	}
+
+	/// <summary>Whether On is wired and off: the face is blank. Set by the host.</summary>
+	[Sync( SyncFlags.FromHost )]
+	public bool Dark { get; set; }
+
+	/// <summary>The wired Color; see-through while none is wired. Set by the host.</summary>
+	[Sync( SyncFlags.FromHost )]
+	public Color WiredColour { get; set; }
+
+	/// <summary>The wired TextSize; 0 while none is wired. Set by the host.</summary>
+	[Sync( SyncFlags.FromHost )]
+	public float WiredSize { get; set; }
+
+	/// <summary>The colour the face is drawn in.</summary>
+	public Color Ink => WiredColour.a > 0 ? WiredColour : Colour;
+
+	/// <summary>The text size the face is drawn at.</summary>
+	public float InkSize => WiredSize > 0 ? WiredSize : TextSize;
+
+	/// <summary>The inputs and output every screen has. Declared after a screen's own, so theirs keep their places.</summary>
+	protected static void DefineScreenPorts( CircuitPorts ports )
+	{
+		ports.Input( "On", CircuitType.Bool );
+		ports.Setting( "Color", CircuitType.Vector );
+		ports.Setting( "TextSize", CircuitType.Number );
+		ports.Output( "Active", CircuitType.Bool );
+	}
+
+	/// <summary>Takes the wired screen settings. Each screen's Evaluate calls it. Host only.</summary>
+	protected void ReadScreenSettings()
+	{
+		Dark = !SettingBool( "On", true );
+		WiredColour = IsWired( "Color" ) ? Rgb( Vector( "Color" ) ) : default;
+		WiredSize = IsWired( "TextSize" ) ? (float)Math.Clamp( Number( "TextSize" ), 4, 64 ) : 0;
+		Set( "Active", !Dark );
+	}
+
+	/// <summary>A wired colour, red, green and blue 0 to 255.</summary>
+	public static Color Rgb( Vector3 rgb ) =>
+		new Color( Math.Clamp( rgb.x, 0, 255 ) / 255, Math.Clamp( rgb.y, 0, 255 ) / 255, Math.Clamp( rgb.z, 0, 255 ) / 255 );
 
 	/// <summary>
 	/// What the screen shows. Set by the host.

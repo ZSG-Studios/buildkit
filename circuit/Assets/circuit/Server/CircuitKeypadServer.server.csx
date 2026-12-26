@@ -34,9 +34,16 @@ public sealed class CircuitKeypadServer : CircuitKeypadHostApi
 				session = null;
 			}
 			if ( owner is null || owner.Id == Guid.Empty ) return;
+			var wired = CircuitPinWire.Read( pad );
+			if ( session is not null ) session.Wired = wired;
 			if ( action == CircuitKeypad.Reset || action == CircuitKeypad.Configure )
 			{
 				if ( caller.Id != owner.Id ) return;
+				if ( wired is not null )
+				{
+					pad.Reply( caller, CircuitKeypadInput.WiredPin );
+					return;
+				}
 				if ( action == CircuitKeypad.Reset ) Forget( pad );
 				else
 				{
@@ -47,12 +54,28 @@ public sealed class CircuitKeypadServer : CircuitKeypadHostApi
 				pad.Reply( caller, action == CircuitKeypad.Reset ? 3 : 2 );
 				return;
 			}
-			if ( action != CircuitKeypad.Enter || session is null ) return;
+			if ( action != CircuitKeypad.Enter ) return;
+			if ( !pad.Admit( caller ) )
+			{
+				pad.Pulse( -1, owner.Id );
+				pad.Reply( caller, -1 );
+				return;
+			}
+			if ( wired is not null && session is null )
+				sessions[pad] = session = new CircuitKeypadSession( owner.Id, 0 ) { Wired = wired };
+			if ( session is null || (wired is null && !session.Usable) ) return;
 			var automatic = fromWorld && entry == 0;
+			if ( automatic && wired == 0 && caller.Id != owner.Id )
+			{
+				pad.Pulse( -1, owner.Id );
+				pad.Reply( caller, -1 );
+				return;
+			}
 			if ( automatic && (!CircuitKeypadAccess.Allows( caller, pad.GameObject.Root ) ||
 				!pad.IsValid() || !pad.Active || pad.GameObject.Root.GetComponent<Ownable>()?.Owner != owner ||
 				!sessions.TryGetValue( pad, out var current ) || current != session) ) return;
-			var result = automatic ? session.AttemptAuthorized( Time.NowDouble ) : session.Attempt( entry, Time.NowDouble );
+			var result = !automatic ? session.Attempt( entry, Time.NowDouble ) :
+				wired == 0 ? session.AttemptOwner( Time.NowDouble ) : session.AttemptAuthorized( Time.NowDouble );
 			if ( result != 0 )
 			{
 				pad.Pulse( result, owner.Id );

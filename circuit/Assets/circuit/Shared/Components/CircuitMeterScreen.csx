@@ -9,9 +9,12 @@ public sealed class CircuitMeterScreen : CircuitScreen
 	float drawnMinimum;
 	float drawnMaximum;
 	string drawnUnits;
-	[Property, ClientEditable, Title( "#circuit.setting.minimum" )] public float Minimum { get; set; }
-	[Property, ClientEditable, Title( "#circuit.setting.maximum" )] public float Maximum { get; set; } = 100;
-	[Property, ClientEditable, Title( "#circuit.setting.units" )] public string Units { get; set; } = "";
+	string ownUnits = "";
+	float ownMinimum;
+	[Property, ClientEditable, Title( "#circuit.setting.minimum" )] public float Minimum { get => ownMinimum; set { if ( MayEditSettings( Rpc.Caller ) ) ownMinimum = value; } }
+	float ownMaximum = 100;
+	[Property, ClientEditable, Title( "#circuit.setting.maximum" )] public float Maximum { get => ownMaximum; set { if ( MayEditSettings( Rpc.Caller ) ) ownMaximum = value; } }
+	[Property, ClientEditable, Title( "#circuit.setting.units" )] public string Units { get => ownUnits; set { if ( MayEditSettings( Rpc.Caller ) ) ownUnits = value; } }
 
 	[SignalInput] public float Value { get => (float)Number( "Value" ); set => Receive( "Value", value ); }
 
@@ -44,12 +47,25 @@ public sealed class CircuitMeterScreen : CircuitScreen
 		return float.IsFinite( low ) && float.IsFinite( high ) && low < high;
 	}
 
-	protected override void DefinePorts( CircuitPorts ports ) => ports.Input( "Value", CircuitType.Number );
+	protected override void DefinePorts( CircuitPorts ports )
+	{
+		ports.Input( "Value", CircuitType.Number );
+		DefineScreenPorts( ports );
+		ports.Setting( "Minimum", CircuitType.Number );
+		ports.Setting( "Maximum", CircuitType.Number );
+		ports.Setting( "Units", CircuitType.String );
+	}
+
+	// The wired range and unit, else the settings.
+	float Low => SettingNumber( "Minimum", Minimum );
+	float High => SettingNumber( "Maximum", Maximum );
+	string Unit => SettingText( "Units", Units );
 
 	protected override void Evaluate()
 	{
-		if ( CatalogId != "display.graph" || drawnMinimum != Minimum || drawnMaximum != Maximum ||
-			drawnUnits != Units || string.IsNullOrEmpty( Showing ) ) Display( false );
+		ReadScreenSettings();
+		if ( CatalogId != "display.graph" || drawnMinimum != Low || drawnMaximum != High ||
+			drawnUnits != Unit || string.IsNullOrEmpty( Showing ) ) Display( false );
 	}
 
 	protected override void Think( float delta )
@@ -65,14 +81,14 @@ public sealed class CircuitMeterScreen : CircuitScreen
 
 	void Display( bool sample )
 	{
-		drawnMinimum = Minimum;
-		drawnMaximum = Maximum;
-		drawnUnits = Units;
-		var span = (double)Maximum - Minimum;
+		var low = drawnMinimum = Low;
+		var high = drawnMaximum = High;
+		drawnUnits = Unit;
+		var span = (double)high - low;
 		if ( !double.IsFinite( span ) || span <= 0 ) { Show( "MIN ≥ MAX" ); return; }
 		var raw = Number( "Value" );
-		var amount = Math.Clamp( (raw - Minimum) / span, 0, 1 );
-		var units = Units ?? "";
+		var amount = Math.Clamp( (raw - low) / span, 0, 1 );
+		var units = drawnUnits ?? "";
 		if ( units.Length > 8 ) units = units.Substring( 0, 8 );
 		var reading = $"{raw:0.##} {units.Replace( '\n', ' ' ).Replace( '\r', ' ' )}";
 		if ( CatalogId == "display.graph" )
@@ -86,7 +102,7 @@ public sealed class CircuitMeterScreen : CircuitScreen
 			var index = 0;
 			foreach ( var point in history )
 			{
-				var height = Math.Clamp( (point - Minimum) / span, 0, 1 );
+				var height = Math.Clamp( (point - low) / span, 0, 1 );
 				trace[index++] = "▁▂▃▄▅▆▇█"[(int)Math.Round( height * 7 )];
 			}
 			Show( reading + "\n" + new string( trace ) );
@@ -95,7 +111,7 @@ public sealed class CircuitMeterScreen : CircuitScreen
 		if ( CatalogId == "display.gauge" )
 		{
 			var needle = "←↖↑↗→".Substring( (int)Math.Round( amount * 4 ), 1 );
-			Show( $"╭──┬──╮\n{Minimum:0.#}   {needle}   {Maximum:0.#}\n{reading}" );
+			Show( $"╭──┬──╮\n{low:0.#}   {needle}   {high:0.#}\n{reading}" );
 			return;
 		}
 		var n = (int)Math.Round( amount * 12 );

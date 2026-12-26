@@ -104,7 +104,10 @@ public static class CircuitMultiBatchSheetTests
 			check.Equal( 4, Count( pane, "batch-target" ), "one group per device" );
 			CheckIntrinsicGroups( check, pane, 4, "initial preview" );
 			check.Equal( 4, Count( pane, "batch-remove" ), "individual removal" );
-			check.Equal( 4, Count( pane, "batch-ambiguous" ), "manual Eject on each socket" );
+			// The plug's outputs carry any value, so each of the socket's other inputs is the player's to choose.
+			foreach ( var group in pane.Descendants.OfType<Panel>().Where( x => x.HasClass( "batch-target" ) ) )
+				check.Equal( "Eject Range Weld", string.Join( " ", group.Descendants.OfType<Panel>().Where( x => x.HasClass( "batch-ambiguous" ) )
+					.Select( x => x.Children.OfType<Label>().First().Text ) ), "manual Eject, Range and Weld on each socket" );
 			check.Equal( 1, Count( pane, "batch-limit" ), "fifth refusal visible" );
 			check.Equal( 1, Count( pane, "batch-occupied" ), "one occupied input" );
 			check.Equal( 15, CheckedInputs( pane ), "open inputs selected" );

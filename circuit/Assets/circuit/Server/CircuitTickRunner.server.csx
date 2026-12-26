@@ -25,13 +25,15 @@ public sealed class CircuitTickRunner : Component, IChatEvent, Global.IUndoEvent
 	{
 		var host = CircuitSystem.State();
 		if ( host.Runner == this ) host.Runner = null;
+		// A load can clear the scene and keep its systems: the next one gets a runner again.
+		if ( Scene.IsValid() && !Scene.IsDestroyed ) Scene.GetSystem<CircuitStartup>()?.Arm();
 		Players.Clear();
 		base.OnDestroy();
 	}
 
 	public readonly CircuitFixedPressure Pressure = new();
 	double publishReachAt;
-	double publishDoorsAt;
+	double publishServicesAt;
 
 	protected override void OnEnabled()
 	{
@@ -49,13 +51,7 @@ public sealed class CircuitTickRunner : Component, IChatEvent, Global.IUndoEvent
 	{
 		if ( !Networking.IsHost ) return;
 
-		// A script reload leaves the door services published before it behind.
-		if ( Time.NowDouble >= publishDoorsAt )
-		{
-			publishDoorsAt = Time.NowDouble + 1;
-			new CircuitDoorKeys().Publish();
-			new CircuitDoorService().Publish();
-		}
+		PublishIfDue( Time.NowDouble );
 
 		// The meter times Circuit's whole step and spots catch-up steps (the engine running a second
 		// step in the same frame), on which the removal lane skips work.
@@ -74,6 +70,20 @@ public sealed class CircuitTickRunner : Component, IChatEvent, Global.IUndoEvent
 		{
 			CircuitTickMeter.EndTick();
 		}
+	}
+
+	/// <summary>
+	/// A script reload leaves the callbacks published before it dead, so those other addons ask are published
+	/// again each second. Until then asking one throws, which lets nobody through.
+	/// </summary>
+	public void PublishIfDue( double now )
+	{
+		if ( now < publishServicesAt ) return;
+
+		publishServicesAt = now + 1;
+		new CircuitDoorKeys().Publish();
+		new CircuitDoorService().Publish();
+		new CircuitFilterService().Publish();
 	}
 
 	/// <summary>

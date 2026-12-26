@@ -7,7 +7,7 @@ public static class BuildkitTabletViewerTests
 		var hooks = AccessTabletHooks.State();
 		if ( hooks.Count == null || hooks.Close == null || hooks.Caption == null || hooks.Picture == null )
 			return "Camera provider unavailable";
-		check.Equal( CircuitMonitorView.Limit, AccessTabletView.PageSize, "One shared capture budget" );
+		check.Equal( CircuitMonitorView.ViewerLimit, AccessTabletView.PageSize, "One shared capture budget" );
 		check.Equal( 0, AccessTabletView.Pages( 0 ), "Empty" );
 		check.Equal( 1, AccessTabletView.Pages( 2 ), "Full first page" );
 		check.Equal( 2, AccessTabletView.Pages( 3 ), "Odd last page" );

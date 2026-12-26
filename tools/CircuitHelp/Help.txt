@@ -1,5 +1,5 @@
 # In-game help for every Circuit part. This is the only place to edit the wording.
-# After a change run tools/CircuitHelp/Generate.ps1, which writes CircuitHelpTextData*.csx
+# After a change run tools/CircuitHelp/Generate.ps1, which writes CircuitHelpText*.csx
 # and the "help." block of circuit.lang.
 #
 #   !Id|Title            a general guide page, followed by one body line
@@ -9,18 +9,25 @@
 #   E text               what the example does
 #   W a.id.Port>b.id.Port; ...             the example's wires ("#2" after an id is a second copy)
 #
-# Types: N number, B on/off, S text, V vector, A angle, E entity, * takes the first wired type.
+# Types: N number, B on/off, S text, V vector, A angle, E entity, L list (Array),
+# * takes the first wired type or any value.
 
 !wiring|Wiring basics
-Hold the Wire tool, click an output, then click an input on another part. Wires carry a value one way, from the output to the input, and only changes travel. An input with no wire reads its default: 0, off, empty text or no entity. Right-click an input to unwire it.
+Hold the Wire tool, click an output, then click an input on another part. You can also start at the input. Wires carry a value one way, from the output to the input, and only changes travel. An input with no wire reads its default: 0, off, empty text or no entity. Right-click a port to unwire it. If it has several wires, use Disconnect in the Wire settings. An Automatic wire takes the colour of the value it carries. A wire you paint keeps its colour.
+!sandbox|Sandbox's own parts
+The Wire tool also connects Sandbox's own lights, thrusters, wheels and buttons. Click a Circuit output, aim at the Sandbox part, right-click until the input you want is named, then click. A Sandbox button gives on/off to any Circuit input that takes it. These are normal Sandbox links, so remove them with undo or Sandbox's link tool. A secret value can't be wired to them.
+!simple|One button is enough
+Most parts that do something have an On input. Wire a button's Out to it and you are done. Hold the button to keep it on, or turn on Toggle in the settings so one press starts it and the next stops it. One number sets how much: Power on a Vector Thruster, Strength on a Force Beam, Top speed on a Wheel, Brightness on a Light. Many settings are inputs too: leave them alone and the setting counts, wire them and the wire counts.
 !types|Value types
-Number and On/off connect to each other: any number except 0 counts as on, and on reads as 1. Text, Vector, Angle and Entity only connect to the same type. A Vector is X, Y, Z. An Angle is Pitch, Yaw, Roll in degrees. An Entity is one thing in the world, such as a player or a prop.
+Number and Bool (on/off) read as each other: any number except 0 counts as on, and on reads as 1. String is text. A Vector is X, Y, Z. An Angle is Pitch, Yaw, Roll in degrees. An Entity is one thing in the world, such as a player or a prop. An Array is a list. A Table holds named values and comes only from Expression chips. Different types can be wired together too: see What can I connect?
+!connect|What can I connect?
+Almost anything: the wire converts the value for you. Anything into on/off: on when there is something, such as a found player. Anything into text: readable text, and a player gives their name. Text into a number: the number it holds, otherwise 0. A player or object into a Vector is its position, into an Angle the way it faces, and into a number 1 while it is there. A Vector into a number is its length, into an Angle its direction. An Angle into a number is its yaw. A number into a Vector sets X, Y and Z, into an Angle the yaw. A list gives its first entry, and one value makes a list of one. Refused: anything except a player, object or list into an Entity, text into a Vector or Angle, a Table into anything except on/off and text, and anything but a Table into a Table. A player's position reaches a part only while that part can see them, unless the server allows hidden players.
 !combine|Several wires into one input
-The wiring sheet can combine several outputs into one input. On/off inputs can use Any (on if one source is on) or All (on only if every source is on). Number inputs can use Sum, Min or Max. Text, Vector, Angle, Entity and the untyped If and Select inputs take one wire only.
+Several outputs can feed one input. For the second wire, click the input first. Combine inputs then appears in the Wire settings: choose a mode, then click the output. The mode stays on for your next wires until you choose Single, the default, which replaces the old wire. Every input can use First: the first source that is on or has something. On/off inputs also have Any (on if one source is on) and All (on only if every source is on). Number inputs have Sum, Min and Max, and Vector inputs have Sum. Inputs for a player or object have Nearest, text inputs join the texts with a space, and list inputs put everything into one list.
 !edges|Levels and pulses
 Some inputs act on the level: they do their job the whole time they are on. Others act on the rising edge: once, at the moment they change from off to on. Each part's help says which. A Button held down is a level; a Pulse gate or a Button press makes edges.
 !ownership|Who it works for
-Parts act for their owner. Physics parts only push, weld or move things the owner is allowed to touch, and server limits cap ranges, forces and rates. If a part does nothing to someone else's prop, that is why. The physgun can lift a part off a frozen prop wall; door lock hardware stays fixed.
+Parts act for their owner. Physics parts only push, weld or move things the owner is allowed to touch, and server limits cap ranges, forces and rates. If a part does nothing to someone else's prop, that is why. The physgun can lift a part off a frozen prop wall; door hardware stays fixed.
 
 @gate.add
 Adds its inputs together. Wire both A and B and more inputs appear, up to H.
@@ -61,7 +68,7 @@ W gate.counter.Count>gate.modulo.A; input.constant.Out>gate.modulo.B; gate.modul
 Raises A to the power B. A result that is not a real number gives 0.
 < A|N|any number|0|The base.
 < B|N|any number|0|The exponent. 2 squares, 0.5 takes the square root.
-> Out|N|any number|0|A to the power B.
+> Out|N|any number|1|A to the power B. With nothing wired it is 1.
 E Squares a counter.
 W gate.counter.Count>gate.power.A; input.constant.Out>gate.power.B; gate.power.Out>display.text_screen.Value
 @gate.min
@@ -124,16 +131,16 @@ E Limits a height reading to 0 to 100 for a progress bar.
 W sensor.gps.Z>gate.clamp.Value; input.constant.Out>gate.clamp.Max; gate.clamp.Out>display.progress.Value
 
 @gate.equal
-On when A and B are exactly equal. Round measured numbers first, as tiny differences count.
-< A|N|any number|0|First number.
-< B|N|any number|0|Second number.
-> Out|B|on/off|off|On when A equals B.
+On when A and B are the same: numbers, on/off, texts, positions, players, objects or lists. A text equals a number only if it reads as that number. Round measured numbers first, as tiny differences count.
+< A|*|anything|0|First value.
+< B|*|anything|0|Second value.
+> Out|B|on/off|on|On when A equals B. With nothing wired both are 0, so it is on.
 E Lights a lamp when a counter reaches a fixed number.
 W gate.counter.Count>gate.equal.A; input.constant.Out>gate.equal.B; gate.equal.Out>display.lamp.On
 @gate.not_equal
-On when A and B differ.
-< A|N|any number|0|First number.
-< B|N|any number|0|Second number.
+On when A and B differ. It takes the same kinds of values as Equal.
+< A|*|anything|0|First value.
+< B|*|anything|0|Second value.
 > Out|B|on/off|off|On when A does not equal B.
 E Lights a lamp while the count is not 0.
 W gate.counter.Count>gate.not_equal.A; gate.not_equal.Out>display.lamp.On
@@ -148,7 +155,7 @@ W sensor.ranger.Distance>gate.less.A; input.constant.Out>gate.less.B; gate.less.
 On when A is smaller than or equal to B.
 < A|N|any number|0|The number being tested.
 < B|N|any number|0|The limit.
-> Out|B|on/off|off|On when A <= B.
+> Out|B|on/off|on|On when A <= B. With nothing wired both are 0, so it is on.
 E Lights a lamp while a count is at most a set number.
 W gate.counter.Count>gate.less_equal.A; input.constant.Out>gate.less_equal.B; gate.less_equal.Out>display.lamp.On
 @gate.greater
@@ -162,7 +169,7 @@ W sensor.speedometer.Speed>gate.greater.A; input.constant.Out>gate.greater.B; ga
 On when A is larger than or equal to B.
 < A|N|any number|0|The number being tested.
 < B|N|any number|0|The limit.
-> Out|B|on/off|off|On when A >= B.
+> Out|B|on/off|on|On when A >= B. With nothing wired both are 0, so it is on.
 E Opens a fading door once enough button presses are counted.
 W gate.counter.Count>gate.greater_equal.A; input.constant.Out>gate.greater_equal.B; gate.greater_equal.Out>control.fading_door.Open
 
@@ -215,73 +222,83 @@ On when A and B are the same, both on or both off.
 E Shows whether two toggle buttons agree.
 W input.button.Out>gate.xnor.A; input.button#2.Out>gate.xnor.B; gate.xnor.Out>display.lamp.On
 @gate.player_filter
-Checks one player against allow and block lists. The player list in its settings and the two text inputs both count, and a block always wins. With no list at all nobody is allowed. A malformed list blocks everyone.
+Decides which players may pass. Wire its Filter output straight into a turret, button, keypad, door, Target Finder, Zone, Magnet or Force Beam. Who passes picks the rule: only you, listed players (the ones you allowed), or everyone but listed (all except the players you blocked, you included). A blocked player never passes. Your own buttons, keypads and doors always let you in, and a turret never targets its owner. The first choice, Your lists, uses your allow and block lists; with no list at all nobody passes, and a malformed list refuses everyone. To add someone by SteamID, use text: a number lets nobody through, because it can't hold a SteamID exactly. Your picks are kept by SteamID, so they still count after a player rejoins or you load a build. Only you can change your lists.
 < Player|E|a player|none|The player to check, for example the Target Finder's Target. Anything that is not a connected player gives neither output.
-< AllowList|S|SteamID64s separated by commas or spaces|empty|Players to let through. While this input is wired the player must be in it.
-< BlockList|S|SteamID64s separated by commas or spaces|empty|Players to refuse.
+< AllowList|*|a player, a list, or SteamID64s separated by commas or spaces|empty|Players to let through. It counts for the lists and for the players you allowed.
+< BlockList|*|a player, a list, or SteamID64s separated by commas or spaces|empty|Players to refuse.
 > Allowed|B|on/off|off|On while the checked player passes.
 > Blocked|B|on/off|off|On while a checked player does not pass.
-E A door that opens only for listed players who come near.
-W sensor.target_finder.Target>gate.player_filter.Player; gate.player_filter.Allowed>control.fading_door.Open
+> Player|E|a player|none|The checked player, passed on only while allowed.
+> Players|L|players|empty|Everyone in the game who may pass.
+> Filter|E|this filter|this filter|The rule itself. Wire it into the Filter input of another part.
+E Only players the filter lets through can press the button.
+W gate.player_filter.Filter>input.button.Filter
 @gate.latch
-Remembers a number. It copies Data at the moment Store turns on and keeps it.
-< Data|N|any number|0|The value to remember.
+Remembers a value of any kind: a number, a text, a player or a position. It copies Data at the moment Store turns on and keeps it.
+< Data|*|anything|0|The value to remember.
 < Store|B|rising edge|off|Each off to on change copies Data.
 < Reset|B|on/off|off|While on, the stored value is 0.
-> Out|N|any number|0|The stored value. Kept when saved or copied.
-E Records the speed at the moment a button is pressed.
-W sensor.speedometer.Speed>gate.latch.Data; input.button.Out>gate.latch.Store; gate.latch.Out>display.text_screen.Value
+> Out|*|anything|0|The stored value.
+E Remembers who pressed the button first and shows the name.
+W input.button.User>gate.latch.Data; input.button.Out>gate.latch.Store; gate.latch.Out>display.text_screen.Text
 @gate.toggle
 Flips between off and on each time In turns on, so one momentary button works as a switch.
 < In|B|rising edge|off|Each off to on change flips the output.
-< Reset|B|on/off|off|While on, the output is forced off.
+< Reset|B|on/off|off|While on, the output is off. Wins over Set.
+< Set|B|on/off|off|While on, the output is on.
 > Out|B|on/off|off|The remembered state.
 E Press once for light, press again for dark.
 W input.button.Out>gate.toggle.In; gate.toggle.Out>display.lamp.On
 @gate.counter
-Counts rising edges up and down. The Step setting (default 1, -1000 to 1000) is how much each one adds.
+Counts rising edges up and down. The Step setting (default 1, -1000 to 1000) is how much each one adds. Set Minimum and Maximum to keep the count between two numbers; as placed there is no limit.
 < Increment|B|rising edge|off|Adds one Step.
 < Decrement|B|rising edge|off|Takes away one Step.
-< Reset|B|on/off|off|While on, the count is 0.
+< Reset|B|on/off|off|While on, the count is 0, or the nearest number the limits allow.
+< Step|N|-1000 to 1000|the Step setting|Replaces the setting while wired.
+< Minimum,Maximum|N|any number|the setting|The lowest or highest count. Replaces the setting while wired.
 > Count|N|any number|0|The running total.
 E Counts button presses on a screen.
 W input.button.Out>gate.counter.Increment; input.button#2.Out>gate.counter.Reset; gate.counter.Count>display.text_screen.Value
 
 @gate.timer
-A stopwatch in seconds. It counts while Run is on and holds its value while Run is off.
+A stopwatch in seconds. It counts while Run is on and holds its value while Run is off. Set Target to get a signal after that many seconds.
 < Run|B|on/off|off|Count time while on.
 < Reset|B|on/off|off|While on, the time is 0. Wins over Run.
-> Elapsed|N|seconds, 0 or more|0|Time counted so far.
+< Target|N|0 to 1000000 seconds|the Target setting|When Done turns on; 0 is never. Replaces the setting while wired.
+> Elapsed|N|seconds, 0 or more|0|Time counted so far. It keeps counting past Target.
+> Done|B|on/off|off|On once Elapsed reaches Target.
 E Times how long a button is held.
 W input.button.Out>gate.timer.Run; gate.timer.Elapsed>display.text_screen.Value
 @gate.pulse
-Blinks while Run is on: one short on signal every Interval. The Interval setting is 0.02 to 3600 seconds, default 1.
+Blinks while Run is on: one short on signal every interval. The Interval (seconds) setting is 0.02 to 3600 seconds, default 1.
 < Run|B|on/off|off|Pulse while on. Turning it off stops at once.
+< Interval|N|0.02 to 3600 seconds|the Interval setting|Replaces the setting while wired.
 > Out|B|on/off|off|On for one server tick each interval.
 E A counter that counts seconds while a toggle button is on.
 W input.button.Out>gate.pulse.Run; gate.pulse.Out>gate.counter.Increment
 @gate.delay
-Passes a number on after a wait. The Seconds setting is 0 to 60, default 1. Up to 1024 changes can be waiting.
-< In|N|any number|0|The value to delay. Each change is queued.
-> Out|N|any number|0|The value In had Seconds ago.
+Passes a value of any kind on after a wait. The Delay (seconds) setting is 0 to 60, default 1. Up to 1024 changes can be waiting.
+< In|*|anything|0|The value to delay. Each change is queued.
+< Seconds|N|0 to 60|the Delay setting|Replaces the setting while wired.
+> Out|*|anything|0|The value In had that long ago.
 E A lamp that follows a button one second late.
 W input.button.Out>gate.delay.In; gate.delay.Out>display.lamp.On
 
 @gate.if
-Sends Then when Condition is on, otherwise Else. The first wire on Then, Else or Out sets what type it carries.
-< Condition|B|on/off|off|Which value to send.
-< Then|*|any one type|0|Sent while Condition is on.
-< Else|*|any one type|0|Sent while Condition is off.
-> Out|*|the wired type|0|The chosen value.
-E Shows one of two messages depending on a button.
-W input.button.Out>gate.if.Condition; input.constant.Text>gate.if.Then; input.constant#2.Text>gate.if.Else; gate.if.Out>display.text_screen.Text
+Sends Then when Condition is on, otherwise Else. Each can be wired or typed in the settings: a number, on, off or a text. The order of wiring does not matter.
+< Condition|*|anything|off|On unless it is 0, empty, off, no or false.
+< Then|*|anything|the typed value|Sent while Condition is on.
+< Else|*|anything|the typed value|Sent while Condition is off.
+> Out|*|the chosen kind|0|The chosen value.
+E Shows one of two messages depending on a button. Type them into Then and Else.
+W input.button.Out>gate.if.Condition; gate.if.Out>display.text_screen.Text
 @gate.select
-Picks one of four inputs by number. The first wire on A to D or Out sets what type it carries.
+Picks one of four values by number. A to D can each be wired or typed in the settings: a number, on, off or a text.
 < Index|N|1 to 4, rounded|0|1 sends A, 2 B, 3 C, 4 D. Any other number sends the empty value.
-< A,B,C,D|*|any one type|0|A value that can be picked.
-> Out|*|the wired type|0|The picked value.
-E Shows a different message for each count.
-W gate.counter.Count>gate.select.Index; input.constant.Text>gate.select.A; input.constant#2.Text>gate.select.B; gate.select.Out>display.text_screen.Text
+< A,B,C,D|*|anything|the typed value|A value that can be picked.
+> Out|*|the picked kind|0|The picked value.
+E Shows a different message for each count. Type them into A to D.
+W gate.counter.Count>gate.select.Index; gate.select.Out>display.text_screen.Text
 
 @gate.sin
 The sine of an angle given in degrees.
@@ -479,29 +496,116 @@ Reads a number from text. Use a point as the decimal mark.
 E Turns a constant's text into a number.
 W input.constant.Text>gate.string_to_number.A; gate.string_to_number.Out>display.gauge.Value
 
+@gate.list
+Works on a list, such as the Target Finder's Targets or the Zone's Players: how many entries it has, one of them by number, the nearest, a random one, and whether something is in it. A single value counts as a list of one.
+< List|L|up to 1024 entries|empty|The list to look at.
+< Index|N|1 to 1024|the setting, 1 by default|Which entry Item gives. 1 is the first. Replaces the setting while wired.
+< From|V|a position, player or object|this part|Where Nearest measures from.
+< Roll|B|rising edge|off|Picks another random entry.
+< Value|*|anything|none|What to look for in the list.
+> Count|N|0 or more|0|How many entries there are.
+> Item|*|anything|0|The entry at Index, or 0 when there is none.
+> Nearest|*|a player, object or position|0|The entry closest to From. Players count only while a part can see them, unless the server allows hidden players.
+> Distance|N|units|0|How far away Nearest is.
+> Random|*|anything|0|A random entry. It stays the same until Roll turns on or the entry leaves the list.
+> Contains|B|on/off|off|On while Value is in the list.
+> Place|N|0 or more|0|Which entry Value is, or 0.
+E One button picks a random player in the zone and shows the name.
+W sensor.zone.Players>gate.list.List; input.button.Out>gate.list.Roll; gate.list.Random>display.text_screen.Text
+@gate.look_at
+Which way to turn from A to look at B. Leave one of them unwired and it stands for this part itself. For a player it looks at their feet.
+< A|V|a position, player or object|this part|Where to look from.
+< B|V|a position, player or object|this part|What to look at.
+< Flat|B|on/off|the setting, off by default|Only turn left and right, never up or down.
+> Angle|A|degrees|0, 0, 0|The angle that looks at B. Stays when B is gone.
+> Direction|V|direction of length 1|0, 0, 0|The same as a direction.
+> Distance|N|units|0|How far apart A and B are.
+> Found|B|on/off|off|On while there is something to look at.
+E Shows how far away the nearest player is.
+W sensor.target_finder.Target>gate.look_at.B; gate.look_at.Distance>display.text_screen.Value
+@gate.on_change
+Gives a short pulse whenever In becomes something else: a number, a text, a player. Wiring something in does not count as a change, and neither does an object that only moves.
+< In|*|anything|0|The value to watch.
+< Seconds|N|0 to 60|the setting, 0.1 by default|How long Changed stays on. Replaces the setting while wired.
+> Changed|B|on/off|off|The pulse.
+> Previous|*|anything|0|The value from before the change.
+E Beeps whenever another player comes nearest.
+W sensor.target_finder.Target>gate.on_change.In; gate.on_change.Changed>display.sound_emitter.Play
+@gate.random
+Gives a new random number each time Trigger turns on, and keeps it until the next. By default a whole number from 0 to 100.
+< Trigger|B|rising edge|off|Roll again.
+< Min|N|-1000000 to 1000000|the setting, 0 by default|The lowest number. Replaces the setting while wired.
+< Max|N|-1000000 to 1000000|the setting, 100 by default|The highest number. Replaces the setting while wired.
+< Whole|B|on/off|the setting, on by default|Whole numbers only.
+> Out|N|Min to Max|a random number|The number.
+E A dice button. Set the lowest to 1 and the highest to 6.
+W input.button.Out>gate.random.Trigger; gate.random.Out>display.text_screen.Value
+@gate.remap
+Turns one range of numbers into another, such as a distance of 0 to 100 into a volume of 0 to 1, which is what it does by default. A range may also run backwards. For a light, set the output to 0 and 10.
+< In|N|any number|0|The number to convert.
+< InMin,InMax|N|any number|the setting, 0 and 100 by default|One end of the range that comes in. Replaces the setting while wired.
+< OutMin,OutMax|N|any number|the setting, 0 and 1 by default|What comes out at that end. Replaces the setting while wired.
+< Clamp|B|on/off|the setting, on by default|Never go past either end.
+> Out|N|OutMin to OutMax|0|The converted number.
+E The alarm gets louder the further you are from the ranger.
+W sensor.ranger.Distance>gate.remap.In; gate.remap.Out>display.sound_emitter.Volume
+@gate.sequencer
+Switches up to eight outputs on, one after another. Next goes one step on; Run goes on by itself. It starts with everything off.
+< Next|B|rising edge|off|One step on.
+< Run|B|on/off|off|Goes on by itself while on. The first step starts at once. Off holds the current step.
+< Reset|B|on/off|off|Everything off, back to the start.
+< Seconds|N|0.02 to 3600|the setting, 1 by default|How long each step lasts with Run. Replaces the setting while wired.
+< Steps|N|1 to 8|the setting, 4 by default|How many outputs take part. Replaces the setting while wired.
+< Loop|B|on/off|the setting, on by default|Begin again after the last step.
+> Out1,Out2,Out3,Out4,Out5,Out6,Out7,Out8|B|on/off|off|On during that step.
+> Step|N|0 to 8|0|The step it is on, 0 when everything is off.
+> Done|B|on/off|off|On after the last step with Loop off, until Reset.
+E One toggle button starts two lamps that take turns. Set Steps to 2.
+W input.button.Out>gate.sequencer.Run; gate.sequencer.Out1>display.lamp.On; gate.sequencer.Out2>display.lamp#2.On
+@gate.smooth
+Out follows In at a steady speed instead of jumping. It works with numbers, positions and angles, fades on/off between 0 and 1, and follows an object, or a player it can see, as a position. For positions, set Speed to 100 or more.
+< In|*|a number, position, angle, player or object|0|Where to go.
+< Speed|N|0 to 100000 per second|the setting, 1 by default|How fast Out may change. 0 holds it still.
+> Out|*|the kind of In|0|The value on its way.
+> Arrived|B|on/off|on|On once Out has caught up.
+E One button fades a sound in and out.
+W input.button.Out>gate.smooth.In; gate.smooth.Out>display.sound_emitter.Volume
 @input.button
-A button players press with the Use key. It is momentary (on while held) unless the Toggle setting is on. Anyone close enough may press it unless protection stops them.
-> Out|N|On value or Off value, -1000000 to 1000000|0|The On value (default 1) while pressed or latched, otherwise the Off value (default 0).
+A button players press with the Use key. It is momentary (on while held) unless the Toggle setting is on. Anyone close enough may press it unless Filter, Lock or protection stops them.
+< Filter|E|a Player Filter's Filter output|none|Who may press it. You always may. Unwired, everyone may.
+< Lock|B|on/off|off|While on, nobody can press it.
+< Toggle|B|rising edge|off|Flips the button without a press.
+< Reset|B|rising edge|off|Switches the button off.
+> Out|N|-1000000 to 1000000|0|The Value when on setting (default 1) while pressed or switched on, otherwise Value when off (default 0).
+> Active|B|on/off|off|On while the button is on, whatever its values are.
+> Denied|B|on/off|off|On for half a second when Lock or Filter refuses a press.
+> User|E|a player|none|Who pressed or tried last. Empty once that player dies or leaves.
 E Press to light a lamp.
 W input.button.Out>display.lamp.On
 @input.constant
-Outputs a fixed number and a fixed text that you type in its settings.
+Outputs a fixed number and a fixed text that you type in its settings. Turn Secret on before you type to hide the value: players see only dots, and it is not saved or copied. Turning Secret off clears it. Only you or the server host can change its values. While a part feeds a PIN, only its owner or the server host can change its settings or wires. Sandbox's own links and radio channels are not protected like this, so don't send a PIN that way. Wiring a Constant into a PIN turns Secret on by itself. If players could read the value before, choose a new PIN. Secret does not hide a value you also send to a screen, radio or chip.
 > Out|N|any number|0|The Value setting.
 > Text|S|up to 4096 characters|empty|The Text setting.
-E Shows a typed sign on a screen.
-W input.constant.Text>display.text_screen.Text
+E One Constant sets the PIN of three doors with a Keypad. Type it into Text.
+W input.constant.Text>control.door.PIN; input.constant.Text>control.door#2.PIN; input.constant.Text>control.door#3.PIN
 @input.numpad
-Turns on while its key is held, either your bound key while you control the contraption it is built on, or a Numpad Output with the same pad number. Toggle makes each press flip it.
-> Out|N|0 or On value|0|The On value (default 1) while on, otherwise 0.
-E A keyboard key switches a thruster that already has a Force vector.
-W input.numpad.Out>physics.vector_thruster.Multiplier
+Turns on while its key is held, either the Key you set, while you sit in the seat of the build it is on, or a Numpad in Send mode with the same Numpad key. Toggle makes each press flip it.
+< Lock|B|on/off|off|Holds it off while on.
+< Reset|B|on/off|off|Switches it off. A key still held must be released first.
+> Out|N|0 or Value when on|0|The Value when on setting (default 1) while on, otherwise 0.
+> Active|B|on/off|off|On while it is on.
+E Hold a key in the seat to fire a thruster.
+W input.numpad.Out>physics.vector_thruster.On
 @input.numpad_output
-Presses a numpad number for your own Numpad Inputs, with no wire between them. Pad setting 0 to 9.
+The Send mode of the Numpad. It presses a numpad key for your own Numpads in Listen mode, with no wire between them. Numpad key setting 0 to 9.
 < On|B|on/off|off|Hold the numpad key down while on.
-E A button that presses pad 0 for every Numpad Input of yours set to pad 0.
+> Active|B|on/off|off|On while it holds the key down.
+E A button that presses key 0 for each of your Numpads that listens to key 0.
 W input.button.Out>input.numpad_output.On
 @input.pod
 Reads the controls of the player in the seat of the contraption it is built on. Every key is off and Driver is empty while nobody is in control.
+< Eject|B|rising edge|off|Makes the driver stand up. Works on your own seats.
+< Lock|B|on/off|off|While on, nobody can drive from your seat.
 > Driving|B|on/off|off|On while somebody is in the seat.
 > Forward,Backward,Left,Right|B|on/off|off|On while the driver holds that movement key.
 > Jump,Duck,Run,Walk|B|on/off|off|On while the driver holds that key.
@@ -509,86 +613,135 @@ Reads the controls of the player in the seat of the contraption it is built on. 
 > Reload,Use|B|on/off|off|On while the driver holds that key.
 > Aim|A|degrees|0, 0, 0|Where the driver is looking.
 > Driver|E|a player|none|The player in control.
-E Hold forward to push a vehicle. Set the Constant to the thrust you want.
-W input.constant.Out>gate.vector_compose.X; gate.vector_compose.Out>physics.vector_thruster.Force; input.pod.Forward>physics.vector_thruster.Multiplier
+E Hold forward to drive a wheel.
+W input.pod.Forward>physics.wheel.On
 @control.fading_door
-Attached to your own prop, it lets players walk through it for a while. It will not close onto a player. Settings: Activation (Timed, Hold or Toggle) and Seconds (0.25 to 30, default 3, for Timed).
-< Open|B|on/off|off|Timed: each rising edge opens for Seconds. Hold: open while on. Toggle: each rising edge opens or closes.
+Attached to your own prop, it lets players walk through it for a while. It will not close onto a player. What is attached to the prop stays on while it is open. Settings: Activation (Timed, Hold or Toggle) and Delay (0.25 to 30 seconds, default 3, for Timed).
+< Open|B|on/off|off|Timed: each rising edge opens it for the Delay. Hold: open while on. Toggle: each rising edge opens or closes.
 < Close|B|on/off|off|While on, closes the door and stops it opening.
+< Toggle|B|rising edge|off|Opens the door and keeps it open; the next time closes it. Activation does not matter here.
+< Seconds|N|0.25 to 30|the Delay setting|How long Timed stays open. Replaces the setting while wired.
+< Activation|N|0 Timed, 1 Hold, 2 Toggle|the Activation setting|Replaces the setting while wired.
 > IsOpen|B|on/off|off|On while the door is passable.
-E A keypad that opens a prop.
-W input.keypad.Grant>control.fading_door.Open
+E One button opens a prop and closes it again.
+W input.button.Out>control.fading_door.Toggle
 @control.door
-Lock hardware fitted to a map or prop door with the Door tool: key, keypad or smart reader. Each input acts once when it turns on, and only while the player who owns the wires may use the door. Close and Lock win over Open and Unlock.
+Hardware fitted to a map or prop door with the Door tool: Door handle, Key lock, Keypad or Smart lock. A Door handle has no lock and refuses Lock and Unlock. Keypad and Smart lock have an unlock time of 1 to 60 seconds, default 5. Each input acts once when it turns on, and only while the player who owns the wires may use the door. Close and Lock win over Open and Unlock.
 < Open|B|rising edge|off|Opens the door, unless Close or Lock is on.
 < Close|B|rising edge|off|Closes the door.
 < Lock|B|rising edge|off|Locks the door.
 < Unlock|B|rising edge|off|Unlocks the door, unless Lock is on.
+< Toggle|B|rising edge|off|Opens a closed door and closes an open one.
+< Filter|E|a Player Filter's Filter output|none|Who may use the fitted hardware. Whoever fitted it always may. It never opens a lock, and wires into Open and Close still work. A map door itself can still be used by everyone.
+< PIN|*|4 to 6 digits, as text or a whole number|the PIN set at the keypad|Keypad hardware only. Replaces the typed PIN for good: after unwiring there is no PIN until you set one again.
 > IsOpen|B|on/off|off|On while the door is open.
 > Locked|B|on/off|off|On while the door is locked.
 > Denied|B|on/off|off|On for half a second after a refused request.
-E A button that opens the door.
-W input.button.Out>control.door.Open
+> User|E|a player|none|Who used the hardware last, or forced it. Empty once that player dies or leaves.
+> Picked|B|on/off|off|On for half a second when a lockpick opens the lock.
+> Hacked|B|on/off|off|On for half a second when a hackpad opens the lock.
+E One button opens the door and closes it again.
+W input.button.Out>control.door.Toggle
 @input.keypad
-A PIN pad. Type 4 to 6 digits and press OK with the Use key. The owner sets or clears the PIN with the keys on the pad; OK with nothing typed asks for access without a PIN.
+A PIN pad. Type 4 to 6 digits and press OK with the Use key. The owner sets the PIN with SET and clears it by pressing RESET twice; OK with nothing typed asks for access without a PIN.
+< Filter|E|a Player Filter's Filter output|none|Who may use the keypad. You always may.
+< Lock|B|on/off|off|While on, it refuses everyone.
+< Reset|B|rising edge|off|Ends the Grant or Deny pulse and forgets the last user. The PIN stays.
+< PIN|*|4 to 6 digits, as text or a whole number|the PIN set at the keypad|Replaces the typed PIN for good: after unwiring there is no PIN until you set one again. Use text for a PIN that starts with 0. A Constant with Secret on keeps it hidden, and one can set the PIN of several keypads. Anything else, or several wires, lets no PIN through.
 > Grant|B|on/off|off|On for half a second when access is granted.
 > Deny|B|on/off|off|On for half a second when access is refused.
+> User|E|a player|none|Who asked last, also when refused. Empty once that player dies or leaves.
 E Open a fading door with the right code and flash a lamp with a wrong one.
 W input.keypad.Grant>control.fading_door.Open; input.keypad.Deny>display.lamp.On
 @display.camera
-A camera whose picture you watch on your own Monitors. Settings: Local (inputs are relative to the part, on by default) and field of view (10 to 150, 0 for normal).
-< Position|V|within 4096 units of the part|at the lens|Where to view from, when wired.
-< Angle|A|degrees|the camera's aim|Which way to look, when wired.
+A camera whose picture shows on a Screen in Video mode. Everyone near that Screen sees it. Settings: Relative to itself (inputs are relative to the part, on by default) and Field of view (10 to 150, 0 for the normal 75).
+< Position|V|within 4096 units of the part|at the lens|Where to view from. With Relative on, a plain vector counts from the camera. Wire an object or a sensor's Position instead, and the camera stays where it is and looks there. With an angle wired into Angle too, it views from there.
+< Angle|A|degrees|the camera's aim|Which way to look, when wired. Wire an object here and the camera looks at it.
 < Off|B|on/off|off|Stop broadcasting while on.
-> Camera|E|this camera|this camera|Wire to a Monitor. Empty while off.
-E Watch a camera on a monitor.
+> Camera|E|this camera|this camera|Wire to a Screen in Video mode. Empty while off.
+E Watch a camera on a Screen.
 W display.camera.Camera>display.monitor.Camera
 @display.monitor
-A screen that shows the picture of one of your own Cameras. Other players do not see the feed.
+The Video mode of the Screen. It shows the picture of one of your own Cameras to everyone near the Screen. You see up to 8 cameras live at once, the nearest first; Screens on the same camera count once. The rest say so.
 < Camera|E|a Camera you own|none|The Camera output of a Camera.
 < Off|B|on/off|off|Blank the screen while on.
 E Watch a camera, switched off with a toggle button.
 W display.camera.Camera>display.monitor.Camera; input.button.Out>display.monitor.Off
 @display.lamp
-A coloured light. Settings cover the colour, radius (16 to 1024, default 256), brightness (0.1 to 10), whether it casts light, and the off and on colours for Level.
+A coloured light. Settings: Colour, Brightness (0.1 to 10, default 1), Light radius (16 to 1024, default 256), Cast Light, and the colours and values when on and off for Level.
 < On|B|on/off|off|Lights the lamp while on.
-< Level|N|Off value to On value, 0 to 1 by default|0|Blends from the off colour (red) to the on colour (green). It does not switch the light on by itself.
+< Level|N|Value when off to Value when on, 0 to 1 by default|0|Blends from the off colour (red) to the on colour (green). It does not switch the light on by itself.
 < Color|V|red, green, blue, 0 to 255|0, 0, 0|Sets the colour directly and wins over Level. Unwired and zero uses the Colour setting.
-E A status lamp that turns from red to green as a count rises.
-W input.button.Out>display.lamp.On; gate.counter.Count>display.lamp.Level
+< Brightness|N|0.1 to 10|the Brightness setting|Replaces the setting while wired.
+< Radius|N|16 to 1024 units|the Light radius setting|Replaces the setting while wired.
+< CastLight|B|on/off|the Cast Light setting|Whether it lights its surroundings. Replaces the setting while wired.
+< OffColor,OnColor|V|red, green, blue, 0 to 255|the colour setting|The colour Level blends from or to. Replaces the setting while wired.
+< OffValue,OnValue|N|any number|the value setting|The Level that gives this colour. Replaces the setting while wired.
+> Active|B|on/off|off|On while the lamp is lit.
+E One button lights the lamp, and a number sets how bright it is.
+W input.button.Out>display.lamp.On; input.constant.Out>display.lamp.Brightness
 @display.indicator
 A small part that changes colour with a number, without casting light.
-< A|N|Off value to On value, 0 to 1 by default|0|At the Off value it shows the off colour (red), at the On value the on colour (green), blended between.
+< A|N|Value when off to Value when on, 0 to 1 by default|0|Shows the off colour (red) at the first value and the on colour (green) at the second, blended between.
+< On|B|on/off|on|While wired and off, it shows the off colour whatever A says.
+< OffColor,OnColor|V|red, green, blue, 0 to 255|the colour setting|Replaces the colour setting while wired.
+< OffValue,OnValue|N|any number|the value setting|The A that gives this colour. Replaces the setting while wired.
+> Active|B|on/off|off|On while it shows anything but the off colour.
 E Green while a door is open.
 W control.fading_door.IsOpen>display.indicator.A
 @display.text_screen
-Shows text. When Text is empty it shows Value instead. Settings: colour and text size (4 to 64). Up to 1024 characters, updated at most 8 times a second.
+Shows text. When Text is empty it shows Value instead. Settings: Colour and Text size (4 to 64, default 16). Every Screen mode also has a Screen size, from half to double. Up to 1024 characters, updated at most 8 times a second.
 < Text|S|up to 1024 characters|empty|The message. Takes priority when not empty.
 < Value|N|any number|0|A number to show while Text is empty.
-E A live speed readout.
-W sensor.speedometer.Speed>display.text_screen.Value
+< On|B|on/off|on|While wired and off, the screen is blank.
+< Color|V|red, green, blue, 0 to 255|the Colour setting|Replaces the setting while wired.
+< TextSize|N|4 to 64|the Text size setting|Replaces the setting while wired.
+> Active|B|on/off|on|On while the screen is not switched off.
+E Shows the name of the nearest player. The wire turns the player into text.
+W sensor.target_finder.Target>display.text_screen.Text
 @display.gauge
 A needle between a Minimum and Maximum setting (0 and 100 by default), with a units label of up to 8 characters.
 < Value|N|Minimum to Maximum|0|The reading. Outside the range the needle stops at the end; the number still shows.
+< On|B|on/off|on|While wired and off, the screen is blank.
+< Color|V|red, green, blue, 0 to 255|the Colour setting|Replaces the setting while wired.
+< TextSize|N|4 to 64|the Text size setting|Replaces the setting while wired.
+< Minimum,Maximum|N|any number|the setting|One end of the range. Replaces the setting while wired.
+< Units|S|up to 8 characters|the Units setting|The label after the number. Replaces the setting while wired.
+> Active|B|on/off|on|On while the screen is not switched off.
 E A speed gauge.
 W sensor.speedometer.Speed>display.gauge.Value
 @display.progress
 A bar that fills between a Minimum and Maximum setting (0 and 100 by default).
 < Value|N|Minimum to Maximum|0|How full the bar is.
+< On|B|on/off|on|While wired and off, the screen is blank.
+< Color|V|red, green, blue, 0 to 255|the Colour setting|Replaces the setting while wired.
+< TextSize|N|4 to 64|the Text size setting|Replaces the setting while wired.
+< Minimum,Maximum|N|any number|the setting|One end of the range. Replaces the setting while wired.
+< Units|S|up to 8 characters|the Units setting|The label after the number. Replaces the setting while wired.
+> Active|B|on/off|on|On while the screen is not switched off.
 E A countdown bar driven by a timer.
 W gate.timer.Elapsed>display.progress.Value
 @display.graph
 Draws the last 24 readings, one every tenth of a second, between a Minimum and Maximum setting (0 and 100 by default).
 < Value|N|Minimum to Maximum|0|The reading to plot.
+< On|B|on/off|on|While wired and off, the screen is blank.
+< Color|V|red, green, blue, 0 to 255|the Colour setting|Replaces the setting while wired.
+< TextSize|N|4 to 64|the Text size setting|Replaces the setting while wired.
+< Minimum,Maximum|N|any number|the setting|One end of the range. Replaces the setting while wired.
+< Units|S|up to 8 characters|the Units setting|The label after the number. Replaces the setting while wired.
+> Active|B|on/off|on|On while the screen is not switched off.
 E Graph a vehicle's speed.
 W sensor.speedometer.Speed>display.graph.Value
 @display.digital_screen
-A grid of pixels you paint one at a time. Settings: resolution (1 to 32, default 16) and width (8 to 256). X 0, Y 0 is the top left.
-< X|N|0 to resolution - 1, rounded down|0|Column to paint.
-< Y|N|0 to resolution - 1, rounded down|0|Row to paint.
+A grid of pixels you paint one at a time. Settings: Pixels per side (1 to 32, default 16) and Width (8 to 256, default 48). X 0, Y 0 is the top left.
+< X|N|0 to Pixels per side minus 1, rounded down|0|Column to paint.
+< Y|N|0 to Pixels per side minus 1, rounded down|0|Row to paint.
 < Color|V|red, green, blue, 0 to 255|0, 0, 0|Pixel colour. Black clears the pixel.
 < Draw|B|rising edge|off|Paints the pixel at X, Y.
 < Clear|B|rising edge|off|Blanks the whole screen.
+< On|B|on/off|on|While wired and off, nothing is drawn. The picture stays stored.
+< Width|N|8 to 256|the Width setting|Replaces the setting while wired.
+> Active|B|on/off|on|On while the screen is not switched off.
 E Press a button to paint the pixel a counter points at, in red. Set the Constant to 255.
 W gate.counter.Count>display.digital_screen.X; input.constant.Out>gate.vector_compose.X; gate.vector_compose.Out>display.digital_screen.Color; input.button.Out>display.digital_screen.Draw
 @display.console_screen
@@ -596,19 +749,25 @@ A scrolling list of lines. The Lines setting is 1 to 16, default 8; each line is
 < Text|S|text|empty|The line to add. Line breaks make several lines.
 < Write|B|rising edge|off|Adds Text as a new line.
 < Clear|B|rising edge|off|Empties the screen.
+< On|B|on/off|on|While wired and off, the screen is blank.
+< Color|V|red, green, blue, 0 to 255|the Colour setting|Replaces the setting while wired.
+< TextSize|N|4 to 64|the Text size setting|Replaces the setting while wired.
+< Lines|N|1 to 16|the Lines setting|Replaces the setting while wired.
+> Active|B|on/off|on|On while the screen is not switched off.
 E Logs a message each time a button is pressed.
 W input.constant.Text>display.console_screen.Text; input.button.Out>display.console_screen.Write
 @display.sound_emitter
-Plays a game sound, and says written words. Pick the sound in its settings; Loop repeats it while Play stays on. Speech settings: Words to say, Voice (0 low, 1 normal, 2 high) and Speaking speed (0.6 to 1.6); Mute speech silences it for you only.
+Plays one of ten sounds. Pick the Sound in its settings. Loop repeats it while Play stays on. With Toggle, one press starts it and the next stops it. Volume is 0 to 1 and Pitch 0.5 to 2, both 1 by default.
 < Play|B|on/off|off|Turning on starts the sound, turning off stops it.
 < Volume|N|0 to 1|1|Loudness. When wired it replaces the Volume setting.
 < Pitch|N|0.5 to 2|1|Speed and pitch. When wired it replaces the Pitch setting.
-< Say|B|rising edge|off|Say the words once. At most one line every two seconds.
-< Text|S|160 characters|Words to say|The words. When wired it replaces the setting.
+< Sound|N|1 to 10, in the order of the settings list|the Sound setting|Which sound to play. Another number keeps the setting.
+< Loop|B|on/off|the Loop setting|Replaces the setting while wired.
+> Active|B|on/off|off|On while Play has it switched on.
 E A horn button.
 W input.button.Out>display.sound_emitter.Play
 @sensor.gps
-Reports where the part is, how it is turned and how fast it moves. The Local setting makes Velocity relative to the part's facing.
+Reports where the part is, how it is turned and how fast it moves. The Relative to itself setting makes Velocity follow the part's facing, and Show on device picks the reading on its face.
 > Angle|A|degrees|current|The part's rotation.
 > Pitch,Yaw,Roll|N|degrees|current|One part of the rotation.
 > Speed|N|units per second, 0 or more|0|How fast the part moves.
@@ -624,7 +783,7 @@ Reports how the part is turned.
 E A warning light when a build rolls further than a set number of degrees.
 W sensor.gyroscope.Roll>gate.abs.A; gate.abs.Out>gate.greater.A; input.constant.Out>gate.greater.B; gate.greater.Out>display.lamp.On
 @sensor.speedometer
-Reports how fast the part moves. The Local setting makes Velocity relative to the part's facing.
+Reports how fast the part moves. The Relative to itself setting makes Velocity follow the part's facing.
 > Speed|N|units per second, 0 or more|0|Total speed.
 > Velocity|V|units per second|0, 0, 0|Movement direction and speed.
 E A speed readout for a vehicle.
@@ -640,98 +799,193 @@ Measures along a straight beam out of its front, up to 20 times a second. The Ra
 E A parking sensor.
 W sensor.ranger.Distance>display.text_screen.Value; sensor.ranger.Hit>display.lamp.On
 @sensor.target_finder
-Finds the nearest player or physics prop around it. Settings: Range (1 to 4096, default 512, capped by the server), Players, Props, Through walls (needs server permission) and Trace straight ahead only.
+Finds players, physics props or NPCs around it and picks one of them as the Target. Settings: Range (1 to 4096, default 512, capped by the server, normally at 2048), Find players, Find props, NPCs (off by default), Pick (the nearest, the farthest or the one with the lowest health), Through walls (needs server permission) and Trace straight ahead only.
+< On|B|on/off|on|While wired and off, it finds nothing.
+< Range|N|1 to 4096 units|the Range setting|Replaces the setting while wired.
+< Filter|E|a Player Filter's Filter output|none|Which players count. Props and NPCs are not filtered.
 > Found|B|on/off|off|On when something is found.
-> Target|E|a player or prop|none|The nearest one.
+> Target|E|a player, prop or NPC|none|The one it picked.
 > Position|V|world position|0, 0, 0|Where the target is.
 > Distance|N|units|0|How far the target is, or 0.
 > Count|N|0 or more|0|How many were found in range.
+> Targets|L|up to 32 entries|empty|Everything found, best match first.
 E A light and a count when players come near.
 W sensor.target_finder.Found>display.lamp.On; sensor.target_finder.Count>display.text_screen.Value
 
+@sensor.zone
+Knows who is standing around it. The Range setting is 1 to 4096, default 256, capped by the server, normally at 2048. It doesn't look through walls: a wall or door hides a player, chairs and crates don't, and it is enough that any part of the player is in view. If the server allows hidden players, everybody in range counts. The range is drawn around it.
+< On|B|on/off|on|While wired and off, it knows nobody.
+< Range|N|1 to 4096 units|the Range setting|Replaces the setting while wired.
+< Filter|E|a Player Filter's Filter output|none|Which players count.
+> Inside|B|on/off|off|On while somebody is inside.
+> Count|N|0 or more|0|How many players are inside.
+> Players|L|players|empty|Everyone inside. Wired to a text input it shows their names.
+> Entered|B|on/off|off|A short pulse when somebody comes in.
+> Left|B|on/off|off|A short pulse when somebody goes.
+> Entrant|E|a player|none|Who came in last. Stays after they leave.
+> Leaver|E|a player|none|Who left last.
+E Lights a lamp and shows the names while somebody is inside.
+W sensor.zone.Inside>display.lamp.On; sensor.zone.Players>display.text_screen.Text
+@sensor.player_info
+Tells you about the player wired into it. Position and Aim need a clear line from this part to the player, unless the server allows hidden players.
+< Player|E|a player|none|Who to read, for example the Target of a Target Finder or the User of a button.
+> Found|B|on/off|off|On while there is a player.
+> Name|S|text|empty|The player's name.
+> SteamID|S|17 digits|empty|Their SteamID64 as text.
+> Health|N|0 or more|0|Their health.
+> Position|V|world position|0, 0, 0|Where they are.
+> Aim|A|degrees|0, 0, 0|Which way they look.
+E Shows the health of whoever pressed the button last.
+W input.button.User>sensor.player_info.Player; sensor.player_info.Health>display.text_screen.Value
+@sensor.object_info
+Tells you about the prop, NPC or player wired into it. A player's position and speed need a clear line from this part, unless the server allows hidden players.
+< Object|E|a prop, NPC or player|none|What to read.
+> Found|B|on/off|off|On while there is something.
+> Position|V|world position|0, 0, 0|Where it is.
+> Speed|N|units per second|0|How fast it moves.
+> Health|N|0 or more|0|Its health, or 0 if it has none.
+> Owner|E|a player|none|Whose it is. For a player, the player.
+E Shows who owns what the ranger points at.
+W sensor.ranger.Entity>sensor.object_info.Object; sensor.object_info.Owner>display.text_screen.Text
+
 @physics.forcer
-A force beam that pushes the first prop or entity in front of it, away when positive and towards it when negative. The push is Force times the Strength setting (1 to 10000, default 1000) in units per second squared, capped by the server. The Length setting is 1 to 4096, default 100.
+A force beam that pushes the first prop or entity in front of it. On is all you need: it pushes with the Strength setting (1 to 10000, default 1000), in units per second squared and capped by the server. Force scales that, and a negative number pulls. With Toggle, one press on On starts it and the next stops it. The Beam length setting is 1 to 4096, default 100.
 < Force|N|multiplies the Strength setting; negative pulls|0|How hard to push. 0 is off; a button sends 1, which pushes at Strength. Gravity is 800.
-< Length|N|above 0, up to 4096 units|0|Beam length. 0 or less uses the Length setting.
+< Length|N|above 0, up to 4096 units|0|Beam length. 0 or less uses the Beam length setting.
+< On|B|on/off|off|Pushes while on. If Force is wired too, On switches it.
+< Reverse|B|on/off|off|Pulls instead of pushing.
+< Strength|N|0 to 10000|the Strength setting|Replaces the setting while wired.
+< Filter|E|a Player Filter's Filter output|none|Only push players it lets through, and things that belong to them.
 > Hit|B|on/off|off|On while the beam is pushing something you may move.
+> Active|B|on/off|off|On while the beam is on, even with nothing in front.
 E Hold a button to push what is in front.
-W input.button.Out>physics.forcer.Force
+W input.button.Out>physics.forcer.On
 @physics.vector_thruster
-Pushes the prop it is welded to, out of its face with the Thrust setting or any way with Force. Local (on by default) reads Force relative to the part; At mount pushes where it sits, so it can turn the build. On the bare world it moves nothing.
+Pushes the prop it is welded to, out of its own face. Wire a button to On and it flies: the push is the Thrust setting, or 1500 while that is 0. Power scales it. Force is for experts and pushes any way you like; Relative to itself (on by default) reads it relative to the part. Push at mount point pushes where the thruster sits, so it can turn the build. With Toggle, one press on On starts it and the next stops it. On the bare world it moves nothing.
 < Force|V|acceleration in units per second squared, capped by the server|unwired: the Thrust setting, -10000 to 10000, default 0|Direction and strength of the push. Unwired, Thrust pushes out of the face, negative into it. Gravity is 800.
 < Multiplier|N|any number|1|Scales Force. Once wired, 0 means off and a negative number reverses it.
-E A toggle button switches a lift thruster. Set the Constant to at least 1000.
-W input.constant.Out>gate.vector_compose.Z; gate.vector_compose.Out>physics.vector_thruster.Force; input.button.Out>physics.vector_thruster.Multiplier
+< On|B|on/off|on|Pushes while on. Unwired it is always on.
+< Power|N|1 is full, -1 the same backwards|1|How much of the push to use.
+< Reverse|B|on/off|off|Pushes the other way.
+< Thrust|N|-10000 to 10000|the Thrust setting|Replaces the setting while wired. Gravity is 800.
+< AtMount|B|on/off|the Push at mount point setting|Replaces the setting while wired.
+> Active|B|on/off|off|On while it pushes.
+> Thrust|N|units per second squared|0|How hard it pushes out of its face now.
+E One button makes it fly.
+W input.button.Out>physics.vector_thruster.On
 @physics.hoverball
-Does nothing until On is wired: a toggle button is the usual switch. Holds the prop it is attached to, and everything joined to it, at a height. It takes the current height when switched on. Strength setting 1 to 20, default 5: higher holds harder against knocks.
+Holds the prop it is attached to, and everything joined to it, at a height. Wire a button to On, or only Up and Down. It takes the current height when switched on. Settings: Strength (1 to 20, default 5; higher holds harder against knocks), Speed for Up and Down (1 to 1000, default 100) and Toggle, where one press on On starts it and the next stops it.
 < On|B|on/off|off|Hover while on.
 < ZVelocity|N|units per second, up to 1000 either way|0|Raises the target height when positive, lowers it when negative.
+< Up,Down|B|on/off|off|Moves the height at the Speed setting while on. With On unwired, wiring this is enough to switch it on.
+< Height|N|world height|the height when switched on|The height to hold. With On unwired, wiring this is enough to switch it on.
+< Speed|N|0 to 1000 units per second|the Speed setting|How fast Up and Down move it. Replaces the setting while wired.
+< Strength|N|1 to 20|the Strength setting|Replaces the setting while wired.
 > TargetZ|N|world height|0|The height it is holding.
 > Z|N|world height|0|The height it is at now.
-E A platform you switch on with one button and raise with another. Give the second button an On value of 100.
-W input.button.Out>physics.hoverball.On; input.button#2.Out>physics.hoverball.ZVelocity
+> Active|B|on/off|off|On while it hovers.
+E Two buttons move a floating platform up and down.
+W input.button.Out>physics.hoverball.Up; input.button#2.Out>physics.hoverball.Down
 @physics.hydraulic
-Sets the length of hydraulics or winches you link to it with the tool. A lone one on the same build is picked up automatically. Up to 16.
+Moves the hydraulics or winches you link to it with Link mechanisms. A lone one on the same build is picked up automatically. Up to 16. Wire a button to On: it goes out all the way, and back to where it started when On goes off. The Speed setting is 0 to 10000 units per second; 0, the default, moves at once. With Toggle, one press on On sends it out and the next brings it back.
 < Length|N|units, within each hydraulic's own limits|0|The wanted length. Nothing moves until this input is used.
+< On|B|on/off|off|On goes to Length, or all the way out when Length is unwired. Off goes back to the start.
+< Reverse|B|on/off|off|With On and no Length, goes all the way in instead of out.
+< Speed|N|0 to 10000 units per second|the Speed setting|Replaces the setting while wired.
 > Count|N|0 to 16|0|How many are linked.
-E Extend a hydraulic with a fixed length.
-W input.constant.Out>physics.hydraulic.Length
+> Active|B|on/off|off|On while it is switched on.
+> Length|N|units|0|How long the first linked one is set now.
+E One button sends a hydraulic out and back.
+W input.button.Out>physics.hydraulic.On
 @physics.servo
-Turns hinges you link to it to an exact angle. A lone hinge on the same build is picked up automatically. Settings: speed (1 to 360 degrees per second, default 90) and torque.
+Turns hinges. Link them with Link mechanisms. A lone hinge on the same build is picked up automatically. Up to 16. Wire a button to On: it turns to the hinge's limit, or 90 degrees without limits, and back when On goes off. Angle turns to an exact angle. Settings: Speed (1 to 360 degrees per second, default 90), Torque limit (1 to 100000, default 10000) and Toggle, where one press on On turns it and the next brings it back.
 < Angle|N|-360 to 360 degrees, within the hinge's limits|0|Target angle. Only drives while wired.
+< On|B|on/off|off|On turns to Angle, or to the limit when Angle is unwired. Off turns back to the start.
+< Reverse|B|on/off|off|Turns the other way.
+< Speed|N|1 to 360 degrees per second|the Speed setting|Replaces the setting while wired.
+< Torque|N|1 to 100000|the Torque limit setting|Replaces the setting while wired.
 > AngleNow|N|degrees|0|Current angle of the first linked hinge.
 > Reached|B|on/off|off|On when every hinge is within 1 degree of the target.
 > Count|N|0 to 16|0|How many hinges are linked.
-E Steer with the driver's view and light a lamp once on target.
-W input.pod.Aim>gate.angle_split.In; gate.angle_split.Yaw>physics.servo.Angle; physics.servo.Reached>display.lamp.On
+> Active|B|on/off|off|On while it is switched on and has a hinge.
+E One button swings a hinge open and back.
+W input.button.Out>physics.servo.On
 @physics.magnet
-Pulls loose props towards its face and holds them. It never grabs players or what it is built on. Settings: range (up to 512, default 96), strength (default 2000), several props and how many (1 to 8).
+Pulls loose props towards its face and holds them. It never grabs players or what it is built on. Settings: Range (1 to 512, default 96), Strength (0 to 10000, default 2000), Throw speed (0 to 4000, default 1000), Multiple pickup, Pickup limit (1 to 8, default 4) and Toggle, where one press on On starts it and the next stops it. With Multiple pickup off it holds one prop.
 < On|B|on/off|off|Magnet power.
 < Strength|N|0 to 10000, capped by the server|2000|Pull strength. When wired it replaces the setting.
 < Range|N|0 to 512 units|96|Reach. When wired it replaces the setting.
+< Release|B|on/off|off|Lets go and grabs nothing while on.
+< Throw|B|rising edge|off|Throws what it holds out of its face, then waits a second before it grabs again.
+< Reverse|B|on/off|off|Pushes props away instead of pulling them.
+< Filter|E|a Player Filter's Filter output|none|Only take props that belong to players it lets through. Props nobody owns are left alone.
+< ThrowSpeed|N|0 to 4000 units per second|the Throw speed setting|Replaces the setting while wired.
+< Multiple|B|on/off|the Multiple pickup setting|Replaces the setting while wired.
+< Limit|N|1 to 8|the Pickup limit setting|Replaces the setting while wired.
 > Holding|B|on/off|off|On while holding something.
 > Count|N|0 to 8|0|How many props are held.
-E A crane magnet worked by a toggle button.
-W input.button.Out>physics.magnet.On; physics.magnet.Holding>display.lamp.On
+> Active|B|on/off|off|On while the magnet has power.
+E One button switches the magnet, a second one throws what it holds.
+W input.button.Out>physics.magnet.On; input.button#2.Out>physics.magnet.Throw
 @physics.weight
-Changes the mass of the part itself, to balance or anchor a build. Base mass setting 0.1 to 50000, default 50.
+Changes the mass of the part itself, to balance or anchor a build. Mass (kg) setting 0.1 to 50000, default 50.
 < Mass|N|above 0, within server limits|0|The wanted mass. 0 or less uses the setting.
+< On|B|on/off|on|While wired and off, it weighs the least the server allows.
 > Mass|N|0.1 to 50000|50|The mass now applied.
-E Make a part heavy while a button is held.
-W input.constant.Out>gate.multiply.A; input.button.Out>gate.multiply.B; gate.multiply.Out>physics.weight.Mass
+> Active|B|on/off|on|On while its weight counts.
+E Heavy while a button is held.
+W input.button.Out>physics.weight.On
+@physics.prop_control
+Changes the colour of one of your props, hides it or lets things pass through it. It works on the prop it is welded to, or on the one wired into Target. Settings: Colour (white keeps the prop's own), Visible, Solid and Toggle. The prop gets its own look back when this is switched off or removed. A prop that is not solid stays where it is.
+< On|B|on/off|on|Changes the prop while on. Unwired it is always on.
+< Target|E|a prop of yours|the welded prop|Which prop to change.
+< Color|V|red, green, blue, 0 to 255|the Colour setting|Replaces the setting while wired.
+< Visible|B|on/off|the Visible setting|Off hides the prop. Replaces the setting while wired.
+< Solid|B|on/off|the Solid setting|Off lets things pass through. Replaces the setting while wired.
+> Active|B|on/off|off|On while it changes a prop.
+> Target|E|a prop|none|The prop it is changing.
+E One button hides a prop. Turn Visible off in the settings.
+W input.button.Out>physics.prop_control.On
 @physics.latch
 Welds or stops collision between the build it is on and the prop in front of its face. Range setting 1 to 256, default 32.
 < Weld|B|on/off|off|Joins the prop rigidly while on.
 < NoCollide|B|on/off|off|Lets the two pass through each other while on.
+< On|B|on/off|off|Joins the prop rigidly while on, the same as Weld. The Toggle setting works on this input.
+< Range|N|1 to 256 units|the Range setting|Replaces the setting while wired.
 > Welded|B|on/off|off|On while welded.
 > NoCollided|B|on/off|off|On while collision is off.
 > Target|E|a prop|none|The prop currently held.
-E A toggle button that docks and releases a trailer.
-W input.button.Out>physics.latch.Weld; physics.latch.Welded>display.lamp.On
+> Active|B|on/off|off|On while it holds a prop or keeps collision off.
+E One button docks and releases a trailer.
+W input.button.Out>physics.latch.On; physics.latch.Active>display.lamp.On
 
 @comms.radio
-Sends four numbers without wires to other Radios on the same channel. Channel 1 to 9999; only your own radios hear you unless Public is on. One radio at a time can send on each letter.
-< A,B,C,D|N|any number|0|A value to send on that letter.
-> OutA,OutB,OutC,OutD|N|any number|0|The value on that letter from the channel.
+Sends four values of any kind without wires to other Radios on the same channel: numbers, text, players or positions. Channel 1 to 9999; only your own radios hear you unless Shared with everyone is on. One radio at a time can send on each letter.
+< A,B,C,D|*|anything|0|A value to send on that letter.
+< Channel|N|1 to 9999|the Channel setting|Replaces the setting while wired.
+< Shared|B|on/off|the Shared with everyone setting|Replaces the setting while wired.
+> OutA,OutB,OutC,OutD|*|anything|0|The value on that letter from the channel.
 E A remote button: build the second radio somewhere else on the same channel.
 W input.button.Out>comms.radio.A; comms.radio#2.OutA>display.lamp.On
 @comms.plug
-A connector that exchanges four numbers when it is held near a Data socket.
-< A,B,C,D|N|any number|0|Sent to the socket.
-> OutA,OutB,OutC,OutD|N|any number|0|Received from the socket, 0 while unplugged.
+A connector that exchanges four values of any kind when it is near a Data Connector in Socket mode.
+< A,B,C,D|*|anything|0|Sent to the socket.
+> OutA,OutB,OutC,OutD|*|anything|0|Received from the socket, 0 while unplugged.
 > Connected|B|on/off|off|On while in a socket.
 E A trailer that lights up when plugged in.
 W comms.plug.Connected>display.lamp.On
 @comms.socket
-Catches a nearby Data Connector and exchanges four numbers with it. Settings: range (1 to 128, default 16) and Weld to hold it in place.
-< A,B,C,D|N|any number|0|Sent to the plug.
+The Socket mode of the Data Connector. It catches a nearby one in Plug mode and exchanges four values of any kind with it. Settings: Range (1 to 128, default 16) and Weld when connected (on by default) to hold it in place.
+< A,B,C,D|*|anything|0|Sent to the plug.
 < Eject|B|on/off|off|While on, releases the plug and takes no new one.
-> OutA,OutB,OutC,OutD|N|any number|0|Received from the plug, 0 while empty.
+< Range|N|1 to 128 units|the Range setting|Replaces the setting while wired.
+< Weld|B|on/off|the Weld when connected setting|Replaces the setting while wired.
+> OutA,OutB,OutC,OutD|*|anything|0|Received from the plug, 0 while empty.
 > Connected|B|on/off|off|On while a plug is held.
 E Send a button to whatever is docked and eject with a second button.
 W input.button.Out>comms.socket.A; input.button#2.Out>comms.socket.Eject
 @comms.notifier
-Sends a short on-screen notice to you, and to players who pressed Use on it if you allow others. At most one every 2 seconds per device and 10 in 10 seconds for all of yours; extra ones are dropped.
+Sends a short on-screen notice to you, and to players who pressed Use on it if Others can subscribe is on. At most one every 2 seconds per device and 10 in 10 seconds for all of yours; extra ones are dropped.
 < Send|B|rising edge|off|Sends the notice once.
 < Message|S|up to 48 characters|the Notice text setting|Text of the notice. When wired it replaces the setting.
 E Get a notice when somebody comes near.
@@ -745,34 +999,46 @@ Runs a program you write in the chip editor. The ports are whatever its @inputs 
 E Count button presses with the sample program.
 W input.button.Out>chip.Up; input.button#2.Out>chip.Reset; chip.Count>display.text_screen.Value
 @physics.wheel
-A driven wheel. Place it on the side of a prop, or weld it on, and it hangs there on a suspended wheel joint. Settings: top speed (0 to 3000, default 500), torque (default 0: matched to the mass of the build, so it pulls away without lifting; a number sets it exactly, and a high one can flip a light build; a wheel saved with 150000, the old default, still does, so set it to 0), brake torque, max steer (0 to 60 degrees, default 30), grip, suspension, stiffness and reversed. Placed on the world it stays frozen.
+A driven wheel. Place it on the side of a prop, or weld it on, and it hangs there on a suspended wheel joint. Settings: Top speed (0 to 3000, default 500), Torque limit (default 0: matched to the mass of the build, so it pulls away without lifting; a number sets it exactly, and a high one can flip a light build; a wheel saved with 150000, the old default, still does, so set it to 0), Brake torque (1 to 1000000, default 500000), Steering angle (0 to 60 degrees, default 30), Grip (0 to 4, default 1.5), Suspension travel (0 to 16, default 4), Suspension stiffness (1 to 30, default 6) and Reversed. Placed on the world it stays frozen.
 < Throttle|N|-1 to 1|0|Drives toward the prop's forward when positive and back when negative; a wheel on the front or back face drives toward its left.
 < Brake|N|0 to 1|0|Braking strength. Above 0 it overrides Throttle.
 < Steer|N|-1 to 1|0|Turns right when positive. The wheel stays straight while unwired.
+< On|B|on/off|off|Full throttle while on. If Throttle is wired too, On switches it.
+< Reverse|B|on/off|off|Drives the other way.
+< TopSpeed|N|0 to 3000 units per second|the Top speed setting|Replaces the setting while wired.
+< Torque|N|0 to 1000000|the Torque limit setting|Replaces the setting while wired.
+< BrakeTorque|N|1 to 1000000|the Brake torque setting|Replaces the setting while wired.
+< MaxSteer|N|0 to 60 degrees|the Steering angle setting|Replaces the setting while wired.
+< Grip|N|0 to 4|the Grip setting|Replaces the setting while wired.
 > Speed|N|units per second, signed|0|Speed along the drive direction.
 > Rpm|N|signed|0|How fast the wheel spins.
 > Grounded|B|on/off|off|On while the wheel touches something below.
-E Drives forward while the Constant is 1.
-W input.constant.Out>physics.wheel.Throttle
+> Active|B|on/off|off|On while it drives and does not brake.
+E One button drives the wheel, and a number sets its top speed.
+W input.button.Out>physics.wheel.On; input.constant.Out>physics.wheel.TopSpeed
 @kestrel.turret
-The Kestrel turret mount, from the separate turret add-on. It fires the weapon mounted on it. Arm it with Use. Wire control must be on for these inputs to drive it, and then Enable and Fire both have to be on. It only fires once locked on a target.
-< Enable|B|on/off|off|Power. With Wire control on and any input wired, nothing works unless this is on.
-< Fire|B|on/off|off|Fire while on, once locked.
+The Kestrel turret mount, from the separate Kestrel add-on. Place it from Construction in the Circuit parts list. It fires the weapon mounted on it. Mount a gun with Use. With Easy wiring on, as on every newly placed turret, a button on Fire is enough: your own wires arm it, and it finds targets itself, or uses Target, Aim, or Yaw and Pitch when you wire them. Use switches it off and on; switched off, it stays off until Use or until Enable goes off and on. Wires from another player's parts do not arm it. Turrets from older saves have Easy wiring off; arm those with Use, turn Wire control on, and keep Enable and Fire both on. Aim at the turret to see why it is not firing, such as Waiting for Fire or No target the filter lets through. It only fires once locked on a target, and never at its owner.
+< Enable|B|on/off|off|Power. With Easy wiring, unwired counts as on, and off keeps it unarmed. Off and then on also brings back a turret you switched off with Use.
+< Fire|B|on/off|off|Fire while on, once locked. A turret you have wired never shoots without it.
 < Reload|B|rising edge|off|Reloads the weapon once.
-< Mode|N|0 to 3|0|0 finds targets itself, 1 follows Target, 2 aims at the point Aim, 3 uses Yaw and Pitch. Other values stop it.
-< Target|E|an NPC, or a player if Target players is on|none|Who to shoot in Mode 1.
-< Aim|V|world point within Range|none|Where to point in Mode 2. It locks only on a valid target there.
-< Yaw|N|degrees, wraps at 180|keeps current|Turn from the mount's forward in Mode 3.
-< Pitch|N|-68 to 33 degrees, negative is up|keeps current|Tilt in Mode 3. Outside the range it stops.
+< Mode|N|0 to 3|0|0 finds targets itself, 1 follows Target, 2 aims at the point Aim, 3 uses Yaw and Pitch. Other values stop it. With Easy wiring the other wires pick this for you.
+< Target|E|an NPC, or a player if Target players is on|none|Who to shoot. With Easy wiring, wiring it is enough; otherwise it needs Mode 1.
+< Aim|V|world point within Range|none|Where to point. With Easy wiring, wiring it is enough; otherwise it needs Mode 2. It locks only on a valid target there.
+< Yaw|N|degrees, wraps at 180|keeps current|Turn from the mount's forward. Without Easy wiring it needs Mode 3.
+< Pitch|N|-68 to 33 degrees, negative is up|keeps current|Tilt up or down. Outside the range it stops. Without Easy wiring it needs Mode 3.
 < Range|N|up to 1800|the Range setting; 0 means 1800|How far it looks and aims.
+< Filter|E|a Player Filter's Filter output|none|Which players it may target, never you. Hostile NPCs stay targets. An empty or missing filter lets no player through.
+< HoldFire|B|on/off|off|Keeps aiming but does not fire while on.
+< Rest|B|on/off|off|Turns back to the middle and does nothing while on.
+< TargetPlayers|B|on/off|the turret's mode|Whether players are targets at all. Wired, it decides over the mode and the Filter.
 > Mounted|B|on/off|off|On while a weapon is mounted.
 > Locked|B|on/off|off|On while it holds a lock.
 > Firing|B|on/off|off|On while it shoots.
-> Armed|B|on/off|off|On while armed with Use.
+> Armed|B|on/off|off|On while armed, by Use or by your wires.
 > Health|N|0 to 250|250|Turret health.
 > Ammo|N|rounds|0|Rounds in the mounted weapon.
 > Target|E|entity|none|What it is aiming at.
 > Position|V|world point|0, 0, 0|The point it is aiming at.
 > Weapon|S|text|empty|Name of the mounted weapon.
-E Mount a weapon, turn Wire control on, arm it with Use, then one button powers the turret and a second one fires.
-W input.button.Out>kestrel.turret.Enable; input.button#2.Out>kestrel.turret.Fire
+E Mount a gun with Use. It fires at players the filter lets through while the button is on.
+W gate.player_filter.Filter>kestrel.turret.Filter; input.button.Out>kestrel.turret.Fire

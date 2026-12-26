@@ -4,8 +4,8 @@
 // makes the copy over the next steps: each step serializes at most CopySliceRoots roots with
 // DuplicationData.CreateFromObjects around one origin, recording each slice's own JSON as it goes, so
 // no step ever writes the whole text; once every root is done, the merged blueprint is walked for its
-// groups a batch at a time, and a group that can't be split and holds more than MaxGroupObjects
-// objects refuses the copy with group_too_big. At the end the same checks run as a one-shot copy
+// groups a batch at a time, and one root of more than MaxGroupObjects objects, which no paste could
+// read in one piece, refuses the copy with group_too_big. At the end the same checks run as a one-shot copy
 // (MaxChars, room to hold it, content), the blueprint is held and its download starts.
 // Missing roots are skipped before serialization. Every serialized source must remain accessible.
 //
@@ -21,8 +21,16 @@ public sealed class BlueprintCopyJob
 	readonly List<GameObject> objects;
 	readonly List<GameObject> serialized = new();
 	internal System.Func<GameObject, bool> Access { get; set; }
-	/// <summary>True when the selection left out something that belongs to others.</summary>
-	internal bool LeftOut { get; set; }
+	// The roots outside the copy that something in it was joined, linked or wired to.
+	readonly HashSet<GameObject> outside = new();
+
+	/// <summary>How many objects the selection left out as they can't be copied.</summary>
+	public int Unsupported { get; set; }
+
+	/// <summary>How many objects of others the selection left out.</summary>
+	internal int LeftOut { get; set; }
+	// A part in the copy had a wire or link to something that isn't in it.
+	bool cut;
 	HashSet<Guid> inside;
 	Dictionary<Guid, GameObject> sceneObjects;
 
@@ -137,7 +145,7 @@ public sealed class BlueprintCopyJob
 			Slices++;
 			var made = DuplicationData.CreateFromObjects( slice, origin );
 			if ( IsDone ) return true;
-			BlueprintLeftOut.Prune( made.Objects, inside, sceneObjects );
+			cut |= BlueprintLeftOut.Prune( made.Objects, inside, sceneObjects, outside );
 			texts.Add( made.Objects.ToJsonString() );
 			// Append before the merge moves the nodes out of this slice.
 			if ( shape is not null && !shape.Append( made.Objects, policy.MaxGroupObjects ) ) shape = null;
@@ -164,7 +172,7 @@ public sealed class BlueprintCopyJob
 			groups.GroupCap = policy.MaxGroupObjects;
 			if ( !groups.Step( merge.Data.Objects, null, Math.Max( 1, policy.CopySliceRoots ) ) ) return false;
 			if ( groups.UnsupportedCircuit ) return Finish( BlueprintCircuitFormat.Refusal );
-			if ( groups.TooBig || Oversized( policy ) ) return Finish( "blueprint.refuse.group_too_big" );
+			if ( groups.TooBig ) return Finish( "blueprint.refuse.group_too_big" );
 			if ( merge.Data.Objects.Count == 0 ) return Finish( "blueprint.refuse.nothing_selected" );
 			return false;
 		}
@@ -215,8 +223,12 @@ public sealed class BlueprintCopyJob
 		if ( revision != BlueprintGameItems.Revision() && !BlueprintCircuitFormat.Allowed( data.Objects ) )
 			return Finish( "blueprint.refuse.not_allowed" );
 		session.Clip = prepared;
-		if ( LeftOut && BlueprintOnce.Fresh( owner, "blueprint.notice.others" ) )
-			Notices.SendLocalizedNotice( owner, "info", BlueprintLook.Accent, "#blueprint.notice.others", new Dictionary<string, string>(), 4 );
+		if ( Unsupported > 0 && BlueprintOnce.Fresh( owner, "blueprint.notice.unsupported" ) )
+			Notices.SendLocalizedNotice( owner, "info", BlueprintLook.Accent, "#blueprint.notice.unsupported", new Dictionary<string, string> { { "count", Unsupported.ToString() } }, 4 );
+		if ( LeftOut > 0 && BlueprintOnce.Fresh( owner, "blueprint.notice.others" ) )
+			Notices.SendLocalizedNotice( owner, "info", BlueprintLook.Accent, "#blueprint.notice.others", new Dictionary<string, string> { { "count", LeftOut.ToString() } }, 4 );
+		else if ( cut && BlueprintOnce.Fresh( owner, "blueprint.notice.outside" ) )
+			Notices.SendLocalizedNotice( owner, "info", BlueprintLook.Accent, "#blueprint.notice.outside", new Dictionary<string, string> { { "count", Math.Max( 1, outside.Count ).ToString() } }, 4 );
 
 		if ( send is not null )
 		{
@@ -237,11 +249,10 @@ public sealed class BlueprintCopyJob
 		return false;
 	}
 
-	bool Oversized( BlueprintPolicy policy ) => policy.MaxGroupObjects > 0 && groups.Largest > policy.MaxGroupObjects;
+
 
 	string Room( BlueprintPolicy policy )
 	{
-		if ( Oversized( policy ) ) return "blueprint.refuse.group_too_big";
 		if ( text.Length > policy.MaxChars ) return "blueprint.refuse.too_big";
 		return BlueprintServerHost.CopyRoom( session, text.Length, policy );
 	}

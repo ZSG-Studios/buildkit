@@ -17,7 +17,7 @@ public sealed class CircuitSpeedometer : CircuitComponent
 	public bool Relative
 	{
 		get => relative;
-		set => relative = value;
+		set { if ( MayEditSettings( Rpc.Caller ) ) relative = value; }
 	}
 
 	/// <summary>

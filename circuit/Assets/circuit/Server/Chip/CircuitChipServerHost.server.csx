@@ -15,6 +15,7 @@ public sealed class CircuitChipServerCallbacks : CircuitChipHostApi
 	public override void Evaluate( CircuitChipComponent chip ) => CircuitChipSystem.Evaluate( chip );
 	public override void Think( CircuitChipComponent chip, float delta ) => CircuitChipSystem.Think( chip, delta );
 	public override void Removed( CircuitChipComponent chip ) => CircuitChipSystem.Removed( chip );
+	public override void Destroyed( CircuitChipComponent chip ) => CircuitChipSystem.Destroyed( chip );
 	public override bool Chat( CircuitChipComponent chip, Connection sender, string message ) => CircuitChipSystem.Chat( chip, sender, message );
 	public override CircuitChipResult Upload( CircuitChipRequest request ) => CircuitChipUploads.Upload( request );
 	public override CircuitChipResult Check( CircuitChipRequest request ) => CircuitChipUploads.Check( request );

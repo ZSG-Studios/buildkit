@@ -115,25 +115,12 @@ public sealed class CircuitChoicePicker : CircuitClickPanel
 		Collapse();
 	}
 
-	public static UIButton AddSound( Panel parent, CircuitSoundEmitterDraft draft )
+	public static CircuitChoicePicker AddSound( Panel parent, CircuitSoundEmitterDraft draft )
 	{
 		var picker = parent.AddChild<CircuitChoicePicker>( "circuit-sound" );
 		picker.speaker = draft;
 		picker.Setup( "#circuit.setting.sound_file", CircuitSounds.Count, new CircuitSoundChoice { Draft = draft } );
-		// A local choice: it silences speech on this machine only, never the Speaker. The button is a plain
-		// UIButton, as a subclass would lose its style; the sheet around it handles the click.
-		var mute = parent.AddChild<UIButton>( "speech-mute" );
-		mute.Text = SpeechLabel();
-		mute.Icon = "volume_off";
-		return mute;
-	}
-
-	public static string SpeechLabel() => CircuitSpeechMute.Muted() ? "#circuit.setting.speech_muted" : "#circuit.setting.speech_mute";
-
-	public static void ToggleSpeech( UIButton mute )
-	{
-		CircuitSpeechMute.SetMuted( !CircuitSpeechMute.Muted() );
-		mute.Text = SpeechLabel();
+		return picker;
 	}
 
 	protected override void Run( CircuitClick click )

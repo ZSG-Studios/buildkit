@@ -42,8 +42,9 @@ public sealed class CircuitGps : CircuitComponent
 	[Property, Sync( SyncFlags.FromHost ), Hide, SignalOutput.Analog]
 	public SignalOutput Roll { get; set; } = new();
 
+	CircuitMotionFace ownReadoutMode;
 	[Property, ClientEditable, Title( "#circuit.setting.motion_face" )]
-	public CircuitMotionFace ReadoutMode { get; set; }
+	public CircuitMotionFace ReadoutMode { get => ownReadoutMode; set { if ( MayEditSettings( Rpc.Caller ) ) ownReadoutMode = value; } }
 	bool relative;
 	bool measured;
 	Vector3 last;
@@ -55,7 +56,7 @@ public sealed class CircuitGps : CircuitComponent
 	public bool Relative
 	{
 		get => relative;
-		set => relative = value;
+		set { if ( MayEditSettings( Rpc.Caller ) ) relative = value; }
 	}
 
 	/// <summary>

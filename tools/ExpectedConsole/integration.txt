@@ -1,0 +1,3 @@
+# BuildkitPasteFailureTests makes a paste throw twice on purpose; each error is logged once.
+BuildkitPasteFailureTests => Blueprint paste stopped: buildkit test, halfway
+BuildkitPasteFailureTests => Blueprint paste stopped: buildkit test, after the read

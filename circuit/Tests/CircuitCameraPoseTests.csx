@@ -1,4 +1,4 @@
-/// <summary>Only the authorized Video Screen receives the camera pose.</summary>
+/// <summary>The camera pose behind a Video Screen's picture: where it is, when it changes and when it is gone.</summary>
 public static class CircuitCameraPoseTests
 {
 	public static string Run()
@@ -18,6 +18,10 @@ public static class CircuitCameraPoseTests
 			check.Near( 1f, feed.View().Position.Distance( feed.WorldPosition ), 0.01f, "lens respects a short distance cap" );
 			limits.MaxCameraDistance = 256f;
 			check.Near( feed.WorldPosition + feed.WorldRotation.Forward * 3.43f + feed.WorldRotation.Up * 0.4f, feed.View().Position, 0.01f, "unwired physical lens" );
+			// The frame's clock stands still here and a camera that was just placed has sent its pose already.
+			// Off and on again sends the pose of the turned camera at once.
+			rig.Feed( feed, "Off", true );
+			rig.Feed( feed, "Off", false );
 			feed.RunEvaluate();
 			check.True( rig.Wire( feed, "Camera", screen, "Camera" ) is null, "feed wired" );
 			// Allow the queued initial Entity delivery to reach the monitor.
@@ -42,6 +46,19 @@ public static class CircuitCameraPoseTests
 			check.Near( feed.View().Rotation.Forward, feed.FeedPose.Rotation.Forward, 0.01f, "both angles match" );
 			feed.Enabled = false;
 			check.True( !feed.HasPose && screen.ViewFor( Connection.Local ) is null, "disabled camera clears screen" );
+			// The pose is synced state: a copy that comes back has it without the host sending again.
+			var kept = feed.FeedPose;
+			feed.Enabled = true;
+			check.True( feed.HasPose && feed.FeedPose.Position == kept.Position, "the pose survives off and on" );
+			// The frame's clock stands still in this test, so a second move waits for the next 0.05 seconds.
+			rig.Feed( feed, "Off", true );
+			rig.Feed( feed, "Off", false );
+			var sent = feed.FeedPose;
+			// Position and Angle are wired, so only the distance cap still moves this view.
+			limits.MaxCameraDistance = 1f;
+			feed.RunEvaluate();
+			check.True( CircuitFeedCamera.PoseChanged( sent, feed.View() ) && feed.FeedPose.Position == sent.Position && feed.FeedPose.Rotation == sent.Rotation,
+				"at most one pose per 0.05 seconds" );
 		}
 		finally
 		{

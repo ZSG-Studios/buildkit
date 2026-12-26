@@ -166,8 +166,8 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	}
 
 	/// <summary>
-	/// The paste progress ("3/40"), the copy progress ("12/500"), the download progress ("50%"), or how
-	/// many objects the held blueprint has ("40"). Numbers only: the HUD shows status text as it is, and
+	/// The paste progress ("3/40"), the copy progress ("12/500") or the download progress ("50%"). How
+	/// many objects are held is in the sheet, with its words: a bare number here says nothing. Numbers only: the HUD shows status text as it is, and
 	/// scripts can't translate words. The primary hint says "Pasting" while a paste runs, and the
 	/// secondary hint "Copying" while a copy is being made.
 	/// </summary>
@@ -181,8 +181,6 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 
 			var download = clipboard.Download;
 			if ( download.IsActive ) return new ToolStatus( $"{(int)(download.Progress * 100)}%" );
-
-			if ( Holding ) return new ToolStatus( CopyCount.ToString() );
 
 			return null;
 		}

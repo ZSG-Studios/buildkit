@@ -1,10 +1,9 @@
 /// <summary>
-/// The group cap: a group of roots that refer to each other in a cycle is one strongly connected
-/// component and can't be split across read slices, so a paste of one bigger than MaxGroupObjects
-/// objects is refused with group_too_big before anything is read - also a single root holding more
-/// objects than the cap, found during the walk without walking its whole tree. At the cap or under it
-/// the cycle pastes whole (every link pointing at the pasted roots), and a host lifting the cap lets
-/// the big cycle paste too. Held blueprints copied before a cap was lowered are refused at paste.
+/// Connected builds and the one cap left. A cycle of any size is read in slices, the references around
+/// it put back once every root is in, so rings of 25, 100 and 400 linked roots paste whole with every
+/// link on the pasted roots. One root is read in one piece: one with 100 children pastes, one past
+/// MaxGroupObjects is refused with group_too_big before anything is read, found during the walk
+/// without walking its whole tree.
 /// </summary>
 public static class BlueprintGroupCapTests
 {
@@ -16,9 +15,12 @@ public static class BlueprintGroupCapTests
 		var scene = Game.ActiveScene;
 		try
 		{
-			Cycle( check, world, policy, scene );
+			Ring( check, world, policy, scene, 25, 0f );
+			Ring( check, world, policy, scene, 100, 600f );
+			Ring( check, world, policy, scene, 400, 1200f );
+			Children( check, world, scene );
+			Wired( check, world, scene );
 			SingleRoot( check, world, policy );
-			Lifted( check, world, policy, scene );
 		}
 		finally
 		{
@@ -28,56 +30,86 @@ public static class BlueprintGroupCapTests
 		return check.Result();
 	}
 
-	// A blueprint of 25 linked roots in a cycle: 75 objects in all, one component, refused.
-	static void Cycle( BlueprintCheck check, BlueprintTestWorld world, BlueprintPolicy policy, Scene scene )
+	// Linked roots in one cycle, pasted whole.
+	static void Ring( BlueprintCheck check, BlueprintTestWorld world, BlueprintPolicy policy, Scene scene, int count, float y )
 	{
 		var roots = new List<GameObject>();
-		for ( var i = 0; i < 25; i++ ) roots.Add( world.Prop( new Vector3( i * 60f, 0f, 0f ), "cap_cycle_prop" ) );
+		for ( var i = 0; i < count; i++ ) roots.Add( world.Prop( new Vector3( i * 60f, y, 0f ), "cap_ring_prop" ) );
 		for ( var i = 0; i < roots.Count; i++ ) world.Link( roots[i], roots[(i + 1) % roots.Count] );
 
 		var origin = new Transform( roots[0].WorldPosition );
 		var data = BlueprintData.Read( BlueprintData.Write( DuplicationData.CreateFromObjects( roots, origin ), origin ) );
-		check.True( data is not null && data.Count == 25, "the cycle copies to a blueprint" );
+		check.True( data is not null && data.Count == count, $"the ring of {count} copies" );
 		if ( data is null ) return;
 
 		var clusters = BlueprintClusters.Find( data.Objects );
-		check.Equal( 1, clusters.Groups.Count, "the cycle is one component" );
-		check.True( clusters.Largest > policy.MaxGroupObjects, $"the component holds {clusters.Largest} objects, past the cap of {policy.MaxGroupObjects}" );
+		check.Equal( 1, clusters.Groups.Count, $"the ring of {count} is one component" );
 
-		var job = new BlueprintPasteJob( scene, world.Caller, data, new Transform( world.Base + new Vector3( 0f, 0f, 300f ) ), true, true );
-		check.Equal( "blueprint.refuse.group_too_big", job.Prepare(), "a cycle past the cap is refused with group_too_big" );
-		check.True( job.IsCancelled && job.Roots.Count == 0, "and nothing was read" );
+		var job = new BlueprintPasteJob( scene, world.Caller, data, new Transform( world.Base + new Vector3( 0f, y, 400f ) ), true, true );
+		check.Equal( null, job.Prepare(), $"the ring of {count} is read" );
+		world.Track( job.Roots );
+		check.Equal( count, job.Roots.Count, "every root is read" );
+		job.RunToEnd();
+		check.True( job.IsDone && !job.IsCancelled, "and pastes" );
 
-		// A cycle of 8 roots holds exactly the cap (each root carries its two link ends): it is refused
-		// no more, and pastes whole.
-		var small = new List<GameObject>();
-		for ( var i = 0; i < 8; i++ ) small.Add( world.Prop( new Vector3( i * 60f, 300f, 0f ), "cap_small_cycle_prop" ) );
-		for ( var i = 0; i < small.Count; i++ ) world.Link( small[i], small[(i + 1) % small.Count] );
+		var pasted = new HashSet<GameObject>( job.Roots );
+		var links = job.Roots.SelectMany( x => x.GetComponentsInChildren<ManualLink>( true, true ) ).ToList();
+		check.True( links.Count == count * 2 && links.All( x => x.Body.IsValid() && pasted.Contains( x.Body.Root ) ),
+			$"all {count * 2} link ends of the ring of {count} point at the pasted roots" );
+	}
 
-		var smallOrigin = new Transform( small[0].WorldPosition );
-		var smallData = BlueprintData.Read( BlueprintData.Write( DuplicationData.CreateFromObjects( small, smallOrigin ), smallOrigin ) );
-		check.True( smallData is not null, "the small cycle copies" );
-		if ( smallData is null ) return;
+	// Parts wired in a loop, the way Circuit holds wires: references inside a list on a component.
+	static void Wired( BlueprintCheck check, BlueprintTestWorld world, Scene scene )
+	{
+		var roots = new List<GameObject>();
+		for ( var i = 0; i < 60; i++ ) roots.Add( world.Prop( new Vector3( i * 60f, 2400f, 0f ), "cap_wired_prop" ) );
+		var parts = roots.Select( x => x.AddComponent<BlueprintTestGadget>() ).ToList();
+		for ( var i = 0; i < parts.Count; i++ )
+		{
+			var source = parts[(i + 1) % parts.Count];
+			parts[i].Label = "part " + i;
+			parts[i].Source = source;
+			parts[i].Wires = new List<BlueprintTestWire> { new BlueprintTestWire { Input = "in", Source = source, Link = source.GameObject } };
+		}
 
-		var smallClusters = BlueprintClusters.Find( smallData.Objects );
-		check.Equal( 1, smallClusters.Groups.Count, "the small cycle is one component too" );
-		check.Equal( policy.MaxGroupObjects, smallClusters.Largest, "holding exactly the cap" );
+		var origin = new Transform( roots[0].WorldPosition );
+		var data = BlueprintData.Read( BlueprintData.Write( DuplicationData.CreateFromObjects( roots, origin ), origin ) );
+		if ( data is null ) { check.True( false, "the wired loop copies" ); return; }
 
-		var okJob = new BlueprintPasteJob( scene, world.Caller, smallData, new Transform( world.Base + new Vector3( 0f, 300f, 400f ) ), true, true );
-		check.Equal( null, okJob.Prepare(), "a cycle at the cap is read" );
-		world.Track( okJob.Roots );
-		check.Equal( 8, okJob.Roots.Count, "every root is read" );
-		okJob.RunToEnd();
-		check.True( okJob.IsDone && !okJob.IsCancelled, "and pastes" );
+		var job = new BlueprintPasteJob( scene, world.Caller, data, new Transform( world.Base + new Vector3( 0f, 2400f, 400f ) ), true, true );
+		check.Equal( null, job.Prepare(), "60 parts wired in a loop are read" );
+		world.Track( job.Roots );
+		job.RunToEnd();
+		check.True( job.IsDone && !job.IsCancelled && job.Roots.Count == 60, "and paste" );
 
-		var pasted = new HashSet<GameObject>( okJob.Roots );
-		var links = okJob.Roots.SelectMany( x => x.GetComponentsInChildren<ManualLink>( true, true ) ).ToList();
-		check.True( links.Count == 16 && links.All( x => x.Body.IsValid() && pasted.Contains( x.Body.Root ) ), "every link end points at the pasted roots" );
+		var pasted = job.Roots.Select( x => x.GetComponent<BlueprintTestGadget>( true ) ).Where( x => x.IsValid() ).ToList();
+		var held = new HashSet<GameObject>( job.Roots );
+		check.Equal( 60, pasted.Count, "every part is there" );
+		check.True( pasted.All( x => x.Source.IsValid() && held.Contains( x.Source.GameObject ) && x.Label.StartsWith( "part " ) ), "every part keeps its own values and its source" );
+		check.True( pasted.All( x => x.Wires is { Count: 1 } && x.Wires[0].Source == x.Source && held.Contains( x.Wires[0].Link ) ), "every wire is back, on the pasted parts" );
+	}
+
+	static void Children( BlueprintCheck check, BlueprintTestWorld world, Scene scene )
+	{
+		var big = world.Prop( new Vector3( 0f, 1800f, 0f ), "cap_children_prop" );
+		for ( var i = 0; i < 100; i++ ) new GameObject( big, false, "cap_children_child" );
+
+		var origin = new Transform( big.WorldPosition );
+		var data = BlueprintData.Read( BlueprintData.Write( DuplicationData.CreateFromObjects( new[] { big }, origin ), origin ) );
+		check.True( data is not null && data.TotalObjects == 101, "the root and its 100 children" );
+		if ( data is null ) return;
+
+		var job = new BlueprintPasteJob( scene, world.Caller, data, new Transform( world.Base + new Vector3( 0f, 1800f, 400f ) ), true, true );
+		check.Equal( null, job.Prepare(), "one root with 100 children is read" );
+		world.Track( job.Roots );
+		job.RunToEnd();
+		check.True( job.IsDone && !job.IsCancelled && job.Roots.Count == 1 && job.Roots[0].Children.Count >= 100, "and pastes with them" );
 	}
 
 	// One root with 40 children is found past the cap during the walk, without walking them all.
 	static void SingleRoot( BlueprintCheck check, BlueprintTestWorld world, BlueprintPolicy policy )
 	{
+		policy.MaxGroupObjects = 24;
 		var big = world.Prop( new Vector3( 0f, 600f, 0f ), "cap_big_root_prop" );
 		for ( var i = 0; i < 40; i++ ) new GameObject( big, false, "cap_big_root_child" );
 
@@ -95,29 +127,5 @@ public static class BlueprintGroupCapTests
 		var job = new BlueprintPasteJob( Game.ActiveScene, world.Caller, data, new Transform( world.Base + new Vector3( 0f, 600f, 300f ) ), true, true );
 		check.Equal( "blueprint.refuse.group_too_big", job.Prepare(), "it is refused at paste too" );
 		check.True( job.IsCancelled && job.Roots.Count == 0, "and nothing was read" );
-	}
-
-	// A cap lifted (0 or less) lets the big cycle paste; the check follows the policy at paste time.
-	static void Lifted( BlueprintCheck check, BlueprintTestWorld world, BlueprintPolicy policy, Scene scene )
-	{
-		var roots = new List<GameObject>();
-		for ( var i = 0; i < 25; i++ ) roots.Add( world.Prop( new Vector3( i * 60f, 900f, 0f ), "cap_lifted_prop" ) );
-		for ( var i = 0; i < roots.Count; i++ ) world.Link( roots[i], roots[(i + 1) % roots.Count] );
-
-		var origin = new Transform( roots[0].WorldPosition );
-		var data = BlueprintData.Read( BlueprintData.Write( DuplicationData.CreateFromObjects( roots, origin ), origin ) );
-		if ( data is null ) return;
-
-		policy.MaxGroupObjects = 0;
-		var job = new BlueprintPasteJob( scene, world.Caller, data, new Transform( world.Base + new Vector3( 0f, 900f, 400f ) ), true, true );
-		check.Equal( null, job.Prepare(), "a lifted cap reads the big cycle" );
-		world.Track( job.Roots );
-		check.Equal( 25, job.Roots.Count, "every root is read" );
-		job.RunToEnd();
-		check.True( job.IsDone && !job.IsCancelled, "and it pastes" );
-
-		var pasted = new HashSet<GameObject>( job.Roots );
-		var links = job.Roots.SelectMany( x => x.GetComponentsInChildren<ManualLink>( true, true ) ).ToList();
-		check.True( links.All( x => x.Body.IsValid() && pasted.Contains( x.Body.Root ) ), "every link points at the pasted roots" );
 	}
 }

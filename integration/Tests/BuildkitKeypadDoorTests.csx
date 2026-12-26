@@ -110,9 +110,9 @@ public static class BuildkitKeypadDoorTests
 					submit( new CircuitKeypadRequest { Pad = pad, Caller = caller, Action = CircuitKeypad.Enter, Entry = FixtureCode } );
 					CircuitSystem.Step( 0f );
 					check.True( pad.Output( "Grant" ).IsOn && !pad.Output( "Deny" ).IsOn && door.Input( "Open" ).IsOn, "authorized code delivers Grant to Open" );
-					check.True( door.IsOpen && door.Output( "IsOpen" ).IsOn && !Blocks( doorRoot ), "grant opens the door and clears its collision" );
+					check.True( door.IsOpen && door.Output( "IsOpen" ).IsOn && Passes( doorRoot ), "grant opens the door and clears its collision" );
 					for ( var i = 0; i < 4; i++ ) CircuitSystem.Step( 0.125f );
-					check.True( !pad.Output( "Grant" ).IsOn && !door.Input( "Open" ).IsOn && door.IsOpen && !Blocks( doorRoot ), "grant expires before the door interval ends" );
+					check.True( !pad.Output( "Grant" ).IsOn && !door.Input( "Open" ).IsOn && door.IsOpen && Passes( doorRoot ), "grant expires before the door interval ends" );
 					for ( var i = 0; i < 4; i++ ) CircuitSystem.Step( 0.125f );
 					check.True( !door.IsOpen && !door.Output( "IsOpen" ).IsOn && Blocks( doorRoot ), "timeout restores the original prop's collision" );
 					door.AdvanceFade( 1f );
@@ -121,7 +121,7 @@ public static class BuildkitKeypadDoorTests
 					submit( new CircuitKeypadRequest { Pad = pad, Caller = caller, Action = CircuitKeypad.Configure, Entry = FixtureCode } );
 					submit( new CircuitKeypadRequest { Pad = pad, Caller = caller, Action = CircuitKeypad.Enter, Entry = FixtureCode } );
 					CircuitSystem.Step( 0f );
-					check.True( door.IsOpen && !Blocks( doorRoot ), "the prop is passable when its fading property is undone" );
+					check.True( door.IsOpen && Passes( doorRoot ), "the prop is passable when its fading property is undone" );
 					door.AdvanceFade( 1f );
 					var runner = CircuitSystem.State().Runner;
 					check.True( runner.IsValid(), "the host has the normal undo listener" );
@@ -177,12 +177,10 @@ public static class BuildkitKeypadDoorTests
 		return root;
 	}
 
-	static bool Blocks( GameObject panel )
-	{
-		var distance = panel.WorldRotation.Forward * 24f;
-		var prop = panel.Components.Get<Prop>( FindMode.EverythingInSelf );
-		var centre = panel.WorldTransform.PointToWorld( prop.Model.Bounds.Center );
-		var hit = panel.Scene.Trace.Ray( centre - distance, centre + distance ).WithTag( SlabTag ).Run();
-		return hit.Hit && hit.GameObject == panel;
-	}
+	static bool Blocks( GameObject panel ) => CircuitDoorWalk.Stopped( panel, Middle( panel ), panel.WorldRotation.Forward );
+
+	static bool Passes( GameObject panel ) => CircuitDoorWalk.Through( panel, Middle( panel ), panel.WorldRotation.Forward );
+
+	static Vector3 Middle( GameObject panel ) =>
+		panel.WorldTransform.PointToWorld( panel.Components.Get<Prop>( FindMode.EverythingInSelf ).Model.Bounds.Center );
 }

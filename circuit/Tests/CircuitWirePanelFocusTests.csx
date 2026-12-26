@@ -50,6 +50,15 @@ public static class CircuitWirePanelFocusTests
 
 			tool.AimVisibleBody( player, new Ray( eye.Position, (ray.Project( 96 ) + eye.Rotation.Right * 200f - eye.Position).Normal ), true );
 			check.True( tool.Aimed == other, "the menu cursor over nothing keeps the panel" );
+
+			tool.AimVisibleBody( player, ray );
+			check.True( tool.Aimed == first, "a clear aim at another device moves there at once" );
+			tool.AimVisibleBody( player, new Ray( eye.Position, (ray.Project( 96 ) + eye.Rotation.Right * 5f - eye.Position).Normal ) );
+			check.True( tool.Aimed == first, "a slip off the edge keeps the panel" );
+			var wall = rig.Object( "wire_focus_wall", ray.Project( 28 ) );
+			wall.AddComponent<BoxCollider>().Scale = new Vector3( 12, 12, 12 );
+			tool.AimVisibleBody( player, ray );
+			check.True( tool.Aimed is null, "a wall in front ends it" );
 		}
 		finally { rig.Dispose(); }
 		return check.Result();

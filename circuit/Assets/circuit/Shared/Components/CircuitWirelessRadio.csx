@@ -83,6 +83,7 @@ public sealed class CircuitWirelessRadio : CircuitChannelComponent
 		get => channel;
 		set
 		{
+			if ( !MayEditSettings( Rpc.Caller ) ) return;
 			channel = Math.Clamp( value, 1, 9999 );
 			Refresh();
 		}
@@ -97,6 +98,7 @@ public sealed class CircuitWirelessRadio : CircuitChannelComponent
 		get => shared;
 		set
 		{
+			if ( !MayEditSettings( Rpc.Caller ) ) return;
 			shared = value;
 			Refresh();
 		}
@@ -114,8 +116,10 @@ public sealed class CircuitWirelessRadio : CircuitChannelComponent
 
 	protected override void DefinePorts( CircuitPorts ports )
 	{
-		foreach ( var slot in Slots ) ports.Input( slot, CircuitType.Number );
-		foreach ( var slot in Slots ) ports.Output( "Out" + slot, CircuitType.Number, native: true );
+		foreach ( var slot in Slots ) ports.Any( slot, true );
+		foreach ( var slot in Slots ) ports.Any( "Out" + slot, false, native: true );
+		ports.Setting( "Channel", CircuitType.Number );
+		ports.Setting( "Shared", CircuitType.Bool );
 	}
 
 	protected override SignalOutput NativeOutput( string id )
@@ -135,7 +139,8 @@ public sealed class CircuitWirelessRadio : CircuitChannelComponent
 		var owner = Owner;
 		if ( owner is not null ) hadOwner = true;
 		if ( hadOwner && (owner is null || Connection.Find( owner.Id ) is null) ) return null;
-		return "radio:" + Scope( owner, Shared ) + ":" + Channel;
+		var number = (int)Math.Clamp( SettingNumber( "Channel", Channel ), 1, 9999 );
+		return "radio:" + Scope( owner, SettingBool( "Shared", Shared ) ) + ":" + number;
 	}
 
 	protected override void Evaluate()

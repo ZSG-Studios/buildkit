@@ -18,5 +18,23 @@ public static class SignRate
 		return true;
 	}
 
-	public static void Clear() => times.Clear();
+	static readonly Dictionary<Guid, List<float>> wired = new();
+
+	/// <summary>The same window for the text that wires write, counted apart so a busy wire never stops its owner typing.</summary>
+	public static bool TryWired( Guid player, float now, int perSecond )
+	{
+		if ( perSecond <= 0 ) return true;
+		if ( !wired.TryGetValue( player, out var list ) ) wired[player] = list = new List<float>();
+
+		list.RemoveAll( t => now - t >= 1f || t > now );
+		if ( list.Count >= perSecond ) return false;
+		list.Add( now );
+		return true;
+	}
+
+	public static void Clear()
+	{
+		times.Clear();
+		wired.Clear();
+	}
 }

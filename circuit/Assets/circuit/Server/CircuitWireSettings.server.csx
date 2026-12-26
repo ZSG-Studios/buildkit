@@ -117,9 +117,19 @@ public static class CircuitWireSettings
 			case "OffValue": return (part is CircuitButton || part is CircuitIndicator || part is CircuitLamp) && Number( node );
 			case "Lines": return part is CircuitConsoleScreen && Integer( node );
 			case "Value": return part is CircuitConstant && Number( node );
+			case "AValue": case "BValue": case "MinValue": case "MaxValue": case "ScaleValue": case "XValue": case "YValue": case "ZValue":
+			case "PitchValue": case "YawValue": case "RollValue": case "SearchValue": case "FindValue": case "WithValue": case "StartValue": case "LengthValue":
+			case "ValueValue": case "VectorValue": case "TextValue":
+				if ( (part is CircuitSelectGate && (key == "AValue" || key == "BValue")) || CircuitTypedInput.Owns( part, key ) ) return kind == JsonValueKind.String;
+				break;
+			case "Secret": return part is CircuitConstant && Boolean( node );
 			case "Message": return (part is CircuitConstant || part is CircuitNotifier) && kind == JsonValueKind.String;
 			case "Others": return part is CircuitNotifier && Boolean( node );
-			case "Range": return (part is CircuitDataSocket || part is CircuitMagnet || part is CircuitRanger || part is CircuitTargetFinder || part is CircuitWeldLatch) && Number( node );
+			case "Rule": return part is CircuitPlayerFilterGate && (Choice( node, "Lists", 0 ) || Choice( node, "Me", 1 ) ||
+				Choice( node, "ListedPlayers", 2 ) || Choice( node, "EveryoneExceptListed", 3 ));
+			case "Npcs": return part is CircuitTargetFinder && Boolean( node );
+			case "Pick": return part is CircuitTargetFinder && (Choice( node, "Nearest", 0 ) || Choice( node, "Farthest", 1 ) || Choice( node, "LowestHealth", 2 ));
+			case "Range": return (part is CircuitZone || part is CircuitDataSocket || part is CircuitMagnet || part is CircuitRanger || part is CircuitTargetFinder || part is CircuitWeldLatch) && Number( node );
 			case "Weld": return part is CircuitDataSocket && Boolean( node );
 			case "Resolution": return part is CircuitDigitalScreen && Integer( node );
 			case "Width": return part is CircuitDigitalScreen && Number( node );
@@ -131,27 +141,31 @@ public static class CircuitWireSettings
 			case "OffColor": return (part is CircuitIndicator || part is CircuitLamp) && Tint( node );
 			case "OnColor": return (part is CircuitIndicator || part is CircuitLamp) && Tint( node );
 			case "CastLight": return part is CircuitLamp && Boolean( node );
-			case "Colour": return (part is CircuitLamp || part is CircuitScreen) && Tint( node );
+			case "Colour": return (part is CircuitLamp || part is CircuitScreen || part is CircuitPropControl) && Tint( node );
 			case "Radius": return part is CircuitLamp && Number( node );
 			case "Brightness": return part is CircuitLamp && Number( node );
 			case "Limit": return part is CircuitMagnet && Integer( node );
-			case "Minimum": return part is CircuitMeterScreen && Number( node );
-			case "Maximum": return part is CircuitMeterScreen && Number( node );
+			case "Minimum": case "Maximum": return (part is CircuitMeterScreen || part is CircuitCounterGate) && Number( node );
 			case "Units": return part is CircuitMeterScreen && kind == JsonValueKind.String;
 			case "Key": return part is CircuitNumpadInput && Binding( node );
 			case "Pad": return (part is CircuitNumpadInput || part is CircuitNumpadOutput) && Integer( node );
 			case "TextSize": return part is CircuitScreen && Number( node );
-			case "Speed": return part is CircuitServo && Number( node );
+			case "Speed": return (part is CircuitServo || part is CircuitHoverball || part is CircuitHydraulicController || part is CircuitSmoothGate) && Number( node );
+			case "ThrowSpeed": return part is CircuitMagnet && Number( node );
+			case "Visible": case "Solid": return part is CircuitPropControl && Boolean( node );
+			case "ThenValue": case "ElseValue": return part is CircuitIfGate && kind == JsonValueKind.String;
+			case "CValue": case "DValue": return part is CircuitSelectGate && kind == JsonValueKind.String;
+			case "ToggleOn": return (part is CircuitVectorThruster || part is CircuitForcer || part is CircuitHoverball ||
+				part is CircuitHydraulicController || part is CircuitServo || part is CircuitMagnet || part is CircuitWeight ||
+				part is CircuitWeldLatch || part is CircuitWheel || part is CircuitPropControl || part is CircuitLamp ||
+				part is CircuitSoundEmitter) && Boolean( node );
 			case "Torque": return (part is CircuitServo || part is CircuitWheel) && Number( node );
 			case "TopSpeed": case "BrakeTorque": case "MaxSteer": case "Grip": case "Suspension": case "Stiffness": return part is CircuitWheel && Number( node );
 			case "Reversed": return part is CircuitWheel && Boolean( node );
-			case "Loop": return part is CircuitSoundEmitter && Boolean( node );
+			case "Loop": return (part is CircuitSoundEmitter || part is CircuitSequencerGate) && Boolean( node );
 			case "Sound": return part is CircuitSoundEmitter && kind == JsonValueKind.String && CircuitSoundEmitter.Allowed( Json.FromNode<string>( node ) );
 			case "Volume": return part is CircuitSoundEmitter && Number( node );
 			case "Pitch": return part is CircuitSoundEmitter && Number( node );
-			case "Speech": return part is CircuitSoundEmitter && kind == JsonValueKind.String && Json.FromNode<string>( node ).Length <= CircuitSpeechPlan.MaxLength;
-			case "Voice": return part is CircuitSoundEmitter && Integer( node );
-			case "SpeechRate": return part is CircuitSoundEmitter && Number( node );
 			case "ThroughWalls": return part is CircuitTargetFinder && Boolean( node );
 			case "TraceOnly": return part is CircuitTargetFinder && Boolean( node );
 			case "Props": return part is CircuitTargetFinder && Boolean( node );
@@ -161,9 +175,17 @@ public static class CircuitWireSettings
 			case "Thrust": return part is CircuitVectorThruster && Number( node );
 			case "AtMount": return part is CircuitVectorThruster && Boolean( node );
 			case "Step": return part is CircuitCounterGate && Number( node );
-			case "Seconds": return part is CircuitDelayGate && Number( node );
+			case "Seconds": return (part is CircuitDelayGate || part is CircuitSequencerGate || part is CircuitOnChangeGate) && Number( node );
 			case "Decimals": return part is CircuitNumberToStringGate && Integer( node );
 			case "Interval": return part is CircuitPulseGate && Number( node );
+			case "Target": return part is CircuitTimerGate && Number( node );
+			case "Index": return part is CircuitListGate && Integer( node );
+			case "Min": case "Max": return part is CircuitRandomGate && Number( node );
+			case "Whole": return part is CircuitRandomGate && Boolean( node );
+			case "InMin": case "InMax": case "OutMin": case "OutMax": return part is CircuitRemapGate && Number( node );
+			case "Clamp": return part is CircuitRemapGate && Boolean( node );
+			case "Flat": return part is CircuitLookAtGate && Boolean( node );
+			case "Steps": return part is CircuitSequencerGate && Integer( node );
 		}
 		return false;
 	}

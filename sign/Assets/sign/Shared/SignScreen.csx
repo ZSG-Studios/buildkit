@@ -26,6 +26,57 @@ public sealed class SignScreen : Component
 	[Sync( SyncFlags.FromHost )]
 	public int ShownChars { get; set; }
 
+	// What wires show in place of the owner's values (see SignWired). Synced for everyone, late joiners
+	// included, and never saved: the owner's own values are untouched.
+
+	/// <summary>The design to draw while text, colour, size or brightness is wired; otherwise empty.</summary>
+	[Sync( SyncFlags.FromHost )]
+	public string WiredDesign { get; set; }
+
+	/// <summary>0: <see cref="Shown"/> decides; 1: wired on; 2: wired off.</summary>
+	[Sync( SyncFlags.FromHost )]
+	public int WiredShown { get; set; }
+
+	[Sync( SyncFlags.FromHost )]
+	public bool HasWiredNumber { get; set; }
+
+	[Sync( SyncFlags.FromHost )]
+	public float WiredNumber { get; set; }
+
+	/// <summary>How fast scrolling lines run; 1 unwired, negative runs backwards.</summary>
+	[Sync( SyncFlags.FromHost )]
+	public float ScrollRate { get; set; } = 1f;
+
+	/// <summary>Host only: what is wired now, and whether the design still waits for the rate limit.</summary>
+	public SignWired Wired { get; set; }
+	public bool WirePending { get; set; }
+	public float WireRetry { get; set; }
+
+	public bool Visible() => WiredShown == 0 ? Shown : WiredShown == 1;
+
+	public float ShownNumber() => HasWiredNumber ? WiredNumber : Number;
+
+	/// <summary>The design string being drawn: the wired one, else the owner's.</summary>
+	public string ShowingJson() => string.IsNullOrEmpty( WiredDesign ) ? Design : WiredDesign;
+
+	string shownFrom;
+	SignDesign shownDesign;
+
+	/// <summary>What is drawn. <see cref="Current"/> stays the owner's, which the tool copies and edits.</summary>
+	public SignDesign Showing()
+	{
+		if ( string.IsNullOrEmpty( WiredDesign ) ) return Current();
+		if ( shownFrom != WiredDesign )
+		{
+			shownFrom = WiredDesign;
+			shownDesign = SignDesign.Read( WiredDesign );
+		}
+		return shownDesign;
+	}
+
+	/// <summary>The lines being drawn, joined, placeholders as written.</summary>
+	public string ShowingText() => Showing() is { } design ? string.Join( "\n", design.Lines.Select( line => line.Text ) ) : "";
+
 	/// <summary>Flips <see cref="Shown"/> when its signal turns on.</summary>
 	[SignalInput( Id = "Toggle" ), Title( "#sign.signal.toggle" )]
 	public void ToggleShown()
@@ -53,12 +104,13 @@ public sealed class SignScreen : Component
 	{
 		if ( Networking.IsHost ) SignHost.Hooks().Arrived( this );
 		if ( !GameObject.IsDestroyed ) Fit();
+		SignCircuitLoader.Poll();
 	}
 
 	/// <summary>Sizes the collider to the design. Every machine works out the same box.</summary>
 	public void Fit()
 	{
-		var design = Current();
+		var design = Showing();
 		var box = GetComponent<BoxCollider>();
 		if ( design is null || !box.IsValid() ) return;
 
@@ -69,7 +121,10 @@ public sealed class SignScreen : Component
 
 	protected override void OnUpdate()
 	{
-		var design = Current();
+		SignCircuitLoader.Poll();
+		if ( WirePending && Networking.IsHost ) SignHost.Hooks().Tick( this );
+
+		var design = Showing();
 		if ( design is null )
 		{
 			view?.Close();
@@ -84,14 +139,14 @@ public sealed class SignScreen : Component
 			if ( seconds / 60 != ClockSeconds / 60 ) ClockSeconds = seconds;
 		}
 
-		if ( !Shown )
+		if ( !Visible() )
 		{
 			view?.Close();
 			return;
 		}
 
 		view ??= new SignView();
-		view.Draw( GameObject, WorldTransform, design, Design, this, null );
+		view.Draw( GameObject, WorldTransform, design, ShowingJson(), this, null );
 	}
 
 	protected override void OnDisabled()

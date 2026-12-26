@@ -6,23 +6,6 @@ public class CircuitPartSettings
 {
 	public CircuitDraftValues Values { get; set; }
 
-	// Field order follows the declarations below. Disclosure changes presentation only.
-	public static int Essential( string id, int count )
-	{
-		switch ( id )
-		{
-			case "input.numpad":
-			case "display.sound_emitter":
-			case "display.gauge":
-			case "display.graph":
-			case "display.progress":
-				return Math.Min( count, 2 );
-			case "sensor.target_finder": return Math.Min( count, 4 );
-			case "input.constant": return count;
-			default: return Math.Min( count, 1 );
-		}
-	}
-
 	static CircuitPartSettings ExtensionDraft( CircuitPlacer place )
 	{
 		var entry = CircuitExtensions.Find( place.Entry );
@@ -61,6 +44,7 @@ public class CircuitPartSettings
 			case "display.progress": result = new CircuitMeterDraft(); break;
 			case "display.text_screen": result = new CircuitScreenDraft(); break;
 			case "gate.counter": result = new CircuitCounterGateDraft(); break;
+			case "gate.timer": result = new CircuitTimerGateDraft(); break;
 			case "gate.delay": result = new CircuitDelayGateDraft(); break;
 			case "gate.number_to_string": result = new CircuitNumberToStringGateDraft(); break;
 			case "gate.pulse": result = new CircuitPulseGateDraft(); break;
@@ -76,11 +60,48 @@ public class CircuitPartSettings
 			case "physics.servo": result = new CircuitServoDraft(); break;
 			case "physics.magnet": result = new CircuitMagnetDraft(); break;
 			case "physics.weight": result = new CircuitWeightDraft(); break;
+			case "physics.hydraulic": result = new CircuitHydraulicDraft(); break;
+			case "physics.prop_control": result = new CircuitPropControlDraft(); break;
 			case "physics.wheel": result = new CircuitWheelDraft(); break;
 			case "sensor.ranger": result = new CircuitRangerDraft(); break;
 			case "sensor.gps": result = new CircuitGpsDraft(); break;
 			case "sensor.speedometer": result = new CircuitSpeedometerDraft(); break;
 			case "sensor.target_finder": result = new CircuitTargetFinderDraft(); break;
+			case "sensor.zone": result = new CircuitZoneDraft(); break;
+			case "gate.if": result = new CircuitIfDraft(); break;
+			case "gate.select": result = new CircuitSelectDraft(); break;
+			case "gate.list": result = new CircuitListDraft(); break;
+			case "gate.random": result = new CircuitRandomDraft(); break;
+			case "gate.remap": result = new CircuitRemapDraft(); break;
+			case "gate.smooth": result = new CircuitSmoothDraft(); break;
+			case "gate.look_at": result = new CircuitLookAtDraft(); break;
+			case "gate.sequencer": result = new CircuitSequencerDraft(); break;
+			case "gate.on_change": result = new CircuitOnChangeDraft(); break;
+			case "gate.player_filter": result = new CircuitPlayerFilterDraft(); break;
+			case "gate.add":
+			case "gate.subtract":
+			case "gate.multiply":
+			case "gate.divide":
+			case "gate.modulo":
+			case "gate.power":
+			case "gate.min":
+			case "gate.max":
+			case "gate.equal":
+			case "gate.not_equal":
+			case "gate.less":
+			case "gate.less_equal":
+			case "gate.greater":
+			case "gate.greater_equal":
+			case "gate.string_concat":
+			case "gate.string_equal":
+			case "gate.atan2": result = new CircuitTypedPairDraft(); break;
+			case "gate.clamp": result = new CircuitClampDraft(); break;
+			case "gate.vector_scale": result = new CircuitVectorScaleDraft(); break;
+			case "gate.vector_compose": result = new CircuitVectorComposeDraft(); break;
+			case "gate.angle_compose": result = new CircuitAngleComposeDraft(); break;
+			case "gate.string_find": result = new CircuitStringFindDraft(); break;
+			case "gate.string_replace": result = new CircuitStringReplaceDraft(); break;
+			case "gate.string_substring": result = new CircuitStringSubstringDraft(); break;
 			default: return ExtensionDraft( place );
 		}
 		result.Values = new CircuitDraftValues( place );
@@ -235,18 +256,11 @@ public sealed class CircuitDigitalScreenDraft : CircuitPartSettings
 
 public sealed class CircuitIndicatorDraft : CircuitPartSettings
 {
-	[Property, Title( "#circuit.setting.off_value" )]
-	public float OffValue
+	[Property, Title( "#circuit.setting.on_color" )]
+	public Color OnColor
 	{
-		get => Values.Read( "OffValue" ) is { } node ? Json.FromNode<float>( node ) : 0f;
-		set => Values.Write( "OffValue", Json.ToNode( value ) );
-	}
-
-	[Property, Title( "#circuit.setting.on_value" )]
-	public float OnValue
-	{
-		get => Values.Read( "OnValue" ) is { } node ? Json.FromNode<float>( node ) : 1;
-		set => Values.Write( "OnValue", Json.ToNode( value ) );
+		get => Values.Read( "OnColor" ) is { } node ? Json.FromNode<Color>( node ) : new Color( 0.2f, 0.9f, 0.3f );
+		set => Values.Write( "OnColor", Json.ToNode( value ) );
 	}
 
 	[Property, Title( "#circuit.setting.off_color" )]
@@ -256,55 +270,42 @@ public sealed class CircuitIndicatorDraft : CircuitPartSettings
 		set => Values.Write( "OffColor", Json.ToNode( value ) );
 	}
 
-	[Property, Title( "#circuit.setting.on_color" )]
-	public Color OnColor
+	[Property, Title( "#circuit.setting.on_value" )]
+	public float OnValue
 	{
-		get => Values.Read( "OnColor" ) is { } node ? Json.FromNode<Color>( node ) : new Color( 0.2f, 0.9f, 0.3f );
-		set => Values.Write( "OnColor", Json.ToNode( value ) );
+		get => Values.Read( "OnValue" ) is { } node ? Json.FromNode<float>( node ) : 1;
+		set => Values.Write( "OnValue", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.off_value" )]
+	public float OffValue
+	{
+		get => Values.Read( "OffValue" ) is { } node ? Json.FromNode<float>( node ) : 0f;
+		set => Values.Write( "OffValue", Json.ToNode( value ) );
 	}
 }
 
 public sealed class CircuitLampDraft : CircuitPartSettings
 {
-	[Property, Title( "#circuit.setting.cast_light" )]
-	public bool CastLight
+	[Property, Title( "#circuit.setting.toggle" )]
+	public bool ToggleOn
 	{
-		get => Values.Read( "CastLight" ) is { } node ? Json.FromNode<bool>( node ) : true;
-		set => Values.Write( "CastLight", Json.ToNode( value ) );
+		get => Values.Read( "ToggleOn" ) is { } node && Json.FromNode<bool>( node );
+		set => Values.Write( "ToggleOn", Json.ToNode( value ) );
 	}
 
-	[Property, Title( "#circuit.setting.off_value" )]
-	public float OffValue
-	{
-		get => Values.Read( "OffValue" ) is { } node ? Json.FromNode<float>( node ) : 0f;
-		set => Values.Write( "OffValue", Json.ToNode( value ) );
-	}
-
-	[Property, Title( "#circuit.setting.on_value" )]
-	public float OnValue
-	{
-		get => Values.Read( "OnValue" ) is { } node ? Json.FromNode<float>( node ) : 1;
-		set => Values.Write( "OnValue", Json.ToNode( value ) );
-	}
-
-	[Property, Title( "#circuit.setting.off_color" )]
-	public Color OffColor
-	{
-		get => Values.Read( "OffColor" ) is { } node ? Json.FromNode<Color>( node ) : new Color( 0.9f, 0.2f, 0.15f );
-		set => Values.Write( "OffColor", Json.ToNode( value ) );
-	}
-
-	[Property, Title( "#circuit.setting.on_color" )]
-	public Color OnColor
-	{
-		get => Values.Read( "OnColor" ) is { } node ? Json.FromNode<Color>( node ) : new Color( 0.2f, 0.9f, 0.3f );
-		set => Values.Write( "OnColor", Json.ToNode( value ) );
-	}
 	[Property, Title( "#circuit.setting.color" )]
 	public Color Colour
 	{
 		get => Values.Read( "Colour" ) is { } node ? Json.FromNode<Color>( node ) : new Color( 1, 0.9f, 0.7f );
 		set => Values.Write( "Colour", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.brightness" ), Range( 0.1f, 10 )]
+	public float Brightness
+	{
+		get => Values.Read( "Brightness" ) is { } node ? Json.FromNode<float>( node ) : 1;
+		set => Values.Write( "Brightness", Json.ToNode( value ) );
 	}
 
 	[Property, Title( "#circuit.setting.radius" ), Range( 16, 1024 )]
@@ -314,22 +315,51 @@ public sealed class CircuitLampDraft : CircuitPartSettings
 		set => Values.Write( "Radius", Json.ToNode( value ) );
 	}
 
-	[Property, Title( "#circuit.setting.brightness" ), Range( 0.1f, 10 )]
-	public float Brightness
+	[Property, Title( "#circuit.setting.cast_light" )]
+	public bool CastLight
 	{
-		get => Values.Read( "Brightness" ) is { } node ? Json.FromNode<float>( node ) : 1;
-		set => Values.Write( "Brightness", Json.ToNode( value ) );
+		get => Values.Read( "CastLight" ) is { } node ? Json.FromNode<bool>( node ) : true;
+		set => Values.Write( "CastLight", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.on_color" )]
+	public Color OnColor
+	{
+		get => Values.Read( "OnColor" ) is { } node ? Json.FromNode<Color>( node ) : new Color( 0.2f, 0.9f, 0.3f );
+		set => Values.Write( "OnColor", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.off_color" )]
+	public Color OffColor
+	{
+		get => Values.Read( "OffColor" ) is { } node ? Json.FromNode<Color>( node ) : new Color( 0.9f, 0.2f, 0.15f );
+		set => Values.Write( "OffColor", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.on_value" )]
+	public float OnValue
+	{
+		get => Values.Read( "OnValue" ) is { } node ? Json.FromNode<float>( node ) : 1;
+		set => Values.Write( "OnValue", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.off_value" )]
+	public float OffValue
+	{
+		get => Values.Read( "OffValue" ) is { } node ? Json.FromNode<float>( node ) : 0f;
+		set => Values.Write( "OffValue", Json.ToNode( value ) );
 	}
 }
 
 public sealed class CircuitSoundEmitterDraft : CircuitPartSettings
 {
-	[Property, Title( "#circuit.setting.loop" )]
-	public bool Loop
+	[Property, Title( "#circuit.setting.toggle" )]
+	public bool ToggleOn
 	{
-		get => Values.Read( "Loop" ) is { } node && Json.FromNode<bool>( node );
-		set => Values.Write( "Loop", Json.ToNode( value ) );
+		get => Values.Read( "ToggleOn" ) is { } node && Json.FromNode<bool>( node );
+		set => Values.Write( "ToggleOn", Json.ToNode( value ) );
 	}
+
 	// The named picker owns this value. Do not expose the serialized path as a text box.
 	public string Sound
 	{
@@ -351,25 +381,11 @@ public sealed class CircuitSoundEmitterDraft : CircuitPartSettings
 		set => Values.Write( "Pitch", Json.ToNode( value ) );
 	}
 
-	[Property, Title( "#circuit.setting.speech_text" )]
-	public string Speech
+	[Property, Title( "#circuit.setting.loop" )]
+	public bool Loop
 	{
-		get => Values.Read( "Speech" ) is { } node ? Json.FromNode<string>( node ) : "";
-		set => Values.Write( "Speech", Json.ToNode( value ) );
-	}
-
-	[Property, Title( "#circuit.setting.speech_voice" ), Range( 0, 2 ), Step( 1 )]
-	public int Voice
-	{
-		get => Values.Read( "Voice" ) is { } node ? Json.FromNode<int>( node ) : 1;
-		set => Values.Write( "Voice", Json.ToNode( value ) );
-	}
-
-	[Property, Title( "#circuit.setting.speech_rate" ), Range( 0.6f, 1.6f )]
-	public float SpeechRate
-	{
-		get => Values.Read( "SpeechRate" ) is { } node ? Json.FromNode<float>( node ) : 1;
-		set => Values.Write( "SpeechRate", Json.ToNode( value ) );
+		get => Values.Read( "Loop" ) is { } node && Json.FromNode<bool>( node );
+		set => Values.Write( "Loop", Json.ToNode( value ) );
 	}
 }
 
@@ -397,6 +413,30 @@ public sealed class CircuitCounterGateDraft : CircuitPartSettings
 	{
 		get => Values.Read( "Step" ) is { } node ? Json.FromNode<float>( node ) : 1;
 		set => Values.Write( "Step", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.minimum" ), Range( -1000000000, 1000000000 )]
+	public float Minimum
+	{
+		get => Values.Read( "Minimum" ) is { } node ? Json.FromNode<float>( node ) : -1000000000;
+		set => Values.Write( "Minimum", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.maximum" ), Range( -1000000000, 1000000000 )]
+	public float Maximum
+	{
+		get => Values.Read( "Maximum" ) is { } node ? Json.FromNode<float>( node ) : 1000000000;
+		set => Values.Write( "Maximum", Json.ToNode( value ) );
+	}
+}
+
+public sealed class CircuitTimerGateDraft : CircuitPartSettings
+{
+	[Property, Title( "#circuit.setting.target" ), Range( 0, 1000000 )]
+	public float Target
+	{
+		get => Values.Read( "Target" ) is { } node ? Json.FromNode<float>( node ) : 0f;
+		set => Values.Write( "Target", Json.ToNode( value ) );
 	}
 }
 
@@ -486,6 +526,14 @@ public sealed class CircuitConstantDraft : CircuitPartSettings
 		get => Values.Read( "Message" ) is { } node ? Json.FromNode<string>( node ) : "";
 		set => Values.Write( "Message", Json.ToNode( value ) );
 	}
+
+	[Property, Title( "#circuit.setting.secret" )]
+	[Description( "#circuit.setting.secret.hint" )]
+	public bool Secret
+	{
+		get => Values.Read( "Secret" ) is { } node && Json.FromNode<bool>( node );
+		set => Values.Write( "Secret", Json.ToNode( value ) );
+	}
 }
 
 public sealed class CircuitNumpadInputDraft : CircuitPartSettings
@@ -544,6 +592,13 @@ public sealed class CircuitForcerDraft : CircuitPartSettings
 		get => Values.Read( "Strength" ) is { } node ? Json.FromNode<float>( node ) : 1000;
 		set => Values.Write( "Strength", Json.ToNode( value ) );
 	}
+
+	[Property, Title( "#circuit.setting.toggle" )]
+	public bool ToggleOn
+	{
+		get => Values.Read( "ToggleOn" ) is { } node && Json.FromNode<bool>( node );
+		set => Values.Write( "ToggleOn", Json.ToNode( value ) );
+	}
 }
 
 public sealed class CircuitHoverballDraft : CircuitPartSettings
@@ -553,6 +608,20 @@ public sealed class CircuitHoverballDraft : CircuitPartSettings
 	{
 		get => Values.Read( "Strength" ) is { } node ? Json.FromNode<float>( node ) : 5;
 		set => Values.Write( "Strength", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.move_speed" ), Range( 1, 1000 )]
+	public float Speed
+	{
+		get => Values.Read( "Speed" ) is { } node ? Json.FromNode<float>( node ) : 100;
+		set => Values.Write( "Speed", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.toggle" )]
+	public bool ToggleOn
+	{
+		get => Values.Read( "ToggleOn" ) is { } node && Json.FromNode<bool>( node );
+		set => Values.Write( "ToggleOn", Json.ToNode( value ) );
 	}
 }
 
@@ -564,17 +633,17 @@ public sealed class CircuitWeldLatchDraft : CircuitPartSettings
 		get => Values.Read( "Range" ) is { } node ? Json.FromNode<float>( node ) : 32;
 		set => Values.Write( "Range", Json.ToNode( value ) );
 	}
+
+	[Property, Title( "#circuit.setting.toggle" )]
+	public bool ToggleOn
+	{
+		get => Values.Read( "ToggleOn" ) is { } node && Json.FromNode<bool>( node );
+		set => Values.Write( "ToggleOn", Json.ToNode( value ) );
+	}
 }
 
 public sealed class CircuitVectorThrusterDraft : CircuitPartSettings
 {
-	[Property, Title( "#circuit.setting.local" )]
-	public bool Relative
-	{
-		get => Values.Read( "Relative" ) is { } node ? Json.FromNode<bool>( node ) : true;
-		set => Values.Write( "Relative", Json.ToNode( value ) );
-	}
-
 	[Property, Title( "#circuit.setting.thrust" ), Range( -10000, 10000 )]
 	public float Thrust
 	{
@@ -582,11 +651,25 @@ public sealed class CircuitVectorThrusterDraft : CircuitPartSettings
 		set => Values.Write( "Thrust", Json.ToNode( value ) );
 	}
 
+	[Property, Title( "#circuit.setting.local" )]
+	public bool Relative
+	{
+		get => Values.Read( "Relative" ) is { } node ? Json.FromNode<bool>( node ) : true;
+		set => Values.Write( "Relative", Json.ToNode( value ) );
+	}
+
 	[Property, Title( "#circuit.setting.at_mount" )]
 	public bool AtMount
 	{
 		get => Values.Read( "AtMount" ) is { } node && Json.FromNode<bool>( node );
 		set => Values.Write( "AtMount", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.toggle" )]
+	public bool ToggleOn
+	{
+		get => Values.Read( "ToggleOn" ) is { } node && Json.FromNode<bool>( node );
+		set => Values.Write( "ToggleOn", Json.ToNode( value ) );
 	}
 }
 
@@ -597,6 +680,13 @@ public sealed class CircuitWeightDraft : CircuitPartSettings
 	{
 		get => Values.Read( "BaseMass" ) is { } node ? Json.FromNode<float>( node ) : 50;
 		set => Values.Write( "BaseMass", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.toggle" )]
+	public bool ToggleOn
+	{
+		get => Values.Read( "ToggleOn" ) is { } node && Json.FromNode<bool>( node );
+		set => Values.Write( "ToggleOn", Json.ToNode( value ) );
 	}
 }
 
@@ -646,13 +736,6 @@ public sealed class CircuitTargetFinderDraft : CircuitPartSettings
 		set => Values.Write( "Range", Json.ToNode( value ) );
 	}
 
-	[Property, Title( "#circuit.setting.trace_only" )]
-	public bool TraceOnly
-	{
-		get => Values.Read( "TraceOnly" ) is { } node ? Json.FromNode<bool>( node ) : false;
-		set => Values.Write( "TraceOnly", Json.ToNode( value ) );
-	}
-
 	[Property, Title( "#circuit.setting.players" )]
 	public bool Players
 	{
@@ -666,6 +749,21 @@ public sealed class CircuitTargetFinderDraft : CircuitPartSettings
 		get => Values.Read( "Props" ) is { } node ? Json.FromNode<bool>( node ) : true;
 		set => Values.Write( "Props", Json.ToNode( value ) );
 	}
+
+	[Property, Title( "#circuit.setting.npcs" )]
+	public bool Npcs
+	{
+		get => Values.Read( "Npcs" ) is { } node ? Json.FromNode<bool>( node ) : false;
+		set => Values.Write( "Npcs", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.pick" )]
+	public CircuitFinderPick Pick
+	{
+		get => Values.Read( "Pick" ) is { } node ? Json.FromNode<CircuitFinderPick>( node ) : CircuitFinderPick.Nearest;
+		set => Values.Write( "Pick", Json.ToNode( value ) );
+	}
+
 	[Property, Title( "#circuit.setting.through_walls" )]
 	public bool ThroughWalls
 	{
@@ -673,7 +771,33 @@ public sealed class CircuitTargetFinderDraft : CircuitPartSettings
 		set => Values.Write( "ThroughWalls", Json.ToNode( value ) );
 	}
 
+	[Property, Title( "#circuit.setting.trace_only" )]
+	public bool TraceOnly
+	{
+		get => Values.Read( "TraceOnly" ) is { } node ? Json.FromNode<bool>( node ) : false;
+		set => Values.Write( "TraceOnly", Json.ToNode( value ) );
+	}
+}
 
+public sealed class CircuitZoneDraft : CircuitPartSettings
+{
+	[Property, Title( "#circuit.setting.range" ), Range( 1, 4096 )]
+	public float Range
+	{
+		get => Values.Read( "Range" ) is { } node ? Json.FromNode<float>( node ) : 256;
+		set => Values.Write( "Range", Json.ToNode( value ) );
+	}
+}
+
+// The listed players have their own picker under this.
+public sealed class CircuitPlayerFilterDraft : CircuitPartSettings
+{
+	[Property, Title( "#circuit.filter.rule" )]
+	public CircuitFilterRule Rule
+	{
+		get => Values.Read( "Rule" ) is { } node ? Json.FromNode<CircuitFilterRule>( node ) : CircuitFilterRule.Lists;
+		set => Values.Write( "Rule", Json.ToNode( value ) );
+	}
 }
 
 public sealed class CircuitMeterDraft : CircuitScreenDraft
@@ -684,12 +808,14 @@ public sealed class CircuitMeterDraft : CircuitScreenDraft
 		get => Values.Read( "Minimum" ) is { } node ? Json.FromNode<float>( node ) : 0;
 		set => Values.Write( "Minimum", Json.ToNode( value ) );
 	}
+
 	[Property, Title( "#circuit.setting.maximum" )]
 	public float Maximum
 	{
 		get => Values.Read( "Maximum" ) is { } node ? Json.FromNode<float>( node ) : 100;
 		set => Values.Write( "Maximum", Json.ToNode( value ) );
 	}
+
 	[Property, Title( "#circuit.setting.units" )]
 	public string Units
 	{
@@ -706,11 +832,241 @@ public sealed class CircuitServoDraft : CircuitPartSettings
 		get => Values.Read( "Speed" ) is { } node ? Json.FromNode<float>( node ) : 90;
 		set => Values.Write( "Speed", Json.ToNode( value ) );
 	}
+
 	[Property, Title( "#circuit.setting.torque" )]
 	public float Torque
 	{
 		get => Values.Read( "Torque" ) is { } node ? Json.FromNode<float>( node ) : 10000;
 		set => Values.Write( "Torque", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.toggle" )]
+	public bool ToggleOn
+	{
+		get => Values.Read( "ToggleOn" ) is { } node && Json.FromNode<bool>( node );
+		set => Values.Write( "ToggleOn", Json.ToNode( value ) );
+	}
+}
+
+public sealed class CircuitHydraulicDraft : CircuitPartSettings
+{
+	[Property, Title( "#circuit.setting.move_speed" ), Range( 0, 10000 )]
+	public float Speed
+	{
+		get => Values.Read( "Speed" ) is { } node ? Json.FromNode<float>( node ) : 0;
+		set => Values.Write( "Speed", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.toggle" )]
+	public bool ToggleOn
+	{
+		get => Values.Read( "ToggleOn" ) is { } node && Json.FromNode<bool>( node );
+		set => Values.Write( "ToggleOn", Json.ToNode( value ) );
+	}
+}
+
+public sealed class CircuitPropControlDraft : CircuitPartSettings
+{
+	[Property, Title( "#circuit.setting.color" )]
+	public Color Colour
+	{
+		get => Values.Read( "Colour" ) is { } node ? Json.FromNode<Color>( node ) : Color.White;
+		set => Values.Write( "Colour", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.visible" )]
+	public bool Visible
+	{
+		get => Values.Read( "Visible" ) is { } node ? Json.FromNode<bool>( node ) : true;
+		set => Values.Write( "Visible", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.solid" )]
+	public bool Solid
+	{
+		get => Values.Read( "Solid" ) is { } node ? Json.FromNode<bool>( node ) : true;
+		set => Values.Write( "Solid", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.toggle" )]
+	public bool ToggleOn
+	{
+		get => Values.Read( "ToggleOn" ) is { } node && Json.FromNode<bool>( node );
+		set => Values.Write( "ToggleOn", Json.ToNode( value ) );
+	}
+}
+
+public sealed class CircuitIfDraft : CircuitPartSettings
+{
+	[Property, Title( "#circuit.setting.then" )]
+	public string ThenValue
+	{
+		get => Values.Read( "ThenValue" ) is { } node ? Json.FromNode<string>( node ) : "";
+		set => Values.Write( "ThenValue", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.else" )]
+	public string ElseValue
+	{
+		get => Values.Read( "ElseValue" ) is { } node ? Json.FromNode<string>( node ) : "";
+		set => Values.Write( "ElseValue", Json.ToNode( value ) );
+	}
+}
+
+public sealed class CircuitSelectDraft : CircuitPartSettings
+{
+	[Property, Title( "#circuit.setting.a" )]
+	public string AValue
+	{
+		get => Values.Read( "AValue" ) is { } node ? Json.FromNode<string>( node ) : "";
+		set => Values.Write( "AValue", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.b" )]
+	public string BValue
+	{
+		get => Values.Read( "BValue" ) is { } node ? Json.FromNode<string>( node ) : "";
+		set => Values.Write( "BValue", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.c" )]
+	public string CValue
+	{
+		get => Values.Read( "CValue" ) is { } node ? Json.FromNode<string>( node ) : "";
+		set => Values.Write( "CValue", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.d" )]
+	public string DValue
+	{
+		get => Values.Read( "DValue" ) is { } node ? Json.FromNode<string>( node ) : "";
+		set => Values.Write( "DValue", Json.ToNode( value ) );
+	}
+}
+
+public sealed class CircuitListDraft : CircuitPartSettings
+{
+	[Property, Title( "#circuit.setting.index" ), Range( 1, 1024 )]
+	public int Index
+	{
+		get => Values.Read( "Index" ) is { } node ? Json.FromNode<int>( node ) : 1;
+		set => Values.Write( "Index", Json.ToNode( value ) );
+	}
+}
+
+public sealed class CircuitRandomDraft : CircuitPartSettings
+{
+	[Property, Title( "#circuit.setting.minimum" )]
+	public float Min
+	{
+		get => Values.Read( "Min" ) is { } node ? Json.FromNode<float>( node ) : 0;
+		set => Values.Write( "Min", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.maximum" )]
+	public float Max
+	{
+		get => Values.Read( "Max" ) is { } node ? Json.FromNode<float>( node ) : 100;
+		set => Values.Write( "Max", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.whole" )]
+	public bool Whole
+	{
+		get => Values.Read( "Whole" ) is { } node ? Json.FromNode<bool>( node ) : true;
+		set => Values.Write( "Whole", Json.ToNode( value ) );
+	}
+}
+
+public sealed class CircuitRemapDraft : CircuitPartSettings
+{
+	[Property, Title( "#circuit.setting.in_min" )]
+	public float InMin
+	{
+		get => Values.Read( "InMin" ) is { } node ? Json.FromNode<float>( node ) : 0;
+		set => Values.Write( "InMin", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.in_max" )]
+	public float InMax
+	{
+		get => Values.Read( "InMax" ) is { } node ? Json.FromNode<float>( node ) : 100;
+		set => Values.Write( "InMax", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.out_min" )]
+	public float OutMin
+	{
+		get => Values.Read( "OutMin" ) is { } node ? Json.FromNode<float>( node ) : 0;
+		set => Values.Write( "OutMin", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.out_max" )]
+	public float OutMax
+	{
+		get => Values.Read( "OutMax" ) is { } node ? Json.FromNode<float>( node ) : 1;
+		set => Values.Write( "OutMax", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.clamp" )]
+	public bool Clamp
+	{
+		get => Values.Read( "Clamp" ) is { } node ? Json.FromNode<bool>( node ) : true;
+		set => Values.Write( "Clamp", Json.ToNode( value ) );
+	}
+}
+
+public sealed class CircuitSmoothDraft : CircuitPartSettings
+{
+	[Property, Title( "#circuit.setting.speed" )]
+	public float Speed
+	{
+		get => Values.Read( "Speed" ) is { } node ? Json.FromNode<float>( node ) : 1;
+		set => Values.Write( "Speed", Json.ToNode( value ) );
+	}
+}
+
+public sealed class CircuitLookAtDraft : CircuitPartSettings
+{
+	[Property, Title( "#circuit.setting.flat" )]
+	public bool Flat
+	{
+		get => Values.Read( "Flat" ) is { } node && Json.FromNode<bool>( node );
+		set => Values.Write( "Flat", Json.ToNode( value ) );
+	}
+}
+
+public sealed class CircuitSequencerDraft : CircuitPartSettings
+{
+	[Property, Title( "#circuit.setting.steps" ), Range( 1, 8 )]
+	public int Steps
+	{
+		get => Values.Read( "Steps" ) is { } node ? Json.FromNode<int>( node ) : 4;
+		set => Values.Write( "Steps", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.seconds" ), Range( 0.02f, 3600 )]
+	public float Seconds
+	{
+		get => Values.Read( "Seconds" ) is { } node ? Json.FromNode<float>( node ) : 1;
+		set => Values.Write( "Seconds", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.loop" )]
+	public bool Loop
+	{
+		get => Values.Read( "Loop" ) is { } node ? Json.FromNode<bool>( node ) : true;
+		set => Values.Write( "Loop", Json.ToNode( value ) );
+	}
+}
+
+public sealed class CircuitOnChangeDraft : CircuitPartSettings
+{
+	[Property, Title( "#circuit.setting.seconds" ), Range( 0, 60 )]
+	public float Seconds
+	{
+		get => Values.Read( "Seconds" ) is { } node ? Json.FromNode<float>( node ) : 0.1f;
+		set => Values.Write( "Seconds", Json.ToNode( value ) );
 	}
 }
 
@@ -722,22 +1078,218 @@ public sealed class CircuitMagnetDraft : CircuitPartSettings
 		get => Values.Read( "Multiple" ) is { } node ? Json.FromNode<bool>( node ) : false;
 		set => Values.Write( "Multiple", Json.ToNode( value ) );
 	}
+
 	[Property, Title( "#circuit.setting.pickup_limit" )]
 	public int Limit
 	{
 		get => Values.Read( "Limit" ) is { } node ? Json.FromNode<int>( node ) : 4;
 		set => Values.Write( "Limit", Json.ToNode( value ) );
 	}
+
 	[Property, Title( "#circuit.setting.range" )]
 	public float Range
 	{
 		get => Values.Read( "Range" ) is { } node ? Json.FromNode<float>( node ) : 96;
 		set => Values.Write( "Range", Json.ToNode( value ) );
 	}
+
 	[Property, Title( "#circuit.setting.strength" )]
 	public float Strength
 	{
 		get => Values.Read( "Strength" ) is { } node ? Json.FromNode<float>( node ) : 2000;
 		set => Values.Write( "Strength", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.throw_speed" ), Range( 0, 4000 )]
+	public float ThrowSpeed
+	{
+		get => Values.Read( "ThrowSpeed" ) is { } node ? Json.FromNode<float>( node ) : 1000;
+		set => Values.Write( "ThrowSpeed", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.toggle" )]
+	public bool ToggleOn
+	{
+		get => Values.Read( "ToggleOn" ) is { } node && Json.FromNode<bool>( node );
+		set => Values.Write( "ToggleOn", Json.ToNode( value ) );
+	}
+}
+
+/// <summary>What A and B hold while nothing is wired to them.</summary>
+public sealed class CircuitTypedPairDraft : CircuitPartSettings
+{
+	[Property, Title( "#circuit.setting.a" )]
+	public string AValue
+	{
+		get => Values.Read( "AValue" ) is { } node ? Json.FromNode<string>( node ) : "";
+		set => Values.Write( "AValue", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.b" )]
+	public string BValue
+	{
+		get => Values.Read( "BValue" ) is { } node ? Json.FromNode<string>( node ) : "";
+		set => Values.Write( "BValue", Json.ToNode( value ) );
+	}
+}
+
+/// <summary>Clamp's typed limits.</summary>
+public sealed class CircuitClampDraft : CircuitPartSettings
+{
+	[Property, Title( "#circuit.setting.value" )]
+	public string ValueValue
+	{
+		get => Values.Read( "ValueValue" ) is { } node ? Json.FromNode<string>( node ) : "";
+		set => Values.Write( "ValueValue", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.minimum" )]
+	public string MinValue
+	{
+		get => Values.Read( "MinValue" ) is { } node ? Json.FromNode<string>( node ) : "";
+		set => Values.Write( "MinValue", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.maximum" )]
+	public string MaxValue
+	{
+		get => Values.Read( "MaxValue" ) is { } node ? Json.FromNode<string>( node ) : "";
+		set => Values.Write( "MaxValue", Json.ToNode( value ) );
+	}
+}
+
+/// <summary>Scale's typed factor.</summary>
+public sealed class CircuitVectorScaleDraft : CircuitPartSettings
+{
+	[Property, Title( "#circuit.setting.vector" )]
+	public string VectorValue
+	{
+		get => Values.Read( "VectorValue" ) is { } node ? Json.FromNode<string>( node ) : "";
+		set => Values.Write( "VectorValue", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.scale" )]
+	public string ScaleValue
+	{
+		get => Values.Read( "ScaleValue" ) is { } node ? Json.FromNode<string>( node ) : "";
+		set => Values.Write( "ScaleValue", Json.ToNode( value ) );
+	}
+}
+
+/// <summary>A vector's typed parts.</summary>
+public sealed class CircuitVectorComposeDraft : CircuitPartSettings
+{
+	[Property, Title( "#circuit.setting.x" )]
+	public string XValue
+	{
+		get => Values.Read( "XValue" ) is { } node ? Json.FromNode<string>( node ) : "";
+		set => Values.Write( "XValue", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.y" )]
+	public string YValue
+	{
+		get => Values.Read( "YValue" ) is { } node ? Json.FromNode<string>( node ) : "";
+		set => Values.Write( "YValue", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.z" )]
+	public string ZValue
+	{
+		get => Values.Read( "ZValue" ) is { } node ? Json.FromNode<string>( node ) : "";
+		set => Values.Write( "ZValue", Json.ToNode( value ) );
+	}
+}
+
+/// <summary>An angle's typed parts.</summary>
+public sealed class CircuitAngleComposeDraft : CircuitPartSettings
+{
+	[Property, Title( "#circuit.setting.pitch" )]
+	public string PitchValue
+	{
+		get => Values.Read( "PitchValue" ) is { } node ? Json.FromNode<string>( node ) : "";
+		set => Values.Write( "PitchValue", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.yaw" )]
+	public string YawValue
+	{
+		get => Values.Read( "YawValue" ) is { } node ? Json.FromNode<string>( node ) : "";
+		set => Values.Write( "YawValue", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.roll" )]
+	public string RollValue
+	{
+		get => Values.Read( "RollValue" ) is { } node ? Json.FromNode<string>( node ) : "";
+		set => Values.Write( "RollValue", Json.ToNode( value ) );
+	}
+}
+
+/// <summary>The typed text to search for.</summary>
+public sealed class CircuitStringFindDraft : CircuitPartSettings
+{
+	[Property, Title( "#circuit.setting.text" )]
+	public string TextValue
+	{
+		get => Values.Read( "TextValue" ) is { } node ? Json.FromNode<string>( node ) : "";
+		set => Values.Write( "TextValue", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.search" )]
+	public string SearchValue
+	{
+		get => Values.Read( "SearchValue" ) is { } node ? Json.FromNode<string>( node ) : "";
+		set => Values.Write( "SearchValue", Json.ToNode( value ) );
+	}
+}
+
+/// <summary>The typed text to find and its replacement.</summary>
+public sealed class CircuitStringReplaceDraft : CircuitPartSettings
+{
+	[Property, Title( "#circuit.setting.text" )]
+	public string TextValue
+	{
+		get => Values.Read( "TextValue" ) is { } node ? Json.FromNode<string>( node ) : "";
+		set => Values.Write( "TextValue", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.find" )]
+	public string FindValue
+	{
+		get => Values.Read( "FindValue" ) is { } node ? Json.FromNode<string>( node ) : "";
+		set => Values.Write( "FindValue", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.with" )]
+	public string WithValue
+	{
+		get => Values.Read( "WithValue" ) is { } node ? Json.FromNode<string>( node ) : "";
+		set => Values.Write( "WithValue", Json.ToNode( value ) );
+	}
+}
+
+/// <summary>The typed start and length.</summary>
+public sealed class CircuitStringSubstringDraft : CircuitPartSettings
+{
+	[Property, Title( "#circuit.setting.text" )]
+	public string TextValue
+	{
+		get => Values.Read( "TextValue" ) is { } node ? Json.FromNode<string>( node ) : "";
+		set => Values.Write( "TextValue", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.start" )]
+	public string StartValue
+	{
+		get => Values.Read( "StartValue" ) is { } node ? Json.FromNode<string>( node ) : "";
+		set => Values.Write( "StartValue", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.length" )]
+	public string LengthValue
+	{
+		get => Values.Read( "LengthValue" ) is { } node ? Json.FromNode<string>( node ) : "";
+		set => Values.Write( "LengthValue", Json.ToNode( value ) );
 	}
 }

@@ -18,6 +18,8 @@ public static class CircuitChipLiveReloadTests
 			PendingReset( check, rig, true );
 			OwnError( check, rig );
 			NotPasted( check, rig );
+			Forgotten( check, rig );
+			StillPlaced( check, rig );
 		}
 		finally { rig.Dispose(); }
 		return check.Result();
@@ -108,6 +110,61 @@ public static class CircuitChipLiveReloadTests
 		Recover( chip );
 		var next = CircuitChipSystem.Machine( chip );
 		check.True( next is not null && next != machine && !next.Runtime.Duped, "nor when it has to start again" );
+	}
+
+	// The host keeps nothing of a chip that is gone, however it went.
+	static void Forgotten( CircuitCheck check, CircuitChipTestRig rig )
+	{
+		var state = CircuitChipSystem.State();
+		var before = state.Placed.Count;
+		for ( var round = 0; round < 3; round++ )
+		{
+			var running = rig.Chip( Source, default, false );
+			var broken = rig.Chip( "Out = = 1", default, false );
+			var undone = rig.Chip( Source, default, false );
+			var asleep = new GameObject( false, "circuit_test_chip_asleep" );
+			rig.Circuit.Keep( asleep );
+			var never = asleep.AddComponent<CircuitChipComponent>();
+			state.Fresh.Add( never );
+			check.True( running.Running && state.Failed.Contains( broken ), "one chip runs and one failed" );
+			check.Equal( before + 3, state.Placed.Count, "placed chips are remembered" );
+
+			// An undo disables a chip first and destroys it later.
+			undone.GameObject.Enabled = false;
+			check.True( state.Placed.Contains( undone ), "a disabled chip still counts as placed" );
+			state.Unpasted.Add( broken );
+			foreach ( var chip in new[] { running, broken, undone, never } )
+			{
+				chip.GameObject.DestroyImmediate();
+				check.True( !state.Machines.ContainsKey( chip ) && !state.Failed.Contains( chip ) && !state.Fresh.Contains( chip ) &&
+					!state.Resets.Contains( chip ) && !state.Loads.Contains( chip ) && !state.Stale.Contains( chip ) &&
+					!state.Placed.Contains( chip ) && !state.Unpasted.Contains( chip ), "a destroyed chip is in no list" );
+			}
+			check.Equal( before, state.Placed.Count, "the list is as long as before" );
+		}
+	}
+
+	// Disabling a placed chip doesn't turn it into a pasted one after a reload.
+	static void StillPlaced( CircuitCheck check, CircuitChipTestRig rig )
+	{
+		var state = CircuitChipSystem.State();
+		var policy = CircuitChipPolicy.Current();
+		var rate = policy.CompilesPerSecond;
+		policy.CompilesPerSecond = 0;
+		try
+		{
+			var chip = rig.Chip( "Out = = 1", default, false );
+			chip.GameObject.Enabled = false;
+			chip.GameObject.Enabled = true;
+			for ( var i = 0; i < 64 && !state.Failed.Contains( chip ); i++ ) CircuitSystem.Step( 0.015f );
+			check.True( state.Failed.Contains( chip ), "disabled and enabled again, it fails again" );
+			chip.Source = Source;
+			CircuitChipSystem.Invalidate();
+			for ( var i = 0; i < 64 && CircuitChipSystem.Machine( chip ) is null; i++ ) CircuitSystem.Step( 0.015f );
+			var machine = CircuitChipSystem.Machine( chip );
+			check.True( machine is not null && !machine.Runtime.Duped, "tried again after a reload, it isn't a pasted chip" );
+		}
+		finally { policy.CompilesPerSecond = rate; }
 	}
 
 	// One compile a tick: step until this chip's turn has come.

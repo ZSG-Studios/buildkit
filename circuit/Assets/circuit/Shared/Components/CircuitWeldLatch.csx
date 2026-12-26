@@ -15,6 +15,14 @@ public sealed class CircuitWeldLatch : CircuitComponent
 
 	float range = 32;
 
+	bool ownToggleOn;
+	/// <summary>Whether a press on On switches it on and the next one off, instead of holding.</summary>
+	[Property, ClientEditable, Title( "#circuit.setting.toggle" )]
+	public bool ToggleOn { get => ownToggleOn; set { if ( MayEditSettings( Rpc.Caller ) ) ownToggleOn = value; } }
+
+	readonly CircuitSwitch power = new();
+
+
 	/// <summary>
 	/// How far its beam reaches, in units (1–256).
 	/// </summary>
@@ -22,7 +30,7 @@ public sealed class CircuitWeldLatch : CircuitComponent
 	public float Range
 	{
 		get => range;
-		set => range = Clean( value, 1, MaxReach, 32 );
+		set { if ( MayEditSettings( Rpc.Caller ) ) range = Clean( value, 1, MaxReach, 32 ); }
 	}
 
 	/// <summary>
@@ -55,15 +63,25 @@ public sealed class CircuitWeldLatch : CircuitComponent
 
 	/// <summary>Says what it waits for while nothing drives it.</summary>
 	public override string Describe() =>
-		(WireInto( "Weld" ) is null && WireInto( "NoCollide" ) is null && !Input( "Weld" ).IsOn && !Input( "NoCollide" ).IsOn ? "Wire Weld or NoCollide | " : "") + base.Describe();
+		(WireInto( "On" ) is null && WireInto( "Weld" ) is null && WireInto( "NoCollide" ) is null && !Input( "Weld" ).IsOn && !Input( "NoCollide" ).IsOn ? "Wire On to weld | " : "") + base.Describe();
 
 	protected override void DefinePorts( CircuitPorts ports )
 	{
 		ports.Input( "Weld", CircuitType.Bool );
 		ports.Input( "NoCollide", CircuitType.Bool );
+		ports.Input( "On", CircuitType.Bool );
+		ports.Setting( "Range", CircuitType.Number );
 		ports.Output( "Welded", CircuitType.Bool, native: true );
 		ports.Output( "NoCollided", CircuitType.Bool );
 		ports.Output( "Target", CircuitType.Entity );
+		ports.Output( "Active", CircuitType.Bool );
+	}
+
+	// On is Weld's everyday name; either one welds.
+	bool Welding()
+	{
+		var on = power.Read( Bool( "On" ), ToggleOn );
+		return Bool( "Weld" ) || on;
 	}
 
 	public override bool Thinks => true;
@@ -75,7 +93,7 @@ public sealed class CircuitWeldLatch : CircuitComponent
 	/// </summary>
 	protected override void Think( float delta )
 	{
-		var waiting = (Bool( "Weld" ) && !WeldJoint.IsValid()) || (Bool( "NoCollide" ) && !FilterJoint.IsValid());
+		var waiting = (Welding() && !WeldJoint.IsValid()) || (Bool( "NoCollide" ) && !FilterJoint.IsValid());
 		var broken = Output( "Welded" ).IsOn != WeldJoint.IsValid() || Output( "NoCollided" ).IsOn != FilterJoint.IsValid();
 		if ( waiting || broken || WeldJoint.IsValid() || FilterJoint.IsValid() ) Evaluate();
 	}
@@ -85,7 +103,7 @@ public sealed class CircuitWeldLatch : CircuitComponent
 	/// </summary>
 	public GameObject Find()
 	{
-		var reach = CircuitPhysics.Range( Range );
+		var reach = CircuitPhysics.Range( Clean( SettingNumber( "Range", Range ), 1, MaxReach, 32 ) );
 		if ( reach <= 0 || !CircuitMechanism.Allowed( this, Anchor() ) ) return null;
 		var trace = CircuitPhysics.Beam( this, reach );
 		var hit = trace.Hit ? trace.GameObject : null;
@@ -113,7 +131,7 @@ public sealed class CircuitWeldLatch : CircuitComponent
 	{
 		if ( !Networking.IsHost ) return;
 		var anchor = Anchor();
-		var weld = Bool( "Weld" );
+		var weld = Welding();
 		var noCollide = Bool( "NoCollide" );
 		var allowed = (weld || noCollide) && CircuitMechanism.Allowed( this, anchor );
 		if ( WeldJoint.IsValid() )
@@ -149,6 +167,7 @@ public sealed class CircuitWeldLatch : CircuitComponent
 		Set( "Welded", WeldJoint.IsValid() );
 		Set( "NoCollided", FilterJoint.IsValid() );
 		Set( "Target", CircuitValue.Of( Joined() ) );
+		Set( "Active", WeldJoint.IsValid() || FilterJoint.IsValid() );
 	}
 
 	public GameObject Joined()

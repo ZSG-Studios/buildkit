@@ -1,6 +1,23 @@
+/// <summary>Which of the targets in range is the Target.</summary>
+public enum CircuitFinderPick
+{
+	[Title( "#circuit.choice.pick.nearest" )] Nearest,
+	[Title( "#circuit.choice.pick.farthest" )] Farthest,
+	[Title( "#circuit.choice.pick.health" )] LowestHealth
+}
+
+// One candidate of a finder's look. A class: a tuple in a script fails the whole build.
+public sealed class CircuitFinderTarget
+{
+	public GameObject Root;
+	public float Distance;
+	public float Score;
+}
+
 /// <summary>
-/// Sensor: finds the nearest player or prop within its range (each kind can be turned
-/// off) and reports it, where it is, how far, and how many there are. It looks the policy's
+/// Sensor: finds players, props or NPCs within its range (each kind can be turned on or off)
+/// and reports the nearest, farthest or weakest one, where it is, how far, how many there are
+/// and the list of them. A wired Filter decides which players count. It looks the policy's
 /// FinderScansPerSecond times a second, within FinderMaxRange and the physics query budget, and
 /// keeps its outputs in between. Its own contraption is never
 /// a target. Found, Distance and Count are also Sandbox signal outputs.
@@ -10,12 +27,14 @@ public sealed class CircuitTargetFinder : CircuitComponent
 {
 	float range = 512;
 	bool players = true;
+	bool ownThroughWalls;
 	[Property, ClientEditable, Title( "#circuit.setting.through_walls" )]
-	public bool ThroughWalls { get; set; }
+	public bool ThroughWalls { get => ownThroughWalls; set { if ( MayEditSettings( Rpc.Caller ) ) ownThroughWalls = value; } }
 
+	bool ownTraceOnly;
 	/// <summary>Look along a beam out of its face, like a ranger, in place of all around.</summary>
 	[Property, ClientEditable, Title( "#circuit.setting.trace_only" )]
-	public bool TraceOnly { get; set; }
+	public bool TraceOnly { get => ownTraceOnly; set { if ( MayEditSettings( Rpc.Caller ) ) ownTraceOnly = value; } }
 	bool props = true;
 	double scannedAt = double.NegativeInfinity;
 	readonly HashSet<GameObject> seen = new();
@@ -27,7 +46,7 @@ public sealed class CircuitTargetFinder : CircuitComponent
 	public float Range
 	{
 		get => range;
-		set => range = Clean( value, 1, 4096, 512 );
+		set { if ( MayEditSettings( Rpc.Caller ) ) range = Clean( value, 1, 4096, 512 ); }
 	}
 
 	/// <summary>
@@ -37,7 +56,7 @@ public sealed class CircuitTargetFinder : CircuitComponent
 	public bool Players
 	{
 		get => players;
-		set => players = value;
+		set { if ( MayEditSettings( Rpc.Caller ) ) players = value; }
 	}
 
 	/// <summary>
@@ -47,8 +66,24 @@ public sealed class CircuitTargetFinder : CircuitComponent
 	public bool Props
 	{
 		get => props;
-		set => props = value;
+		set { if ( MayEditSettings( Rpc.Caller ) ) props = value; }
 	}
+
+	bool ownNpcs;
+	/// <summary>
+	/// Whether NPCs count as targets of their own, with or without Props.
+	/// </summary>
+	[Property, ClientEditable, Title( "#circuit.setting.npcs" )]
+	public bool Npcs { get => ownNpcs; set { if ( MayEditSettings( Rpc.Caller ) ) ownNpcs = value; } }
+
+	CircuitFinderPick ownPick;
+	[Property, ClientEditable, Title( "#circuit.setting.pick" )]
+	public CircuitFinderPick Pick { get => ownPick; set { if ( MayEditSettings( Rpc.Caller ) ) ownPick = value; } }
+
+	/// <summary>The most entries the Targets list carries. Count still counts them all.</summary>
+	public const int MaxTargets = 32;
+	readonly List<CircuitFinderTarget> targets = new();
+	readonly List<GameObject> listed = new();
 
 	/// <summary>
 	/// Whether something was found, as a stock Sandbox signal output.
@@ -77,6 +112,10 @@ public sealed class CircuitTargetFinder : CircuitComponent
 		ports.Output( "Position", CircuitType.Vector );
 		ports.Output( "Distance", CircuitType.Number, native: true );
 		ports.Output( "Count", CircuitType.Number, native: true );
+		ports.Output( "Targets", CircuitType.Array );
+		ports.Input( "On", CircuitType.Bool );
+		ports.Setting( "Range", CircuitType.Number );
+		ports.Input( "Filter", CircuitType.Entity );
 	}
 
 	protected override SignalOutput NativeOutput( string id )
@@ -99,6 +138,12 @@ public sealed class CircuitTargetFinder : CircuitComponent
 		Search();
 	}
 
+	protected override void Evaluate()
+	{
+		// Turning it off clears the readings at once, without waiting for the next look.
+		if ( Networking.IsHost && IsWired( "On" ) && !Bool( "On" ) ) Report( null, 0, 0 );
+	}
+
 	/// <summary>
 	/// Whether a tick at <paramref name="now"/> should look again: the policy's FinderScansPerSecond
 	/// allows one look per 1/rate seconds (0 or less: every tick). Records the look when it's due.
@@ -117,7 +162,7 @@ public sealed class CircuitTargetFinder : CircuitComponent
 	/// </summary>
 	public bool Wants( GameObject root ) => Category( root ) != 0;
 
-	// 0 excluded, 1 player, 2 physics prop. Classify each candidate only once.
+	// 0 excluded, 1 player, 2 physics prop, 3 NPC. Classify each candidate only once.
 	int Category( GameObject root )
 	{
 		if ( !root.IsValid() || root == GameObject.Root || ToolMode.IsWorldObject( root ) ) return 0;
@@ -126,21 +171,33 @@ public sealed class CircuitTargetFinder : CircuitComponent
 		var isPlayer = root.Tags.Has( "player" ) || root.Components.Get<Player>( FindMode.EverythingInSelf ) is not null
 			|| root.Components.Get<Player>( FindMode.EverythingInDescendants ) is not null;
 		if ( isPlayer ) return Players ? 1 : 0;
+		if ( Npcs && root.Components.Get<BaseNpc>( FindMode.EverythingInSelfAndDescendants ) is not null ) return 3;
 		if ( !Props ) return 0;
 
 		return root.Components.Get<Rigidbody>( FindMode.EverythingInSelf ) is not null
 			|| root.Components.Get<Rigidbody>( FindMode.EverythingInDescendants ) is not null ? 2 : 0;
 	}
 
+	// A player the Filter refuses is not a target at all. Props and NPCs are not filtered.
+	bool Admits( GameObject root, int category ) => category != 1 || FilterAllows( "Filter", root );
+
+	// What has no health sorts last when the weakest is wanted.
+	static float Weakness( GameObject root )
+	{
+		var health = CircuitSensorRead.Health( root );
+		return health > 0 ? health : float.MaxValue;
+	}
+
 	/// <summary>
-	/// How far the finder looks: its Range, capped by FinderMaxRange.
+	/// How far the finder looks: its Range, or the number wired into it, capped by FinderMaxRange.
 	/// </summary>
 	public float Reach
 	{
 		get
 		{
 			var most = CircuitHost.Limits().FinderMaxRange;
-			return CircuitPhysics.Range( most > 0 ? Math.Min( Range, most ) : Range );
+			var wanted = Clean( SettingNumber( "Range", Range ), 1, 4096, 512 );
+			return CircuitPhysics.Range( most > 0 ? Math.Min( wanted, most ) : wanted );
 		}
 	}
 
@@ -149,13 +206,12 @@ public sealed class CircuitTargetFinder : CircuitComponent
 	{
 		var trace = CircuitPhysics.Beam( this, reach );
 		var root = trace.Hit ? trace.GameObject?.Root : null;
-		if ( !Wants( root ) ) root = null;
+		var category = Category( root );
+		if ( category == 0 || !Admits( root, category ) ) root = null;
 
-		Set( "Found", root is not null );
-		Set( "Target", CircuitValue.Of( root ) );
-		Set( "Position", root?.WorldPosition ?? Vector3.Zero );
-		Set( "Distance", root is null ? 0.0 : (double)trace.Distance );
-		Set( "Count", root is null ? 0.0 : 1.0 );
+		targets.Clear();
+		if ( root is not null ) targets.Add( new CircuitFinderTarget { Root = root, Distance = trace.Distance } );
+		Report( root, root is null ? 0 : trace.Distance, targets.Count );
 	}
 
 	/// <summary>
@@ -163,6 +219,12 @@ public sealed class CircuitTargetFinder : CircuitComponent
 	/// </summary>
 	public void Search()
 	{
+		if ( IsWired( "On" ) && !Bool( "On" ) )
+		{
+			targets.Clear();
+			Report( null, 0, 0 );
+			return;
+		}
 		var reach = Reach;
 		if ( TraceOnly )
 		{
@@ -170,9 +232,7 @@ public sealed class CircuitTargetFinder : CircuitComponent
 			return;
 		}
 		var origin = WorldPosition;
-		GameObject nearest = null;
-		var best = float.MaxValue;
-		var count = 0;
+		targets.Clear();
 		seen.Clear();
 		var limits = CircuitHost.Limits();
 		bool exhausted = false;
@@ -182,7 +242,7 @@ public sealed class CircuitTargetFinder : CircuitComponent
 			var root = found?.Root;
 			if ( root is null || !seen.Add( root ) ) continue;
 			var category = Category( root );
-			if ( category == 0 ) continue;
+			if ( category == 0 || !Admits( root, category ) ) continue;
 
 			var distance = root.WorldPosition.Distance( origin );
 			if ( distance > reach ) continue;
@@ -200,17 +260,30 @@ public sealed class CircuitTargetFinder : CircuitComponent
 				if ( trace.StartedSolid || trace.Hit && trace.GameObject?.Root != root ) continue;
 			}
 
-			count++;
-			if ( distance >= best ) continue;
-
-			best = distance;
-			nearest = root;
+			var score = Pick == CircuitFinderPick.Farthest ? -distance : Pick == CircuitFinderPick.LowestHealth ? Weakness( root ) : distance;
+			targets.Add( new CircuitFinderTarget { Root = root, Distance = distance, Score = score } );
 		}
 
-		Set( "Found", nearest is not null );
-		Set( "Target", CircuitValue.Of( nearest ) );
-		Set( "Position", nearest?.WorldPosition ?? Vector3.Zero );
-		Set( "Distance", nearest is null ? 0.0 : (double)best );
+		// Best first; the nearer of two equals.
+		targets.Sort( ( a, b ) => a.Score != b.Score ? a.Score.CompareTo( b.Score ) : a.Distance.CompareTo( b.Distance ) );
+		var best = targets.Count > 0 ? targets[0] : null;
+		Report( best?.Root, best?.Distance ?? 0, targets.Count );
+	}
+
+	void Report( GameObject target, float distance, int count )
+	{
+		if ( target is null && count == 0 ) targets.Clear();
+		Set( "Found", target is not null );
+		Set( "Target", CircuitValue.Of( target ) );
+		Set( "Position", target?.WorldPosition ?? Vector3.Zero );
+		Set( "Distance", target is null ? 0.0 : (double)distance );
 		Set( "Count", (double)count );
+
+		var same = listed.Count == Math.Min( targets.Count, MaxTargets );
+		for ( var i = 0; same && i < listed.Count; i++ ) same = listed[i] == targets[i].Root;
+		if ( same ) return;
+		listed.Clear();
+		for ( var i = 0; i < targets.Count && i < MaxTargets; i++ ) listed.Add( targets[i].Root );
+		Set( "Targets", CircuitValue.ArrayOf( listed.Select( x => CircuitValue.Of( x ) ) ) );
 	}
 }

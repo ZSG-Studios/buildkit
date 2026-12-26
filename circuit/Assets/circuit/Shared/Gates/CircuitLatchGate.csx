@@ -65,10 +65,10 @@ public sealed class CircuitLatchGate : CircuitComponent
 
 	protected override void DefinePorts( CircuitPorts ports )
 	{
-		ports.Input( "Data", CircuitType.Number );
+		ports.Any( "Data", true );
 		ports.Input( "Store", CircuitType.Bool );
 		ports.Input( "Reset", CircuitType.Bool );
-		ports.Output( "Out", CircuitType.Number, native: true );
+		ports.Any( "Out", false, native: true );
 	}
 
 	protected override SignalOutput NativeOutput( string id )
@@ -84,6 +84,6 @@ public sealed class CircuitLatchGate : CircuitComponent
 		wasStoring = storing;
 
 		if ( Bool( "Reset" ) ) Set( "Out", 0.0 );
-		else if ( rising ) Set( "Out", Number( "Data" ) );
+		else if ( rising ) Set( "Out", Input( "Data" ) );
 	}
 }

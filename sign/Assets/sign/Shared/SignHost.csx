@@ -8,6 +8,10 @@ public class SignHostApi
 	public virtual SignResult Update( SignRequest request ) => null;
 	public virtual void Arrived( SignScreen screen ) { }
 	public virtual void Removed( SignScreen screen ) { }
+	/// <summary>Wires show these values on the screen; null when nothing is wired any more.</summary>
+	public virtual void Wire( SignScreen screen, SignWired wired ) { }
+	/// <summary>A screen whose wired design waits for the rate limit.</summary>
+	public virtual void Tick( SignScreen screen ) { }
 }
 
 /// <summary>How shared code calls the host. Clients never have the host, so there it refuses.</summary>
@@ -26,6 +30,10 @@ public sealed class SignHostHooks
 	public void Arrived( SignScreen screen ) => Host?.Arrived( screen );
 
 	public void Removed( SignScreen screen ) => Host?.Removed( screen );
+
+	public void Wire( SignScreen screen, SignWired wired ) => Host?.Wire( screen, wired );
+
+	public void Tick( SignScreen screen ) => Host?.Tick( screen );
 }
 
 /// <summary>Where shared code reaches the host side of Sign.</summary>

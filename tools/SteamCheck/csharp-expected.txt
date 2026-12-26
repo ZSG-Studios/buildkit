@@ -10,3 +10,16 @@ circuit/shared/components/circuitdoordevice.csx CS0119 'CircuitComponent.Input(s
 safeguard/client/safeguardutilitypage.csx CS0119 'SafeguardUtilityPage.Permissions(string)' is a method, which is not valid in the given context
 stack/server/stacksandboxlimits.server.csx CS0122 'LimitsSystem' is inaccessible due to its protection level
 stack/server/stacksandboxlimits.server.csx CS0122 'LimitsSystem.TrackNow(Connection, List<GameObject>)' is inaccessible due to its protection level
+# Tests only from here (MAIN, 2026-12-25): never add a line for an addon or the turret, fix the cause there.
+# Each says why the script engine accepts it. A file that does not pass in the test pass loses its line.
+# Scripts go by the object itself: every weapon of Sandbox is a BaseSandboxWeapon, only the declared type is wider.
+accesskeystests.csx CS1503 Argument 1: cannot convert from 'Sandbox.BaseCombatWeapon' to 'BaseSandboxWeapon'
+# Scripts go by the object itself: Sandbox hands over a List, only the declared type is read-only.
+circuittestlistener.csx CS0266 Cannot implicitly convert type 'System.Collections.Generic.IReadOnlyList<Sandbox.GameObject>' to 'System.Collections.Generic.List<Sandbox.GameObject>'. An explicit conversion exists (are you missing a cast?)
+# Scripts may use Sandbox's internal classes; the member check asks the engine about each member.
+signsignaltests.csx CS0122 'SignalPortDescription.Id' is inaccessible due to its protection level
+signsignaltests.csx CS0122 'SignalSystem' is inaccessible due to its protection level
+# The same: internal, but open to scripts. LimitsSystem.MaxPropsPerPlayer was read by a script on both engines.
+stacksandboxlimitstests.csx CS0122 'LimitsSystem' is inaccessible due to its protection level
+# The same as the line above.
+stacksandboxrunningtests.csx CS0122 'LimitsSystem' is inaccessible due to its protection level

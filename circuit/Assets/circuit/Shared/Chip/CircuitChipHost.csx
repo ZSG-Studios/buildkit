@@ -9,6 +9,7 @@ public class CircuitChipHostApi
 	public virtual void Evaluate( CircuitChipComponent chip ) { }
 	public virtual void Think( CircuitChipComponent chip, float delta ) { }
 	public virtual void Removed( CircuitChipComponent chip ) { }
+	public virtual void Destroyed( CircuitChipComponent chip ) { }
 	public virtual bool Chat( CircuitChipComponent chip, Connection sender, string message ) => false;
 	public virtual CircuitChipResult Upload( CircuitChipRequest request ) => null;
 	public virtual CircuitChipResult Check( CircuitChipRequest request ) => null;
@@ -33,6 +34,11 @@ public sealed class CircuitChipHostHooks
 	/// A chip went away: stop it and remove what it made.
 	/// </summary>
 	public void Removed( CircuitChipComponent chip ) => Host?.Removed( chip );
+
+	/// <summary>
+	/// A chip is gone for good, not just disabled: forget everything about it.
+	/// </summary>
+	public void Destroyed( CircuitChipComponent chip ) => Host?.Destroyed( chip );
 
 	/// <summary>
 	/// A player said something in chat. Returns true when a chip asked to hide the message.

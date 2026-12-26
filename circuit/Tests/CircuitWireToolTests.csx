@@ -43,9 +43,10 @@ public static class CircuitWireToolTests
 			tool.Aim( new ToolMode.SelectionPoint { GameObject = door.GameObject, LocalTransform = new Transform() } );
 			var sheet = new CircuitWireToolSheet( tool );
 			root.AddChild( sheet );
-			check.True( !tool.Advanced && tool.Combine == CircuitCombine.Single &&
-				sheet.Descendants.Count( p => p.HasClass( "wire-input-mode" ) ) == 2 &&
-				sheet.Descendants.Any( p => p.HasClass( "wire-replace-warning" ) ), "occupied Open offers Any and All with Single replacement warning" );
+			check.True( tool.Combine == CircuitCombine.Single &&
+				sheet.Descendants.Count( p => p.HasClass( "wire-input-mode" ) ) == 3 &&
+				sheet.Descendants.Any( p => p.HasClass( "wire-replace-warning" ) ), "occupied Open offers First, Any and All with Single replacement warning" );
+			check.True( !sheet.Descendants.Any( p => p.HasClass( "wire-combine" ) ), "Single with no chosen input keeps Combine inputs out of the list" );
 			wire.Combine = CircuitCombine.Any;
 			door.WireModes = "Open=1";
 			sheet.Tick();
@@ -53,11 +54,14 @@ public static class CircuitWireToolTests
 				!sheet.Descendants.Any( p => p.HasClass( "wire-replace-warning" ) ), "combined Open offers its current mode only" );
 			tool.PressPort( other, output );
 			check.True( !tool.WouldConnect( door, input ) && !tool.PressPort( door, input ) &&
-				tool.Advanced && tool.PendingPort == output, "Single cannot replace Any and retains the pending output" );
+				tool.PendingPort == output, "Single cannot replace Any and retains the pending output" );
 			tool.Combine = CircuitCombine.Any;
 			check.True( tool.WouldConnect( door, input ), "matching Any accepts the second source" );
 			tool.CancelWire();
 			tool.PressPort( door, input );
+			sheet.Tick();
+			check.True( sheet.Descendants.Count( p => p.HasClass( "wire-combine" ) ) == 4 &&
+				!sheet.Descendants.Any( p => p.HasClass( "wire-input-mode" ) ), "a chosen input shows Combine inputs once" );
 			tool.Combine = CircuitCombine.All;
 			check.True( !tool.WouldConnect( other, output ) && !tool.PressPort( other, output ) &&
 				tool.PendingPort == input && door.Wires.Count == 1 && door.Wires[0] == wire, "input-first mismatch preserves the draft and wire" );
@@ -288,12 +292,12 @@ public static class CircuitWireToolTests
 			// the wire stays open for a valid other end (or for reload).
 			var posted = listener.Posted;
 			var text = rig.Spawn( "gate.string_upper" );
-			var num = rig.Spawn( "gate.negate" );
+			var info = rig.Spawn( "sensor.object_info" );
 			tool.PressPort( text, text.Ports.FindOutput( "Out" ) );
 			check.True( tool.Connecting, "a string output can start a wire too" );
-			check.True( !tool.WouldConnect( num.Ports.FindInput( "A" ) ), "a number input doesn't glow for it" );
-			check.True( !tool.PressPort( num, num.Ports.FindInput( "A" ) ), "the mismatched second click is refused" );
-			check.True( num.WireInto( "A" ) is null, "nothing was wired" );
+			check.True( !tool.WouldConnect( info.Ports.FindInput( "Object" ) ), "an object input doesn't glow for it" );
+			check.True( !tool.PressPort( info, info.Ports.FindInput( "Object" ) ), "the mismatched second click is refused" );
+			check.True( info.WireInto( "Object" ) is null, "nothing was wired" );
 			check.Equal( posted, listener.Posted, "and nothing was sent to the host" );
 			check.True( tool.Connecting, "the wire stays open" );
 			tool.CancelWire();

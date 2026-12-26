@@ -56,6 +56,12 @@ public static class BlueprintSanitizer
 		return map;
 	}
 
+	/// <summary>
+	/// A prefab instance keeps the ids of its objects and components here, from the prefab's to its own:
+	/// each value is an id the paste holds, and needs a fresh one.
+	/// </summary>
+	public const string PrefabIdsKey = "__PrefabIdToInstanceId";
+
 	static void Collect( JsonNode node, HashSet<string> seen, List<string> ids )
 	{
 		if ( node is JsonArray array )
@@ -71,6 +77,13 @@ public static class BlueprintSanitizer
 			if ( pair.Key == IdKey && ReadGuid( pair.Value ) is { } id )
 			{
 				if ( seen.Add( id ) ) ids.Add( id );
+			}
+			else if ( pair.Key == PrefabIdsKey && pair.Value is JsonObject lookup )
+			{
+				foreach ( var entry in lookup )
+				{
+					if ( ReadGuid( entry.Value ) is { } instance && seen.Add( instance ) ) ids.Add( instance );
+				}
 			}
 			else
 			{
@@ -121,7 +134,7 @@ public static class BlueprintSanitizer
 			{
 				if ( resource && pair.Key == "Id" ) continue;
 				// A device label can literally contain a UUID. It is text, never a link.
-				if ( pair.Key == "WireLabel" && obj["__type"]?.ToString().StartsWith( "Circuit", StringComparison.Ordinal ) == true ) continue;
+				if ( pair.Key == "WireLabel" && BlueprintCircuitFormat.IsPart( obj["__type"]?.ToString() ) ) continue;
 				replaced = Replacement( pair.Key, item, ids, scene );
 				if ( replaced is null ) continue;
 			}

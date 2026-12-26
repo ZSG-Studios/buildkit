@@ -22,6 +22,7 @@ public sealed class CircuitIndicator : CircuitComponent
 		get => offValue;
 		set
 		{
+			if ( !MayEditSettings( Rpc.Caller ) ) return;
 			offValue = Clean( value, -1000000, 1000000, 0 );
 			Refresh();
 		}
@@ -36,6 +37,7 @@ public sealed class CircuitIndicator : CircuitComponent
 		get => onValue;
 		set
 		{
+			if ( !MayEditSettings( Rpc.Caller ) ) return;
 			onValue = Clean( value, -1000000, 1000000, 1 );
 			Refresh();
 		}
@@ -48,7 +50,7 @@ public sealed class CircuitIndicator : CircuitComponent
 	public Color OffColor
 	{
 		get => offColor;
-		set => offColor = value;
+		set { if ( MayEditSettings( Rpc.Caller ) ) offColor = value; }
 	}
 
 	/// <summary>
@@ -58,8 +60,12 @@ public sealed class CircuitIndicator : CircuitComponent
 	public Color OnColor
 	{
 		get => onColor;
-		set => onColor = value;
+		set { if ( MayEditSettings( Rpc.Caller ) ) onColor = value; }
 	}
+
+	/// <summary>The wired OffColor and OnColor; see-through while none is wired. Set by the host.</summary>
+	[Sync( SyncFlags.FromHost )] public Color WiredOff { get; set; }
+	[Sync( SyncFlags.FromHost )] public Color WiredOn { get; set; }
 
 	/// <summary>
 	/// Where A sits between the off value (0) and the on value (1). Set by the host.
@@ -76,17 +82,30 @@ public sealed class CircuitIndicator : CircuitComponent
 	/// <summary>
 	/// The colour for the current level.
 	/// </summary>
-	public Color Current => Color.Lerp( OffColor, OnColor, Level );
+	public Color Current => Color.Lerp( WiredOff.a > 0 ? WiredOff : OffColor, WiredOn.a > 0 ? WiredOn : OnColor, Level );
 
 	protected override void DefinePorts( CircuitPorts ports )
 	{
 		ports.Input( "A", CircuitType.Number );
+		ports.Input( "On", CircuitType.Bool );
+		ports.Setting( "OffColor", CircuitType.Vector );
+		ports.Setting( "OnColor", CircuitType.Vector );
+		ports.Setting( "OffValue", CircuitType.Number );
+		ports.Setting( "OnValue", CircuitType.Number );
+		ports.Output( "Active", CircuitType.Bool );
 	}
 
 	protected override void Evaluate()
 	{
-		var span = (double)OnValue - OffValue;
-		var level = span == 0 ? (Number( "A" ) >= OnValue ? 1 : 0) : (Number( "A" ) - OffValue) / span;
+		var high = (double)SettingNumber( "OnValue", OnValue );
+		var low = (double)SettingNumber( "OffValue", OffValue );
+		var span = high - low;
+		var level = span == 0 ? (Number( "A" ) >= high ? 1 : 0) : (Number( "A" ) - low) / span;
+		// Switched off it shows the off colour, whatever A says.
+		if ( !SettingBool( "On", true ) ) level = 0;
+		WiredOff = IsWired( "OffColor" ) ? CircuitScreen.Rgb( Vector( "OffColor" ) ) : default;
+		WiredOn = IsWired( "OnColor" ) ? CircuitScreen.Rgb( Vector( "OnColor" ) ) : default;
+		Set( "Active", level > 0 );
 		Offer( Quantise( (float)Math.Clamp( level, 0, 1 ) ) );
 	}
 

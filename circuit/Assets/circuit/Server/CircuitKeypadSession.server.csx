@@ -5,6 +5,11 @@ public sealed class CircuitKeypadSession
 	int failures;
 	double next;
 	public Guid Owner { get; private set; }
+	/// <summary>A wired PIN, which stands in for the saved one. 0 is wired but unusable.</summary>
+	public int? Wired { get; set; }
+	int Code => Wired ?? code;
+	/// <summary>Whether there is a PIN to match.</summary>
+	public bool Usable => Valid( Code );
 
 	public CircuitKeypadSession( Guid owner, int entry )
 	{
@@ -18,11 +23,14 @@ public sealed class CircuitKeypadSession
 
 	public int Attempt( int entry, double now )
 	{
-		return Valid( entry ) ? Record( entry == code, now ) : 0;
+		return Valid( entry ) ? Record( entry == Code, now ) : 0;
 	}
 
 	// Only after physical verification and host approval. Share the pad-wide lockout.
-	public int AttemptAuthorized( double now ) => Valid( code ) ? Record( true, now ) : 0;
+	public int AttemptAuthorized( double now ) => Usable ? Record( true, now ) : 0;
+
+	// A wired PIN that is empty or wrong still leaves the owner their own way in.
+	public int AttemptOwner( double now ) => Record( true, now );
 
 	int Record( bool accepted, double now )
 	{

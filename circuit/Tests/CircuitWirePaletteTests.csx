@@ -79,10 +79,13 @@ public static class CircuitWirePaletteTests
 			var selected = index == paint;
 			var pigments = cell.Descendants.Where( panel => panel.HasClass( "wire-pigment" ) ).ToList();
 			var pigment = pigments.FirstOrDefault();
+			// The Automatic swatch shows what the wire will get: its value's colour once an output is known
+			// (here the edited wire's number), else the accent.
+			var expectedInk = index == 0 && tool.Editing ? CircuitPortPick.SignalColour( CircuitType.Number ) : CircuitRoute.Colour( index );
 			var markers = cell.Descendants.OfType<IconPanel>().Where( icon => icon.HasClass( "wire-check" ) ).ToList();
 			var marker = markers.FirstOrDefault();
 			check.Equal( 1, pigments.Count, $"{phase} pigment count for {index}" );
-			check.True( pigment is not null && CircuitRoute.Colour( index ).Equals( pigment.Style.BackgroundColor ),
+			check.True( pigment is not null && expectedInk.Equals( pigment.Style.BackgroundColor ),
 				$"{phase} pigment colour for {index}" );
 			check.True( (cell.Style.FlexGrow ?? -1f) == 1f && pigment is not null && (pigment.Style.FlexGrow ?? -1f) == 1f,
 				$"{phase} intrinsic swatch and pigment growth for {index}" );

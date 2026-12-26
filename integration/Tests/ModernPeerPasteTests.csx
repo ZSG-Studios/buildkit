@@ -16,8 +16,8 @@ public static class ModernPeerPasteTests
 			var support = rig.Prop( -Vector3.Forward * 96f, "peer_support" );
 			source.Value = 1;
 			CircuitSystem.Step( 0 );
-			check.Equal( null, rig.Wire( branch, "Out", outside, "Text" ), "bind If through omitted destination" );
-			check.Equal( null, rig.Wire( select, "Out", inside, "Text" ), "bind Select through included destination" );
+			check.Equal( null, rig.Wire( branch, "Out", outside, "Text" ), "wire If to the omitted destination" );
+			check.Equal( null, rig.Wire( select, "Out", inside, "Text" ), "wire Select to the included destination" );
 			check.Equal( null, rig.Wire( source, "Out", select, "Index" ), "Select control" );
 			var offset = new Vector3( 3f, 4f, 5f );
 			var path = new CircuitRoute { Paint = 3, Visible = true };
@@ -29,11 +29,10 @@ public static class ModernPeerPasteTests
 				WirePaint = 3, Path = path
 			} );
 			CircuitSystem.Step( 0 );
-			var bound = 1 + (int)CircuitType.String;
-			var ready = link.Ok && branch.Binding == bound && select.Binding == bound &&
+			var ready = link.Ok &&
 				branch.Input( "Condition" ).IsOn && outside.WireInto( "Text" )?.Source == branch &&
 				inside.WireInto( "Text" )?.Source == select;
-			check.True( ready, "both originals bound only through their outputs " + link.Reason );
+			check.True( ready, "both originals wired through their outputs " + link.Reason );
 			if ( !ready ) return check.Result();
 
 			var text = rig.CopyArea( Vector3.Zero, 320f, false );
@@ -53,11 +52,10 @@ public static class ModernPeerPasteTests
 			check.True( complete, "independent partial assembly " + rig.LastReason );
 			if ( !complete ) return check.Result();
 
-			check.True( retained.Binding == bound && retained.Ports.FindOutput( "Out" ).Type == CircuitType.String &&
-				sink.WireInto( "Text" )?.Source == retained && retained.WireInto( "Index" )?.Source == controller,
-				"included output consumer retains string inference" );
-			check.True( detached.Binding == 0 && detached.Ports.FindOutput( "Out" ).Auto &&
-				detached.Ports.FindInput( "Then" ).Auto, "omitted output consumer releases type despite control wire" );
+			check.True( sink.WireInto( "Text" )?.Source == retained && retained.WireInto( "Index" )?.Source == controller,
+				"the included screen stays wired to its Select" );
+			check.True( detached.Ports.FindOutput( "Out" ).Any && detached.WireInto( "Then" ) is null,
+				"the copy without its screen takes any value" );
 			var control = detached.WireInto( "Condition" );
 			check.True( control is not null && control.IsLive && control.Source == controller &&
 				detached.Input( "Condition" ).IsOn, "routed control remapped" );
@@ -67,13 +65,13 @@ public static class ModernPeerPasteTests
 			check.True( Remapped( control?.Route, anchor, expected ) && view.IsValid() && view.Paths.Count == 1 &&
 				view.Paths[0].Source == controller && Remapped( view.Paths[0].Route, anchor, expected ),
 				"signal and visible cable follow the included support and bypass the omitted screen" );
-			check.Equal( null, rig.Wire( controller, "Out", detached, "Then" ), "detached copy accepts a numeric type" );
+			check.Equal( null, rig.Wire( controller, "Out", detached, "Then" ), "detached copy accepts a number" );
 			CircuitSystem.Step( 0 );
-			check.True( detached.Binding == 1 + (int)CircuitType.Number && detached.Output( "Out" ).Number == 1 &&
-				detached.WireInto( "Condition" ) == control, "rebinding preserves the routed control" );
-			check.True( branch.Binding == bound && outside.WireInto( "Text" )?.Source == branch &&
+			check.True( detached.Output( "Out" ).Number == 1 &&
+				detached.WireInto( "Condition" ) == control, "the new data wire preserves the routed control" );
+			check.True( outside.WireInto( "Text" )?.Source == branch &&
 				branch.WireInto( "Condition" )?.Route?.Points.Count == 2 && path.Points[1].Anchor == outside.GameObject,
-				"original destination, type and route remain intact" );
+				"original destination and route remain intact" );
 		}
 		finally { rig.Clean(); }
 		return check.Result();

@@ -17,9 +17,10 @@ public static class CircuitPulseRateTests
 			var counter = rig.Spawn( "gate.counter" );
 			var run = pulse.Ports.FindInput( "Run" );
 			var output = pulse.Ports.FindOutput( "Out" );
-			check.True( pulse.Ports.Inputs.Count == 1 && run?.Type == CircuitType.Bool &&
+			var interval = pulse.Ports.FindInput( "Interval" );
+			check.True( pulse.Ports.Inputs.Count == 2 && run?.Type == CircuitType.Bool && interval is { IsSetting: true, Type: CircuitType.Number } &&
 				pulse.Ports.Outputs.Count == 1 && output?.Type == CircuitType.Bool && output.Native,
-				"Pulse retains only bool Run and native bool Out" );
+				"Pulse has bool Run, its Interval setting input and native bool Out" );
 			Rate( check, pulse, "0 Hz", "new stopped Pulse" );
 			check.Equal( null, rig.Wire( pulse, "Out", counter, "Increment" ), "Pulse is wired to Counter" );
 

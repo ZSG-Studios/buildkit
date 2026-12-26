@@ -85,11 +85,12 @@ public sealed class BlueprintPolicy
 	public int ReadSliceObjects { get; set; } = 8;
 
 	/// <summary>
-	/// The most objects, children included, a group of roots that refer to each other in a cycle (which
-	/// no read order can split) may hold; a bigger one, also a single root holding more objects than
-	/// this, is refused at copy and at paste ("too connected"). 0 or less lifts the cap.
+	/// The most objects, children included, a group of roots that refer to each other in a cycle, or one
+	/// root, may hold; a bigger one is refused at copy and at paste. A cycle is read in slices like
+	/// anything else (the references around it are put back last); one root is read in one piece.
+	/// 0 or less lifts the cap.
 	/// </summary>
-	public int MaxGroupObjects { get; set; } = 24;
+	public int MaxGroupObjects { get; set; } = 2000;
 
 	/// <summary>
 	/// Milliseconds of host time per fixed step for making copies: serializing selected roots a batch at
@@ -252,7 +253,7 @@ public sealed class BlueprintPolicy
 		PrepareObjectsPerTick = 8;
 		PasteMsPerTick = 1.5;
 		ReadSliceObjects = 8;
-		MaxGroupObjects = 24;
+		MaxGroupObjects = 2000;
 		CopyMsPerTick = 1.0;
 		CopySliceRoots = 16;
 		RemovalMsPerTick = 0.5;

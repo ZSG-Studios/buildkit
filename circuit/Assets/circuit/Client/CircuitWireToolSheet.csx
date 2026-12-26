@@ -7,11 +7,17 @@ using System.Text.Json.Nodes;
 /// </summary>
 public sealed class CircuitWireToolSheet : Panel
 {
-	static readonly string[] Modes = new string[]
+	// The ways to combine, those every kind takes first and then those of each kind.
+	static readonly int[] ModeOrder =
 	{
-		"#circuit.wire.combine0", "#circuit.wire.combine1", "#circuit.wire.combine2",
-		"#circuit.wire.combine3", "#circuit.wire.combine4", "#circuit.wire.combine5"
+		CircuitCombine.Single, CircuitCombine.First, CircuitCombine.Any, CircuitCombine.All, CircuitCombine.Sum,
+		CircuitCombine.Min, CircuitCombine.Max, CircuitCombine.Nearest, CircuitCombine.Join, CircuitCombine.Append
 	};
+	// How the aimed inputs take the picked output, as the tool lists them.
+	IReadOnlyList<CircuitWireFitRow> shownFits;
+	int shownFitCount;
+	int shownFitRevision;
+	readonly Dictionary<string, Label> fitValues = new();
 	static readonly string[] PaintTitles = new string[]
 	{
 		"#circuit.wire.paint0", "#circuit.wire.paint1", "#circuit.wire.paint2", "#circuit.wire.paint3", "#circuit.wire.paint4",
@@ -24,6 +30,8 @@ public sealed class CircuitWireToolSheet : Panel
 	readonly Dictionary<Guid, int> revisions = new();
 	readonly Dictionary<Guid, string> peerEnds = new();
 	readonly Dictionary<Guid, string> peerModes = new();
+	readonly Dictionary<Guid, string> peerPaints = new();
+	readonly List<Color> inks = new();
 	readonly Dictionary<CircuitComponent, string> shownLabels = new();
 	CircuitComponent labelPart;
 	TextEntry labelEntry;
@@ -213,6 +221,10 @@ public sealed class CircuitWireToolSheet : Panel
 						&.wire-compatible .port-direction { color: $ui-sidebar-heading-text; }
 						&.wire-incompatible .port-direction { color: $ui-text-muted; }
 						.wire-compat { color: $ui-sidebar-heading-text; }
+						&.wire-refused { background-color: transparent; border-color: $ui-hover-fill; }
+						.wire-note, .wire-becomes { width: 100%; white-space: normal; color: $ui-text-label; }
+						.wire-becomes { color: $ui-text-strong; }
+						.wire-unknown { display: none; }
 					}
 					.circuit-port-name, .circuit-end-part, .circuit-end-port, .wire-reading, .wire-edit-from, .wire-edit-to {
 						min-width: 0;
@@ -224,6 +236,8 @@ public sealed class CircuitWireToolSheet : Panel
 					.wire-reading, .wire-pin-title { color: $ui-text-strong; font-weight: 600; }
 					.wire-pin-title { margin-left: auto; }
 				}
+				.wire-dots { flex-shrink: 0; flex-wrap: wrap; align-items: center; gap: 3px; max-width: 100%; }
+				.wire-dot { width: 10px; height: 10px; flex-shrink: 0; border-radius: 5px; &.quiet { opacity: 0.35; } }
 				.wire-check { background-color: $ui-well; color: $ui-text-strong; }
 				.wire-paint-heading {
 					align-items: center;
@@ -319,8 +333,13 @@ public sealed class CircuitWireToolSheet : Panel
 		if ( pickingDevice ) { TickPicker(); return; }
 		if ( configured is not null ) { TickConfig(); return; }
 		var key = Key();
-		if ( key != shownKey || chipPort != FirstChipPort( tool.SheetPart ) || PeersChanged() ) Rebuild();
-		else UpdateReadings();
+		if ( key != shownKey || chipPort != FirstChipPort( tool.SheetPart ) || PeersChanged() ||
+			shownFits != tool.Fits || shownFitCount != tool.Fits.Count ) Rebuild();
+		else
+		{
+			UpdateReadings();
+			if ( shownFitRevision != tool.FitRevision ) ShowFits();
+		}
 	}
 
 	GameObject inspectorHost;
@@ -349,7 +368,7 @@ public sealed class CircuitWireToolSheet : Panel
 							flex-direction: column; width: 520px; min-width: 0; max-width: 92%; min-height: 0; max-height: 86%;
 							padding: 12px 14px; border-radius: $ui-menu-radius;
 							.circuit-sheet-help { gap: 8px; }
-							background-color: $ui-menu-body; color: $ui-text;
+							background-color: $ui-popup-bg-light; color: $ui-text;
 							overflow-y: scroll; overflow-x: hidden; scrollbar-gutter: stable;
 							pointer-events: all;
 						}
@@ -532,11 +551,11 @@ public sealed class CircuitWireToolSheet : Panel
 		configTitle.AddClass( "wire-config-title" );
 		configTitle.Tokenize = false;
 		ScrollText( configTitle, PartTitle( part ), TitleWindow );
-		Identity( part, null );
 		hasFields = CircuitCatalogSheet.HasLiveFields( draft );
 		CircuitSheetPhrase.Set( AddChild<Label>( "wire-config-hint" ), hasFields ? "#circuit.wire.live_hint" : "#circuit.wire.label_only" );
 		configStatus = AddChild<Label>( "wire-config-status" );
-		configSheet = hasFields ? AddChild( new CircuitCatalogSheet( draft, true, true ) ) : null;
+		configSheet = hasFields ? AddChild( new CircuitCatalogSheet( draft, true, true, part ) ) : null;
+		Identity( part, null );
 		for ( var parent = Parent; parent is not null; parent = parent.Parent )
 			if ( parent.HasClass( "ct-body" ) ) { parent.ScrollOffset = Vector2.Zero; break; }
 	}
@@ -680,7 +699,8 @@ public sealed class CircuitWireToolSheet : Panel
 		foreach ( var pair in readings )
 		{
 			// Until the first host sample use the local port. Never mix a partial reply with local data.
-			var value = string.IsNullOrEmpty( lastReading ) ? pair.Key.Value?.ToString() : ValueFor( lastReading, pair.Key, ports );
+			var value = !string.IsNullOrEmpty( lastReading ) ? ValueFor( lastReading, pair.Key, ports ) :
+				pair.Key.IsInput && part.IsWired( pair.Key.Id ) ? null : CircuitSecrets.Shown( part, pair.Key );
 			if ( !scrollFull.TryGetValue( pair.Value, out var was ) || was != (value ?? "—") ) WireText( pair.Value, value ?? "—", TitleWindow );
 		}
 	}
@@ -692,20 +712,20 @@ public sealed class CircuitWireToolSheet : Panel
 		var current = "";
 		if ( tool.Matching )
 		{
-			var dynamicLayout = batch.Source is CircuitSelector || batch.Source is CircuitMultiGate;
+			var dynamicLayout = batch.Source is CircuitMultiGate;
 			foreach ( var row in batch.Rows() )
 			{
 				var target = row.Target;
 				current += target.IsValid() ? CircuitCableView.Snapshot( target ) + "/" + target.WiredInputs + "/" + target.WireModes + ";" : "missing;";
-				if ( dynamicLayout || target is CircuitSelector || target is CircuitMultiGate )
+				if ( dynamicLayout || target is CircuitMultiGate )
 					current += row.Current() ? "current;" : "stale;";
 			}
 		}
 		var draft = tool.Editing ? $"{tool.EditFrom?.Id}:{tool.EditOutput}:{tool.EditTo?.Id}:{tool.EditInput}:{tool.PickingEndpoint}:{tool.PickingSource}" : "";
-		var layout = part is CircuitMultiGate gate ? gate.Slots : part is CircuitSelector selector ? selector.Binding : 0;
-		var watch = $"{tool.Active}:{tool.Configuring}:{layout}:{tool.FollowAim}:{tool.Pinned?.Id}:{tool.Aimed?.Id}:{part?.Id}:{part?.WireRevision}:{part?.WireEnds}:{part?.WireModes}:{part?.WiredInputs}";
+		var layout = part is CircuitMultiGate gate ? gate.Slots : 0;
+		var watch = $"{tool.Active}:{tool.Configuring}:{layout}:{tool.FollowAim}:{tool.Pinned?.Id}:{tool.Aimed?.Id}:{part?.Id}:{part?.WireRevision}:{part?.WireEnds}:{part?.WireModes}:{part?.WiredInputs}:{part?.WirePaints}";
 		var pick = $"{tool.Connecting}:{tool.PendingPart?.Id}:{tool.PendingPart?.WireModes}:{tool.PendingPort?.Id}:{tool.PendingPort?.IsInput}:{tool.UnwireReady}:{tool.MultipleWires}";
-		return $"{watch}:{pick}:{draft}:{batch.Source.IsValid()}:{batch.Target.IsValid()}:{current}:{tool.Advanced}:{tool.Combine}:{tool.DraftPaint}:{tool.PortNames}:{tool.VisibleCable}:{tool.CableWidth}:{tool.SnapRoute}:{tool.Bends}:{tool.MovingBend}:{tool.Editing}:{tool.Matching}:{batch.Revision}:{tool.Locked}:{CircuitWireKeys.Version()}";
+		return $"{watch}:{pick}:{draft}:{batch.Source.IsValid()}:{batch.Target.IsValid()}:{current}:{tool.Combine}:{tool.DraftPaint}:{tool.PortNames}:{tool.VisibleCable}:{tool.CableWidth}:{tool.SnapRoute}:{tool.Bends}:{tool.MovingBend}:{tool.Editing}:{tool.Matching}:{batch.Revision}:{tool.Locked}:{CircuitWireKeys.Version()}";
 	}
 
 	void Rebuild()
@@ -713,6 +733,9 @@ public sealed class CircuitWireToolSheet : Panel
 		generation++;
 		pickingDevice = false;
 		shownKey = Key();
+		shownFits = tool.Fits;
+		shownFitCount = tool.Fits.Count;
+		fitValues.Clear();
 		SetClass( "wire-batch", tool.Matching );
 		chipPort = FirstChipPort( tool.SheetPart );
 		SetClass( "motion-sheet", !tool.Matching && tool.SheetPart is CircuitGps && tool.SheetPart.IsValid() );
@@ -721,6 +744,7 @@ public sealed class CircuitWireToolSheet : Panel
 		revisions.Clear();
 		peerEnds.Clear();
 		peerModes.Clear();
+		peerPaints.Clear();
 		shownLabels.Clear();
 		var draftLabel = labelPart.IsValid() && labelPart == tool.SheetPart && expectedLabel == labelPart.WireLabel
 			? labelEntry?.Text : null;
@@ -730,24 +754,55 @@ public sealed class CircuitWireToolSheet : Panel
 		lastReading = null;
 		DeleteChildren( true );
 
-		ConfigureButton();
-		ActionRow( "help", "#circuit.help.full_guide", new CircuitWireCommand { Act = "help" } ).AddClass( "wire-help" );
+		// One list, the most used first. The actions always close it.
+		if ( tool.Matching )
+		{
+			MatchToggle();
+			BatchControls();
+			PaintControls();
+			Actions();
+			return;
+		}
 		if ( tool.Editing ) EditControls();
 		else
 		{
-			var match = AddChild<Panel>( "wire-names" );
-			match.AddChild<IconPanel>().Text = tool.Matching ? "check_box" : "check_box_outline_blank";
-			CircuitSheetPhrase.Set( match.AddChild<Label>(), "#circuit.batch.match" );
-			On( match, new CircuitWireCommand { Act = "match" } );
+			Steps();
+			AimedPart( draftLabel );
+			if ( CombineMatters() ) CombineControls();
 		}
-		PaintControls();
-		if ( tool.Matching ) { BatchControls(); KeyRows(); return; }
-		if ( !tool.Editing ) CombineControls();
 		StyleControls();
-		if ( !tool.Editing ) Steps();
-		AimedPart( draftLabel );
-		KeyRows();
+		if ( !tool.Editing ) MatchToggle();
+		PaintControls();
+		if ( tool.Editing ) AimedPart( draftLabel );
+		Actions();
 		UpdateReadings();
+		ShowFits();
+	}
+
+	void MatchToggle()
+	{
+		var match = AddChild<Panel>( "wire-names" );
+		match.AddChild<IconPanel>().Text = tool.Matching ? "check_box" : "check_box_outline_blank";
+		CircuitSheetPhrase.Set( match.AddChild<Label>(), "#circuit.batch.match" );
+		On( match, new CircuitWireCommand { Act = "match" } );
+	}
+
+	void Actions()
+	{
+		KeyRows();
+		ConfigureButton();
+		ActionRow( "help", "#circuit.help.full_guide", new CircuitWireCommand { Act = "help" } ).AddClass( "wire-help" );
+	}
+
+	// Combining matters for a chosen input that can take more than one source, and whenever the
+	// chosen mode isn't Single, so it can't apply unseen.
+	bool CombineMatters()
+	{
+		if ( tool.Combine != CircuitCombine.Single ) return true;
+		if ( tool.PendingPort is not { IsInput: true } input ) return false;
+		for ( var mode = 1; mode <= CircuitCombine.Last; mode++ )
+			if ( CircuitWireTool.AcceptsMode( tool.PendingPart, input, mode ) ) return true;
+		return false;
 	}
 
 	static void BatchRow( Panel row )
@@ -870,6 +925,7 @@ public sealed class CircuitWireToolSheet : Panel
 				var selected = row.Selected.Contains( id );
 				choice.SetClass( "wire-selected", selected );
 				choice.AddChild<IconPanel>().Text = selected ? "check_box" : "check_box_outline_blank";
+				if ( Ink( row.Source, port.Id ) is { } ink ) Dot( choice, ink );
 				choice.AddChild<Label>().Text = port.Id + " → " + id;
 				if ( target.IsWired( id ) )
 				{
@@ -881,7 +937,7 @@ public sealed class CircuitWireToolSheet : Panel
 			if ( target.IsWired( id ) )
 			{
 				choice.AddClass( "batch-occupied" );
-				WhereItGoes( choice, input, true );
+				WhereItGoes( choice, input, true, owner: target );
 			}
 		}
 		return occupied;
@@ -1001,8 +1057,7 @@ public sealed class CircuitWireToolSheet : Panel
 		else if ( c.Act == "key" ) CaptureKey( c.Name );
 		else if ( c.Act == "pick-source" ) tool.PickEndpoint( true );
 		else if ( c.Act == "pick-target" ) tool.PickEndpoint( false );
-		else if ( c.Act == "advanced" ) tool.Advanced = !tool.Advanced;
-		else if ( c.Act == "combine" ) { if ( Live( c.Version ) && tool.Advanced && !tool.Editing && !tool.Matching ) tool.Combine = c.Index; }
+		else if ( c.Act == "combine" ) { if ( Live( c.Version ) && !tool.Editing && !tool.Matching ) tool.Combine = c.Index; }
 		else if ( c.Act == "cable" ) tool.VisibleCable = !tool.VisibleCable;
 		else if ( c.Act == "width" ) tool.CableWidth = c.Size;
 		else if ( c.Act == "snap" ) tool.SnapRoute = !tool.SnapRoute;
@@ -1064,6 +1119,7 @@ public sealed class CircuitWireToolSheet : Panel
 	void EditControls()
 	{
 		var header = AddChild<Panel>( "wire-editing" );
+		if ( Ink( tool.EditFrom, tool.EditOutput ) is { } edited ) Dot( header, edited );
 		WireText( header.AddChild<Label>( "wire-edit-from" ), EndpointText( tool.EditFrom, tool.EditOutput ), TitleWindow );
 		WireText( header.AddChild<Label>( "wire-edit-to" ), "→ " + EndpointText( tool.EditTo, tool.EditInput ), TitleWindow );
 		var source = ActionRow( "logout", "#circuit.route.source", new CircuitWireCommand { Act = "pick-source" } );
@@ -1098,40 +1154,93 @@ public sealed class CircuitWireToolSheet : Panel
 
 	static void ShowMode( Panel row, int mode )
 	{
-		if ( mode > 0 && mode < Modes.Length )
-			CircuitSheetPhrase.Set( row.AddChild<Label>( "wire-mode" ), Modes[mode] );
+		if ( mode > 0 && mode <= CircuitCombine.Last )
+			CircuitSheetPhrase.Set( row.AddChild<Label>( "wire-mode" ), CircuitCombine.Phrase( mode ) );
+	}
+
+	// The kind whose own ways start at this mode, for the headings.
+	static CircuitType? ModeKind( int mode ) => mode switch
+	{
+		CircuitCombine.Any => CircuitType.Bool,
+		CircuitCombine.Sum => CircuitType.Number,
+		CircuitCombine.Nearest => CircuitType.Entity,
+		CircuitCombine.Join => CircuitType.String,
+		CircuitCombine.Append => CircuitType.Array,
+		_ => null
+	};
+
+	// Whether the fit rows are about this side of the part: its inputs when an output is picked, its
+	// outputs when an input is, and the same while an end of a wire is being moved.
+	bool FitsApply( CircuitComponent part, bool inputs )
+	{
+		if ( tool.Fits.Count == 0 ) return false;
+		if ( tool.Editing )
+			return tool.PickingEndpoint && inputs != tool.PickingSource && part != (tool.PickingSource ? tool.EditTo : tool.EditFrom);
+		return tool.PendingPort is { } picked && inputs != picked.IsInput && part != tool.PendingPart;
+	}
+
+	int FitPlace( string input )
+	{
+		for ( var i = 0; i < tool.Fits.Count; i++ )
+			if ( tool.Fits[i].Input == input ) return i;
+		return tool.Fits.Count;
+	}
+
+	// The aimed inputs in the order they take the picked end: exact, converted, then refused.
+	List<CircuitPort> Inputs( CircuitComponent part, bool settings )
+	{
+		var inputs = part.Ports.Inputs.Where( x => x.IsSetting == settings ).ToList();
+		return FitsApply( part, true ) ? inputs.OrderBy( x => FitPlace( x.Id ) ).ToList() : inputs;
+	}
+
+	IReadOnlyList<CircuitPort> Outputs( CircuitComponent part ) =>
+		FitsApply( part, false ) ? part.Ports.Outputs.OrderBy( x => FitPlace( x.Id ) ).ToList() : part.Ports.Outputs;
+
+	void ShowFit( Panel row, CircuitPort port )
+	{
+		var at = FitPlace( port.Id );
+		if ( at >= tool.Fits.Count ) return;
+		var fit = tool.Fits[at];
+		row.SetClass( "wire-converted", fit.Kind == CircuitWireFitKind.Converted );
+		row.SetClass( "wire-refused", fit.Kind == CircuitWireFitKind.Refused );
+		if ( fit.Note is not null ) CircuitSheetPhrase.Set( row.AddChild<Label>( "wire-note" ), "#" + fit.Note );
+		if ( fit.Kind != CircuitWireFitKind.Refused ) fitValues[port.Id] = row.AddChild<Label>( "wire-becomes" );
+	}
+
+	// What the output holds and what each input would read from it, as the host last answered.
+	void ShowFits()
+	{
+		shownFitRevision = tool.FitRevision;
+		foreach ( var fit in tool.Fits )
+		{
+			if ( !fitValues.TryGetValue( fit.Input, out var label ) ) continue;
+			label.Tokenize = false;
+			label.Text = fit.Now == fit.Becomes ? fit.Becomes : $"{fit.Now} → {fit.Becomes}";
+			label.SetClass( "wire-unknown", string.IsNullOrEmpty( fit.Becomes ) );
+		}
 	}
 
 	void CombineControls()
 	{
-		var toggle = ActionRow( tool.Advanced ? "expand_less" : "expand_more", "#circuit.setting.advanced",
-			new CircuitWireCommand { Act = "advanced" } );
-		toggle.AddClass( "wire-advanced" );
 		var mode = tool.Combine;
-		if ( mode >= 0 && mode < Modes.Length )
-			CircuitSheetPhrase.Set( toggle.AddChild<Label>( "wire-mode" ), Modes[mode] );
-		if ( !tool.Advanced )
-		{
-			CircuitSheetPhrase.Set( toggle.AddChild<Label>(), "#circuit.wire.combine" );
-			return;
-		}
-
 		CircuitSheetPhrase.Set( AddChild<Label>( "circuit-section" ), "#circuit.wire.combine" );
 		var input = tool.PendingPort;
 		var version = generation;
 		var group = AddChild<Panel>( "wire-modes" );
-		for ( int i = 0; i < Modes.Length; i++ )
+		foreach ( var i in ModeOrder )
 		{
 			var index = i;
-			if ( i == CircuitCombine.Any || i == CircuitCombine.Sum )
+			var chosen = input is { IsInput: true };
+			// A chosen input lists only what it can do; without one each kind has its own heading.
+			if ( chosen && !CircuitCombine.Valid( i, input ) ) continue;
+			if ( !chosen && ModeKind( i ) is { } kind )
 			{
 				group = AddChild<Panel>( "wire-modes" );
-				var kind = i == CircuitCombine.Any ? CircuitType.Bool : CircuitType.Number;
 				CircuitSheetPhrase.Set( group.AddChild<Label>( "wire-kind" ), CircuitTypes.Phrase( kind ) );
 			}
 			var choice = group.AddChild<Panel>( "wire-choice" );
 			choice.AddClass( "wire-combine" );
-			CircuitSheetPhrase.Set( choice.AddChild<Label>(), Modes[i] );
+			CircuitSheetPhrase.Set( choice.AddChild<Label>(), CircuitCombine.Phrase( i ) );
 			choice.SetClass( "wire-selected", mode == i );
 			if ( input is { IsInput: true } && !CircuitWireTool.AcceptsMode( tool.PendingPart, input, i ) )
 			{
@@ -1196,6 +1305,14 @@ public sealed class CircuitWireToolSheet : Panel
 		On( names, new CircuitWireCommand { Act = "port-names", Stop = true } );
 	}
 
+	// What Automatic gives the wire being made or edited; null while no output is known.
+	Color? AutomaticColour()
+	{
+		var source = tool.Editing ? tool.EditFrom : tool.PendingPart;
+		var output = tool.Editing ? tool.EditOutput : tool.PendingPort is { IsInput: false } picked ? picked.Id : null;
+		return source.IsValid() && output is not null ? CircuitWireColour.Colour( CircuitWireColour.Tone( 0, source, output ) ) : null;
+	}
+
 	void Swatch( Panel row, int index )
 	{
 		var option = row.AddChild<Panel>( "wire-swatch" );
@@ -1208,7 +1325,7 @@ public sealed class CircuitWireToolSheet : Panel
 		// The native icon gives every pigment the same intrinsic size without the sheet.
 		// With the theme loaded the check still overlays the full-size pigment.
 		var pigment = option.AddChild<Panel>( "wire-pigment" );
-		pigment.Style.BackgroundColor = CircuitRoute.Colour( index );
+		pigment.Style.BackgroundColor = index == 0 && AutomaticColour() is { } now ? now : CircuitRoute.Colour( index );
 		pigment.Style.FlexGrow = 1;
 		pigment.Style.AlignItems = Align.Center;
 		pigment.Style.JustifyContent = Justify.Center;
@@ -1257,10 +1374,19 @@ public sealed class CircuitWireToolSheet : Panel
 		AddChild<Label>( "circuit-section" ).Text = part.IsValid() ? PartTitle( part ) : "#circuit.sheet.no_part";
 		if ( !part.IsValid() ) return;
 
-		Identity( part, draftLabel );
 		if ( part is CircuitPulseGate ) frequency = AddFrequency( this, null );
-		Ports( part, part.Ports.Inputs, true );
-		Ports( part, part.Ports.Outputs, false );
+		Ports( part, Inputs( part, false ), true );
+		Ports( part, Outputs( part ), false );
+		// Inputs that replace a setting are optional, so they come last under their own heading.
+		var replaced = Inputs( part, true );
+		if ( replaced.Count > 0 )
+		{
+			var heading = AddChild<Label>( "circuit-section" );
+			heading.AddClass( "wire-settings-heading" );
+			CircuitSheetPhrase.Set( heading, "#circuit.wire.settings" );
+			Ports( part, replaced, true );
+		}
+		Identity( part, draftLabel );
 	}
 
 	void Identity( CircuitComponent part, string draftLabel )
@@ -1334,6 +1460,7 @@ public sealed class CircuitWireToolSheet : Panel
 			BindPort( row, part, port );
 			row.SetClass( "output", !inputs );
 
+			PortDots( row, part, port, inks );
 			WireText( row.AddChild<Label>( "circuit-port-name" ), port.Id );
 			row.AddChild<Label>( "circuit-port-kind" ).Text = CircuitTypes.Phrase( port.Type );
 			if ( inputs ) ShowMode( row, part.InputMode( port.Id ) );
@@ -1341,6 +1468,7 @@ public sealed class CircuitWireToolSheet : Panel
 			WireText( reading, "—", TitleWindow );
 			if ( motion && (port.Type == CircuitType.Vector || port.Type == CircuitType.Angle) ) reading.AddClass( "motion-reading" );
 			readings[port] = reading;
+			if ( FitsApply( part, inputs ) ) ShowFit( row, port );
 			if ( inputs && !tool.Editing && part.IsWired( port.Id ) ) InputChoices( row, part, port );
 			WhereItGoes( row, port, inputs, part );
 		}
@@ -1353,7 +1481,7 @@ public sealed class CircuitWireToolSheet : Panel
 		var version = generation;
 		var current = part.InputMode( port.Id );
 		Panel group = null;
-		for ( int i = 1; i < Modes.Length; i++ )
+		foreach ( var i in ModeOrder.Skip( 1 ) )
 		{
 			if ( !CircuitCombine.Valid( i, port ) || (current != 0 && current != i) ) continue;
 			if ( group is null )
@@ -1364,7 +1492,7 @@ public sealed class CircuitWireToolSheet : Panel
 					CircuitSheetPhrase.Set( warning, "#circuit.wire.single_replace" );
 					On( warning, new CircuitWireCommand { Act = "nothing", Stop = true } );
 				}
-				if ( tool.Advanced ) return;
+				if ( CombineMatters() ) return;
 				group = row.AddChild<Panel>( "wire-modes" );
 				On( group, new CircuitWireCommand { Act = "nothing", Stop = true } );
 				CircuitSheetPhrase.Set( group.AddChild<Label>( "wire-kind" ), "#circuit.wire.combine" );
@@ -1373,7 +1501,7 @@ public sealed class CircuitWireToolSheet : Panel
 			var choice = group.AddChild<Panel>( "wire-choice" );
 			choice.AddClass( "wire-input-mode" );
 			choice.SetClass( "wire-selected", mode == tool.Combine );
-			CircuitSheetPhrase.Set( choice.AddChild<Label>(), Modes[mode] );
+			CircuitSheetPhrase.Set( choice.AddChild<Label>(), CircuitCombine.Phrase( mode ) );
 			On( choice, new CircuitWireCommand { Act = "input-mode", Stop = true, Version = version, Part = part, Port = port, Index = mode } );
 		}
 	}
@@ -1386,6 +1514,34 @@ public sealed class CircuitWireToolSheet : Panel
 	bool Compatible( CircuitComponent part, CircuitPort port )
 	{
 		return tool.WouldConnect( part, port );
+	}
+
+	// The colour a wire through this row will have, or keeps while it is edited; null while no output is known.
+	Color? NewColour( CircuitComponent part, CircuitPort port )
+	{
+		if ( !port.IsInput ) return Ink( part, port.Id );
+		if ( tool.Editing ) return Ink( tool.EditFrom, tool.EditOutput );
+		return tool.Connecting && tool.PendingPort is { IsInput: false } output ? Ink( tool.PendingPart, output.Id ) : null;
+	}
+
+	Color? Ink( CircuitComponent source, string output ) =>
+		source.IsValid() ? CircuitWireColour.Colour( CircuitWireColour.Tone( tool.PreviewPaint, source, output ) ) : null;
+
+	static void Dot( Panel parent, Color colour, bool quiet = false )
+	{
+		var dot = parent.AddChild<Panel>( "wire-dot" );
+		dot.SetClass( "quiet", quiet );
+		dot.Style.BackgroundColor = colour;
+	}
+
+	// One dot for each wire at a port, in wire order; an unwired port shows its kind's colour quietly.
+	internal static void PortDots( Panel row, CircuitComponent part, CircuitPort port, List<Color> inks )
+	{
+		var dots = row.AddChild<Panel>( "wire-dots" );
+		CircuitWireColour.Wires( part, port, inks );
+		if ( inks.Count == 0 ) Dot( dots, CircuitWireColour.Kind( port.Type ), true );
+		else
+			foreach ( var colour in inks ) Dot( dots, colour );
 	}
 
 	void BindPort( Panel row, CircuitComponent part, CircuitPort port )
@@ -1402,22 +1558,34 @@ public sealed class CircuitWireToolSheet : Panel
 		row.SetClass( "wire-incompatible", choosing && !compatible && !pending && !current );
 		row.SetClass( "wire-selectable", !tool.Connecting || pending || compatible );
 		if ( pending || current || compatible )
-			row.AddChild<IconPanel>( "wire-compat" ).Text = pending || current ? "check_circle" : "add_circle_outline";
+		{
+			var icon = row.AddChild<IconPanel>( "wire-compat" );
+			icon.Text = pending || current ? "check_circle" : "add_circle_outline";
+			// The picked output, where it can go and the button that makes the wire share its colour.
+			if ( NewColour( part, port ) is { } colour )
+			{
+				icon.Style.FontColor = colour;
+				row.Style.BorderColor = colour;
+			}
+		}
 		var version = generation;
 		On( row, new CircuitWireCommand { Act = "port", Stop = true, Version = version, Part = part, Port = port } );
 	}
 
 	// One label per end: the other part's name phrase and a plain "/port" after it, so the
 	// phrase still resolves while the port id reads as text.
-	void WhereItGoes( Panel row, CircuitPort port, bool inputs, CircuitComponent part = null )
+	void WhereItGoes( Panel row, CircuitPort port, bool inputs, CircuitComponent part = null, CircuitComponent owner = null )
 	{
 		var wired = false;
+		var at = 0;
+		CircuitWireColour.Wires( part ?? owner, port, inks );
 		for ( var i = 0; i < ends.Count; i++ )
 		{
 			var end = ends[i];
 			if ( !string.Equals( end.Port, port.Id, StringComparison.OrdinalIgnoreCase ) ) continue;
 			wired = true;
 			var line = part is null ? row : row.AddChild<Panel>( "wire-endpoint" );
+			if ( at < inks.Count ) Dot( line, inks[at++] );
 			line.AddChild<Label>( "circuit-port-arrow" ).Text = inputs ? "←" : "→";
 			WireText( line.AddChild<Label>( "circuit-end-part" ), EndPartTitle( end.OtherId ) );
 			WireText( line.AddChild<Label>( "circuit-end-port" ), "/" + end.OtherPort );
@@ -1427,6 +1595,7 @@ public sealed class CircuitWireToolSheet : Panel
 			revisions[guid] = peer?.WireRevision ?? -1;
 			peerEnds[guid] = peer?.WireEnds;
 			peerModes[guid] = peer?.WireModes;
+			peerPaints[guid] = peer?.WirePaints;
 			if ( !peer.IsValid() ) continue;
 			var identity = line.AddChild<Label>( "wire-end-id" );
 			identity.Text = guid.ToString( "N" ).Substring( 0, 8 );
@@ -1455,7 +1624,7 @@ public sealed class CircuitWireToolSheet : Panel
 		{
 			var peer = Peer( pair.Key );
 			if ( peer != pair.Value || (peer?.WireRevision ?? -1) != revisions[pair.Key] || peer?.WireEnds != peerEnds[pair.Key] ||
-				peer?.WireModes != peerModes[pair.Key] ) return true;
+				peer?.WireModes != peerModes[pair.Key] || peer?.WirePaints != peerPaints[pair.Key] ) return true;
 		}
 		return false;
 	}
@@ -1493,7 +1662,7 @@ public sealed class CircuitWireToolSheet : Panel
 	string PartTitle( CircuitComponent part )
 	{
 		var entry = CircuitCatalog.Find( part.CatalogId );
-		var title = entry is not null ? CircuitSheetPhrase.Resolve( entry.Title ) : part.GameObject.Name;
+		var title = entry is not null ? CircuitSheetPhrase.Resolve( entry.Title ) : CircuitNames.Clean( part.GameObject.Name );
 		shownLabels[part] = part.WireLabel;
 		return string.IsNullOrEmpty( part.WireLabel ) ? title : title + " · " + part.WireLabel;
 	}
@@ -1506,7 +1675,7 @@ public sealed class CircuitWireToolSheet : Panel
 		if ( go is null || go.IsDestroyed ) return "?";
 
 		var component = go.Components.Get<CircuitComponent>( FindMode.EverythingInSelf );
-		return component.IsValid() ? PartTitle( component ) : go.Name;
+		return component.IsValid() ? PartTitle( component ) : CircuitNames.Of( go );
 	}
 
 	// Redeclare replaces every Chip port, even when the displayed values stay equal.

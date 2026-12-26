@@ -95,8 +95,8 @@ public static class CircuitMonitorFitTests
 		check.True( !CircuitMonitorView.Visible( Vector3.Zero, Vector3.Forward, Vector3.Forward, edge ) &&
 			CircuitMonitorView.InView( Vector3.Zero, Vector3.Forward, Vector3.Forward, edge, true ), "angle hysteresis" );
 		check.True( !CircuitMonitorView.InView( Vector3.Zero, Vector3.Backward, Vector3.Forward, edge, true ), "no backface grace" );
-		check.True( !CircuitMonitorView.CaptureDue( 0.041, 0, true ) &&
-			CircuitMonitorView.CaptureDue( 1.0 / 24.0, 0, true ), "24 Hz detail boundary" );
+		check.True( !CircuitMonitorView.CaptureDue( 0.066, 0, true ) &&
+			CircuitMonitorView.CaptureDue( 1.0 / 15.0, 0, true ), "15 Hz boundary" );
 		check.True( CircuitMonitorView.CaptureStamp( 12, 1, true ) == 12, "discard stalled frame debt" );
 		check.True( CircuitMonitorView.CaptureStamp( 1, 12, false ) == 1, "clock reset" );
 		foreach ( var rate in new[] { 30, 60, 75, 144 } )
@@ -123,10 +123,8 @@ public static class CircuitMonitorFitTests
 					}
 				}
 				var label = $"at {rate} fps, first slot {first}";
-				// At 30 updates/s the other ten updates belong to the base picture.
-				var target = rate == 30 ? 200 : 240;
-				check.True( count[0] >= target - 1 && count[0] <= target, "detail pace " + label );
-				check.Equal( 100, count[1], "base pace " + label );
+				check.True( count[0] >= 149 && count[0] <= 150, "detail pace " + label );
+				check.True( count[1] >= 149 && count[1] <= 150, "base pace " + label );
 				check.True( count[0] + count[1] <= rate * 10, "one capture per frame " + label );
 			}
 		}

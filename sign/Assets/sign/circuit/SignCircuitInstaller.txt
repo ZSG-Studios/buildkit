@@ -1,0 +1,54 @@
+// The loader calls this again, through the class below, for a new scene.
+SignCircuitInstaller.Begin();
+
+public sealed class SignCircuitInstallerBridge : SignCircuitBridge
+{
+	public override void Start() => SignCircuitInstaller.Begin();
+	public override bool Attach( GameObject screen ) => SignCircuitInstaller.Attach( screen );
+}
+
+/// <summary>
+/// Gives standing screens their Circuit ports, so they are wired as they are. Only once the scene holds
+/// another Circuit part: until then there is nothing to wire them to, and they are left alone.
+/// </summary>
+public sealed class SignCircuitInstaller : Component
+{
+	double nextScan;
+
+	public static void Begin()
+	{
+		var scene = Game.ActiveScene;
+		if ( scene is null || !Networking.IsHost || scene.GetAll<SignCircuitInstaller>().Any() ) return;
+		var runner = new GameObject( true, "sign_circuit_installer" );
+		runner.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked | GameObjectFlags.Hidden;
+		runner.NetworkMode = NetworkMode.Never;
+		runner.AddComponent<SignCircuitInstaller>();
+	}
+
+	public static bool Attach( GameObject root )
+	{
+		if ( !Networking.IsHost || !root.IsValid() || root.IsDestroyed || root.IsProxy ) return false;
+		if ( root.GetComponent<CircuitComponent>( true ) is { } standing && standing.IsValid() ) return standing is SignCircuit;
+		var screen = root.GetComponent<SignScreen>();
+		if ( !screen.IsValid() || !screen.Admitted || CircuitExtensions.Find( SignCircuit.Key ) is null ) return false;
+		var owner = root.GetComponent<Ownable>()?.Owner;
+		if ( owner is null || !OwnableExtensions.HasAccess( root, owner ) ) return false;
+
+		// The catalog identity first, for Circuit's one-time activation check.
+		var part = root.AddComponent<SignCircuit>( false );
+		part.CatalogId = SignCircuit.Key;
+		part.Enabled = true;
+		if ( part.IsValid() && root.Network.Active ) root.Network.Refresh( part );
+		return part.IsValid();
+	}
+
+	protected override void OnFixedUpdate()
+	{
+		if ( !Networking.IsHost || Time.NowDouble < nextScan ) return;
+		nextScan = Time.NowDouble + 0.25;
+		if ( CircuitHost.Hooks().Attach is null ) return;
+		if ( !Scene.GetAllComponents<CircuitComponent>().Any( part => part is not SignCircuit ) ) return;
+		foreach ( var screen in Scene.GetAllComponents<SignScreen>() )
+			if ( screen.IsValid() && screen.Active ) Attach( screen.GameObject );
+	}
+}

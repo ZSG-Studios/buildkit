@@ -69,6 +69,13 @@ public static class CircuitLooks
 	static readonly Dictionary<string, CircuitLookEntry> entries = new()
 	{
 		// Arithmetic
+		["gate.on_change"] = new CircuitLookEntry { Id = "gate.on_change", Name = "On Change", NameSize = 14 },
+		["gate.smooth"] = new CircuitLookEntry { Id = "gate.smooth", Name = "Smooth", NameSize = 14 },
+		["gate.sequencer"] = new CircuitLookEntry { Id = "gate.sequencer", Name = "Sequencer", NameSize = 12 },
+		["gate.list"] = new CircuitLookEntry { Id = "gate.list", Name = "List", NameSize = 14 },
+		["gate.remap"] = new CircuitLookEntry { Id = "gate.remap", Name = "Remap", NameSize = 14 },
+		["gate.random"] = new CircuitLookEntry { Id = "gate.random", Name = "Random", NameSize = 14 },
+		["gate.look_at"] = new CircuitLookEntry { Id = "gate.look_at", Name = "Look At", NameSize = 14 },
 		["gate.add"] = new CircuitLookEntry { Id = "gate.add", Name = "Add", NameSize = 14 },
 		["gate.subtract"] = new CircuitLookEntry { Id = "gate.subtract", Name = "Subtract", NameSize = 14 },
 		["gate.multiply"] = new CircuitLookEntry { Id = "gate.multiply", Name = "Multiply", NameSize = 14 },
@@ -172,7 +179,11 @@ public static class CircuitLooks
 		["sensor.speedometer"] = new CircuitLookEntry { Id = "sensor.speedometer", Name = "Speedometer", NameSize = 14 },
 		["sensor.ranger"] = new CircuitLookEntry { Id = "sensor.ranger", Name = "Ranger", NameSize = 16 },
 		["sensor.target_finder"] = new CircuitLookEntry { Id = "sensor.target_finder", Name = "Target Finder", NameSize = 16 },
+		["sensor.zone"] = new CircuitLookEntry { Id = "sensor.zone", Name = "Zone", NameSize = 16 },
+		["sensor.player_info"] = new CircuitLookEntry { Id = "sensor.player_info", Name = "Player Info", NameSize = 14 },
+		["sensor.object_info"] = new CircuitLookEntry { Id = "sensor.object_info", Name = "Object Info", NameSize = 14 },
 		// Physics
+		["physics.prop_control"] = new CircuitLookEntry { Id = "physics.prop_control", Name = "Prop Control", NameSize = 14 },
 		["physics.forcer"] = new CircuitLookEntry { Id = "physics.forcer", Name = "Forcer", NameSize = 16 },
 		["physics.vector_thruster"] = new CircuitLookEntry { Id = "physics.vector_thruster", Name = "Vector Thruster", NameSize = 11 },
 		["physics.hoverball"] = new CircuitLookEntry { Id = "physics.hoverball", Name = "Hoverball", NameSize = 16 },

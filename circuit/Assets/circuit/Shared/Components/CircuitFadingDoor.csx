@@ -14,6 +14,7 @@ public sealed class CircuitFadingDoor : CircuitComponent
 		get => activation;
 		set
 		{
+			if ( !MayEditSettings( Rpc.Caller ) ) return;
 			if ( value != CircuitDoorActivation.Hold && value != CircuitDoorActivation.Toggle )
 				value = CircuitDoorActivation.Timed;
 			if ( value == activation ) return;
@@ -39,8 +40,8 @@ public sealed class CircuitFadingDoor : CircuitComponent
 	ModelRenderer panel;
 	bool observedFade;
 	bool recoverTint;
-	Rigidbody suspended;
-	readonly List<Collider> released = new();
+	readonly CircuitPassage passage = new( "door" );
+	bool stale;
 	Vector3 localCenter;
 	Vector3 localSize;
 	bool settling;
@@ -55,7 +56,7 @@ public sealed class CircuitFadingDoor : CircuitComponent
 	public float Seconds
 	{
 		get => seconds;
-		set => seconds = Clean( value, 0.25f, 30, 3 );
+		set { if ( MayEditSettings( Rpc.Caller ) ) seconds = Clean( value, 0.25f, 30, 3 ); }
 	}
 
 	[Sync( SyncFlags.FromHost )]
@@ -109,6 +110,9 @@ public sealed class CircuitFadingDoor : CircuitComponent
 	{
 		ports.Input( "Open", CircuitType.Bool );
 		ports.Input( "Close", CircuitType.Bool );
+		ports.Input( "Toggle", CircuitType.Bool );
+		ports.Setting( "Seconds", CircuitType.Number );
+		ports.Setting( "Activation", CircuitType.Number );
 		ports.Output( "IsOpen", CircuitType.Bool );
 	}
 
@@ -116,12 +120,12 @@ public sealed class CircuitFadingDoor : CircuitComponent
 	// a timed or toggled door open after another input was removed or replaced.
 	bool OpenDrivers( Connection owner, bool requireHigh, bool capture )
 	{
-		if ( owner == null || Owner != owner || CircuitDoorDevice.Driver( this, "Open", drivers, requireHigh ) != owner ) return false;
+		if ( owner == null || Owner != owner || CircuitDoorDevice.Driver( this, triggerPort, drivers, requireHigh ) != owner ) return false;
 		if ( capture ) triggers.Clear();
 		else if ( triggers.Count != drivers.Count ) return false;
 		foreach ( var wire in Wires )
 		{
-			if ( wire == null || !string.Equals( wire.Input, "Open", StringComparison.OrdinalIgnoreCase ) ) continue;
+			if ( wire == null || !string.Equals( wire.Input, triggerPort, StringComparison.OrdinalIgnoreCase ) ) continue;
 			var source = wire.Source as CircuitComponent;
 			var output = source.Ports.FindOutput( wire.Output );
 			if ( capture )
@@ -136,6 +140,15 @@ public sealed class CircuitFadingDoor : CircuitComponent
 
 	bool Authorized() => OpenDrivers( opener, false, false );
 
+	// The input that opened it, and whether Toggle did: then only Toggle or Close shuts it.
+	string triggerPort = "Open";
+	bool toggleHeld;
+
+	CircuitDoorActivation Mode => triggerPort == "Toggle" ? CircuitDoorActivation.Toggle :
+		(CircuitDoorActivation)Math.Clamp( (int)SettingNumber( "Activation", (int)Activation ), 0, 2 );
+
+	float Duration => Clean( (float)SettingNumber( "Seconds", Seconds ), 0.25f, 30, 3 );
+
 	protected override void Evaluate()
 	{
 		if ( !Networking.IsHost || !Active || CatalogId != "control.fading_door" ) return;
@@ -148,6 +161,14 @@ public sealed class CircuitFadingDoor : CircuitComponent
 		var high = Bool( "Open" );
 		var rise = high && !held && !settling;
 		held = high;
+		var toggle = Bool( "Toggle" );
+		var flipped = toggle && !toggleHeld && !settling;
+		toggleHeld = toggle;
+		if ( flipped && IsOpen )
+		{
+			RequestClose();
+			return;
+		}
 		if ( IsOpen && (Bool( "Close" ) || !Authorized()) )
 		{
 			RequestClose();
@@ -158,34 +179,35 @@ public sealed class CircuitFadingDoor : CircuitComponent
 		{
 			if ( mandatoryClose ) return;
 			// A blocked Toggle-off still counts as off for the next pulse.
-			if ( (Activation == CircuitDoorActivation.Hold && !high) ||
-				(Activation == CircuitDoorActivation.Toggle && rise && !closing) )
+			if ( (Mode == CircuitDoorActivation.Hold && !high) ||
+				(Mode == CircuitDoorActivation.Toggle && rise && !closing) )
 			{
 				TryClose();
 				return;
 			}
-			if ( rise && (closing || Activation == CircuitDoorActivation.Timed) &&
+			if ( rise && (closing || Mode == CircuitDoorActivation.Timed) &&
 				OpenDrivers( opener, true, false ) )
 			{
 				// Keep the passage open without publishing another opening edge.
 				if ( closing ) ResetClose();
-				if ( Activation == CircuitDoorActivation.Timed )
+				if ( Mode == CircuitDoorActivation.Timed )
 				{
-					remaining = Seconds;
+					remaining = Duration;
 					deadline = Time.NowDouble + remaining;
 				}
 			}
 			return;
 		}
 
-		if ( rise && !Bool( "Close" ) )
+		if ( (rise || flipped) && !Bool( "Close" ) )
 		{
 			var owner = Owner;
+			triggerPort = flipped ? "Toggle" : "Open";
 			if ( OpenDrivers( owner, true, true ) && Passage( true ) )
 			{
 				opener = owner;
 				ResetClose();
-				remaining = Seconds;
+				remaining = Duration;
 				deadline = Time.NowDouble + remaining;
 				IsOpen = true;
 				CircuitHost.Hooks().Thinking( this, true );
@@ -220,7 +242,7 @@ public sealed class CircuitFadingDoor : CircuitComponent
 			RequestClose();
 			return;
 		}
-		if ( closing || (Activation == CircuitDoorActivation.Timed && (remaining <= 0 || Time.NowDouble >= deadline)) ) TryClose();
+		if ( closing || (Mode == CircuitDoorActivation.Timed && (remaining <= 0 || Time.NowDouble >= deadline)) ) TryClose();
 	}
 
 	// The server supplies a stateless completion, never the retiring undo marker.
@@ -346,7 +368,7 @@ public sealed class CircuitFadingDoor : CircuitComponent
 		var bounds = model.Bounds;
 		localCenter = bounds.Center;
 		localSize = bounds.Size;
-		released.Clear();
+		var solid = 0;
 		foreach ( var collider in GameObject.Components.GetAll<Collider>( FindMode.EverythingInSelf ) )
 		{
 			if ( !collider.Active || collider.IsTrigger ) continue;
@@ -358,17 +380,10 @@ public sealed class CircuitFadingDoor : CircuitComponent
 			max = new Vector3( MathF.Max( max.x, shape.Maxs.x ), MathF.Max( max.y, shape.Maxs.y ), MathF.Max( max.z, shape.Maxs.z ) );
 			localCenter = (min + max) * 0.5f;
 			localSize = max - min;
-			if ( physics is null || collider.Rigidbody != body ) released.Add( collider );
+			solid++;
 		}
 
-		// Suspend the native body as a unit so a movable prop cannot fall through
-		// the floor while open. Reacquire the handle on restore after a rebuild.
-		if ( physics is not null && physics.Enabled )
-		{
-			suspended = body;
-			physics.Enabled = false;
-		}
-		else if ( released.Count == 0 ) return false;
+		if ( solid == 0 && physics is null && !passing ) return false;
 		if ( Networking.IsHost )
 		{
 			// A restore can replay FadeActive after activation, even before the next update.
@@ -381,24 +396,15 @@ public sealed class CircuitFadingDoor : CircuitComponent
 			FadeActive = true;
 		}
 		passing = true;
-		foreach ( var collider in released ) collider.Enabled = false;
+		// Never disable the body or its shapes: whatever is welded or roped to the door hangs on them.
+		passage.Pass( GameObject );
 		return true;
 	}
 
 	void RestoreCollision()
 	{
 		passing = false;
-		if ( suspended.IsValid() )
-		{
-			var physics = suspended.PhysicsBody;
-			if ( physics is not null && !physics.Enabled ) physics.Enabled = true;
-		}
-		suspended = null;
-		foreach ( var collider in released )
-		{
-			if ( collider.IsValid() && !collider.Enabled ) collider.Enabled = true;
-		}
-		released.Clear();
+		passage.Block();
 	}
 
 	void Paint( float alpha )
@@ -462,6 +468,13 @@ public sealed class CircuitFadingDoor : CircuitComponent
 			if ( passing != IsOpen ) Passage( IsOpen );
 			ObserveFade();
 		}
+		if ( passing ) passage.Pass( GameObject );
+		else if ( stale )
+		{
+			// A copy taken while open carries the tags; the welds exist by the first update.
+			stale = false;
+			passage.Clear( GameObject );
+		}
 		AdvanceFade( Time.Delta );
 	}
 
@@ -469,14 +482,19 @@ public sealed class CircuitFadingDoor : CircuitComponent
 	{
 		if ( CatalogId == "control.fading_door" )
 		{
+			stale = true;
 			if ( Networking.IsHost )
 			{
+				// A pasted copy is solid at once; what's welded to it follows on the first update.
+				passage.Clear( GameObject );
 				IsOpen = false;
 				FadeActive = false;
 				RestoreBlockTint();
 				ResetClose();
 				settling = WireInto( "Open" ) is not null;
 				held = settling;
+				toggleHeld = Bool( "Toggle" );
+				triggerPort = "Open";
 			}
 			else
 			{

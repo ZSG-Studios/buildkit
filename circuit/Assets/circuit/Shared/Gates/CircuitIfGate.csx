@@ -1,9 +1,42 @@
 /// <summary>
-/// Selection: Out = Then while Condition is on, otherwise Else. Native data pins carry numeric signals only.
+/// Selection: Out = Then while Condition is yes (see <see cref="CircuitChoiceGate.Yes"/>), otherwise
+/// Else. Then and Else take any value, by wire or typed in their settings, and pass it on as it is.
 /// </summary>
 [Title( "#circuit.gate.if" ), Icon( "call_split" )]
-public sealed class CircuitIfGate : CircuitSelector
+public sealed class CircuitIfGate : CircuitChoiceGate
 {
+	static readonly string[] choices = { "Then", "Else" };
+
+	string thenValue = "";
+
+	/// <summary>Out while Condition is on and nothing is wired into Then: a number, on, off or text.</summary>
+	[Property, ClientEditable, Title( "#circuit.setting.then" )]
+	public string ThenValue
+	{
+		get => thenValue;
+		set
+		{
+			if ( !MayEditSettings( Rpc.Caller ) ) return;
+			thenValue = CircuitValue.Of( value ?? "" ).Text;
+			Refresh();
+		}
+	}
+
+	string elseValue = "";
+
+	/// <summary>Out while Condition is off and nothing is wired into Else: a number, on, off or text.</summary>
+	[Property, ClientEditable, Title( "#circuit.setting.else" )]
+	public string ElseValue
+	{
+		get => elseValue;
+		set
+		{
+			if ( !MayEditSettings( Rpc.Caller ) ) return;
+			elseValue = CircuitValue.Of( value ?? "" ).Text;
+			Refresh();
+		}
+	}
+
 	/// <summary>
 	/// Picks Then while on, as a stock Sandbox signal input.
 	/// </summary>
@@ -14,13 +47,13 @@ public sealed class CircuitIfGate : CircuitSelector
 	/// Out while Condition is on, as a stock Sandbox signal input.
 	/// </summary>
 	[SignalInput]
-	public float Then { get => (float)Number( "Then" ); set => ReceiveData( "Then", value ); }
+	public float Then { get => (float)Number( "Then" ); set => FromSandbox( "Then", value ); }
 
 	/// <summary>
 	/// Out while Condition is off, as a stock Sandbox signal input.
 	/// </summary>
 	[SignalInput]
-	public float Else { get => (float)Number( "Else" ); set => ReceiveData( "Else", value ); }
+	public float Else { get => (float)Number( "Else" ); set => FromSandbox( "Else", value ); }
 
 	/// <summary>
 	/// The picked value, as a stock Sandbox signal output.
@@ -28,12 +61,14 @@ public sealed class CircuitIfGate : CircuitSelector
 	[Property, Sync( SyncFlags.FromHost ), Hide, SignalOutput.Analog]
 	public SignalOutput Out { get; set; } = new();
 
+	protected override string[] Choices => choices;
+
+	protected override string Typed( string choice ) => choice == "Then" ? ThenValue : ElseValue;
+
 	protected override void DefinePorts( CircuitPorts ports )
 	{
-		ports.Input( "Condition", CircuitType.Bool );
-		ports.Input( "Then", CircuitType.Number );
-		ports.Input( "Else", CircuitType.Number );
-		ports.Output( "Out", CircuitType.Number, native: true );
+		ports.Any( "Condition", true );
+		DefineChoices( ports );
 	}
 
 	protected override SignalOutput NativeOutput( string id )
@@ -42,5 +77,5 @@ public sealed class CircuitIfGate : CircuitSelector
 		return null;
 	}
 
-	protected override void Evaluate() => Set( "Out", Input( Bool( "Condition" ) ? "Then" : "Else" ) );
+	protected override void Evaluate() => Pass( Yes( Ports.FindInput( "Condition" )?.Value ) ? "Then" : "Else" );
 }

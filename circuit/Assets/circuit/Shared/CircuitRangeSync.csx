@@ -11,6 +11,7 @@ public static class CircuitRangeSync
 		if ( part is CircuitForcer forcer ) return forcer.Reach;
 		if ( part is CircuitWeldLatch latch ) return CircuitPhysics.Range( latch.Range );
 		if ( part is CircuitTargetFinder finder ) return finder.Reach;
+		if ( part is CircuitZone zone ) return zone.Reach;
 		if ( part is CircuitMagnet magnet ) return magnet.Reach;
 		if ( part is CircuitDataSocket socket ) return socket.Range;
 		if ( part is CircuitLamp lamp ) return lamp.Radius;

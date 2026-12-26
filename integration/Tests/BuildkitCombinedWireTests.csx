@@ -80,7 +80,7 @@ public static class BuildkitCombinedWireTests
 		if ( pair.Count != 2 ) return;
 		var first = pair[0].AsObject();
 		var last = pair[1].AsObject();
-		first["Combine"] = 6;
+		first["Combine"] = CircuitCombine.Last + 1;
 		Reject( check, rig, tree, "unknown mode" );
 		first["Combine"] = "3";
 		Reject( check, rig, tree, "non-integer mode" );

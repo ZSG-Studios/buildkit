@@ -40,6 +40,28 @@ public sealed class CircuitPorts
 	}
 
 	/// <summary>
+	/// Declares a port that keeps the value's own kind, for parts that store or pass on anything.
+	/// A <paramref name="native"/> output also sends its number to stock Sandbox inputs.
+	/// </summary>
+	public CircuitPort Any( string id, bool isInput, bool native = false )
+	{
+		var port = isInput ? Input( id, CircuitType.Number ) : Output( id, CircuitType.Number, native );
+		port.Any = true;
+		return port;
+	}
+
+	/// <summary>
+	/// Declares an optional input that replaces a setting while it is wired. Read it with
+	/// <c>SettingNumber</c>, <c>SettingBool</c>, <c>SettingText</c> or <c>SettingVector</c>.
+	/// </summary>
+	public CircuitPort Setting( string id, CircuitType type )
+	{
+		var port = Input( id, type );
+		port.IsSetting = true;
+		return port;
+	}
+
+	/// <summary>
 	/// The input with this id (ignoring case), or null.
 	/// </summary>
 	public void RemoveInput( string id )
@@ -59,8 +81,10 @@ public sealed class CircuitPorts
 	{
 		if ( string.IsNullOrEmpty( id ) ) return null;
 
-		foreach ( var port in ports )
+		// No foreach: in a script each one allocates, and every value on a wire is looked up here.
+		for ( var i = 0; i < ports.Count; i++ )
 		{
+			var port = ports[i];
 			if ( string.Equals( port.Id, id, StringComparison.OrdinalIgnoreCase ) ) return port;
 		}
 

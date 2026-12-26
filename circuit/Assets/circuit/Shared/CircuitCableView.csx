@@ -1,29 +1,24 @@
-/// <summary>Local visual for opted-in wires. No networked physics objects per bend.</summary>
+/// <summary>A target's routed wires, sent to every player. <see cref="CircuitWireScene"/> draws them.</summary>
 [Hide]
 public sealed class CircuitCableView : Component
 {
-	[Property] public List<CircuitWire> Paths { get; set; } = new();
-	readonly List<GameObject> nodes = new();
-	readonly List<CircuitWire> built = new();
+	List<CircuitWire> paths = new();
+
+	/// <summary>Every change arrives as a new list, on the host and on clients.</summary>
+	[Property] public List<CircuitWire> Paths
+	{
+		get => paths;
+		set
+		{
+			paths = value ?? new List<CircuitWire>();
+			CircuitWireRegistry.State().Routes++;
+		}
+	}
+
+	/// <summary>A live wire with a route this machine can draw, visible or not.</summary>
+	public static bool Drawable( CircuitWire wire ) => wire is not null && wire.IsLive && wire.Route?.Points is not null && wire.Route.Points.Count <= 16;
 
 	public static string Snapshot( CircuitComponent part ) => $"{part.Id:N}/{part.WireRevision}/{part.WireEnds}";
-
-	public static void ResetHeld()
-	{
-		var state = CircuitWireRegistry.State();
-		state.HeldTime = Time.NowDouble;
-		state.HeldSegments = 0;
-	}
-
-	public static bool AdmitHeld( int segments )
-	{
-		if ( segments < 1 || segments > 17 ) return false;
-		var state = CircuitWireRegistry.State();
-		if ( state.HeldTime != Time.NowDouble ) ResetHeld();
-		if ( state.HeldSegments + segments > 512 ) return false;
-		state.HeldSegments += segments;
-		return true;
-	}
 
 	// Legacy input-only calls must never pick a sibling on a combined input.
 	static CircuitWire FindWire( CircuitComponent part, string input, CircuitComponent source, string output )
@@ -80,84 +75,29 @@ public sealed class CircuitCableView : Component
 
 	public void Rebuild( CircuitComponent part )
 	{
-		Release();
 		Paths = part.Wires.Where( w => w?.Route?.Custom == true && w.IsLive ).ToList();
 		if ( GameObject.Network.Active ) GameObject.Network.Refresh( this );
 	}
 
-	GameObject Point( Vector3 pos )
+	protected override void OnEnabled()
 	{
-		var go = new GameObject( true, "Circuit cable" );
-		go.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked | GameObjectFlags.Hidden;
-		go.NetworkMode = NetworkMode.Never;
-		go.WorldPosition = pos;
-		nodes.Add( go );
-		return go;
+		base.OnEnabled();
+		var state = CircuitWireRegistry.State();
+		if ( !state.Views.Contains( this ) ) state.Views.Add( this );
+		state.Routes++;
 	}
 
-	void Release()
+	protected override void OnStart()
 	{
-		var state = CircuitWireRegistry.State();
-		state.CableSegments = Math.Max( 0, state.CableSegments - nodes.Count / 2 );
-		foreach ( var go in nodes ) if ( go.IsValid() ) go.Destroy();
-		nodes.Clear();
-		built.Clear();
+		base.OnStart();
+		if ( !Scene.IsEditor ) CircuitWireScene.Ensure( Scene );
 	}
 
-	protected override void OnDisabled() { Release(); base.OnDisabled(); }
-
-	protected override void OnUpdate()
+	protected override void OnDisabled()
 	{
-		if ( Paths.Count == 0 && nodes.Count == 0 ) return;
-		if ( !Scene.Camera.IsValid() || !CircuitView.Near( WorldPosition ) )
-		{
-			if ( nodes.Count > 0 ) Release();
-			return;
-		}
-		var count = 0;
-		var segments = 0;
-		foreach ( var wire in Paths )
-		{
-			if ( wire is null || !wire.IsLive || wire.Route is null || !wire.Route.Visible ) continue;
-			if ( wire.Route.Points is null || wire.Route.Points.Count > 16 ) continue;
-			segments += wire.Route.Points.Count + 1;
-			if ( count >= built.Count || built[count] != wire ) { if ( nodes.Count > 0 ) Release(); }
-			count++;
-		}
-		if ( count != built.Count || segments * 2 != nodes.Count ) Release();
 		var state = CircuitWireRegistry.State();
-		var held = Time.NowDouble <= state.ToolUntil;
-		var capped = nodes.Count == 0 && segments + state.CableSegments > 512;
-		if ( !held && (segments == 0 || capped) ) return;
-		var index = 0;
-		var create = nodes.Count == 0;
-		foreach ( var wire in Paths )
-		{
-			if ( wire is null || !wire.IsLive || wire.Route?.Points is null || wire.Route.Points.Count > 16 ) continue;
-			var route = wire.Route;
-			if ( !held && !route.Visible ) continue;
-			if ( (!route.Visible || capped) && !AdmitHeld( route.Points.Count + 1 ) ) continue;
-			var a = CircuitWireEndpoint.Center( wire.Source.GameObject );
-			var end = CircuitWireEndpoint.Center( GameObject );
-			for ( int i = 0; i <= route.Points.Count; i++ )
-			{
-				var b = i == route.Points.Count ? end : route.Points[i].Resolve( a );
-				if ( !route.Visible || capped ) CircuitWireLine.Draw( Scene, a, b, route.Paint );
-				else if ( create )
-				{
-					state.CableSegments++;
-					var start = Point( a );
-					var finish = Point( b );
-					RopeLook.AddLine( start, finish, RopeLook.RopeMaterial, Math.Clamp( route.Width, 0.05f, 0.8f ), CircuitRoute.Colour( route.Paint ), 0 );
-				}
-				else
-				{
-					nodes[index++].WorldPosition = a;
-					nodes[index++].WorldPosition = b;
-				}
-				a = b;
-			}
-			if ( create && route.Visible && !capped ) built.Add( wire );
-		}
+		state.Views.Remove( this );
+		state.Routes++;
+		base.OnDisabled();
 	}
 }

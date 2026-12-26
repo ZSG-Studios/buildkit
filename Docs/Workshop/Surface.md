@@ -15,14 +15,16 @@ Pictures, in `Exports/Workshop/new`: `surface_eyedropper.png`. `surface_before.p
 ## Change notes (release)
 
 ```text
-Clean-up: code the addon never used is gone. Nothing changes for you.
+- The eyedropper picks up the terrain layer under the crosshair.
+- On the walls and floors of most maps it now tells you that the game does not let tools read them.
 ```
 
 ## Change notes (DEV)
 
 ```text
 Development build.
-Clean-up: code the addon never used is gone. Nothing changes for you.
+- The eyedropper picks up the terrain layer under the crosshair.
+- On the walls and floors of most maps it now tells you that the game does not let tools read them.
 ```
 
 ## Page description (release)
@@ -49,7 +51,7 @@ Glow and texture scale work on most materials. Blend materials take only texture
 [h2]Apply, pick and restore[/h2]
 [list]
 [*][b]Primary[/b] applies your settings. With the preview on, the prop you aim at shows them first.
-[*][b]Secondary[/b] is an eyedropper: pick up the material and colour of a prop or a map face. Terrain and compiled map geometry can't be read.
+[*][b]Secondary[/b] is an eyedropper: pick up the look of a prop, a model placed in the map or the terrain. The walls, floors and ceilings of most maps can't be picked up, and the tool tells you so.
 [*][b]Reload[/b] restores the original. Each apply or restore is one undo.
 [*]Save your settings as named presets with Sandbox's tool presets.
 [/list]
@@ -96,7 +98,7 @@ Glow and texture scale work on most materials. Blend materials take only texture
 [h2]Apply, pick and restore[/h2]
 [list]
 [*][b]Primary[/b] applies your settings. With the preview on, the prop you aim at shows them first.
-[*][b]Secondary[/b] is an eyedropper: pick up the material and colour of a prop or a map face. Terrain and compiled map geometry can't be read.
+[*][b]Secondary[/b] is an eyedropper: pick up the look of a prop, a model placed in the map or the terrain. The walls, floors and ceilings of most maps can't be picked up, and the tool tells you so.
 [*][b]Reload[/b] restores the original. Each apply or restore is one undo.
 [*]Save your settings as named presets with Sandbox's tool presets.
 [/list]

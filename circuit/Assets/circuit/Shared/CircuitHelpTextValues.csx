@@ -216,5 +216,104 @@ public static class CircuitHelpTextValues
 			.Wire( "input.constant", "Text", "gate.string_to_number", "A" )
 			.Wire( "gate.string_to_number", "Out", "display.gauge", "Value" )
 		);
+		list.Add( new CircuitHelpEntry( "gate.list",
+			"Works on a list, such as the Target Finder's Targets or the Zone's Players: how many entries it has, one of them by number, the nearest, a random one, and whether something is in it. A single value counts as a list of one.",
+			"One button picks a random player in the zone and shows the name." )
+			.Port( "List", true, CircuitType.Array, false, "up to 1024 entries", "empty", "The list to look at." )
+			.Port( "Index", true, CircuitType.Number, false, "1 to 1024", "the setting, 1 by default", "Which entry Item gives. 1 is the first. Replaces the setting while wired." )
+			.Port( "From", true, CircuitType.Vector, false, "a position, player or object", "this part", "Where Nearest measures from." )
+			.Port( "Roll", true, CircuitType.Bool, false, "rising edge", "off", "Picks another random entry." )
+			.Port( "Value", true, CircuitType.Number, true, "anything", "none", "What to look for in the list." )
+			.Port( "Count", false, CircuitType.Number, false, "0 or more", "0", "How many entries there are." )
+			.Port( "Item", false, CircuitType.Number, true, "anything", "0", "The entry at Index, or 0 when there is none." )
+			.Port( "Nearest", false, CircuitType.Number, true, "a player, object or position", "0", "The entry closest to From. Players count only while a part can see them, unless the server allows hidden players." )
+			.Port( "Distance", false, CircuitType.Number, false, "units", "0", "How far away Nearest is." )
+			.Port( "Random", false, CircuitType.Number, true, "anything", "0", "A random entry. It stays the same until Roll turns on or the entry leaves the list." )
+			.Port( "Contains", false, CircuitType.Bool, false, "on/off", "off", "On while Value is in the list." )
+			.Port( "Place", false, CircuitType.Number, false, "0 or more", "0", "Which entry Value is, or 0." )
+			.Wire( "sensor.zone", "Players", "gate.list", "List" )
+			.Wire( "input.button", "Out", "gate.list", "Roll" )
+			.Wire( "gate.list", "Random", "display.text_screen", "Text" )
+		);
+		list.Add( new CircuitHelpEntry( "gate.look_at",
+			"Which way to turn from A to look at B. Leave one of them unwired and it stands for this part itself. For a player it looks at their feet.",
+			"Shows how far away the nearest player is." )
+			.Port( "A", true, CircuitType.Vector, false, "a position, player or object", "this part", "Where to look from." )
+			.Port( "B", true, CircuitType.Vector, false, "a position, player or object", "this part", "What to look at." )
+			.Port( "Flat", true, CircuitType.Bool, false, "on/off", "the setting, off by default", "Only turn left and right, never up or down." )
+			.Port( "Angle", false, CircuitType.Angle, false, "degrees", "0, 0, 0", "The angle that looks at B. Stays when B is gone." )
+			.Port( "Direction", false, CircuitType.Vector, false, "direction of length 1", "0, 0, 0", "The same as a direction." )
+			.Port( "Distance", false, CircuitType.Number, false, "units", "0", "How far apart A and B are." )
+			.Port( "Found", false, CircuitType.Bool, false, "on/off", "off", "On while there is something to look at." )
+			.Wire( "sensor.target_finder", "Target", "gate.look_at", "B" )
+			.Wire( "gate.look_at", "Distance", "display.text_screen", "Value" )
+		);
+		list.Add( new CircuitHelpEntry( "gate.on_change",
+			"Gives a short pulse whenever In becomes something else: a number, a text, a player. Wiring something in does not count as a change, and neither does an object that only moves.",
+			"Beeps whenever another player comes nearest." )
+			.Port( "In", true, CircuitType.Number, true, "anything", "0", "The value to watch." )
+			.Port( "Seconds", true, CircuitType.Number, false, "0 to 60", "the setting, 0.1 by default", "How long Changed stays on. Replaces the setting while wired." )
+			.Port( "Changed", false, CircuitType.Bool, false, "on/off", "off", "The pulse." )
+			.Port( "Previous", false, CircuitType.Number, true, "anything", "0", "The value from before the change." )
+			.Wire( "sensor.target_finder", "Target", "gate.on_change", "In" )
+			.Wire( "gate.on_change", "Changed", "display.sound_emitter", "Play" )
+		);
+		list.Add( new CircuitHelpEntry( "gate.random",
+			"Gives a new random number each time Trigger turns on, and keeps it until the next. By default a whole number from 0 to 100.",
+			"A dice button. Set the lowest to 1 and the highest to 6." )
+			.Port( "Trigger", true, CircuitType.Bool, false, "rising edge", "off", "Roll again." )
+			.Port( "Min", true, CircuitType.Number, false, "-1000000 to 1000000", "the setting, 0 by default", "The lowest number. Replaces the setting while wired." )
+			.Port( "Max", true, CircuitType.Number, false, "-1000000 to 1000000", "the setting, 100 by default", "The highest number. Replaces the setting while wired." )
+			.Port( "Whole", true, CircuitType.Bool, false, "on/off", "the setting, on by default", "Whole numbers only." )
+			.Port( "Out", false, CircuitType.Number, false, "Min to Max", "a random number", "The number." )
+			.Wire( "input.button", "Out", "gate.random", "Trigger" )
+			.Wire( "gate.random", "Out", "display.text_screen", "Value" )
+		);
+		list.Add( new CircuitHelpEntry( "gate.remap",
+			"Turns one range of numbers into another, such as a distance of 0 to 100 into a volume of 0 to 1, which is what it does by default. A range may also run backwards. For a light, set the output to 0 and 10.",
+			"The alarm gets louder the further you are from the ranger." )
+			.Port( "In", true, CircuitType.Number, false, "any number", "0", "The number to convert." )
+			.Port( "InMin", true, CircuitType.Number, false, "any number", "the setting, 0 and 100 by default", "One end of the range that comes in. Replaces the setting while wired." )
+			.Port( "InMax", true, CircuitType.Number, false, "any number", "the setting, 0 and 100 by default", "One end of the range that comes in. Replaces the setting while wired." )
+			.Port( "OutMin", true, CircuitType.Number, false, "any number", "the setting, 0 and 1 by default", "What comes out at that end. Replaces the setting while wired." )
+			.Port( "OutMax", true, CircuitType.Number, false, "any number", "the setting, 0 and 1 by default", "What comes out at that end. Replaces the setting while wired." )
+			.Port( "Clamp", true, CircuitType.Bool, false, "on/off", "the setting, on by default", "Never go past either end." )
+			.Port( "Out", false, CircuitType.Number, false, "OutMin to OutMax", "0", "The converted number." )
+			.Wire( "sensor.ranger", "Distance", "gate.remap", "In" )
+			.Wire( "gate.remap", "Out", "display.sound_emitter", "Volume" )
+		);
+		list.Add( new CircuitHelpEntry( "gate.sequencer",
+			"Switches up to eight outputs on, one after another. Next goes one step on; Run goes on by itself. It starts with everything off.",
+			"One toggle button starts two lamps that take turns. Set Steps to 2." )
+			.Port( "Next", true, CircuitType.Bool, false, "rising edge", "off", "One step on." )
+			.Port( "Run", true, CircuitType.Bool, false, "on/off", "off", "Goes on by itself while on. The first step starts at once. Off holds the current step." )
+			.Port( "Reset", true, CircuitType.Bool, false, "on/off", "off", "Everything off, back to the start." )
+			.Port( "Seconds", true, CircuitType.Number, false, "0.02 to 3600", "the setting, 1 by default", "How long each step lasts with Run. Replaces the setting while wired." )
+			.Port( "Steps", true, CircuitType.Number, false, "1 to 8", "the setting, 4 by default", "How many outputs take part. Replaces the setting while wired." )
+			.Port( "Loop", true, CircuitType.Bool, false, "on/off", "the setting, on by default", "Begin again after the last step." )
+			.Port( "Out1", false, CircuitType.Bool, false, "on/off", "off", "On during that step." )
+			.Port( "Out2", false, CircuitType.Bool, false, "on/off", "off", "On during that step." )
+			.Port( "Out3", false, CircuitType.Bool, false, "on/off", "off", "On during that step." )
+			.Port( "Out4", false, CircuitType.Bool, false, "on/off", "off", "On during that step." )
+			.Port( "Out5", false, CircuitType.Bool, false, "on/off", "off", "On during that step." )
+			.Port( "Out6", false, CircuitType.Bool, false, "on/off", "off", "On during that step." )
+			.Port( "Out7", false, CircuitType.Bool, false, "on/off", "off", "On during that step." )
+			.Port( "Out8", false, CircuitType.Bool, false, "on/off", "off", "On during that step." )
+			.Port( "Step", false, CircuitType.Number, false, "0 to 8", "0", "The step it is on, 0 when everything is off." )
+			.Port( "Done", false, CircuitType.Bool, false, "on/off", "off", "On after the last step with Loop off, until Reset." )
+			.Wire( "input.button", "Out", "gate.sequencer", "Run" )
+			.Wire( "gate.sequencer", "Out1", "display.lamp", "On" )
+			.Wire( "gate.sequencer", "Out2", "display.lamp#2", "On" )
+		);
+		list.Add( new CircuitHelpEntry( "gate.smooth",
+			"Out follows In at a steady speed instead of jumping. It works with numbers, positions and angles, fades on/off between 0 and 1, and follows an object, or a player it can see, as a position. For positions, set Speed to 100 or more.",
+			"One button fades a sound in and out." )
+			.Port( "In", true, CircuitType.Number, true, "a number, position, angle, player or object", "0", "Where to go." )
+			.Port( "Speed", true, CircuitType.Number, false, "0 to 100000 per second", "the setting, 1 by default", "How fast Out may change. 0 holds it still." )
+			.Port( "Out", false, CircuitType.Number, true, "the kind of In", "0", "The value on its way." )
+			.Port( "Arrived", false, CircuitType.Bool, false, "on/off", "on", "On once Out has caught up." )
+			.Wire( "input.button", "Out", "gate.smooth", "In" )
+			.Wire( "gate.smooth", "Out", "display.sound_emitter", "Volume" )
+		);
 	}
 }

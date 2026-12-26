@@ -20,7 +20,7 @@ public sealed class CircuitPulseGate : CircuitComponent
 	public float Interval
 	{
 		get => interval;
-		set => interval = float.IsFinite( value ) ? Math.Clamp( value, MinInterval, 3600 ) : 1;
+		set { if ( MayEditSettings( Rpc.Caller ) ) interval = float.IsFinite( value ) ? Math.Clamp( value, MinInterval, 3600 ) : 1; }
 	}
 
 	/// <summary>
@@ -40,6 +40,7 @@ public sealed class CircuitPulseGate : CircuitComponent
 	protected override void DefinePorts( CircuitPorts ports )
 	{
 		ports.Input( "Run", CircuitType.Bool );
+		ports.Setting( "Interval", CircuitType.Number );
 		ports.Output( "Out", CircuitType.Bool, native: true );
 	}
 
@@ -78,7 +79,7 @@ public sealed class CircuitPulseGate : CircuitComponent
 		}
 
 		if ( !float.IsFinite( delta ) || delta <= 0 ) return;
-		var period = Math.Max( Interval, 2.0 * delta );
+		var period = Math.Max( Math.Clamp( SettingNumber( "Interval", interval ), MinInterval, 3600 ), 2.0 * delta );
 		EffectiveHz = 1.0 / period;
 		waited += delta;
 		var pulse = !Output( "Out" ).IsOn && waited >= period - 0.0001;

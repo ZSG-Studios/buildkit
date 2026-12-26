@@ -4,8 +4,10 @@
 // strongly connected components in reference order (BlueprintClusters), and consecutive components are
 // packed into slices of at most ReadSliceObjects objects, so a reference to another slice always
 // points at a root read in an earlier batch, where the engine resolves it (BlueprintSplitReadTests).
-// A component that can't be split and holds more than MaxGroupObjects objects refuses the paste with
-// group_too_big before anything is read. Each slice is checked against the blocklist, has its
+// A cycle too big for one slice is read root by root: properties pointing at a root not read yet are
+// held back and given to their components once every root is in, while all are still switched off.
+// One root of more than MaxGroupObjects objects refuses the paste with group_too_big before anything
+// is read. Each slice is checked against the blocklist, has its
 // constraints stripped or bodies frozen if asked, and gets its owner as it comes in. Once the last
 // slice is in, the host's checks run (OnPrepared). Step then brings roots onto the network within a
 // budget of objects per tick. Constraints wait until every body is in, then switch on together, and
@@ -52,7 +54,10 @@ public sealed class BlueprintPasteJob
 	bool releasing;
 	Dictionary<string, Guid> idMap;
 	GameObject[] byIndex;
-	int nextGroup;
+	int nextRoot;
+	// Roots in read order, and what a slice had to leave out until the rest of its cycle is in.
+	readonly List<int> order = new();
+	readonly List<LaterValues> later = new();
 	bool started;
 	bool measuredFinite = true;
 	float measuredFarthest;
@@ -306,6 +311,36 @@ public sealed class BlueprintPasteJob
 	/// </summary>
 	public string PrepareStep( BlueprintPasteDriver driver )
 	{
+		// A paste that throws must end here: tried again next tick, it would leave more behind each time.
+		try { return PrepareTurn( driver ); }
+		catch ( Exception e ) { return Fail( e ); }
+	}
+
+	/// <summary>Why a paste that threw stopped.</summary>
+	public const string FailedReason = "blueprint.refuse.failed";
+
+	/// <summary>Run after each slice is read. Tests use it to make a paste fail halfway.</summary>
+	public Action<BlueprintPasteJob> SliceRead { get; set; }
+
+	// Logs the error once, removes all this paste made and frees its place. The runner tells the player.
+	string Fail( Exception e )
+	{
+		Log.Error( e, $"Blueprint paste stopped: {e.Message}" );
+		var session = Admission;
+		Admission = null;
+		if ( session?.Job == this ) session.Job = null;
+		OnPrepared = null;
+		later.Clear();
+		DropWarmup();
+		BlueprintPasteDriver.RemoveRoots( scene, Roots, OwnerId, true );
+		Roots.Clear();
+		sizes.Clear();
+		byIndex = new GameObject[0];
+		return Refuse( FailedReason );
+	}
+
+	string PrepareTurn( BlueprintPasteDriver driver )
+	{
 		if ( StopIfExpired() ) return Refusal ?? "blueprint.refuse.empty";
 		if ( IsPrepared ) return null;
 		if ( source is null || source.Count == 0 ) return Refuse( "blueprint.refuse.empty" );
@@ -341,7 +376,8 @@ public sealed class BlueprintPasteJob
 		// cap would be one unbounded read: refuse before anything is read. Held blueprints walked under
 		// an older cap are refused the same way.
 		var policy = BlueprintPolicy.Current();
-		if ( Clusters.TooBig || ( policy.MaxGroupObjects > 0 && Clusters.Largest > policy.MaxGroupObjects ) )
+		// A held blueprint keeps its walk, so the cap is asked again of the sizes it measured.
+		if ( Clusters.TooBig || (policy.MaxGroupObjects > 0 && Clusters.Sizes.Any( x => x > policy.MaxGroupObjects )) )
 		{
 			Discard();
 			return Refuse( "blueprint.refuse.group_too_big" );
@@ -357,25 +393,28 @@ public sealed class BlueprintPasteJob
 		// References outside the paste are checked against the runner's shared snapshot of the scene's ids.
 		var sceneIds = (driver ?? BlueprintPasteDriver.Find( scene ))?.SceneIds ?? new BlueprintSceneIds( scene );
 
-		var groups = Clusters.Groups;
-		var maxSlice = policy.ReadSliceObjects <= 0 ? int.MaxValue : policy.ReadSliceObjects;
-		while ( nextGroup < groups.Count )
+		if ( order.Count == 0 )
 		{
-			// Consecutive components packed into one slice of at most ReadSliceObjects objects; one that
-			// alone is bigger (still within MaxGroupObjects) is a slice of its own. The components are in
-			// read order, so a reference to another slice always points at an earlier one. The slice is
-			// packed from nextGroup without committing to it: nextGroup only moves past the slice once it
-			// has been read, so a slice that waits for the next tick is packed again, whole.
+			foreach ( var group in Clusters.Groups ) order.AddRange( group );
+		}
+
+		var maxSlice = policy.ReadSliceObjects <= 0 ? int.MaxValue : policy.ReadSliceObjects;
+		while ( nextRoot < order.Count )
+		{
+			// Roots in read order packed into one slice of at most ReadSliceObjects objects; one that
+			// alone is bigger is a slice of its own. A reference to a root of an earlier slice resolves
+			// as it is read; one forward, around a cycle, is put back once every root is in. nextRoot
+			// only moves past the slice once it has been read, so a slice that waits for the next tick
+			// is packed again, whole.
 			sliceRoots.Clear();
 			var sliceObjects = 0;
-			var sliceEnd = nextGroup;
-			while ( sliceEnd < groups.Count )
+			var sliceEnd = nextRoot;
+			while ( sliceEnd < order.Count )
 			{
-				var cost = 0;
-				foreach ( var index in groups[sliceEnd] ) cost += Clusters.Sizes[index];
+				var cost = Clusters.Sizes[order[sliceEnd]];
 				if ( sliceRoots.Count > 0 && sliceObjects + cost > maxSlice ) break;
 
-				foreach ( var index in groups[sliceEnd] ) sliceRoots.Add( index );
+				sliceRoots.Add( order[sliceEnd] );
 				sliceObjects += cost;
 				sliceEnd++;
 			}
@@ -392,12 +431,15 @@ public sealed class BlueprintPasteJob
 				return Refuse( refused );
 			}
 
-			nextGroup = sliceEnd;
+			nextRoot = sliceEnd;
 			ReadObjects += sliceObjects;
+			SliceRead?.Invoke( this );
 
 			// Under the runner, one slice per turn; the last one goes on to the host's checks.
-			if ( driver is not null && nextGroup < groups.Count ) return null;
+			if ( driver is not null && nextRoot < order.Count ) return null;
 		}
+
+		Reconnect();
 
 		// Every group is in: the roots go back into blueprint order.
 		Roots.Clear();
@@ -432,6 +474,7 @@ public sealed class BlueprintPasteJob
 	string ReadGroup( List<int> group, BlueprintSceneIds sceneIds )
 	{
 		var read = new List<GameObject>();
+		var waiting = new HashSet<int>( group );
 		using ( scene.BatchGroup() )
 		{
 			foreach ( var index in group )
@@ -441,7 +484,10 @@ public sealed class BlueprintPasteJob
 				// Each root is copied and rewritten on its own: the held blueprint stays as it is.
 				var obj = original.DeepClone().AsObject();
 				if ( Clusters.HasCircuit ) BlueprintCircuitFormat.PreparePaths( obj, idMap, copyOrigin, placement );
+				var forward = new List<LaterValues>();
+				FindForward( obj, waiting, forward );
 				BlueprintSanitizer.Rewrite( obj, idMap, sceneIds );
+				foreach ( var values in forward ) values.TakeOut();
 
 				// An object the engine wouldn't read (a NaN or infinite transform throws): not a blueprint.
 				if ( ExpiresAtMs != double.PositiveInfinity && Expired( BlueprintClock.Now() ) ) return TimeoutReason;
@@ -452,6 +498,11 @@ public sealed class BlueprintPasteJob
 				sizes.Add( Clusters.Sizes[index] );
 				byIndex[index] = go;
 				read.Add( go );
+				foreach ( var values in forward )
+				{
+					values.Root = go;
+					later.Add( values );
+				}
 			}
 		}
 
@@ -544,6 +595,87 @@ public sealed class BlueprintPasteJob
 		}
 	}
 
+	// The component properties of one root that point at a root neither read yet nor in this slice.
+	void FindForward( JsonObject obj, HashSet<int> slice, List<LaterValues> found )
+	{
+		if ( obj["Components"] is JsonArray components )
+		{
+			foreach ( var item in components )
+			{
+				if ( item is not JsonObject component ) continue;
+
+				var names = component.Where( x => PointsAhead( x.Value, slice ) ).Select( x => x.Key ).ToList();
+				if ( names.Count > 0 ) found.Add( new LaterValues { Component = component, Names = names } );
+			}
+		}
+
+		if ( obj["Children"] is not JsonArray children ) return;
+
+		foreach ( var child in children )
+		{
+			if ( child is JsonObject childObject ) FindForward( childObject, slice, found );
+		}
+	}
+
+	bool PointsAhead( JsonNode node, HashSet<int> slice )
+	{
+		if ( node is JsonArray array ) return array.Any( x => PointsAhead( x, slice ) );
+		if ( node is not JsonObject obj ) return false;
+
+		if ( obj["_type"] is not null && BlueprintSanitizer.ReadGuid( obj["go"] ) is { } id )
+		{
+			var root = Clusters.RootOf( id );
+			return root >= 0 && !byIndex[root].IsValid() && !slice.Contains( root );
+		}
+
+		return obj.Any( x => PointsAhead( x.Value, slice ) );
+	}
+
+	// Every root is in and still switched off: give each component the references held back.
+	void Reconnect()
+	{
+		foreach ( var values in later )
+		{
+			if ( !values.Root.IsValid() ) continue;
+
+			var component = values.Root.GetComponentsInChildren<Component>( true, true )
+				.FirstOrDefault( x => x.Id == values.Id );
+			// Stripped constraints are gone, and stay gone.
+			if ( !component.IsValid() ) continue;
+
+			values.Patch["__enabled"] = component.Enabled;
+			component.DeserializeImmediately( values.Patch );
+			CollectLinks( values.Root );
+		}
+
+		later.Clear();
+	}
+
+	// One component's held back properties: found before the ids are made fresh, taken out after.
+	sealed class LaterValues
+	{
+		public JsonObject Component;
+		public List<string> Names;
+		public JsonObject Patch;
+		public Guid Id;
+		public GameObject Root;
+
+		public void TakeOut()
+		{
+			// A rewritten id is a Guid in memory, whose text has quotes; the engine reads it back typed.
+			Id = Guid.Parse( BlueprintSanitizer.ReadGuid( Component[BlueprintSanitizer.IdKey] ) );
+			Patch = new JsonObject { [BlueprintSanitizer.IdKey] = JsonValue.Create( Id ) };
+			if ( Component["__version"] is { } version ) Patch["__version"] = version.DeepClone();
+			foreach ( var name in Names )
+			{
+				var value = Component[name];
+				Component.Remove( name );
+				Patch[name] = value;
+			}
+			Component = null;
+		}
+	}
+
 	void SetOwner( GameObject root )
 	{
 		Ownable.Set( root, owner );
@@ -576,6 +708,16 @@ public sealed class BlueprintPasteJob
 	/// An unread paste does nothing: the driver reads it first.
 	/// </summary>
 	public bool Step( BlueprintPasteBudget budget )
+	{
+		try { return Advance( budget ); }
+		catch ( Exception e )
+		{
+			Fail( e );
+			return true;
+		}
+	}
+
+	bool Advance( BlueprintPasteBudget budget )
 	{
 		if ( StopIfExpired() ) return true;
 		if ( !IsPrepared ) return false;

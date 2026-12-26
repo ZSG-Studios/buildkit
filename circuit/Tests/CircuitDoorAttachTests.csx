@@ -43,7 +43,7 @@ public static class CircuitDoorAttachTests
 			source.Value = 1;
 			CircuitSystem.Step( 0 );
 			door.AdvanceFade( 0.2f );
-			check.True( door.IsOpen && !box.Enabled, "open before undo" );
+			check.True( door.IsOpen && box.Tags.Has( "noclip" ), "open before undo" );
 
 			var runner = CircuitTickRunner.Ensure( go.Scene );
 			runner.OnUndone( new UndoEvent { Objects = new List<GameObject> { go } } );
@@ -52,7 +52,7 @@ public static class CircuitDoorAttachTests
 			marker.Destroy();
 			runner.OnUndone( undo );
 			check.True( !CircuitSystem.State().Live.Contains( door ) && !go.GetComponent<CircuitFadingDoor>( true ).IsValid(), "exact attachment removed" );
-			check.True( go.IsValid() && !go.IsDestroyed && go.Enabled && box.Enabled && prop.IsStatic && prop.Tint == tint, "original collision and tint restored" );
+			check.True( go.IsValid() && !go.IsDestroyed && go.Enabled && !box.Tags.Has( "noclip" ) && prop.IsStatic && prop.Tint == tint, "original collision and tint restored" );
 			check.True( owner == go.GetComponent<Ownable>( true ) && owner.Owner == Connection.Local, "same owner" );
 			check.Near( original.Position, go.WorldPosition, 0.001f, "same position" );
 			check.Near( original.Rotation.Forward, go.WorldRotation.Forward, 0.001f, "same rotation" );

@@ -122,7 +122,42 @@ public static class CircuitPhysics
 	}
 
 	/// <summary>
+	/// The player a filter is asked about for <paramref name="target"/>: itself when it is a player,
+	/// else its owner's player; null when it belongs to nobody, which no filter lets through.
+	/// </summary>
+	public static GameObject Whose( GameObject target )
+	{
+		if ( !target.IsValid() ) return null;
+
+		var player = OwnableExtensions.FindPlayer( target );
+		if ( player is not null ) return player.GameObject;
+
+		var owner = target.Components.Get<Ownable>( FindMode.EverythingInSelfAndAncestors )?.Owner;
+		return owner is null ? null : Player.FindForConnection( owner )?.GameObject;
+	}
+
+	/// <summary>
 	/// Whether <paramref name="component"/> may weld or no-collide <paramref name="target"/> (see <see cref="MayTouch"/>).
 	/// </summary>
 	public static bool MayJoin( CircuitComponent component, GameObject target ) => MayTouch( component, target );
+}
+
+/// <summary>
+/// A part's On button: held, or in toggle mode flipped by each new press. Not saved, so a loaded or
+/// copied toggle starts off.
+/// </summary>
+public sealed class CircuitSwitch
+{
+	bool held;
+	bool latched;
+
+	/// <summary>Takes the On input's level now and says whether the part is on.</summary>
+	public bool Read( bool input, bool toggle )
+	{
+		// Held, the latch follows the button, so turning Toggle on keeps what the part was doing.
+		if ( !toggle ) latched = input;
+		else if ( input && !held ) latched = !latched;
+		held = input;
+		return latched;
+	}
 }

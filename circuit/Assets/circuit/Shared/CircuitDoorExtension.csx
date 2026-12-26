@@ -109,6 +109,7 @@ public static class CircuitDoorExtension
 				CircuitDoorApi.Locked( root ) || !door.IsValid() || Resolve( root ) != door ||
 				door.Hardware != kind || !Unchanged( door, caller, owner, other ) ) return false;
 			door.Report( true );
+			door.ReportForced( actor, electronic );
 			return true;
 		}
 		catch { return false; }

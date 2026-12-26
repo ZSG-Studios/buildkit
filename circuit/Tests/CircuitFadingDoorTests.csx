@@ -36,7 +36,7 @@ public static class CircuitFadingDoorTests
 			check.Equal( 0.25f, door.Seconds, "lower limit" );
 			door.Seconds = 3;
 			rig.Feed( door, "Open", true );
-			check.True( !door.IsOpen && box.Enabled && model.Enabled, "no opening by bare input" );
+			check.True( !door.IsOpen && !box.Tags.Has( "noclip" ) && model.Enabled, "no opening by bare input" );
 			rig.Feed( door, "Open", false );
 			var source = (CircuitConstant)rig.Spawn( "input.constant" );
 			var stop = (CircuitConstant)rig.Spawn( "input.constant" );
@@ -48,17 +48,17 @@ public static class CircuitFadingDoorTests
 			check.True( rig.Wire( source, "Out", door, "Open" ) is null, "link opener" );
 			check.True( rig.Wire( stop, "Out", door, "Close" ) is null, "link closer" );
 			Drive( source, 1 );
-			check.True( door.IsOpen && door.Output( "IsOpen" ).IsOn && !box.Enabled && model.Enabled, "pulse releases collision before fade" );
+			check.True( door.IsOpen && door.Output( "IsOpen" ).IsOn && box.Tags.Has( "noclip" ) && model.Enabled, "pulse releases collision before fade" );
 			door.AdvanceFade( 0.09f );
-			check.True( model.Enabled && MathF.Abs( model.Tint.a - original.a * 0.775f ) < 0.001f && prop.Tint == saved && !box.Enabled, "visible halfway" );
+			check.True( model.Enabled && MathF.Abs( model.Tint.a - original.a * 0.775f ) < 0.001f && prop.Tint == saved && box.Tags.Has( "noclip" ), "visible halfway" );
 			door.AdvanceFade( 0.1f );
-			check.True( model.Enabled && !box.Enabled && model.Tint == original.WithAlpha( original.a * 0.55f ), "open door stays translucent" );
+			check.True( model.Enabled && box.Tags.Has( "noclip" ) && model.Tint == original.WithAlpha( original.a * 0.55f ), "open door stays translucent" );
 			door.RunThink( 3.1f );
-			check.True( box.Enabled && model.Enabled && model.Tint.a > 0 && model.Tint.a < original.a, "closing collider is visible" );
+			check.True( !box.Tags.Has( "noclip" ) && model.Enabled && model.Tint.a > 0 && model.Tint.a < original.a, "closing collider is visible" );
 			door.AdvanceFade( 0.2f );
 			check.True( model.Tint == original, "closing restores original colour" );
 			door.RunEvaluate();
-			check.True( !door.IsOpen && !door.Output( "IsOpen" ).IsOn && box.Enabled && model.Enabled, "held high after timeout stays shut" );
+			check.True( !door.IsOpen && !door.Output( "IsOpen" ).IsOn && !box.Tags.Has( "noclip" ) && model.Enabled, "held high after timeout stays shut" );
 			TintCycle( check, door, model, box, source, original );
 			Drive( source, 0 );
 			Drive( source, 1 );
@@ -67,17 +67,17 @@ public static class CircuitFadingDoorTests
 			Drive( stop, 1 );
 			Drive( source, 1 );
 			Drive( stop, 0 );
-			check.True( !door.IsOpen && box.Enabled && model.Enabled, "close wins and release does not retrigger" );
+			check.True( !door.IsOpen && !box.Tags.Has( "noclip" ) && model.Enabled, "close wins and release does not retrigger" );
 			Drive( source, 0 );
 			Drive( source, 1 );
 			check.True( door.IsOpen, "fresh pulse after close" );
 			door.AdvanceFade( 0.09f );
 			door.Enabled = false;
 			check.True( model.Tint == original, "disable mid-fade restores tint" );
-			check.True( !door.IsOpen && model.Enabled && box.Enabled, "disable restores both" );
+			check.True( !door.IsOpen && model.Enabled && !box.Tags.Has( "noclip" ), "disable restores both" );
 			door.Enabled = true;
 			CircuitSystem.Step( 0 );
-			check.True( !door.IsOpen && model.Enabled && box.Enabled, "no replay on reattach" );
+			check.True( !door.IsOpen && model.Enabled && !box.Tags.Has( "noclip" ), "no replay on reattach" );
 			Drive( source, 0 );
 			Drive( source, 1 );
 			check.True( door.IsOpen, "reactivated door works" );
@@ -87,16 +87,16 @@ public static class CircuitFadingDoorTests
 			obstacle.AddComponent<BoxCollider>().Scale = new Vector3( 8, 8, 48 );
 			obstacle.Enabled = true;
 			door.RunThink( 4 );
-			check.True( door.IsOpen && !box.Enabled, "tagged obstruction delays closure" );
+			check.True( door.IsOpen && box.Tags.Has( "noclip" ), "tagged obstruction delays closure" );
 			obstacle.Enabled = false;
 			door.RunThink( 0.11f );
-			check.True( !door.IsOpen && box.Enabled, "clear passage closes on next allowed check" );
+			check.True( !door.IsOpen && !box.Tags.Has( "noclip" ), "clear passage closes on next allowed check" );
 			Drive( source, 0 );
 			Drive( source, 1 );
 			check.True( door.IsOpen, "fresh pulse after obstruction" );
 			source.Enabled = false;
 			CircuitSystem.Step( 0 );
-			check.True( !door.IsOpen && model.Enabled && box.Enabled, "inactive opener revoked" );
+			check.True( !door.IsOpen && model.Enabled && !box.Tags.Has( "noclip" ), "inactive opener revoked" );
 			check.True( !unused.Enabled && saved == prop.Tint && door.Owner == Connection.Local, "disabled collider and ownership unchanged" );
 			NativeProp( rig, check );
 			Blockout( rig, check );
@@ -114,7 +114,7 @@ public static class CircuitFadingDoorTests
 		door.Activation = CircuitDoorActivation.Hold;
 		Drive( source, 0 );
 		Drive( source, 1 );
-		check.True( door.IsOpen && !box.Enabled && door.FadeActive && door.OriginalTint == original &&
+		check.True( door.IsOpen && box.Tags.Has( "noclip" ) && door.FadeActive && door.OriginalTint == original &&
 			original.a > 0f && original.a < 1f, "opening snapshots the full original partial tint" );
 		door.AdvanceFade( 0.2f );
 		check.True( renderer.Enabled && renderer.Tint == original.WithAlpha( original.a * 0.55f ),
@@ -123,16 +123,16 @@ public static class CircuitFadingDoorTests
 		Drive( source, 0 );
 		door.AdvanceFade( 0.045f );
 		var partial = renderer.Tint;
-		check.True( !door.IsOpen && box.Enabled && door.FadeActive && door.OriginalTint == original &&
+		check.True( !door.IsOpen && !box.Tags.Has( "noclip" ) && door.FadeActive && door.OriginalTint == original &&
 			partial.a > 0f && partial.a < original.a && partial == original.WithAlpha( partial.a ),
 			"closing restores collision and retains the snapshot through the partial fade" );
 		Drive( source, 1 );
-		check.True( door.IsOpen && !box.Enabled && door.FadeActive && door.OriginalTint == original &&
+		check.True( door.IsOpen && box.Tags.Has( "noclip" ) && door.FadeActive && door.OriginalTint == original &&
 			renderer.Tint == partial, "reopening mid-fade keeps the original snapshot and current tint" );
 		door.AdvanceFade( 0.2f );
 		Drive( source, 0 );
 		door.AdvanceFade( 0.2f );
-		check.True( !door.IsOpen && !door.FadeActive && box.Enabled && renderer.Tint == original,
+		check.True( !door.IsOpen && !door.FadeActive && !box.Tags.Has( "noclip" ) && renderer.Tint == original,
 			"completed close restores the exact original RGBA after reversal" );
 
 		var repaint = new Color( 0.71f, 0.24f, 0.38f, 0.45f );
@@ -140,13 +140,13 @@ public static class CircuitFadingDoorTests
 		door.AdvanceFade( 0.2f );
 		check.True( !door.FadeActive && renderer.Tint == repaint, "idle closed door leaves a fresh repaint alone" );
 		Drive( source, 1 );
-		check.True( door.IsOpen && !box.Enabled && door.FadeActive && door.OriginalTint == repaint,
+		check.True( door.IsOpen && box.Tags.Has( "noclip" ) && door.FadeActive && door.OriginalTint == repaint,
 			"next open snapshots the new RGBA" );
 		door.AdvanceFade( 0.2f );
 		check.True( renderer.Tint == repaint.WithAlpha( repaint.a * 0.55f ), "next fade uses the new RGB" );
 		Drive( source, 0 );
 		door.AdvanceFade( 0.2f );
-		check.True( !door.IsOpen && !door.FadeActive && box.Enabled && renderer.Tint == repaint,
+		check.True( !door.IsOpen && !door.FadeActive && !box.Tags.Has( "noclip" ) && renderer.Tint == repaint,
 			"next close restores the new RGBA exactly" );
 
 		renderer.Tint = original;
@@ -186,10 +186,10 @@ public static class CircuitFadingDoorTests
 			Drive( input, 1 );
 			door.AdvanceFade( 0.2f );
 			check.True( door.IsOpen && renderer.Enabled && renderer.Tint == tint.WithAlpha( tint.a * 0.55f ) && prop.Tint == saved, "native prop faded without editing saved tint" );
-			check.True( !go.Scene.Trace.Ray( center - axis, center + axis ).Run().Hit, "native prop passable" );
+			check.True( CircuitDoorWalk.Through( go, center, axis ), "native prop passable" );
 			door.Enabled = false;
 			check.True( body.MotionEnabled == movable && renderer.Enabled && renderer.Tint == tint && prop.Tint == saved, "disable restores native physics and tint" );
-			check.True( go.Scene.Trace.Ray( center - axis, center + axis ).Run().GameObject == go, "native prop solid again" );
+			check.True( CircuitDoorWalk.Stopped( go, center, axis ), "native prop solid again" );
 			check.True( go.WorldPosition == pose.Position && go.WorldRotation == pose.Rotation && go.WorldScale == pose.Scale &&
 				door.Owner == Connection.Local, "original pose and ownership" );
 			door.Enabled = true;
@@ -234,7 +234,7 @@ public static class CircuitFadingDoorTests
 		check.True( rig.Wire( source, "Out", door, "Open" ) is null, "wire blockout" );
 		Drive( source, 1 );
 		door.AdvanceFade( 0.2f );
-		check.True( door.IsOpen && block.Renderer.Tint.a == tint.a * 0.55f && !go.Scene.Trace.Ray( centre - span, centre + span ).Run().Hit,
+		check.True( door.IsOpen && block.Renderer.Tint.a == tint.a * 0.55f && CircuitDoorWalk.Through( go, centre, span ),
 			"generated barrier fades and becomes passable" );
 		check.True( door.FadeActive && door.OriginalTint == tint && block.Renderer.Tint == tint.WithAlpha( tint.a * 0.55f ),
 			"blockout snapshots its renderer's original partial RGBA" );
@@ -253,7 +253,7 @@ public static class CircuitFadingDoorTests
 		check.True( !go.GetComponent<CircuitFadingDoor>( true ).IsValid() && go.GetComponent<BuilderProp>() == block &&
 			block.Renderer.Model == model && block.Collider.Model == model && block.Renderer.Tint == tint &&
 			!body.MotionEnabled && CircuitDoorTarget.OwnedBy( go, Connection.Local.Id ), "clear undo restores the owned blockout" );
-		check.True( go.Scene.Trace.Ray( centre - span, centre + span ).Run().GameObject == go, "blockout solid after undo" );
+		check.True( CircuitDoorWalk.Stopped( go, centre, span ), "blockout solid after undo" );
 	}
 
 	static void Drive( CircuitConstant source, float value )

@@ -82,8 +82,9 @@ public sealed class CircuitSoundEmitter : CircuitComponent
 		get => loop;
 		set
 		{
+			if ( !MayEditSettings( Rpc.Caller ) ) return;
 			loop = value;
-			if ( Networking.IsHost && !loop && LoopActive ) Stop();
+			if ( Networking.IsHost && !loop && LoopActive && !IsWired( "Loop" ) ) Stop();
 		}
 	}
 
@@ -111,7 +112,6 @@ public sealed class CircuitSoundEmitter : CircuitComponent
 
 	protected override void OnUpdate()
 	{
-		voice.Update( WorldPosition );
 		CheckSession();
 		if ( localLoop != LoopPath )
 		{
@@ -129,75 +129,21 @@ public sealed class CircuitSoundEmitter : CircuitComponent
 		playing.Pitch = LivePitch;
 	}
 
+	// Speech is gone: a save, dupe or blueprint made before may still hold a wire into Say or Text. It is
+	// dropped before anything reads the wires. The old speech settings are ignored by loading itself.
+	protected override void OnEnabled()
+	{
+		if ( Networking.IsHost ) Wires.RemoveAll( w => w is not null &&
+			(string.Equals( w.Input, "Say", StringComparison.OrdinalIgnoreCase ) || string.Equals( w.Input, "Text", StringComparison.OrdinalIgnoreCase )) );
+		base.OnEnabled();
+	}
+
 	protected override void OnDisabled()
 	{
-		voice.Stop();
 		ReleaseSlot();
 		Release();
 		if ( Networking.IsHost ) { started = false; wasPlay = false; LoopPath = ""; }
 		base.OnDisabled();
-	}
-
-	readonly CircuitSpeechPlayer voice = new();
-	bool wasSay;
-	double nextSpeech;
-	string speech = "";
-	int speechVoice = 1;
-	float speechRate = 1;
-
-	/// <summary>What it says when Say turns on and the Text input is unwired.</summary>
-	[Property, ClientEditable, Title( "#circuit.setting.speech_text" )]
-	public string Speech
-	{
-		get => speech;
-		set => speech = CircuitSpeechPlan.Clean( value );
-	}
-
-	/// <summary>0 low, 1 normal, 2 high.</summary>
-	[Property, ClientEditable, Title( "#circuit.setting.speech_voice" ), Range( 0, 2 ), Step( 1 )]
-	public int Voice
-	{
-		get => speechVoice;
-		set => speechVoice = Math.Clamp( value, 0, 2 );
-	}
-
-	[Property, ClientEditable, Title( "#circuit.setting.speech_rate" ), Range( 0.6f, 1.6f )]
-	public float SpeechRate
-	{
-		get => speechRate;
-		set => speechRate = Clean( value, 0.6f, 1.6f, 1 );
-	}
-
-	/// <summary>How many lines the host has had it say.</summary>
-	public int Spoken { get; set; }
-
-	public bool Speaking => voice.Speaking;
-
-	/// <summary>
-	/// Says the line everywhere if this emitter is under its rates. A line at most every two seconds,
-	/// within the owner's sound rate. Host only.
-	/// </summary>
-	public bool Say( double now )
-	{
-		if ( !Networking.IsHost || !Active || now < nextSpeech ) return false;
-		var line = IsWired( "Text" ) ? CircuitSpeechPlan.Clean( Text( "Text" ) ) : Speech;
-		if ( line.Length == 0 ) return false;
-		var perOwner = CircuitHost.Hooks().Sound;
-		if ( CircuitHost.Hooks().Host is null || !perOwner( this, now ) ) return false;
-		nextSpeech = now + 2;
-		Spoken++;
-		SpeakEverywhere( line, Voice, SpeechRate, Level );
-		return true;
-	}
-
-	[Rpc.Broadcast( NetFlags.HostOnly )]
-	void SpeakEverywhere( string line, int tone, float speed, float volume )
-	{
-		if ( !Active ) return;
-		// Too far to hear: don't load or start anything.
-		var camera = Scene.Camera;
-		if ( camera.IsValid() && camera.WorldPosition.Distance( WorldPosition ) > 4000 ) return;
-		voice.Speak( line, tone, speed, volume );
 	}
 
 	readonly List<double> recent = new();
@@ -213,6 +159,7 @@ public sealed class CircuitSoundEmitter : CircuitComponent
 		get => sound;
 		set
 		{
+			if ( !MayEditSettings( Rpc.Caller ) ) return;
 			if ( !Allowed( value ) || sound == value ) return;
 			sound = value;
 			if ( !Networking.IsHost || !started ) return;
@@ -220,7 +167,7 @@ public sealed class CircuitSoundEmitter : CircuitComponent
 			if ( !started ) return;
 			// Never leave the old event playing if the replacement is missing or rate limited.
 			Stop();
-			if ( wasPlay && Play ) Start( Time.NowDouble );
+			if ( wasPlay ) Start( Time.NowDouble );
 		}
 	}
 
@@ -231,7 +178,7 @@ public sealed class CircuitSoundEmitter : CircuitComponent
 	public float Volume
 	{
 		get => volume;
-		set { volume = Clean( value, 0, 1, 1 ); SettingsChanged(); }
+		set { if ( !MayEditSettings( Rpc.Caller ) ) return; volume = Clean( value, 0, 1, 1 ); SettingsChanged(); }
 	}
 
 	/// <summary>
@@ -241,7 +188,7 @@ public sealed class CircuitSoundEmitter : CircuitComponent
 	public float Pitch
 	{
 		get => pitch;
-		set { pitch = Clean( value, 0.5f, 2, 1 ); SettingsChanged(); }
+		set { if ( !MayEditSettings( Rpc.Caller ) ) return; pitch = Clean( value, 0.5f, 2, 1 ); SettingsChanged(); }
 	}
 
 	/// <summary>
@@ -276,21 +223,38 @@ public sealed class CircuitSoundEmitter : CircuitComponent
 		ports.Input( "Play", CircuitType.Bool );
 		ports.Input( "Volume", CircuitType.Number );
 		ports.Input( "Pitch", CircuitType.Number );
-		ports.Input( "Say", CircuitType.Bool );
-		ports.Input( "Text", CircuitType.String );
+		// Which of the ten sounds, 1 to 10 in the order the settings list them.
+		ports.Setting( "Sound", CircuitType.Number );
+		ports.Setting( "Loop", CircuitType.Bool );
+		ports.Output( "Active", CircuitType.Bool );
 	}
+
+	bool ownToggleOn;
+	/// <summary>Whether a press on Play starts it and the next one stops it, instead of holding.</summary>
+	[Property, ClientEditable, Title( "#circuit.setting.toggle" )]
+	public bool ToggleOn { get => ownToggleOn; set { if ( MayEditSettings( Rpc.Caller ) ) ownToggleOn = value; } }
+
+	readonly CircuitSwitch power = new();
+	string startedPath = "";
+	bool startedLoop;
+
+	// The wired choice, else the setting. A number outside the list keeps the setting.
+	string Chosen => IsWired( "Sound" ) ? CircuitSounds.Path( (int)Math.Round( Number( "Sound" ) ) - 1 ) ?? Sound : Sound;
 
 	protected override void Evaluate()
 	{
 		CheckSession();
-		var play = Bool( "Play" );
+		var play = power.Read( Bool( "Play" ), ToggleOn );
 		if ( play && !wasPlay ) Start( Time.NowDouble );
 		else if ( !play && wasPlay ) Stop();
+		else if ( play && started && (startedPath != Chosen || startedLoop != SettingBool( "Loop", Loop )) )
+		{
+			Stop();
+			Start( Time.NowDouble );
+		}
 		wasPlay = play;
-		var say = Bool( "Say" );
-		if ( say && !wasSay ) Say( Time.NowDouble );
-		wasSay = say;
 		if ( started ) UpdateLevels();
+		Set( "Active", started );
 	}
 
 	/// <summary>
@@ -302,10 +266,12 @@ public sealed class CircuitSoundEmitter : CircuitComponent
 		if ( !Networking.IsHost || !Active ) return false;
 
 		CheckSession();
-		if ( reserved || !CircuitSounds.Mounted( Sound ) ) return false;
+		var path = Chosen;
+		var looping = SettingBool( "Loop", Loop );
+		if ( reserved || !CircuitSounds.Mounted( path ) ) return false;
 		var limits = CircuitHost.Limits();
-		var owner = Loop ? Owner?.Id ?? Guid.Empty : Guid.Empty;
-		if ( Loop && !loops.Fits( owner, limits, false ) ) return false;
+		var owner = looping ? Owner?.Id ?? Guid.Empty : Guid.Empty;
+		if ( looping && !loops.Fits( owner, limits, false ) ) return false;
 
 		recent.RemoveAll( t => now - t >= 1 || t > now );
 		if ( recent.Count >= limits.SoundsPerSecond ) return false;
@@ -314,7 +280,7 @@ public sealed class CircuitSoundEmitter : CircuitComponent
 		if ( CircuitHost.Hooks().Host is null || !perOwner( this, now ) ) return false;
 
 		// Only commit a slot after both start-rate checks have succeeded.
-		if ( Loop )
+		if ( looping )
 		{
 			loops.Take( owner );
 			loopOwner = owner;
@@ -326,8 +292,11 @@ public sealed class CircuitSoundEmitter : CircuitComponent
 
 		UpdateLevels();
 		// Only an admitted start publishes the new event to listeners.
-		LoopPath = Loop ? Sound : "";
-		if ( !Loop ) PlayEverywhere( Sound, LiveVolume, LivePitch );
+		startedPath = path;
+		startedLoop = looping;
+		LoopPath = looping ? path : "";
+		Set( "Active", true );
+		if ( !looping ) PlayEverywhere( path, LiveVolume, LivePitch );
 		return true;
 	}
 
@@ -360,6 +329,7 @@ public sealed class CircuitSoundEmitter : CircuitComponent
 		ReleaseSlot();
 		started = false;
 		LoopPath = "";
+		Set( "Active", false );
 		Stopped++;
 		StopEverywhere();
 	}
@@ -380,7 +350,6 @@ public sealed class CircuitSoundEmitter : CircuitComponent
 
 	protected override void OnDestroy()
 	{
-		voice.Stop();
 		ReleaseSlot();
 		Release();
 		base.OnDestroy();

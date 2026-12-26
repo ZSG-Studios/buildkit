@@ -37,6 +37,15 @@ public sealed class CircuitDoorAccessServer : CircuitDoorAccessApi
 		// unclaimed map hierarchy before using a PIN session.
 		if ( door.Owner is null && CircuitNativeDoor.Has( root ) &&
 			CircuitDoorApi.Hooks().Supported?.Invoke( root ) != true && !CircuitNativeDoor.LocalMap( root, caller ) ) return;
+		// Setting or clearing a PIN is the owner's business; every other press is a use the Filter narrows.
+		var setup = door.Hardware == "keypad" &&
+			(CircuitKeypad.ActionFor( request.Key ) == CircuitKeypad.Configure || CircuitKeypad.ActionFor( request.Key ) == CircuitKeypad.Reset);
+		if ( !setup && !door.Admit( caller ) )
+		{
+			door.Report( false );
+			door.Reply( caller, -1 );
+			return;
+		}
 		if ( request.Key == -3 )
 		{
 			if ( door.Hardware != "smart" || request.Entry != 0 ) return;
@@ -121,6 +130,7 @@ public sealed class CircuitDoorAccessServer : CircuitDoorAccessApi
 		var installer = door.MapInstaller;
 		var claimed = CircuitDoorApi.Hooks().Supported?.Invoke( root ) == true;
 		var local = !claimed && (CircuitNativeDoor.Has( root ) || CircuitDoorApi.SandboxPanel( root ));
+		var wired = CircuitPinWire.Read( door );
 		if ( action == CircuitKeypad.Configure || action == CircuitKeypad.Reset )
 		{
 			if ( (installer != Guid.Empty && installer != caller.Id) || (owner is not null && owner != caller) ||
@@ -128,6 +138,11 @@ public sealed class CircuitDoorAccessServer : CircuitDoorAccessApi
 				!SamePad( door, root, owner, installer, claimed ) )
 			{
 				if ( door.IsValid() ) door.Report( false );
+				return;
+			}
+			if ( wired is not null )
+			{
+				door.Reply( caller, CircuitKeypadInput.WiredPin );
 				return;
 			}
 			if ( action == CircuitKeypad.Reset && entry == 0 ) Forget( door );
@@ -138,7 +153,13 @@ public sealed class CircuitDoorAccessServer : CircuitDoorAccessApi
 			door.Reply( caller, action == CircuitKeypad.Reset ? 3 : 2 );
 			return;
 		}
-		if ( !sessions.TryGetValue( door, out var session ) ||
+		if ( !sessions.TryGetValue( door, out var session ) && wired is not null )
+		{
+			var keeper = installer != Guid.Empty ? installer : owner?.Id ?? Guid.Empty;
+			if ( keeper != Guid.Empty ) sessions[door] = session = new CircuitKeypadSession( keeper, 0 );
+		}
+		if ( session is not null ) session.Wired = wired;
+		if ( session is null || (wired is null && !session.Usable) ||
 			(local && owner is null && installer == Guid.Empty) ||
 			(door.MapInstaller != Guid.Empty && door.MapInstaller != session.Owner) ||
 			(door.Owner is not null && door.Owner.Id != session.Owner) )
@@ -161,14 +182,15 @@ public sealed class CircuitDoorAccessServer : CircuitDoorAccessApi
 		{
 			var approved = installer != Guid.Empty ? installer == caller.Id : CircuitKeypadAccess.Allows( caller, root );
 			if ( !SamePad( door, root, owner, installer, claimed ) || !Current( door, session ) ) return;
-			if ( !approved || (key == -1 && CircuitDoorApi.Open( root )) )
+			if ( !approved || (wired == 0 && caller.Id != session.Owner) || (key == -1 && CircuitDoorApi.Open( root )) )
 			{
 				door.Report( false );
 				door.Reply( caller, -1 );
 				return;
 			}
 		}
-		var result = automatic ? session.AttemptAuthorized( Time.NowDouble ) : session.Attempt( entry, Time.NowDouble );
+		var result = !automatic ? session.Attempt( entry, Time.NowDouble ) :
+			wired == 0 ? session.AttemptOwner( Time.NowDouble ) : session.AttemptAuthorized( Time.NowDouble );
 		if ( result == 0 ) return;
 		var allowed = false;
 		if ( result > 0 && SamePad( door, root, owner, installer, claimed ) && Current( door, session ) )

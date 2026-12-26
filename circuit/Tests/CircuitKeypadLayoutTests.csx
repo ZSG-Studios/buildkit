@@ -7,15 +7,18 @@ public static class CircuitKeypadLayoutTests
 		var rig = new CircuitTestRig();
 		try
 		{
-			var go = rig.Object( "keypad_layout_test" );
-			var straight = new Ray( Vector3.Forward * 40f, -Vector3.Forward );
+			// Away from the player: the engine sweeps a collider without a body to its new place within one tick, and
+			// one that passes a player on the way throws them. A placed keypad has a body.
+			var at = new Vector3( 0, 0, 2000 );
+			var go = rig.Object( "keypad_layout_test", at );
+			var straight = new Ray( at + Vector3.Forward * 40f, -Vector3.Forward );
 			check.True( CircuitKeypadLayout.Pick( go, straight ) == -1, "no housing" );
 			var box = go.AddComponent<BoxCollider>();
 			box.Scale = new Vector3( 2, 14, 20 );
 			Exercise( go, check );
 			box.Center = new Vector3( -1, 2, 3 );
 			box.Scale = new Vector3( 3, 12, 10 );
-			go.WorldTransform = new Transform( new Vector3( 30, -20, 55 ), new Angles( 28, 73, 41 ).ToRotation(), new Vector3( 2f, 0.6f, 1.25f ) );
+			go.WorldTransform = new Transform( at + new Vector3( 30, -20, 55 ), new Angles( 28, 73, 41 ).ToRotation(), new Vector3( 2f, 0.6f, 1.25f ) );
 			Exercise( go, check );
 		}
 		finally

@@ -37,9 +37,10 @@ public class CircuitComponent : Component, IPhysgunEvent
 		set => wireLabel = CleanLabel( value );
 	}
 
+	Color ownTagColor;
 	/// <summary>The strip on the part's nameplate. Clear keeps the district's own accent.</summary>
 	[Property, ClientEditable, Title( "#circuit.setting.tag_color" ), Sync( SyncFlags.FromHost )]
-	public Color TagColor { get; set; }
+	public Color TagColor { get => ownTagColor; set { if ( MayEditSettings( Rpc.Caller ) ) ownTagColor = value; } }
 
 	/// <summary>A paste receives the new object's identity. Never serialize the original ID as a label.</summary>
 	public string WireUUID => GameObject.Id.ToString( "D" );
@@ -88,12 +89,11 @@ public class CircuitComponent : Component, IPhysgunEvent
 			{
 				ports = new CircuitPorts();
 				DefinePorts( ports );
-				dynamicPorts = this is CircuitSelector || this is CircuitMultiGate;
+				dynamicPorts = this is CircuitMultiGate;
 			}
 
 			if ( !dynamicPorts ) return ports;
-			if ( this is CircuitSelector selector ) selector.UpdateTypes( ports );
-			else if ( this is CircuitMultiGate multi ) multi.Configure( ports );
+			if ( this is CircuitMultiGate multi ) multi.Configure( ports );
 			return ports;
 		}
 	}
@@ -173,9 +173,11 @@ public class CircuitComponent : Component, IPhysgunEvent
 	{
 		get
 		{
-			foreach ( var port in Ports.Outputs )
+			// The host's sweep asks every part: no foreach, as each one allocates in a script.
+			var outputs = Ports.Outputs;
+			for ( var i = 0; i < outputs.Count; i++ )
 			{
-				if ( port.Native ) return true;
+				if ( outputs[i].Native ) return true;
 			}
 
 			return false;
@@ -229,6 +231,40 @@ public class CircuitComponent : Component, IPhysgunEvent
 	/// <paramref name="slot"/> on the channel this one joined (see <see cref="CircuitHostHooks.Join"/>).
 	/// </summary>
 	public virtual void Hear( string channel, string slot, CircuitValue value ) { }
+
+	/// <summary>Host: this part sets a PIN, itself or through other parts. <c>CircuitPinFeeds</c> keeps it.</summary>
+	public bool FeedsPin { get; set; }
+
+	/// <summary>What the host last saw of this part's wires. <c>CircuitPinFeeds</c> keeps both.</summary>
+	public string PinWireKey { get; set; }
+	public bool PinWired { get; set; }
+
+	/// <summary>
+	/// Whether <paramref name="caller"/> may change this part's settings. Sandbox lets whoever has access to
+	/// an object edit them, so while the part feeds a PIN the host also asks who it is.
+	/// </summary>
+	public bool MayEditSettings( Connection caller ) => !FeedsPin || OwnerOrHost( caller );
+
+	/// <summary>Whether <paramref name="caller"/> may change the wires of <paramref name="input"/>: a PIN, or any
+	/// input of a part that feeds one, takes them from the owner or the server host only.</summary>
+	public bool MayRewire( Connection caller, string input ) =>
+		(!FeedsPin && !CircuitSecrets.IsPin( this, input )) || OwnerOrHost( caller );
+
+	/// <summary>Someone has owned this part. Sandbox names no owner while that player is away, and gives the
+	/// part back when they return, so until then only the host changes it. Synced so that a saved game keeps it.</summary>
+	[Sync( SyncFlags.FromHost )]
+	public bool HadOwner { get; set; }
+
+	// A door fitted to the map has no owner; its installer stands in. Outside a request the caller is the host.
+	protected bool OwnerOrHost( Connection caller )
+	{
+		if ( !Networking.IsHost || caller is null || caller.IsHost ) return true;
+		if ( this is CircuitDoorDevice door && door.MapInstaller != Guid.Empty ) return caller.Id == door.MapInstaller;
+		var owner = Owner;
+		if ( owner is null ) return !HadOwner;
+		HadOwner = true;
+		return caller == owner;
+	}
 
 	/// <summary>
 	/// The player who owns this component's object (its Ownable), or null.
@@ -285,6 +321,24 @@ public class CircuitComponent : Component, IPhysgunEvent
 	[Sync( SyncFlags.FromHost )]
 	public string WireModes { get; set; } = "";
 
+	/// <summary>The kinds that outputs taking any value carry now (<see cref="CircuitOutputKinds"/>). Set by the host.</summary>
+	[Sync( SyncFlags.FromHost )]
+	public string OutputKinds { get; set; } = "";
+
+	/// <summary>
+	/// The kind of value <paramref name="output"/> carries, the same on every machine: an If or a Select has the
+	/// kind of what it passes on. Null while that has no value yet, comes from a Secret, or without such an output.
+	/// </summary>
+	public CircuitType? CarriedKind( string output )
+	{
+		var port = Ports.FindOutput( output );
+		if ( port is null ) return null;
+		if ( !port.Any ) return port.Type;
+		var kind = CircuitOutputKinds.Find( OutputKinds, port.Id );
+		if ( kind < 0 ) return null;
+		return (CircuitType)kind;
+	}
+
 	public int InputMode( string input )
 	{
 		if ( string.IsNullOrEmpty( input ) ) return CircuitCombine.Single;
@@ -295,7 +349,7 @@ public class CircuitComponent : Component, IPhysgunEvent
 			if ( item.Length != input.Length + 2 || item[input.Length] != '=' ||
 				!item.StartsWith( input, StringComparison.OrdinalIgnoreCase ) ) continue;
 			var mode = item[input.Length + 1] - '0';
-			if ( mode >= CircuitCombine.Any && mode <= CircuitCombine.Max ) return mode;
+			if ( mode >= CircuitCombine.Any && mode <= CircuitCombine.Last ) return mode;
 		}
 		return CircuitCombine.Single;
 	}
@@ -356,8 +410,9 @@ public class CircuitComponent : Component, IPhysgunEvent
 	/// </summary>
 	public CircuitWire WireInto( string inputId )
 	{
-		foreach ( var wire in Wires )
+		for ( var i = 0; i < Wires.Count; i++ )
 		{
+			var wire = Wires[i];
 			if ( wire is not null && string.Equals( wire.Input, inputId, StringComparison.OrdinalIgnoreCase ) ) return wire;
 		}
 
@@ -367,8 +422,12 @@ public class CircuitComponent : Component, IPhysgunEvent
 	/// <summary>
 	/// Puts a delivered value into an input, converted to the input's kind. Returns whether the
 	/// input changed. Called by the host's CircuitSystem; doesn't evaluate by itself.
+	/// <paramref name="source"/> is the part it came from, which may see a player this one can't.
 	/// </summary>
-	public bool Accept( string inputId, CircuitValue value )
+	public bool Accept( string inputId, CircuitValue value ) => Accept( inputId, value, null );
+
+	/// <summary>The same, told which part it came from: that part may see a player this one can't.</summary>
+	public bool Accept( string inputId, CircuitValue value, CircuitComponent source )
 	{
 		// Native signal setters (including expandable gates) must not replace a
 		// named reduction with an individual reading. Singles keep their fast path.
@@ -376,8 +435,8 @@ public class CircuitComponent : Component, IPhysgunEvent
 		var port = Ports.FindInput( inputId );
 		if ( port is null || value is null ) return false;
 
-		var converted = value.To( port.Type );
-		if ( port.Value.Same( converted ) ) return false;
+		var converted = port.Any ? value : CircuitSight.Convert( source, this, value, port.Type );
+		if ( converted is null || port.Value.Same( converted ) ) return false;
 
 		port.Value = converted;
 		return true;
@@ -431,8 +490,8 @@ public class CircuitComponent : Component, IPhysgunEvent
 	/// </summary>
 	public virtual string Describe()
 	{
-		var inputs = string.Join( ", ", Ports.Inputs.Select( x => $"{x.Id} = {x.Value}" ) );
-		var outputs = string.Join( ", ", Ports.Outputs.Select( x => $"{x.Id} = {x.Value}" ) );
+		var inputs = string.Join( ", ", Ports.Inputs.Select( x => $"{x.Id} = {CircuitSecrets.Shown( this, x )}" ) );
+		var outputs = string.Join( ", ", Ports.Outputs.Select( x => $"{x.Id} = {CircuitSecrets.Shown( this, x )}" ) );
 		if ( inputs.Length == 0 ) return outputs;
 		if ( outputs.Length == 0 ) return inputs;
 
@@ -469,7 +528,43 @@ public class CircuitComponent : Component, IPhysgunEvent
 	/// <summary>
 	/// An input as a number (Bool inputs read 1 or 0).
 	/// </summary>
-	protected double Number( string id ) => Input( id )?.Number ?? 0;
+	protected double Number( string id ) => Read( id, CircuitType.Number )?.Number ?? 0;
+
+	// A typed port already holds its kind. Only a port that takes any value converts here.
+	CircuitValue Read( string id, CircuitType type )
+	{
+		var port = Ports.FindInput( id );
+		if ( port is null || !port.Any || port.Value.Type == type ) return port?.Value;
+		return port.Value.To( type );
+	}
+
+	/// <summary>The value wired into a setting's input, else the setting itself. The part keeps its own limits.</summary>
+	protected double SettingNumber( string id, double fallback ) => Replaced( id ) ? Number( id ) : fallback;
+
+	/// <summary>The value wired into a setting's input, else the setting itself. The part keeps its own limits.</summary>
+	protected float SettingNumber( string id, float fallback ) => Replaced( id ) ? (float)Number( id ) : fallback;
+
+	/// <summary>The value wired into a setting's input, else the setting itself.</summary>
+	protected bool SettingBool( string id, bool fallback ) => Replaced( id ) ? Bool( id ) : fallback;
+
+	/// <summary>The value wired into a setting's input, else the setting itself.</summary>
+	protected string SettingText( string id, string fallback ) => Replaced( id ) ? Text( id ) : fallback;
+
+	/// <summary>The value wired into a setting's input, else the setting itself.</summary>
+	protected Vector3 SettingVector( string id, Vector3 fallback ) => Replaced( id ) ? Vector( id ) : fallback;
+
+	// Input values live on the host. A client keeps showing the setting unless the part syncs the result.
+	bool Replaced( string id ) => Networking.IsHost && IsWired( id );
+
+	/// <summary>Whether this part is a filter that lets <paramref name="candidate"/> through. Host only.</summary>
+	public virtual bool FilterPasses( GameObject candidate ) => false;
+
+	/// <summary>
+	/// Whether the filter wired into input <paramref name="id"/> lets <paramref name="candidate"/> through:
+	/// true when nothing is wired, false when the wire brings no filter. Host only.
+	/// </summary>
+	protected bool FilterAllows( string id, GameObject candidate ) =>
+		!IsWired( id ) || CircuitFilters.Passes( Input( id )?.Entity, candidate );
 
 	/// <summary>
 	/// An input as on or off.
@@ -479,17 +574,17 @@ public class CircuitComponent : Component, IPhysgunEvent
 	/// <summary>
 	/// A String input.
 	/// </summary>
-	protected string Text( string id ) => Input( id )?.Text ?? "";
+	protected string Text( string id ) => Read( id, CircuitType.String )?.Text ?? "";
 
 	/// <summary>
 	/// A Vector input.
 	/// </summary>
-	protected Vector3 Vector( string id ) => Input( id )?.Vector ?? Vector3.Zero;
+	protected Vector3 Vector( string id ) => Read( id, CircuitType.Vector )?.Vector ?? Vector3.Zero;
 
 	/// <summary>
 	/// An Angle input.
 	/// </summary>
-	protected Angles Angle( string id ) => Input( id )?.Angle ?? Angles.Zero;
+	protected Angles Angle( string id ) => Read( id, CircuitType.Angle )?.Angle ?? Angles.Zero;
 
 	/// <summary>
 	/// Sets an output. When the value changed, the host delivers it down the output's wires.
@@ -500,7 +595,7 @@ public class CircuitComponent : Component, IPhysgunEvent
 	{
 		if ( port is null || value is null ) return;
 
-		var converted = value.To( port.Type );
+		var converted = port.Any ? value : value.Strict( port.Type );
 		if ( port.Value.Same( converted ) ) return;
 
 		port.Value = converted;
@@ -616,7 +711,7 @@ public class CircuitComponent : Component, IPhysgunEvent
 		if ( output is null ) return;
 
 		if ( port.Type == CircuitType.Bool ) output.Emit( this, port.Value.IsOn );
-		else output.Emit( this, (float)port.Value.Number );
+		else output.Emit( this, (float)(port.Any ? port.Value.To( CircuitType.Number ) : port.Value).Number );
 	}
 
 	CircuitLookPanels panelPool;

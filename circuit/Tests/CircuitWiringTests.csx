@@ -50,7 +50,9 @@ public static class CircuitWiringTests
 			// Refusals.
 			var text = rig.Spawn( "gate.string_upper" );
 			var not = rig.Spawn( "gate.not" );
-			check.Equal( "circuit.refuse.type_mismatch", rig.Wire( text, "Out", c, "A" ), "string can't feed a number" );
+			var screen = rig.Spawn( "display.monitor" );
+			check.Equal( "circuit.refuse.needs_object", rig.Wire( text, "Out", screen, "Camera" ), "text can't name an object, and the refusal says what fits" );
+			check.True( screen.Wires.Count == 0, "a refused wire leaves nothing" );
 			check.Equal( "circuit.refuse.no_port", rig.Wire( a, "Nope", c, "A" ), "unknown output" );
 			check.Equal( "circuit.refuse.no_port", rig.Wire( a, "Out", c, "Nope" ), "unknown input" );
 			check.Equal( "circuit.refuse.no_port", rig.Wire( a, "A", c, "A" ), "an input isn't an output" );

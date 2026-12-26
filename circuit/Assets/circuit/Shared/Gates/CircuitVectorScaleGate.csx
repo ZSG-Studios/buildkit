@@ -8,7 +8,28 @@ public sealed class CircuitVectorScaleGate : CircuitComponent
 	/// The multiplier, as a stock Sandbox signal input.
 	/// </summary>
 	[SignalInput]
-	public float Scale { get => (float)Number( "Scale" ); set => Receive( "Scale", value ); }
+	public float Scale
+	{
+		get => (float)Number( "Scale" );
+		set
+		{
+			var first = typedScale.Fed();
+			Receive( "Scale", value );
+			if ( first ) Refresh();
+		}
+	}
+
+	readonly CircuitTypedInput typedScale = new();
+
+	/// <summary>Scale while nothing is wired into it.</summary>
+	[Property, ClientEditable, Title( "#circuit.setting.scale" )]
+	public string ScaleValue { get => typedScale.Text; set { if ( !MayEditSettings( Rpc.Caller ) ) return; if ( typedScale.Type( this, "Scale", value ) ) Refresh(); } }
+
+	readonly CircuitTypedInput typedVector = new();
+
+	/// <summary>Vector, as "x, y, z", while nothing is wired into it.</summary>
+	[Property, ClientEditable, Title( "#circuit.setting.vector" )]
+	public string VectorValue { get => typedVector.Text; set { if ( !MayEditSettings( Rpc.Caller ) ) return; if ( typedVector.Type( this, "Vector", value ) ) Refresh(); } }
 
 	protected override void DefinePorts( CircuitPorts ports )
 	{
@@ -17,5 +38,10 @@ public sealed class CircuitVectorScaleGate : CircuitComponent
 		ports.Output( "Out", CircuitType.Vector );
 	}
 
-	protected override void Evaluate() => Set( "Out", Vector( "Vector" ) * (float)Number( "Scale" ) );
+	protected override void Evaluate()
+	{
+		typedVector.Apply( this, "Vector" );
+		typedScale.Apply( this, "Scale" );
+		Set( "Out", Vector( "Vector" ) * (float)Number( "Scale" ) );
+	}
 }

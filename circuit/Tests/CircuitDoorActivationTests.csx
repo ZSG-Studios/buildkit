@@ -33,12 +33,12 @@ public static class CircuitDoorActivationTests
 			{
 				door.Activation = mode;
 				Drive( open, 1 );
-				check.True( door.IsOpen && !box.Enabled, mode + " opens" );
+				check.True( door.IsOpen && box.Tags.Has( "noclip" ), mode + " opens" );
 				Drive( close, 1 );
 				Drive( open, 0 );
 				Drive( open, 1 );
 				Drive( close, 0 );
-				check.True( !door.IsOpen && box.Enabled, mode + " Close consumes held signal" );
+				check.True( !door.IsOpen && !box.Tags.Has( "noclip" ), mode + " Close consumes held signal" );
 				Drive( open, 0 );
 			}
 
@@ -66,7 +66,7 @@ public static class CircuitDoorActivationTests
 			door.RunThink( 2 );
 			check.True( door.IsOpen, "second timed pulse gets a full interval" );
 			door.RunThink( 1.1f );
-			check.True( !door.IsOpen && box.Enabled, "held high cannot extend an interval" );
+			check.True( !door.IsOpen && !box.Tags.Has( "noclip" ), "held high cannot extend an interval" );
 			BlockedHold( check, rig, door, box, open, close );
 			BlockedPulseModes( check, rig, door, box, open );
 			check.True( opener == door.WireInto( "Open" ) && closer == door.WireInto( "Close" ), "same wires after edits" );
@@ -130,7 +130,7 @@ public static class CircuitDoorActivationTests
 		Drive( open, 0 );
 		Drive( open, 1 );
 		CheckDoor( check, door, box, true, phase + " starts open and powered" );
-		if ( !door.IsOpen || box.Enabled ) return false;
+		if ( !door.IsOpen || !box.Tags.Has( "noclip" ) ) return false;
 
 		obstacle.Enabled = true;
 		var root = door.GameObject;
@@ -144,7 +144,7 @@ public static class CircuitDoorActivationTests
 
 		Drive( open, 0 );
 		CheckDoor( check, door, box, true, phase + " dropping Open leaves the occupied door passable" );
-		return door.IsOpen && !box.Enabled;
+		return door.IsOpen && box.Tags.Has( "noclip" );
 	}
 
 	static void BlockedPulseModes( CircuitCheck check, CircuitTestRig rig, CircuitFadingDoor door, BoxCollider box,
@@ -212,7 +212,7 @@ public static class CircuitDoorActivationTests
 
 	static void CheckDoor( CircuitCheck check, CircuitFadingDoor door, BoxCollider box, bool open, string phase )
 	{
-		check.True( door.IsOpen == open && door.Output( "IsOpen" )?.IsOn == open && box.Enabled != open, phase );
+		check.True( door.IsOpen == open && door.Output( "IsOpen" )?.IsOn == open && box.Tags.Has( "noclip" ) == open, phase );
 	}
 
 	static void Drive( CircuitConstant source, float level )

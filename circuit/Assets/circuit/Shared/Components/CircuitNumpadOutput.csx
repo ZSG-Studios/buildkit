@@ -21,6 +21,7 @@ public sealed class CircuitNumpadOutput : CircuitChannelComponent
 		get => pad;
 		set
 		{
+			if ( !MayEditSettings( Rpc.Caller ) ) return;
 			pad = Math.Clamp( value, 0, 9 );
 			Refresh();
 		}
@@ -40,9 +41,14 @@ public sealed class CircuitNumpadOutput : CircuitChannelComponent
 	protected override void DefinePorts( CircuitPorts ports )
 	{
 		ports.Input( "On", CircuitType.Bool );
+		ports.Output( "Active", CircuitType.Bool );
 	}
 
 	protected override string ChannelName() => ChannelFor( Owner, Pad );
 
-	protected override void Evaluate() => Transmit( Slot, CircuitValue.Of( Bool( "On" ) ) );
+	protected override void Evaluate()
+	{
+		Transmit( Slot, CircuitValue.Of( Bool( "On" ) ) );
+		Set( "Active", Bool( "On" ) );
+	}
 }

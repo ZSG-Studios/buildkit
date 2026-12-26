@@ -12,6 +12,14 @@ public sealed class CircuitForcer : CircuitComponent
 	float length = 100;
 	float strength = 1000;
 
+	bool ownToggleOn;
+	/// <summary>Whether a press on On switches it on and the next one off, instead of holding.</summary>
+	[Property, ClientEditable, Title( "#circuit.setting.toggle" )]
+	public bool ToggleOn { get => ownToggleOn; set { if ( MayEditSettings( Rpc.Caller ) ) ownToggleOn = value; } }
+
+	readonly CircuitSwitch power = new();
+
+
 	/// <summary>
 	/// How far the beam reaches while the Length input is 0, in units.
 	/// </summary>
@@ -19,7 +27,7 @@ public sealed class CircuitForcer : CircuitComponent
 	public float Length
 	{
 		get => length;
-		set => length = Clean( value, 1, 4096, 100 );
+		set { if ( MayEditSettings( Rpc.Caller ) ) length = Clean( value, 1, 4096, 100 ); }
 	}
 
 	/// <summary>
@@ -30,7 +38,7 @@ public sealed class CircuitForcer : CircuitComponent
 	public float Strength
 	{
 		get => strength;
-		set => strength = Clean( value, 1, 10000, 1000 );
+		set { if ( MayEditSettings( Rpc.Caller ) ) strength = Clean( value, 1, 10000, 1000 ); }
 	}
 
 	/// <summary>
@@ -65,16 +73,42 @@ public sealed class CircuitForcer : CircuitComponent
 	protected override void DefinePorts( CircuitPorts ports )
 	{
 		ports.Input( "Force", CircuitType.Number );
-		ports.Input( "Length", CircuitType.Number );
+		ports.Setting( "Length", CircuitType.Number );
+		ports.Input( "On", CircuitType.Bool );
+		ports.Input( "Reverse", CircuitType.Bool );
+		ports.Setting( "Strength", CircuitType.Number );
 		ports.Output( "Hit", CircuitType.Bool, native: true );
+		ports.Output( "Active", CircuitType.Bool );
+		ports.Input( "Filter", CircuitType.Entity );
 	}
+
+	/// <summary>
+	/// The Force it works with now: the Force input, or 1 for a wired On with no Force wired. Off
+	/// while a wired On is off; Reverse turns a push into a pull.
+	/// </summary>
+	public double Wanted()
+	{
+		var force = Number( "Force" );
+		if ( IsWired( "On" ) )
+		{
+			if ( !power.Read( Bool( "On" ), ToggleOn ) ) return 0;
+			if ( !IsWired( "Force" ) && force == 0 ) force = 1;
+		}
+
+		if ( !double.IsFinite( force ) ) return 0;
+		return Bool( "Reverse" ) ? -force : force;
+	}
+
+	float Power() => Clean( SettingNumber( "Strength", Strength ), 0, 10000, 1000 );
+
+	protected override void Evaluate() => Wanted();
 
 	protected override SignalOutput NativeOutput( string id ) => id == "Hit" ? Hit : null;
 
 	protected override void Think( float delta )
 	{
 		// Clear stale contact without spending a trace when switched off.
-		if ( Force == 0 || !float.IsFinite( Force ) || Reach <= 0 || MayQuery() ) Push();
+		if ( Wanted() == 0 || Reach <= 0 || MayQuery() ) Push();
 	}
 
 	/// <summary>
@@ -83,7 +117,9 @@ public sealed class CircuitForcer : CircuitComponent
 	public void Push()
 	{
 		if ( !Networking.IsHost ) return;
-		if ( Force == 0 || !float.IsFinite( Force ) || Reach <= 0 )
+		var wanted = Wanted();
+		Set( "Active", wanted != 0 && Reach > 0 );
+		if ( wanted == 0 || Reach <= 0 )
 		{
 			Set( "Hit", false );
 			LastTarget = null;
@@ -92,10 +128,11 @@ public sealed class CircuitForcer : CircuitComponent
 		}
 		var trace = CircuitPhysics.Beam( this, Reach );
 		var body = trace.Hit && trace.GameObject.IsValid() ? trace.GameObject.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndAncestors ) : null;
-		if ( body is not null && !CircuitMechanism.Allowed( this, body.GameObject ) ) body = null;
+		if ( body is not null && (!CircuitMechanism.Allowed( this, body.GameObject )
+			|| !FilterAllows( "Filter", CircuitPhysics.Whose( body.GameObject ) )) ) body = null;
 
 		Set( "Hit", body is not null );
 		LastTarget = body?.GameObject;
-		LastForce = body is null ? Vector3.Zero : CircuitPhysics.Push( body, WorldRotation.Forward * (float)Number( "Force" ) * Strength );
+		LastForce = body is null ? Vector3.Zero : CircuitPhysics.Push( body, WorldRotation.Forward * (float)wanted * Power() );
 	}
 }

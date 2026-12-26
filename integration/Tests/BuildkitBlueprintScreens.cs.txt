@@ -1,0 +1,67 @@
+// Run by BuildkitBlueprintScreens.ps1. COMMAND: setup, remove, size, scale, arm, shot.
+var scene = Game.ActiveScene;
+var command = "__COMMAND__";
+var long1 = "Harbour guard post with a very long name that runs on and on";
+var library = new BlueprintLibrary();
+var holder = scene.GetAllObjects( false ).FirstOrDefault( x => x.Name == "workshop_menu" );
+var canvas = holder?.GetComponent<ScreenPanel>();
+
+if ( command == "setup" )
+{
+	var tool = scene.GetAllComponents<BlueprintTool>().FirstOrDefault( x => x.CopyText is not null );
+	if ( tool is null ) return new { problem = "Nothing is held." };
+	if ( library.Folders().Contains( "bk empty" ) || library.Folders().Contains( "bk long names" ) ) return new { problem = "The test folders are already there." };
+	library.CreateFolder( "", "bk empty" );
+	library.CreateFolder( "", "bk long names" );
+	library.CreateFolder( "bk long names", "A folder with a long name inside the folder" );
+	library.Save( "bk long names", long1, tool.CopyText );
+	for ( var i = 1; i <= 14; i++ ) library.Save( "bk long names", "Guard post number " + i, tool.CopyText );
+}
+else if ( command == "remove" )
+{
+	foreach ( var name in library.Blueprints( "bk long names" ) ) library.Delete( "bk long names", name );
+	library.DeleteFolder( "bk long names/A folder with a long name inside the folder" );
+	library.DeleteFolder( "bk long names" );
+	library.DeleteFolder( "bk empty" );
+}
+else if ( command == "size" )
+{
+	var widget = Editor.SceneViewWidget.Current;
+	if ( widget is null ) return new { problem = "No scene view is open." };
+	widget.SetForceResolution( new Vector2( __W__, __H__ ) / widget.GetGameTarget().Renderer.DpiScale );
+	await System.Threading.Tasks.Task.Delay( 500, cancellationToken );
+}
+else if ( command == "scale" )
+{
+	if ( canvas is null ) return new { problem = "The menu is not open." };
+	canvas.Scale = __SCALE__f;
+}
+else
+{
+	var menu = canvas?.GetPanel().Descendants.FirstOrDefault( x => x.GetType().Name == "BlueprintBrowser" );
+	if ( menu is null ) return new { problem = "The Blueprint sheet is not in the menu." };
+	if ( command == "arm" )
+	{
+		var label = menu.Descendants.OfType<Sandbox.UI.Label>().FirstOrDefault( x => x.Text == long1 );
+		if ( label is null ) return new { problem = "The long name is not listed." };
+		label.Parent.CreateEvent( new Sandbox.UI.MousePanelEvent( "onclick", label.Parent, "mouseleft" ) );
+		await System.Threading.Tasks.Task.Delay( 300, cancellationToken );
+		var button = menu.Descendants.OfType<Sandbox.UI.Label>().FirstOrDefault( x => x.Text == "Delete" )?.Ancestors.FirstOrDefault( x => x.GetType().Name == "UIButton" );
+		if ( button is null ) return new { problem = "No Delete button." };
+		button.CreateEvent( new Sandbox.UI.MousePanelEvent( "onclick", button, "mouseleft" ) );
+	}
+	else
+	{
+		var box = menu.Box.Rect;
+		if ( (int)Screen.Width != __W__ || (int)Screen.Height != __H__ ) return new { problem = $"The view is {Screen.Width}x{Screen.Height}." };
+		var bitmap = new Bitmap( __W__, __H__ );
+		try
+		{
+			scene.Camera.RenderToBitmap( bitmap, true );
+			System.IO.File.WriteAllBytes( @"__OUT__", bitmap.ToPng() );
+		}
+		finally { bitmap.Dispose(); }
+		if ( box.Left < 0 || box.Right > Screen.Width || box.Width < 1 ) return new { problem = $"The sheet is not whole across the screen: {box}" };
+	}
+}
+return new { problem = "" };

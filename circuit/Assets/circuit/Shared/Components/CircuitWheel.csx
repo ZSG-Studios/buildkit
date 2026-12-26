@@ -21,30 +21,46 @@ public sealed class CircuitWheel : CircuitComponent
 	float _carried;
 	int _wheels = 1;
 
+	float ownTopSpeed = 500;
 	[Property, ClientEditable, Range( 0, 3000 ), Title( "#circuit.setting.top_speed" )]
-	public float TopSpeed { get; set; } = 500;
+	public float TopSpeed { get => ownTopSpeed; set { if ( MayEditSettings( Rpc.Caller ) ) ownTopSpeed = value; } }
 
+	float ownTorque;
 	/// <summary>0 matches the torque to the mass of the build.</summary>
 	[Property, ClientEditable, Range( 0, 1000000 ), Title( "#circuit.setting.wheel_torque" )]
-	public float Torque { get; set; }
+	public float Torque { get => ownTorque; set { if ( MayEditSettings( Rpc.Caller ) ) ownTorque = value; } }
 
+	float ownBrakeTorque = 500000;
 	[Property, ClientEditable, Range( 1, 1000000 ), Title( "#circuit.setting.brake_torque" )]
-	public float BrakeTorque { get; set; } = 500000;
+	public float BrakeTorque { get => ownBrakeTorque; set { if ( MayEditSettings( Rpc.Caller ) ) ownBrakeTorque = value; } }
 
+	float ownMaxSteer = 30;
 	[Property, ClientEditable, Range( 0, 60 ), Title( "#circuit.setting.max_steer" )]
-	public float MaxSteer { get; set; } = 30;
+	public float MaxSteer { get => ownMaxSteer; set { if ( MayEditSettings( Rpc.Caller ) ) ownMaxSteer = value; } }
 
+	float ownGrip = 1.5f;
 	[Property, ClientEditable, Range( 0, 4 ), Title( "#circuit.setting.grip" )]
-	public float Grip { get; set; } = 1.5f;
+	public float Grip { get => ownGrip; set { if ( MayEditSettings( Rpc.Caller ) ) ownGrip = value; } }
 
+	float ownSuspension = 4;
 	[Property, ClientEditable, Range( 0, 16 ), Title( "#circuit.setting.suspension" )]
-	public float Suspension { get; set; } = 4;
+	public float Suspension { get => ownSuspension; set { if ( MayEditSettings( Rpc.Caller ) ) ownSuspension = value; } }
 
+	float ownStiffness = 6;
 	[Property, ClientEditable, Range( 1, 30 ), Title( "#circuit.setting.stiffness" )]
-	public float Stiffness { get; set; } = 6;
+	public float Stiffness { get => ownStiffness; set { if ( MayEditSettings( Rpc.Caller ) ) ownStiffness = value; } }
 
+	bool ownReversed;
 	[Property, ClientEditable, Title( "#circuit.setting.reversed" )]
-	public bool Reversed { get; set; }
+	public bool Reversed { get => ownReversed; set { if ( MayEditSettings( Rpc.Caller ) ) ownReversed = value; } }
+
+	bool ownToggleOn;
+	/// <summary>Whether a press on On switches it on and the next one off, instead of holding.</summary>
+	[Property, ClientEditable, Title( "#circuit.setting.toggle" )]
+	public bool ToggleOn { get => ownToggleOn; set { if ( MayEditSettings( Rpc.Caller ) ) ownToggleOn = value; } }
+
+	readonly CircuitSwitch power = new();
+
 
 	/// <summary>The hub holding the Wheel Joint, and the drive direction in the prop's space. Saved for copies.</summary>
 	[Property, Hide] public GameObject Hub { get; set; }
@@ -58,10 +74,37 @@ public sealed class CircuitWheel : CircuitComponent
 		ports.Input( "Throttle", CircuitType.Number );
 		ports.Input( "Brake", CircuitType.Number );
 		ports.Input( "Steer", CircuitType.Number );
+		ports.Input( "On", CircuitType.Bool );
+		ports.Input( "Reverse", CircuitType.Bool );
+		ports.Setting( "TopSpeed", CircuitType.Number );
 		ports.Output( "Speed", CircuitType.Number );
 		ports.Output( "Rpm", CircuitType.Number );
 		ports.Output( "Grounded", CircuitType.Bool );
+		ports.Output( "Active", CircuitType.Bool );
+		ports.Setting( "Torque", CircuitType.Number );
+		ports.Setting( "BrakeTorque", CircuitType.Number );
+		ports.Setting( "MaxSteer", CircuitType.Number );
+		ports.Setting( "Grip", CircuitType.Number );
 	}
+
+	/// <summary>
+	/// The throttle it drives with, before the wheel's own direction: a wired On gives full throttle
+	/// (or the Throttle wired beside it) and nothing while off.
+	/// </summary>
+	public float Drive()
+	{
+		var throttle = (float)Number( "Throttle" );
+		if ( IsWired( "On" ) )
+		{
+			if ( !power.Read( Bool( "On" ), ToggleOn ) ) return 0;
+			if ( !IsWired( "Throttle" ) ) throttle = 1;
+		}
+
+		throttle = Clean( throttle, -1, 1, 0 );
+		return Bool( "Reverse" ) ? -throttle : throttle;
+	}
+
+	protected override void Evaluate() => Drive();
 
 	/// <summary>The joint carrying this wheel, or null while it isn't on a prop.</summary>
 	public WheelJoint Joint => Hub.IsValid() ? Hub.GetComponent<WheelJoint>() : null;
@@ -189,7 +232,7 @@ public sealed class CircuitWheel : CircuitComponent
 		joint.SuspensionHertz = Math.Clamp( Stiffness, 1, 30 );
 		joint.SuspensionDampingRatio = 0.7f;
 		var tyre = GameObject.GetComponent<SphereCollider>();
-		if ( tyre.IsValid() ) tyre.Friction = Math.Clamp( Grip, 0, 4 );
+		if ( tyre.IsValid() ) tyre.Friction = Clean( SettingNumber( "Grip", Grip ), 0, 4, 1.5f );
 	}
 
 	protected override void Think( float delta )
@@ -207,6 +250,7 @@ public sealed class CircuitWheel : CircuitComponent
 			Set( "Speed", 0.0 );
 			Set( "Rpm", 0.0 );
 			Set( "Grounded", false );
+			Set( "Active", false );
 			return;
 		}
 
@@ -221,7 +265,7 @@ public sealed class CircuitWheel : CircuitComponent
 		var side = Vector3.Dot( Vector3.Cross( up, forward ), axle ) >= 0 ? 1f : -1f;
 
 		var allowed = CircuitMechanism.Allowed( this, chassis );
-		var throttle = allowed ? Clean( (float)Number( "Throttle" ), -1, 1, 0 ) : 0;
+		var throttle = allowed ? Drive() : 0;
 		if ( Reversed ) throttle = -throttle;
 		var brake = allowed ? Clean( (float)Number( "Brake" ), 0, 1, 0 ) : 0;
 		var radius = Radius;
@@ -233,20 +277,21 @@ public sealed class CircuitWheel : CircuitComponent
 		if ( brake > 0 )
 		{
 			joint.SpinMotorSpeed = 0;
-			joint.MaxSpinTorque = Math.Min( Clean( BrakeTorque, 1, 1000000, 1 ) * brake, cap );
+			joint.MaxSpinTorque = Math.Min( Clean( SettingNumber( "BrakeTorque", BrakeTorque ), 1, 1000000, 1 ) * brake, cap );
 			joint.EnableSpinMotor = true;
 		}
 		else if ( MathF.Abs( throttle ) > 0.01f )
 		{
-			var speed = Clean( TopSpeed, 0, 3000, 0 ) * throttle / radius;
+			var speed = Clean( SettingNumber( "TopSpeed", TopSpeed ), 0, 3000, 0 ) * throttle / radius;
 			joint.SpinMotorSpeed = speed.RadianToDegree() * side * SpinSign;
-			var torque = Clean( Torque, 0, 1000000, 0 );
+			var torque = Clean( SettingNumber( "Torque", Torque ), 0, 1000000, 0 );
 			joint.MaxSpinTorque = Math.Min( torque > 0 ? torque : AutoTorque( chassis, radius ), cap );
 			joint.EnableSpinMotor = true;
 		}
 		else joint.EnableSpinMotor = false;
 
-		var limit = Clean( MaxSteer, 0, 60, 0 );
+		Set( "Active", brake <= 0 && MathF.Abs( throttle ) > 0.01f );
+		var limit = Clean( SettingNumber( "MaxSteer", MaxSteer ), 0, 60, 0 );
 		var steers = IsWired( "Steer" ) && limit > 0;
 		joint.EnableSteering = steers;
 		if ( steers )

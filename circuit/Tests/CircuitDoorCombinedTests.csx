@@ -77,11 +77,11 @@ public static class CircuitDoorCombinedTests
 			fade.Wires.Add( first );
 			fade.Wires.Add( second );
 			Pulse( fade );
-			check.True( fade.IsOpen && !box.Enabled, "All opens a fading door" );
+			check.True( fade.IsOpen && box.Tags.Has( "noclip" ), "All opens a fading door" );
 			fade.Wires.Remove( second );
 			fade.RunThink( 0.01f );
 			fade.RunEvaluate();
-			check.True( !fade.IsOpen && box.Enabled, "Removing a non-first trigger closes without replay" );
+			check.True( !fade.IsOpen && !box.Tags.Has( "noclip" ), "Removing a non-first trigger closes without replay" );
 			first.Combine = CircuitCombine.Any;
 			second.Combine = CircuitCombine.Any;
 			a.Ports.FindOutput( "Out" ).Value = CircuitValue.Of( 0.0 );
@@ -90,7 +90,7 @@ public static class CircuitDoorCombinedTests
 			check.True( fade.IsOpen, "Any opens on the second trigger" );
 			fade.Wires[1] = Link( b, CircuitCombine.Any );
 			fade.RunThink( 0.01f );
-			check.True( !fade.IsOpen && box.Enabled, "Replacing a trigger with identical endpoints revokes the opening" );
+			check.True( !fade.IsOpen && !box.Tags.Has( "noclip" ), "Replacing a trigger with identical endpoints revokes the opening" );
 			fade.Wires.Clear();
 		}
 		finally

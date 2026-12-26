@@ -32,6 +32,8 @@ public sealed class CircuitWireRecord
 	/// <summary>Transient identity distinguishes re-routes between the same ports.</summary>
 	public CircuitWire Wire { get; set; }
 	public CircuitWire Previous { get; set; }
+	/// <summary>The Constant this wire turned secret, if it did.</summary>
+	public CircuitConstant MadeSecret { get; set; }
 	public int AppliedCombine { get; set; }
 	public CircuitWire Promoted { get; set; }
 	// Only an explicit live edit restores across targets. Batch undo stays input-local.
@@ -85,14 +87,23 @@ public sealed class CircuitWireUndoToken : Component
 	{
 		get
 		{
-			foreach ( var record in Records )
+			// Asked for up to 256 tokens every tick, so the record that was live last time is asked first: a token
+			// with many dead records in front of a live one doesn't walk past them each time.
+			if ( liveAt < Records.Count && CircuitWireUndo.RecordIsLive( Records[liveAt] ) ) return false;
+			// No foreach: each one allocates in a script.
+			for ( var i = 0; i < Records.Count; i++ )
 			{
-				if ( CircuitWireUndo.RecordIsLive( record ) ) return false;
+				if ( !CircuitWireUndo.RecordIsLive( Records[i] ) ) continue;
+				liveAt = i;
+				return false;
 			}
 
 			return true;
 		}
 	}
+
+	// Where AllDead found a live record last.
+	int liveAt;
 
 	/// <summary>
 	/// Remembers one wire.
@@ -158,12 +169,12 @@ public sealed class CircuitWireUndoToken : Component
 			}
 			if ( RestoreSingle( record ) ) record.Promoted.Combine = 0;
 			CircuitWiring.RemoveWire( record.Target, record.Wire );
+			CircuitPinSecret.Unwired( record.MadeSecret );
 			var old = record.Previous;
 			if ( old is not null && old.Source is CircuitComponent source && source.IsValid() && caller is not null &&
 				OwnableExtensions.HasAccess( source.GameObject, caller ) && OwnableExtensions.HasAccess( record.Target.GameObject, caller ) &&
 				CircuitWiring.Check( source, old.Output, record.Target, old.Input ) is null )
 			{
-				CircuitWiring.BindSelection( source, old.Output, record.Target, old.Input );
 				record.Target.Wires.Add( old );
 				record.Target.WireRevision++;
 				CircuitSystem.Listen( source, record.Target );

@@ -63,7 +63,7 @@ public sealed class CircuitHelpEntry
 		Ports.Add( new CircuitHelpPort
 		{
 			Id = id, Input = input, Type = type, Any = any, Range = range, Default = fallback, Text = text,
-			Key = "circuit.help.port." + Id + (input ? ".in." : ".out.") + id
+			Key = "circuit.help.port." + Id + (input ? ".in." : ".out.") + id + ".text"
 		} );
 		return this;
 	}

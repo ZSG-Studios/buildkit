@@ -66,30 +66,40 @@ public static class BlueprintServerHost
 		if ( !driver.TakeCopySlot( RealTime.Now, policy.CopiesPerSecondTotal ) ) return BlueprintResult.Refuse( "blueprint.refuse.server_busy" );
 		session.LastCopy = RealTime.Now;
 
-		// The selection stops growing once it is over the limit: a copy too big is refused without
-		// walking the rest of it.
-		var cap = Math.Max( 0, policy.MaxObjects ) + 1;
+		// The whole selection is counted, so a build over the limit hears how many it has.
+		var cap = 0;
 		// Connected copies share one index of the scene's joints, built at most once a second.
 		// Typed and assigned apart: the script runtime may take a conditional's type from its null arm.
 		Dictionary<GameObject, List<GameObject>> links = null;
 		if ( !request.Area || request.AreaConnected ) links = driver.JointLinks();
 		// Remembers that something was someone else's, so the player can be told.
-		var others = false;
+		var others = new HashSet<GameObject>();
 		bool Mine( GameObject go )
 		{
 			var allowed = canAccess( go );
-			if ( !allowed ) others = true;
+			if ( !allowed ) others.Add( go );
 			return allowed;
 		}
 
-		var objects = request.Area
-			? BlueprintSelector.Area( Game.ActiveScene, BlueprintSelector.AreaBox( request.Point, request.AreaSize, policy.MaxAreaSize ), request.AreaConnected, Mine, cap, links )
-			: BlueprintSelector.Connected( request.Target, Mine, cap, links );
+		var unsupported = 0;
+		void Blocked() => unsupported++;
 
-		if ( objects.Count > policy.MaxObjects ) return BlueprintResult.Refuse( "blueprint.refuse.too_many" );
+		var objects = request.Area
+			? BlueprintSelector.Area( Game.ActiveScene, BlueprintSelector.AreaBox( request.Point, request.AreaSize, policy.MaxAreaSize ), request.AreaConnected, Mine, cap, links, Blocked )
+			: BlueprintSelector.Connected( request.Target, Mine, cap, links, Blocked );
+
+		if ( objects.Count > policy.MaxObjects )
+		{
+			BlueprintOnce.Counted["count"] = objects.Count.ToString();
+			return BlueprintResult.Refuse( "blueprint.refuse.too_many" );
+		}
 		// Asked after the cap, so a refused copy never asks more than it may hold.
-		if ( objects.RemoveAll( x => !BlueprintLeftOut.Selectable( x, caller ) ) > 0 ) others = true;
-		if ( objects.Count == 0 ) return BlueprintResult.Refuse( others ? "blueprint.refuse.not_yours" : "blueprint.refuse.nothing_selected" );
+		foreach ( var go in objects.Where( x => !BlueprintLeftOut.Selectable( x, caller ) ).ToList() )
+		{
+			objects.Remove( go );
+			others.Add( go );
+		}
+		if ( objects.Count == 0 ) return BlueprintResult.Refuse( others.Count > 0 ? "blueprint.refuse.not_yours" : "blueprint.refuse.nothing_selected" );
 
 		// Serializing costs the host by the object: all players' copies together serialize only so many
 		// objects a second.
@@ -100,7 +110,7 @@ public static class BlueprintServerHost
 		// is being made, and watches its progress like a paste's. The build guard is asked about each collected
 		// object there, a slice at a time: asking for all of them here made a big copy's request slow.
 		var origin = BlueprintPlacement.Origin( request.Point, request.Yaw );
-		var job = new BlueprintCopyJob( Game.ActiveScene, session, caller, objects, origin, request.Send ) { Access = canAccess, LeftOut = others };
+		var job = new BlueprintCopyJob( Game.ActiveScene, session, caller, objects, origin, request.Send ) { Access = canAccess, LeftOut = others.Count, Unsupported = unsupported };
 		session.CopyJob = job;
 		driver.EnqueueCopy( job );
 
@@ -260,7 +270,18 @@ public static class BlueprintServerHost
 		var scene = Game.ActiveScene;
 		// Aim supplies only a position. No existing surface is edited or joined to the new roots.
 		var spawner = clip.Spawner;
-		if ( !BlueprintSpawnEvents.Allow( scene, spawner, placement, caller ) ) return BlueprintResult.Refuse( "blueprint.refuse.not_allowed" );
+		if ( !BlueprintSpawnEvents.Allow( scene, spawner, placement, caller ) )
+		{
+			// A spawn listener refuses the whole paste: none of it is placed.
+			if ( BlueprintOnce.Fresh( caller, "blueprint.notice.held" ) )
+			{
+				var held = BlueprintSandboxLimits.Held( clip.Data.Objects );
+				held["count"] = clip.Data.Count.ToString();
+				Notices.SendLocalizedNotice( caller, "info", BlueprintLook.Accent, "#blueprint.notice.held", held, 8 );
+			}
+
+			return BlueprintResult.Refuse( "blueprint.refuse.not_allowed" );
+		}
 
 		var driver = BlueprintPasteDriver.For( scene );
 		if ( driver is null ) return BlueprintResult.Refuse( "blueprint.refuse.unavailable" );
@@ -411,8 +432,17 @@ public static class BlueprintServerHost
 	/// </summary>
 	public static string ContentRefusal( BlueprintData data, BlueprintPolicy policy )
 	{
-		if ( data.Count > policy.MaxObjects || data.TotalObjects > policy.MaxTotalObjects ) return "blueprint.refuse.too_many";
-		if ( data.Packages.Count > policy.MaxPackages ) return "blueprint.refuse.too_many_packages";
+		if ( data.Count > policy.MaxObjects || data.TotalObjects > policy.MaxTotalObjects )
+		{
+			BlueprintOnce.Counted["count"] = (data.Count > policy.MaxObjects ? data.Count : data.TotalObjects).ToString();
+			return "blueprint.refuse.too_many";
+		}
+
+		if ( data.Packages.Count > policy.MaxPackages )
+		{
+			BlueprintOnce.Counted["count"] = data.Packages.Count.ToString();
+			return "blueprint.refuse.too_many_packages";
+		}
 		if ( !BlueprintCircuitFormat.Allowed( data.Objects ) ) return "blueprint.refuse.not_allowed";
 		return null;
 	}

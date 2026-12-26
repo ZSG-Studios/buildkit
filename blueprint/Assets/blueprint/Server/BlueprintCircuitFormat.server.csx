@@ -124,7 +124,30 @@ public static class BlueprintCircuitFormat
 		["comms.socket"] = "CircuitDataSocket",
 		["comms.notifier"] = "CircuitNotifier",
 		["chip"] = "CircuitChipComponent",
+		["gate.remap"] = "CircuitRemapGate",
+		["gate.random"] = "CircuitRandomGate",
+		["gate.on_change"] = "CircuitOnChangeGate",
+		["gate.smooth"] = "CircuitSmoothGate",
+		["gate.sequencer"] = "CircuitSequencerGate",
+		["gate.list"] = "CircuitListGate",
+		["gate.look_at"] = "CircuitLookAtGate",
+		["sensor.zone"] = "CircuitZone",
+		["sensor.player_info"] = "CircuitPlayerInfo",
+		["sensor.object_info"] = "CircuitObjectInfo",
+		["physics.prop_control"] = "CircuitPropControl",
+		["kestrel.turret"] = "KestrelCircuit",
+		["sign.screen"] = "SignCircuit",
 	};
+
+	// Parts other addons register with Circuit keep their own class names.
+	// CircuitCombine.Last, by number: Blueprint runs without Circuit.
+	const int MaxCombine = 9;
+
+	static readonly HashSet<string> classes = new( types.Values );
+
+	/// <summary>Whether a serialized type is a Circuit part, Circuit's own or a registered one.</summary>
+	public static bool IsPart( string type ) =>
+		type is not null && (type.StartsWith( "Circuit", StringComparison.Ordinal ) || classes.Contains( type ));
 
 	// Cache only whether rules exist. Never cache an authorization by mutable JSON identity.
 	sealed class Restrictions
@@ -177,7 +200,7 @@ public static class BlueprintCircuitFormat
 			// Existing single wires omit Combine. An explicit null or non-integer is malformed.
 			var mode = 0;
 			if ( wire.ContainsKey( "Combine" ) && (wire["Combine"] is not JsonValue saved ||
-				!saved.TryGetValue<int>( out mode ) || mode < 0 || mode > 5) ) return false;
+				!saved.TryGetValue<int>( out mode ) || mode < 0 || mode > MaxCombine) ) return false;
 			if ( wire["Input"] is not JsonValue pin || !pin.TryGetValue<string>( out var input ) || string.IsNullOrWhiteSpace( input ) ||
 				wire["Output"] is not JsonValue port || !port.TryGetValue<string>( out var output ) || string.IsNullOrWhiteSpace( output ) ||
 				wire["Source"] is not JsonObject source || source["_type"]?.ToString() != "component" ||
@@ -216,7 +239,7 @@ public static class BlueprintCircuitFormat
 					view = true;
 					continue;
 				}
-				if ( type is null || !type.StartsWith( "Circuit", StringComparison.Ordinal ) )
+				if ( !IsPart( type ) )
 				{
 					if ( component["CircuitFormat"] is not null ) return -1;
 					if ( type is not null && type.StartsWith( "Sandbox.Circuit", StringComparison.Ordinal ) ) return -1;

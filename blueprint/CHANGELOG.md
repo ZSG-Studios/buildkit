@@ -1,5 +1,12 @@
 # Blueprint changelog
 
+## 26 December 2026
+
+- Builds that are welded or wired in loops copy and paste at any length. Only one part with more than 2,000 connected objects is refused.
+- Limit notices give the number and what to do, and a copy says when something was left out.
+- A wired turret and a wired Sign copy and paste with their Circuit part.
+- If a part had a wire or link to something outside the copy, a notice says it was left out.
+
 ## 24 December 2026
 
 - Runs in normal Sandbox again and needs nothing else. The Sandbox Extender is dropped.

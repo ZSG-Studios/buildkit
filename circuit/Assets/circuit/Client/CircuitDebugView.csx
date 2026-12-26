@@ -77,6 +77,7 @@ public static class CircuitDebugView
 		var color = Tone( part ).WithAlpha( focus ? 1f : 0.7f );
 		if ( CircuitRangeGuide.Directional( part ) ) Beam( part, reach, color, focus );
 		else if ( part is CircuitTargetFinder finder ) Finder( finder, reach, color, focus );
+		else if ( part is CircuitZone zone ) Zone( zone, reach, color, focus );
 		else Area( part, reach, color, focus );
 		return true;
 	}
@@ -102,6 +103,7 @@ public static class CircuitDebugView
 		if ( part is CircuitForcer ) return "#ff8a2b";
 		if ( part is CircuitWeldLatch ) return "#4ee06a";
 		if ( part is CircuitTargetFinder ) return "#d86bff";
+		if ( part is CircuitZone ) return "#ff6fae";
 		if ( part is CircuitMagnet ) return "#ffd23f";
 		if ( part is CircuitDataSocket ) return "#3fe0c5";
 		return CircuitLook.Accent;
@@ -215,6 +217,36 @@ public static class CircuitDebugView
 			if ( socket.Plug.IsValid() ) Laser( part, part.WorldPosition, socket.Plug.WorldPosition, Color.Green, focus );
 		}
 		Label( part, text, color );
+	}
+
+	// The players in range, by the zone's own sight rule: green counts, red is behind a wall.
+	static void Zone( CircuitZone zone, float reach, Color color, bool focus )
+	{
+		Ball( zone, reach, color, focus );
+		if ( !focus && frame.Searches >= MaxSearchParts )
+		{
+			Label( zone, $"{Name( zone )}  range {reach:0}", color );
+			return;
+		}
+		frame.Searches++;
+
+		var origin = zone.WorldPosition;
+		var clear = 0;
+		var blocked = 0;
+		foreach ( var player in zone.Scene.GetAll<Player>().Take( MaxSightLines ) )
+		{
+			var body = player.GameObject;
+			var middle = CircuitSensorRead.Middle( body );
+			if ( middle.Distance( origin ) > reach ) continue;
+			var seen = CircuitZone.BodyPoints( body ).Where( x => CircuitZone.Clear( zone, body, x ) ).Take( 1 ).ToList();
+			var to = seen.Count > 0 ? seen[0] : middle;
+			var tone = seen.Count > 0 ? Color.Green : Color.Red;
+			Line( zone, origin, to, tone.WithAlpha( 0.7f ) );
+			Cross( zone, to, 4, tone );
+			Traced( zone, origin, to, seen.Count > 0 );
+			if ( seen.Count > 0 ) clear++; else blocked++;
+		}
+		Label( zone, $"{Name( zone )}  range {reach:0}  sees {clear}, blocked {blocked}", color );
 	}
 
 	// The same candidates and sight rays the finder's search uses: green reached, red blocked.

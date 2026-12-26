@@ -18,6 +18,7 @@ public sealed class CircuitLamp : CircuitComponent
 		get => offValue;
 		set
 		{
+			if ( !MayEditSettings( Rpc.Caller ) ) return;
 			offValue = Clean( value, -1000000, 1000000, 0 );
 			Refresh();
 		}
@@ -32,6 +33,7 @@ public sealed class CircuitLamp : CircuitComponent
 		get => onValue;
 		set
 		{
+			if ( !MayEditSettings( Rpc.Caller ) ) return;
 			onValue = Clean( value, -1000000, 1000000, 1 );
 			Refresh();
 		}
@@ -44,7 +46,7 @@ public sealed class CircuitLamp : CircuitComponent
 	public Color OffColor
 	{
 		get => offColor;
-		set { offColor = value; Refresh(); }
+		set { if ( !MayEditSettings( Rpc.Caller ) ) return; offColor = value; Refresh(); }
 	}
 
 	/// <summary>
@@ -54,11 +56,24 @@ public sealed class CircuitLamp : CircuitComponent
 	public Color OnColor
 	{
 		get => onColor;
-		set { onColor = value; Refresh(); }
+		set { if ( !MayEditSettings( Rpc.Caller ) ) return; onColor = value; Refresh(); }
 	}
 
+	bool ownCastLight = true;
 	[Property, ClientEditable, Title( "#circuit.setting.cast_light" )]
-	public bool CastLight { get; set; } = true;
+	public bool CastLight { get => ownCastLight; set { if ( MayEditSettings( Rpc.Caller ) ) ownCastLight = value; } }
+
+	bool ownToggleOn;
+	/// <summary>Whether a press on On switches it on and the next one off, instead of holding.</summary>
+	[Property, ClientEditable, Title( "#circuit.setting.toggle" )]
+	public bool ToggleOn { get => ownToggleOn; set { if ( MayEditSettings( Rpc.Caller ) ) ownToggleOn = value; } }
+
+	readonly CircuitSwitch power = new();
+
+	// Wired settings, as every machine draws them: 0 while the setting itself counts. CastLight: 1 off, 2 on.
+	[Sync( SyncFlags.FromHost )] public float WiredRadius { get; set; }
+	[Sync( SyncFlags.FromHost )] public float WiredBrightness { get; set; }
+	[Sync( SyncFlags.FromHost )] public int WiredCast { get; set; }
 
 	[Sync( SyncFlags.FromHost )] public bool IndicatorActive { get; set; }
 	bool pendingIndicator;
@@ -85,6 +100,7 @@ public sealed class CircuitLamp : CircuitComponent
 		get => color;
 		set
 		{
+			if ( !MayEditSettings( Rpc.Caller ) ) return;
 			color = value;
 			Refresh();
 		}
@@ -97,7 +113,7 @@ public sealed class CircuitLamp : CircuitComponent
 	public float Radius
 	{
 		get => radius;
-		set => radius = Clean( value, 16, 1024, 256 );
+		set { if ( MayEditSettings( Rpc.Caller ) ) radius = Clean( value, 16, 1024, 256 ); }
 	}
 
 	/// <summary>
@@ -107,7 +123,7 @@ public sealed class CircuitLamp : CircuitComponent
 	public float Brightness
 	{
 		get => brightness;
-		set => brightness = Clean( value, 0.1f, 10, 1 );
+		set { if ( MayEditSettings( Rpc.Caller ) ) brightness = Clean( value, 0.1f, 10, 1 ); }
 	}
 
 	/// <summary>
@@ -248,6 +264,14 @@ public sealed class CircuitLamp : CircuitComponent
 		ports.Input( "On", CircuitType.Bool );
 		ports.Input( "Level", CircuitType.Number );
 		ports.Input( "Color", CircuitType.Vector );
+		ports.Setting( "Brightness", CircuitType.Number );
+		ports.Setting( "Radius", CircuitType.Number );
+		ports.Setting( "CastLight", CircuitType.Bool );
+		ports.Setting( "OffColor", CircuitType.Vector );
+		ports.Setting( "OnColor", CircuitType.Vector );
+		ports.Setting( "OffValue", CircuitType.Number );
+		ports.Setting( "OnValue", CircuitType.Number );
+		ports.Output( "Active", CircuitType.Bool );
 	}
 
 	protected override void Evaluate()
@@ -255,13 +279,22 @@ public sealed class CircuitLamp : CircuitComponent
 		var rgb = Vector( "Color" );
 		var level = nativeLevel || IsWired( "Level" );
 		var colored = IsWired( "Color" ) || !rgb.IsNearZeroLength;
-		var span = (double)OnValue - OffValue;
+		var on = (double)SettingNumber( "OnValue", OnValue );
+		var off = (double)SettingNumber( "OffValue", OffValue );
+		var span = on - off;
 		var reading = Number( "Level" );
-		var amount = span == 0 ? (reading >= OnValue ? 1 : 0) : (reading - OffValue) / span;
-		var tint = level ? Color.Lerp( OffColor, OnColor, (float)Math.Clamp( amount, 0, 1 ) ) : Colour;
+		var amount = span == 0 ? (reading >= on ? 1 : 0) : (reading - off) / span;
+		var low = IsWired( "OffColor" ) ? CircuitScreen.Rgb( Vector( "OffColor" ) ) : OffColor;
+		var high = IsWired( "OnColor" ) ? CircuitScreen.Rgb( Vector( "OnColor" ) ) : OnColor;
+		var tint = level ? Color.Lerp( low, high, (float)Math.Clamp( amount, 0, 1 ) ) : Colour;
+		WiredRadius = IsWired( "Radius" ) ? (float)Math.Clamp( Number( "Radius" ), 16, 1024 ) : 0;
+		WiredBrightness = IsWired( "Brightness" ) ? (float)Math.Clamp( Number( "Brightness" ), 0.1, 10 ) : 0;
+		WiredCast = IsWired( "CastLight" ) ? (Bool( "CastLight" ) ? 2 : 1) : 0;
 		pendingIndicator = level || IsWired( "Color" );
 		if ( colored ) tint = new Color( Math.Clamp( rgb.x, 0, 255 ) / 255, Math.Clamp( rgb.y, 0, 255 ) / 255, Math.Clamp( rgb.z, 0, 255 ) / 255 );
-		Offer( Bool( "On" ), Quantise( tint ) );
+		var lit = power.Read( Bool( "On" ), ToggleOn );
+		Set( "Active", lit );
+		Offer( lit, Quantise( tint ) );
 	}
 
 	/// <summary>
@@ -334,15 +367,17 @@ public sealed class CircuitLamp : CircuitComponent
 		if ( !light.IsValid() ) light = GameObject.Components.Get<PointLight>( FindMode.EverythingInSelf );
 		if ( light is null ) return;
 
-		if ( light.Enabled != (Lit && CastLight) ) light.Enabled = Lit && CastLight;
+		var cast = Lit && (WiredCast == 0 ? CastLight : WiredCast == 2);
+		if ( light.Enabled != cast ) light.Enabled = cast;
+		var reach = WiredRadius > 0 ? WiredRadius : Radius;
 
 		// Only touch the light when something changed: setting it marks the scene light dirty.
-		var glow = Tint * Brightness;
-		if ( Lit && (shownRadius != Radius || shownGlow != glow) )
+		var glow = Tint * (WiredBrightness > 0 ? WiredBrightness : Brightness);
+		if ( Lit && (shownRadius != reach || shownGlow != glow) )
 		{
-			shownRadius = Radius;
+			shownRadius = reach;
 			shownGlow = glow;
-			light.Radius = Radius;
+			light.Radius = reach;
 			light.LightColor = glow;
 		}
 

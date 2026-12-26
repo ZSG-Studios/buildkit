@@ -26,9 +26,6 @@ public sealed class CircuitPlacementIdentity : CircuitClickPanel
 					min-width: 0;
 					flex-shrink: 0;
 					gap: 8px;
-					padding: 8px;
-					border-radius: $ui-menu-radius;
-					background-color: $ui-well;
 					color: $ui-text;
 					font-size: $ui-settings-font;
 					.placement-head, .placement-line, .placement-ports {

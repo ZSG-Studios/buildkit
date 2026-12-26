@@ -18,13 +18,15 @@ public static class CircuitNativeReset
 		if ( pairs.Inspect( part, caller ) is not null ) return Native;
 		foreach ( var wire in part.Wires )
 			if ( wire is null || !wire.IsLive || wire.Format < 1 || wire.Source is not CircuitComponent source ||
-				!Editable( source, caller ) || !CircuitWiring.ValidPath( wire.Route, part.Scene, caller ) ) return Denied;
+				!Editable( source, caller ) || !part.MayRewire( caller, wire.Input ) ||
+				!CircuitWiring.ValidPath( wire.Route, part.Scene, caller ) ) return Denied;
 		if ( CircuitSystem.State().Listeners.TryGetValue( part, out var targets ) )
 			foreach ( var target in targets )
 			{
 				if ( !Editable( target, caller ) ) return Denied;
 				foreach ( var wire in target.Wires )
-					if ( wire is not null && wire.Source == part && (!wire.IsLive || wire.Format < 1 || !CircuitWiring.ValidPath( wire.Route, part.Scene, caller )) ) return Denied;
+					if ( wire is not null && wire.Source == part && (!wire.IsLive || wire.Format < 1 || !target.MayRewire( caller, wire.Input ) ||
+						!CircuitWiring.ValidPath( wire.Route, part.Scene, caller )) ) return Denied;
 			}
 		return null;
 	}

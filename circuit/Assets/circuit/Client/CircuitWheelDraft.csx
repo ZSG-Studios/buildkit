@@ -56,4 +56,11 @@ public sealed class CircuitWheelDraft : CircuitPartSettings
 		get => Values.Read( "Reversed" ) is { } node ? Json.FromNode<bool>( node ) : false;
 		set => Values.Write( "Reversed", Json.ToNode( value ) );
 	}
+
+	[Property, Title( "#circuit.setting.toggle" )]
+	public bool ToggleOn
+	{
+		get => Values.Read( "ToggleOn" ) is { } node && Json.FromNode<bool>( node );
+		set => Values.Write( "ToggleOn", Json.ToNode( value ) );
+	}
 }

@@ -76,6 +76,13 @@ comparisons give 0 or 1. Arrays and tables are shared by reference (like Express
 `:clone()` for a copy. Read typed items with `A[I, number]` / `T["key", string]` and write
 them with `A[I, number] = 5`. `S[N]` gives the N-th character of a string.
 
+Inputs convert like any other wire: a player wired into a string input gives their name, and an
+object wired into a vector input gives its position. A wired **Constant** with **Secret** on shows as
+dots in the chip's readout.
+
+To let only some players through, wire a Player Filter's **Filter** output and a player into two entity
+inputs, then use `Filter:allows(Player)`.
+
 ## Variables
 
 Names start with a capital letter (`Count`, `Pos2`). A variable gets its type from its first
@@ -461,6 +468,7 @@ world only affect things the chip's owner may change.
 | `array array:reverse()` | Reversed |
 | `string array:concat()` | Items joined as text (with an optional separator) |
 | `string array:concat(string)` | Items joined as text (with an optional separator) |
+| `string array:toText()` | The same text a wire into a text input gives |
 | `number array:sum()` | Sum of the number items |
 | `number array:min()` | The smallest number item (0 when there are none) |
 | `number array:max()` | The largest number item (0 when there are none) |
@@ -545,6 +553,12 @@ world only affect things the chip's owner may change.
 | `string entity:wireName()` | Wire label on this entity’s Circuit device, or `""` if unset or missing. Independent of the object name and Chip `@name`. |
 | `string entity:wireUUID()` | UUID of this Circuit device’s game object, or `""` for a missing entity or ordinary prop. Renaming a device keeps its UUID. |
 | `number entity:isPlayer()` | 1 for players |
+| `string entity:playerName()` | The player's name, or `""` if it is not a player |
+| `string entity:steamId()` | The player's SteamID64 as text, or `""` if it is not a player |
+| `number entity:health()` | Health, or 0 if it has none |
+| `angle entity:aim()` | Where a player looks. Zero unless the chip has a clear line to them or the server allows hidden players |
+| `number entity:allows(entity)` | Called on a Player Filter's **Filter** output: 1 when that filter lets the player through. 0 for a filter the chip's owner may not change |
+| `string entity:toText()` | The same text a wire into a text input gives, such as a player's name |
 | `entity entity:owner()` | The owner's player |
 | `vector entity:toWorld(vector)` | Local position to world |
 | `vector entity:toLocal(vector)` | World position to local |
@@ -597,6 +611,9 @@ world only affect things the chip's owner may change.
 | `number holoCanCreate()` | 1 when holoCreate would make a new hologram now |
 | `number holoRemainingSpawns()` | How many more holograms this chip may make (chip and player caps) |
 | `number holoCount()` | How many holograms this chip has |
+
+`pos()`, `vel()` and the other place functions, and `findPlayers()`, ignore the hidden-player rule: they
+give a player's place whether or not the chip can see them. `aim()` and wired inputs follow the rule.
 
 ### find
 

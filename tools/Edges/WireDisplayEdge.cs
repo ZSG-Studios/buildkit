@@ -77,7 +77,7 @@ try
 
 	var tool = holder.AddComponent<CircuitWireTool>( false );
 	tool.FollowAim = true;
-	tool.Advanced = true;
+	tool.Combine = CircuitCombine.Sum; // a mode other than Single keeps the six choices on the sheet
 	root = new Sandbox.UI.Panel();
 	tool.Aim( new ToolMode.SelectionPoint { GameObject = downstream, LocalTransform = new Transform() } );
 	var sheet = new CircuitWireToolSheet( tool );

@@ -10,8 +10,25 @@ public sealed class CircuitHoverball : CircuitComponent
 	const int MaxAssembly = 64;
 
 	float strength = 5;
+	float speed = 100;
 	bool wasOn;
 	double target;
+
+	/// <summary>How fast Up and Down move the height, in units per second.</summary>
+	[Property, ClientEditable, Title( "#circuit.setting.move_speed" ), Range( 1, 1000 )]
+	public float Speed
+	{
+		get => speed;
+		set { if ( MayEditSettings( Rpc.Caller ) ) speed = Clean( value, 1, 1000, 100 ); }
+	}
+
+	bool ownToggleOn;
+	/// <summary>Whether a press on On switches it on and the next one off, instead of holding.</summary>
+	[Property, ClientEditable, Title( "#circuit.setting.toggle" )]
+	public bool ToggleOn { get => ownToggleOn; set { if ( MayEditSettings( Rpc.Caller ) ) ownToggleOn = value; } }
+
+	readonly CircuitSwitch power = new();
+
 
 	/// <summary>
 	/// How stiffly it holds the height (1–20).
@@ -20,7 +37,7 @@ public sealed class CircuitHoverball : CircuitComponent
 	public float Strength
 	{
 		get => strength;
-		set => strength = Clean( value, 1, 20, 5 );
+		set { if ( MayEditSettings( Rpc.Caller ) ) strength = Clean( value, 1, 20, 5 ); }
 	}
 
 	/// <summary>
@@ -55,15 +72,26 @@ public sealed class CircuitHoverball : CircuitComponent
 
 	/// <summary>Says what it waits for while nothing switches it on.</summary>
 	public override string Describe() =>
-		(WireInto( "On" ) is null && !Bool( "On" ) ? "Wire On to hover | " : "") + base.Describe();
+		(WireInto( "On" ) is null && !Wants() ? "Wire On to hover | " : "") + base.Describe();
 
 	protected override void DefinePorts( CircuitPorts ports )
 	{
 		ports.Input( "On", CircuitType.Bool );
 		ports.Input( "ZVelocity", CircuitType.Number );
+		ports.Input( "Up", CircuitType.Bool );
+		ports.Input( "Down", CircuitType.Bool );
+		ports.Input( "Height", CircuitType.Number );
+		ports.Setting( "Speed", CircuitType.Number );
 		ports.Output( "TargetZ", CircuitType.Number, native: true );
 		ports.Output( "Z", CircuitType.Number );
+		ports.Output( "Active", CircuitType.Bool );
+		ports.Setting( "Strength", CircuitType.Number );
 	}
+
+	// With On unwired, wiring Up, Down or Height is enough to switch it on.
+	bool Wants() => IsWired( "On" ) || Bool( "On" )
+		? power.Read( Bool( "On" ), ToggleOn )
+		: IsWired( "Up" ) || IsWired( "Down" ) || IsWired( "Height" ) || power.Read( false, ToggleOn );
 
 	protected override SignalOutput NativeOutput( string id ) => id == "TargetZ" ? TargetZ : null;
 
@@ -80,8 +108,12 @@ public sealed class CircuitHoverball : CircuitComponent
 		}
 
 		var max = Math.Max( 0, CircuitHost.Limits().MaxHoverSpeed );
-		var climb = Math.Clamp( Number( "ZVelocity" ), -max, max );
-		if ( float.IsFinite( delta ) && double.IsFinite( climb ) ) target += climb * Math.Max( 0, delta );
+		var step = Math.Clamp( Math.Abs( SettingNumber( "Speed", (double)Speed ) ), 0, max );
+		var climb = Math.Clamp( Number( "ZVelocity" ) + (Bool( "Up" ) ? step : 0) - (Bool( "Down" ) ? step : 0), -max, max );
+		var height = Number( "Height" );
+		if ( float.IsFinite( delta ) && IsWired( "Height" ) && double.IsFinite( height ) )
+			target += Math.Clamp( height - target, -max * Math.Max( 0, delta ), max * Math.Max( 0, delta ) );
+		else if ( float.IsFinite( delta ) && double.IsFinite( climb ) ) target += climb * Math.Max( 0, delta );
 		Set( "TargetZ", target );
 		Hold();
 	}
@@ -92,7 +124,7 @@ public sealed class CircuitHoverball : CircuitComponent
 	void Arm()
 	{
 		var body = CircuitPhysics.Body( this );
-		var on = Bool( "On" ) && (!body.IsValid() || CircuitMechanism.Allowed( this, body.GameObject ));
+		var on = Wants() && (!body.IsValid() || CircuitMechanism.Allowed( this, body.GameObject ));
 		if ( !on ) LastForce = Vector3.Zero;
 		if ( on && !wasOn )
 		{
@@ -101,6 +133,7 @@ public sealed class CircuitHoverball : CircuitComponent
 		}
 
 		wasOn = on;
+		Set( "Active", on );
 	}
 
 	/// <summary>
@@ -114,10 +147,11 @@ public sealed class CircuitHoverball : CircuitComponent
 		var z = Height();
 		Set( "Z", z );
 		LastForce = Vector3.Zero;
-		if ( !Networking.IsHost || !wasOn || !On || !body.IsValid() || !CircuitMechanism.Allowed( this, body.GameObject ) ) return;
+		if ( !Networking.IsHost || !wasOn || !body.IsValid() || !CircuitMechanism.Allowed( this, body.GameObject ) ) return;
 
 		var gravity = -(Scene.PhysicsWorld?.Gravity.z ?? -800);
-		var spring = Strength * Strength * (target - z) - 2 * Strength * body.Velocity.z;
+		var stiffness = Clean( SettingNumber( "Strength", Strength ), 1, 20, 5 );
+		var spring = stiffness * stiffness * (target - z) - 2 * stiffness * body.Velocity.z;
 		var assembly = Assembly( body, out var sharing );
 		var acceleration = Vector3.Up * (float)(gravity + spring) / sharing;
 		foreach ( var part in assembly ) LastForce += CircuitPhysics.Push( part, acceleration );

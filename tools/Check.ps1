@@ -8,6 +8,7 @@ Static checks (always run, no editor needed):
   - each project is an addon whose parent is the official Sandbox (facepunch.sandbox), with no Code folder
   - every script lives in Assets/<addon>/{Shared,Server,Client}, host-only scripts
     (*.server.csx) only in Server, and Server scripts are all host-only
+  - no field, property, parameter or return type in a script is a tuple (TupleTypes.ps1)
   - every top-level type a script declares starts with the addon's prefix (or I + prefix)
   - every "#<addon>.key" phrase a script uses exists in that addon's .lang file
 
@@ -52,8 +53,9 @@ $addons = @(
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Sync-Shared.ps1') -Check
 if ( $LASTEXITCODE -ne 0 ) { Fail 'shared/ copies are out of date: run tools/Sync-Shared.ps1' }
 
-# A GameObjectSystem declared in a script can stop the scene loading. These three load today.
-$knownSystems = @( 'SafeguardStartup.server.csx', 'SafeguardViewStartup.csx', 'BuildkitSafeguardStartup.server.csx' )
+# A GameObjectSystem declared in a script can stop the scene loading. These four load today. CircuitStartup keeps the
+# door, key and filter services running on a server without a Circuit part, and is built like SafeguardStartup.
+$knownSystems = @( 'CircuitStartup.server.csx', 'SafeguardStartup.server.csx', 'SafeguardViewStartup.csx', 'BuildkitSafeguardStartup.server.csx' )
 foreach ( $folder in @( $addons.Folder ) + @( 'integration', 'play/Assets/Server' ) ) {
 	$path = Join-Path $root $folder
 	foreach ( $file in Get-ChildItem $path -Recurse -File -Filter '*.csx' -ErrorAction SilentlyContinue ) {
@@ -61,6 +63,20 @@ foreach ( $folder in @( $addons.Folder ) + @( 'integration', 'play/Assets/Server
 			Fail "$folder/$( $file.Name ) declares a GameObjectSystem, which a script must not do. Use a component."
 		}
 	}
+}
+
+# A tuple type on a member stops every script from loading, and the engine's error names other files.
+. ( Join-Path $PSScriptRoot 'TupleTypes.ps1' )
+$scriptFiles = foreach ( $folder in @( $addons.Folder ) + @( 'integration', 'play/Assets' ) + @( if ( -not $SeparateTurret ) { '../circuit_turret/Assets' } ) ) {
+	$path = Join-Path $root $folder
+	if ( -not ( Test-Path -LiteralPath $path ) ) { continue }
+	# The .txt parts are scripts too: the turret and Sign run them when Circuit is there.
+	Get-ChildItem -LiteralPath $path -Recurse -File | Where-Object { $_.Extension -eq '.csx' -or ( $_.Extension -eq '.txt' -and $_.FullName -match '[\\/](turret|sign)[\\/]circuit[\\/]' ) }
+}
+foreach ( $tuple in Find-TupleTypes $scriptFiles.FullName ) {
+	$place = $tuple.File
+	if ( $place.StartsWith( $root ) ) { $place = $place.Substring( $root.Length + 1 ) }
+	Fail "${place}:$( $tuple.Line ) has a tuple in a field, property, parameter or return type, which stops every script from loading. Use a small class: $( $tuple.Text )"
 }
 
 # Shared checks still run when -Only filters the addon-specific checks below.
@@ -122,7 +138,8 @@ foreach ( $addon in $addons | Where-Object { -not $Only -or ( $Only -split ',' )
 	foreach ( $key in $keys ) { if ( $key -match '\.(sound|model|material|prefab|scene|sent|vpcf|vmdl|vmat|vsnd|shader|json|png|jpg)$' ) { Fail "${name}: phrase $key ends like a resource file; rename it" } }
 	foreach ( $script in $scripts ) {
 		$text = Get-Content $script.FullName -Raw
-		foreach ( $match in [regex]::Matches( $text, "`"#?($name\.[a-z0-9_.]+)`"" ) ) {
+		# The name of a script global is not a phrase.
+		foreach ( $match in [regex]::Matches( $text, "(?<!\bGlobals\.\w+(?:<[^>]*>)?\(\s*)`"#?($name\.[a-z0-9_.]+)`"" ) ) {
 			$key = $match.Groups[1].Value
 			if ( $key.EndsWith( '.' ) ) { continue } # a key prefix joined with a reason code at run time
 			if ( $keys -cnotcontains $key ) { Fail "${name}: $($script.Name) uses phrase $key, which isn't in $name.lang" }

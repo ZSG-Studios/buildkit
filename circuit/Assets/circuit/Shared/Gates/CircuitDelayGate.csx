@@ -11,10 +11,10 @@ public sealed class CircuitDelayGate : CircuitComponent
 	public const int MaxPending = 1024;
 
 	readonly Queue<double> dueTimes = new();
-	readonly Queue<double> values = new();
+	readonly Queue<CircuitValue> values = new();
 	float seconds = 1;
 	double clock;
-	double latest;
+	CircuitValue latest = CircuitValue.Of( 0.0 );
 
 	/// <summary>
 	/// How long each change waits (0…60 seconds).
@@ -23,7 +23,7 @@ public sealed class CircuitDelayGate : CircuitComponent
 	public float Seconds
 	{
 		get => seconds;
-		set => seconds = float.IsFinite( value ) ? Math.Clamp( value, 0, 60 ) : 1;
+		set { if ( MayEditSettings( Rpc.Caller ) ) seconds = float.IsFinite( value ) ? Math.Clamp( value, 0, 60 ) : 1; }
 	}
 
 	/// <summary>
@@ -47,8 +47,9 @@ public sealed class CircuitDelayGate : CircuitComponent
 
 	protected override void DefinePorts( CircuitPorts ports )
 	{
-		ports.Input( "In", CircuitType.Number );
-		ports.Output( "Out", CircuitType.Number, native: true );
+		ports.Any( "In", true );
+		ports.Any( "Out", false, native: true );
+		ports.Setting( "Seconds", CircuitType.Number );
 	}
 
 	protected override SignalOutput NativeOutput( string id )
@@ -60,11 +61,12 @@ public sealed class CircuitDelayGate : CircuitComponent
 	protected override void Evaluate()
 	{
 		// Only real changes wait in line, so evaluating again with the same input adds nothing.
-		var value = Number( "In" );
-		if ( value == latest ) return;
+		var value = Input( "In" );
+		if ( value.Same( latest ) ) return;
 
 		latest = value;
-		if ( Seconds <= 0 && values.Count == 0 )
+		var seconds = Math.Clamp( SettingNumber( "Seconds", Seconds ), 0, 60 );
+		if ( seconds <= 0 && values.Count == 0 )
 		{
 			Set( "Out", value );
 			return;
@@ -76,7 +78,7 @@ public sealed class CircuitDelayGate : CircuitComponent
 			values.Dequeue();
 		}
 
-		dueTimes.Enqueue( clock + Seconds );
+		dueTimes.Enqueue( clock + seconds );
 		values.Enqueue( value );
 	}
 

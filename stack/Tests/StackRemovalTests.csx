@@ -326,11 +326,16 @@ public static class StackRemovalTests
 				drivenClock.Override = () => drivenNow[0] += 0.05;
 				try
 				{
-					var drivenBatch = Batch( spawned, "driven", 1000 );
-					var watch = System.Diagnostics.Stopwatch.StartNew();
-					mq.Take( drivenBatch, owner, null, 0 );
-					var drivenMs = watch.Elapsed.TotalMilliseconds;
-					Log.Info( $"stack: handing over 1,000 roots took {drivenMs:0.###} ms under the Clock override (wall time)" );
+					// Best of 5, as on the real clock above: one wall-clock sample can land on a busy moment.
+					var drivenMs = double.MaxValue;
+					for ( var round = 0; round < 5; round++ )
+					{
+						var drivenBatch = Batch( spawned, "driven" + round, 1000 );
+						var watch = System.Diagnostics.Stopwatch.StartNew();
+						mq.Take( drivenBatch, owner, null, 0 );
+						drivenMs = Math.Min( drivenMs, watch.Elapsed.TotalMilliseconds );
+					}
+					Log.Info( $"stack: handing over 1,000 roots took {drivenMs:0.###} ms at best of 5 under the Clock override (wall time)" );
 					check.True( drivenMs <= 8.0, $"driven time doesn't change the hand-over's real cost (took {drivenMs:0.##} ms)" );
 				}
 				finally

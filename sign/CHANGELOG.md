@@ -1,5 +1,9 @@
 # Sign changelog
 
+## 26 December 2026
+
+- With Circuit installed, a screen is a Circuit part. Wire its text, number, colour, size, brightness and scroll speed, or show and hide it. Your own design comes back when you remove the wire.
+
 ## 24 December 2026
 
 - Runs in normal Sandbox again and needs nothing else.

@@ -122,7 +122,9 @@ function Wait-GuestAnswer( [int] $GameId, [string] $Code, [string] $Expect, [int
 # this a joined game runs our scripts with no texts, styles, sounds or models, and no failed download says so.
 function Add-PlayToGuest( [int] $GameId, [int] $TimeoutSeconds = 120 ) {
 	$project = Join-Path $script:BuildkitRoot 'play\play.sbproj'
-	Wait-GuestAnswer $GameId 'return Sandbox.Networking.IsClient && !Sandbox.Networking.IsConnecting && Sandbox.FileSystem.Mounted.FindFile( "/", "*.csx", true ).Any() ? "guest-ready" : "waiting";' 'guest-ready' $TimeoutSeconds
+	# As early as it answers, while it is still joining: a model of ours that is in the scene is loaded once,
+	# and stays an error model for good if our files only come after that.
+	Wait-GuestAnswer $GameId 'return Sandbox.FileSystem.Mounted is not null ? "guest-ready" : "waiting";' 'guest-ready' $TimeoutSeconds
 	Wait-GuestAnswer $GameId @"
 var type = AppDomain.CurrentDomain.GetAssemblies().Select( a => a.GetType( "Sandbox.Project" ) ).First( t => t is not null );
 var flags = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;

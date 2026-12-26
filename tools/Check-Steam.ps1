@@ -1,11 +1,13 @@
 # Compiles the addons as players will, with Steam's s&box: plain Sandbox (code whitelist on), then every addon script
-# on it, then asks Steam's script resolver for the engine type names they use.
+# on it, then asks Steam's script resolver for the engine type names they use. The Server pass also asks it for every
+# engine and .NET member they use, as the script engine refuses one only when its line first runs (SteamCheck/ScriptMembers.cs).
 # Compile only: Steam's folder is only read and copied from, nothing there is started. Play tests stay on master.
 #   .\tools\Check-Steam.ps1                     Steam's engine with Steam's own Sandbox, what players have
 #   .\tools\Check-Steam.ps1 -Master             our master build with its own Sandbox instead, what players get next
 #   .\tools\Check-Steam.ps1 -Sandbox <folder>   another addons/sandbox folder
 #   -Code <folder>              check on this game code (a host game's whole Code) instead of Sandbox's
 #   -Scripts <folder>,<folder>  check the scripts under these folders too, along with ours, which they may use
+#   -Tests                      check all test scripts too, in the Server pass (tests run on the host)
 #   -Realm Client|Server|Both   a client has no SERVER symbol and no .server.csx; Both (default) checks each
 param(
 	[switch] $Master,
@@ -15,7 +17,9 @@ param(
 	[string[]] $Scripts,
 	[ValidateSet( 'Client', 'Server', 'Both' )][string] $Realm = 'Both',
 	# Leaves the Kestrel turret, a project of its own, out.
-	[switch] $NoTurret
+	[switch] $NoTurret,
+	# Checks every addon's tests and the integration tests too.
+	[switch] $Tests
 )
 
 $ErrorActionPreference = 'Stop'
@@ -73,12 +77,13 @@ try {
 	if ( $NoTurret ) { Write-Host 'note: the turret is left out' }
 	elseif ( Test-Path -LiteralPath $turret ) { $addons += $turret }
 	else { Write-Host 'note: ../circuit_turret is not there, the turret is not checked' }
+	$testFolders = @( if ( $Tests ) { 'circuit', 'blueprint', 'stack', 'align', 'access', 'safeguard', 'sign', 'surface', 'integration' | ForEach-Object { Join-Path $root "$_/Tests" } } )
 	# -File hands a list over as one string.
 	if ( $Scripts ) { $addons += @( $Scripts | ForEach-Object { $_ -split ',' } | ForEach-Object { (Resolve-Path -LiteralPath $_).Path } ) }
 
 	# The names to ask for, collected as tools/ScriptTypes.ps1 does: words that stand where only a type can.
 	$texts = [ordered]@{}
-	foreach ( $file in Get-ChildItem -LiteralPath $addons -Recurse -File | Where-Object { $_.Extension -eq '.csx' -or ( $_.Extension -eq '.txt' -and $_.FullName -match '[\\/]turret[\\/]circuit[\\/]' ) } ) {
+	foreach ( $file in Get-ChildItem -LiteralPath ( $addons + $testFolders ) -Recurse -File | Where-Object { $_.Extension -eq '.csx' -or ( $_.Extension -eq '.txt' -and $_.FullName -match '[\\/](turret|sign)[\\/]circuit[\\/]' ) } ) {
 		$text = [regex]::Replace( [IO.File]::ReadAllText( $file.FullName ), '(?s)/\*.*?\*/', '' )
 		$text = [regex]::Replace( $text, '"(\\.|[^"\\\r\n])*"', '""' )
 		$texts[$file.FullName] = [regex]::Replace( $text, '//.*', '' )
@@ -104,7 +109,8 @@ try {
 	$expected = @( Get-Content -LiteralPath ( Join-Path $PSScriptRoot 'SteamCheck/csharp-expected.txt' ) | Where-Object { $_ -and -not $_.StartsWith( '#' ) } )
 	foreach ( $pass in $( if ( $Realm -eq 'Both' ) { 'Server', 'Client' } else { $Realm } ) ) {
 		Write-Host "-- $pass"
-		$said = @( & ( Join-Path $tool 'bin/Sandbox.Test.Engine/debug/Sandbox.Test.Engine.exe' ) $cache ( Join-Path $build 'Code' ) $names $pass.ToLowerInvariant() @addons )
+		$folders = @( $addons; if ( $pass -eq 'Server' ) { $testFolders } )
+		$said = @( & ( Join-Path $tool 'bin/Sandbox.Test.Engine/debug/Sandbox.Test.Engine.exe' ) $cache ( Join-Path $build 'Code' ) $names $pass.ToLowerInvariant() @folders )
 		if ( $LASTEXITCODE -ne 0 ) { $exit = 1 }
 		$said | Where-Object { $_ -notmatch '^C#: |^\s+at |\sGeneric\s|\sRuntime\s' } | ForEach-Object { Write-Host $_ }
 

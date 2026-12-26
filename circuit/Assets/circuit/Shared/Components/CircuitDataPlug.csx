@@ -41,8 +41,8 @@ public sealed class CircuitDataPlug : CircuitComponent
 	/// </summary>
 	public static void DefineSlots( CircuitPorts ports )
 	{
-		foreach ( var slot in Slots ) ports.Input( slot, CircuitType.Number );
-		foreach ( var slot in Slots ) ports.Output( "Out" + slot, CircuitType.Number, native: true );
+		foreach ( var slot in Slots ) ports.Any( slot, true );
+		foreach ( var slot in Slots ) ports.Any( "Out" + slot, false, native: true );
 		ports.Output( "Connected", CircuitType.Bool, native: true );
 	}
 
@@ -67,7 +67,7 @@ public sealed class CircuitDataPlug : CircuitComponent
 	/// </summary>
 	public void Carry( CircuitComponent from )
 	{
-		foreach ( var slot in Slots ) Set( "Out" + slot, from is null ? 0.0 : from.Input( slot )?.Number ?? 0 );
+		foreach ( var slot in Slots ) Set( "Out" + slot, from?.Input( slot ) ?? CircuitValue.Of( 0.0 ) );
 		Set( "Connected", from is not null );
 		FieldText = from is not null ? "LINK" : "";
 	}

@@ -1,6 +1,7 @@
 /// <summary>
 /// Memory: counts up by Step each time Increment turns on and down each time Decrement turns on.
-/// Reset puts the count back to 0. All ports are also Sandbox signal ports.
+/// Reset puts the count back to 0. The count stays between Minimum and Maximum when those are set.
+/// Step, Minimum and Maximum can be wired.
 /// </summary>
 [Title( "#circuit.gate.counter" ), Icon( "pin" )]
 public sealed class CircuitCounterGate : CircuitComponent
@@ -8,7 +9,12 @@ public sealed class CircuitCounterGate : CircuitComponent
 	bool wasUp;
 	bool wasDown;
 	float step = 1;
+	float minimum = -NoLimit;
+	float maximum = NoLimit;
 	int initialInputs;
+
+	/// <summary>A Minimum this low, or a Maximum this high, is no limit.</summary>
+	public const float NoLimit = 1000000000;
 
 	/// <summary>
 	/// Active sources at copy time. Bits 1, 2 and 4 are Increment, Decrement and Reset.
@@ -51,7 +57,33 @@ public sealed class CircuitCounterGate : CircuitComponent
 	public float Step
 	{
 		get => step;
-		set => step = float.IsFinite( value ) ? Math.Clamp( value, -1000, 1000 ) : 1;
+		set { if ( MayEditSettings( Rpc.Caller ) ) step = float.IsFinite( value ) ? Math.Clamp( value, -1000, 1000 ) : 1; }
+	}
+
+	/// <summary>The lowest the count goes.</summary>
+	[Property, ClientEditable, Title( "#circuit.setting.minimum" ), Range( -1000000000, 1000000000 )]
+	public float Minimum
+	{
+		get => minimum;
+		set
+		{
+			if ( !MayEditSettings( Rpc.Caller ) ) return;
+			minimum = float.IsFinite( value ) ? Math.Clamp( value, -NoLimit, NoLimit ) : -NoLimit;
+			Refresh();
+		}
+	}
+
+	/// <summary>The highest the count goes. Wins over a Minimum above it.</summary>
+	[Property, ClientEditable, Title( "#circuit.setting.maximum" ), Range( -1000000000, 1000000000 )]
+	public float Maximum
+	{
+		get => maximum;
+		set
+		{
+			if ( !MayEditSettings( Rpc.Caller ) ) return;
+			maximum = float.IsFinite( value ) ? Math.Clamp( value, -NoLimit, NoLimit ) : NoLimit;
+			Refresh();
+		}
 	}
 
 	/// <summary>
@@ -83,6 +115,9 @@ public sealed class CircuitCounterGate : CircuitComponent
 		ports.Input( "Increment", CircuitType.Bool );
 		ports.Input( "Decrement", CircuitType.Bool );
 		ports.Input( "Reset", CircuitType.Bool );
+		ports.Setting( "Step", CircuitType.Number );
+		ports.Setting( "Minimum", CircuitType.Number );
+		ports.Setting( "Maximum", CircuitType.Number );
 		ports.Output( "Count", CircuitType.Number, native: true );
 	}
 
@@ -106,11 +141,17 @@ public sealed class CircuitCounterGate : CircuitComponent
 	{
 		var count = Output( "Count" ).Number;
 
-		if ( up && !wasUp ) count += Step;
-		if ( down && !wasDown ) count -= Step;
+		var amount = Math.Clamp( SettingNumber( "Step", step ), -1000, 1000 );
+		if ( up && !wasUp ) count += amount;
+		if ( down && !wasDown ) count -= amount;
 		wasUp = up;
 		wasDown = down;
 
-		Set( "Count", Bool( "Reset" ) ? 0.0 : count );
+		if ( Bool( "Reset" ) ) count = 0;
+		var low = SettingNumber( "Minimum", minimum );
+		var high = SettingNumber( "Maximum", maximum );
+		if ( low > -NoLimit && count < low ) count = low;
+		if ( high < NoLimit && count > high ) count = high;
+		Set( "Count", count );
 	}
 }

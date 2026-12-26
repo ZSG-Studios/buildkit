@@ -10,6 +10,11 @@ public sealed class CircuitFeedCamera : CircuitComponent
 	[Property, Sync( SyncFlags.FromHost ), Hide]
 	public Rotation AimOffset { get; set; } = Rotation.Identity;
 
+	/// <summary>On for every newly placed camera, so a sensor's Position is a place in the world. Saves and
+	/// Blueprints from before don't have it, and theirs stays an offset where Relative says so.</summary>
+	[Property, Hide]
+	public bool WorldPlaces { get; set; }
+
 	static bool Unit( Rotation r ) => CircuitPlacement.IsFinite( r ) &&
 		Math.Abs( r.x * r.x + r.y * r.y + r.z * r.z + r.w * r.w - 1f ) <= 0.001f;
 
@@ -24,8 +29,7 @@ public sealed class CircuitFeedCamera : CircuitComponent
 		if ( !Unit( offset ) ) return false;
 		aimCommitted = true;
 		AimOffset = Rotation.LookAt( offset.Forward, offset.Up );
-		recipient = Guid.Empty;
-		UpdateFeed();
+		UpdateFeed( true );
 		return true;
 	}
 
@@ -38,6 +42,7 @@ public sealed class CircuitFeedCamera : CircuitComponent
 		get => local;
 		set
 		{
+			if ( !MayEditSettings( Rpc.Caller ) ) return;
 			local = value;
 			Refresh();
 		}
@@ -50,7 +55,7 @@ public sealed class CircuitFeedCamera : CircuitComponent
 	public float Fov
 	{
 		get => fov;
-		set => fov = float.IsFinite( value ) && value > 0 ? Math.Clamp( value, 10, 150 ) : 0;
+		set { if ( MayEditSettings( Rpc.Caller ) ) fov = float.IsFinite( value ) && value > 0 ? Math.Clamp( value, 10, 150 ) : 0; }
 	}
 
 	public override bool Thinks => true;
@@ -69,12 +74,71 @@ public sealed class CircuitFeedCamera : CircuitComponent
 		ports.Output( "Camera", CircuitType.Entity );
 	}
 
+	// What the wire into an input brings, when that is an object itself.
+	GameObject WiredObject( string input, out CircuitComponent from, out CircuitValue sent )
+	{
+		var wire = WireInto( input );
+		from = wire?.Source as CircuitComponent;
+		sent = from.IsValid() ? from.Output( wire.Output )?.First() : null;
+		return sent is not null && sent.Type == CircuitType.Entity ? sent.Entity : null;
+	}
+
+	// Position holds a place in the world: an object, or a sensor's reading of where something is.
+	bool PlaceWired()
+	{
+		if ( WiredObject( "Position", out var from, out var sent ).IsValid() ) return true;
+		if ( sent is null || sent.Type == CircuitType.Entity ) return false;
+		return WorldPlaces && from is CircuitTargetFinder or CircuitRanger or CircuitGps or CircuitObjectInfo or CircuitPlayerInfo &&
+			string.Equals( WireInto( "Position" ).Output, "Position", StringComparison.OrdinalIgnoreCase );
+	}
+
+	// The way from the lens to a place; a place of zero is a sensor with nothing to report.
+	Rotation? Toward( Vector3 place )
+	{
+		var to = place - Pivot( WorldTransform );
+		if ( place.IsNearZeroLength || !CircuitPlacement.IsFinite( to ) || to.Length < 1f ) return null;
+		return Rotation.LookAt( to.Normal );
+	}
+
 	public Transform View()
 	{
 		var input = new Transform( Vector( "Position" ), Angle( "Angle" ).ToRotation() );
 		var view = Relative ? WorldTransform.ToWorld( input ) : input;
 		var hasPosition = IsWired( "Position" );
 		var hasAngle = IsWired( "Angle" );
+
+		// An object wired into Angle is looked at, whatever Relative says: its own facing means nothing here.
+		var watched = WiredObject( "Angle", out var from, out var sent );
+		Vector3? look = null;
+		if ( sent?.Type == CircuitType.Entity )
+		{
+			// The same rule about hidden players as any wire. Not known this tick: keep the picture as it is.
+			var seen = watched.IsValid() ? CircuitSight.Convert( from, this, sent, CircuitType.Vector ) : CircuitValue.Default( CircuitType.Vector );
+			if ( seen is null && Placed ) return FeedPose;
+			look = seen?.Vector ?? Vector3.Zero;
+			hasAngle = false;
+		}
+
+		// A place in the world is never an offset from the camera, so Relative doesn't apply to it. With no
+		// Angle the camera stays where it is and looks there; with one it looks from there.
+		if ( Relative && hasPosition && PlaceWired() )
+		{
+			var place = Vector( "Position" );
+			if ( !hasAngle )
+			{
+				look ??= place;
+				hasPosition = false;
+			}
+			else view = new Transform( place, view.Rotation );
+		}
+
+		if ( look is { } target && Toward( target ) is { } aim )
+		{
+			var lensView = PhysicalLens( aim );
+			return Bounded( new Transform( hasPosition ? view.Position : lensView.Position,
+				hasPosition ? Rotation.LookAt( (target - view.Position).Normal ) : lensView.Rotation ) );
+		}
+
 		if ( hasPosition && hasAngle ) return Bounded( view );
 		var physical = hasAngle ? PhysicalLens( view.Rotation ) : PhysicalLens();
 		return Bounded( new Transform( hasPosition ? view.Position : physical.Position, hasAngle ? view.Rotation : physical.Rotation ) );
@@ -138,8 +202,21 @@ public sealed class CircuitFeedCamera : CircuitComponent
 		lensRenderer = null;
 	}
 
+	/// <summary>The tag a camera's own parts carry, which its picture leaves out. At most 32 characters.</summary>
+	public static string OwnTag( Guid camera ) => "cam_" + camera.ToString( "N" ).Substring( 0, 28 );
+
+	// A pasted copy may arrive with the original's tag, which would hide it from the original's picture.
+	void TagOwn( GameObject part )
+	{
+		var own = OwnTag( GameObject.Id );
+		if ( part.Tags.Has( own ) ) return;
+		foreach ( var old in part.Tags.TryGetAll().Where( x => x.StartsWith( "cam_" ) ).ToList() ) part.Tags.Remove( old );
+		part.Tags.Add( own );
+	}
+
 	protected override void OnUpdate()
 	{
+		TagOwn( GameObject );
 		CircuitFeedViewer.Renew();
 		if ( !Scene.Camera.IsValid() ) { ReleaseLens(); return; }
 		housingRenderer = ResolveRenderer( GameObject, housingRenderer );
@@ -167,6 +244,7 @@ public sealed class CircuitFeedCamera : CircuitComponent
 			lensRenderer = lens.AddComponent<ModelRenderer>();
 			lensRenderer.Model = model;
 		}
+		TagOwn( lens );
 		PositionLens( lens, WorldTransform, HasPose ? FeedPose.Rotation : RestDirection() );
 	}
 
@@ -181,52 +259,42 @@ public sealed class CircuitFeedCamera : CircuitComponent
 		ReleaseLens();
 		housingRenderer = null;
 		housingModel = null;
-		poseOwner = Guid.Empty;
-		recipient = Guid.Empty;
+		nextSend = 0;
 		base.OnDisabled();
 	}
 
-	Guid recipient;
-	Transform sent;
 	double nextSend;
-	public Transform FeedPose { get; private set; }
-	Guid poseOwner;
-	bool sentWhileNetworked;
-	public bool HasPose => Broadcasting && poseOwner != Guid.Empty && Connection.Local?.Id == poseOwner && Owner?.Id == poseOwner;
+
+	/// <summary>Where the picture is taken from. Synced to everyone, so late joiners have it and a client
+	/// copy that went off and on keeps it. The default, with no rotation, means none was set yet.</summary>
+	[Sync( SyncFlags.FromHost )]
+	public Transform FeedPose { get; set; }
+
+	/// <summary>Whether there is a picture to take, on any machine. Who may see it is up to the Screen or tablet.</summary>
+	public bool HasPose => Active && Broadcasting && Placed;
+
+	bool Placed
+	{
+		get
+		{
+			var r = FeedPose.Rotation;
+			return r.x * r.x + r.y * r.y + r.z * r.z + r.w * r.w > 0.5f;
+		}
+	}
 
 	public static bool PoseChanged( Transform previous, Transform next ) =>
 		next.Position.Distance( previous.Position ) >= 0.01f || next.Rotation.Distance( previous.Rotation ) >= 0.1f;
 
-	void UpdateFeed()
+	// At most 20 changes a second, and none while the view is still or off.
+	void UpdateFeed( bool now = false )
 	{
 		if ( !Networking.IsHost ) return;
-		var owner = Owner;
-		if ( !Broadcasting || owner is null ) { recipient = Guid.Empty; poseOwner = Guid.Empty; return; }
-		var now = Time.NowDouble;
-		var sameRecipient = recipient == owner.Id && sentWhileNetworked == GameObject.Network.Active;
-		if ( now < nextSend && sameRecipient ) return;
-		nextSend = now + 0.05;
+		if ( !Broadcasting ) { nextSend = 0; return; }
+		var time = Time.NowDouble;
+		if ( !now && time < nextSend ) return;
+		nextSend = time + 0.05;
 		var pose = View();
-		if ( sameRecipient && !PoseChanged( sent, pose ) ) return;
-		sent = pose;
-		recipient = owner.Id;
-		sentWhileNetworked = GameObject.Network.Active;
-		if ( Connection.Local == owner )
-		{
-			FeedPose = pose;
-			poseOwner = owner.Id;
-		}
-		else if ( sentWhileNetworked )
-		{
-			using ( Rpc.FilterInclude( owner ) ) SetFeedPose( owner.Id, pose.Position, pose.Rotation );
-		}
-	}
-
-	[Rpc.Broadcast( NetFlags.HostOnly )]
-	void SetFeedPose( Guid intended, Vector3 position, Rotation rotation )
-	{
-		FeedPose = new Transform( position, rotation );
-		poseOwner = intended;
+		if ( now || !Placed || PoseChanged( FeedPose, pose ) ) FeedPose = pose;
 	}
 
 	protected override void Evaluate()

@@ -193,6 +193,18 @@ public static class CircuitScaleTests
 		check.True( !state.Listeners.ContainsKey( source ), "a destroyed source's listeners go within a tick or two" );
 		check.True( targets.All( x => !state.Sources.TryGetValue( x, out var s ) || !s.Contains( source ) ), "no target is left listening to it" );
 
+		// A source that was never enabled never detaches, so nothing but the tick can forget it.
+		var asleep = new GameObject( false, "circuit_test_never_enabled" );
+		rig.Keep( asleep );
+		var never = asleep.AddComponent<CircuitConnectProbe>();
+		CircuitSystem.Listen( never, targets[1] );
+		CircuitSystem.Step( 0 );
+		check.True( state.Listeners.ContainsKey( never ), "a source that isn't enabled yet keeps its listeners" );
+		asleep.DestroyImmediate();
+		CircuitSystem.Step( 0 );
+		check.True( !state.Listeners.ContainsKey( never ), "destroyed without ever being enabled, it is forgotten" );
+		check.True( !state.Sources.TryGetValue( targets[1], out var heard ) || !heard.Contains( never ), "and its target doesn't listen to it" );
+
 		// Timing: detaching components with no wires among many wired sources.
 		var many = new List<CircuitComponent>();
 		for ( var i = 0; i < 200; i++ ) many.Add( rig.Spawn( "gate.add", new Vector3( i * 4, 460, 0 ) ) );

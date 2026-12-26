@@ -27,11 +27,14 @@ public sealed class CircuitWireRegistryState
 	public readonly List<Guid> Ids = new();
 	public readonly Dictionary<Guid, int> Index = new();
 	public readonly Dictionary<Guid, CircuitWireInk> Ink = new();
-	public int First;
 	public double ToolUntil;
 	public int CableSegments;
-	public int HeldSegments;
-	public double HeldTime;
+
+	/// <summary>
+	/// The active cable views, for <see cref="CircuitWireScene"/>. Routes counts every change to one.
+	/// </summary>
+	public readonly List<CircuitCableView> Views = new();
+	public int Routes;
 
 	public int Revision;
 }
@@ -144,6 +147,5 @@ public static class CircuitWireRegistry
 		state.Ids.Clear();
 		state.Index.Clear();
 		state.Ink.Clear();
-		state.First = 0;
 	}
 }

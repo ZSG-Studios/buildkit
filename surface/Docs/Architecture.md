@@ -72,7 +72,10 @@ ignores tint.
 - A copy that arrives with an owner counts toward `MaxEditedPerPlayer`; over the limit it arrives without its look.
 - While the listen host is previewing, a full refresh of that prop from another tool can't carry the
   preview: the preview lives only on the host's scene objects.
-- The eyedropper reads map faces from `MeshComponent` only; terrain and compiled-map geometry are not read.
+- The eyedropper reads map faces from `MeshComponent`, and terrain from
+  `Terrain.GetMaterialAtWorldPosition`; a terrain layer is pasted as a copy of `materials/default.vmat`
+  with the layer's colour and normal pictures. Compiled-map geometry is not read: `SceneWorld.Trace` and
+  its result's `Material` are refused to scripts (Check-Steam, Steam 26.12.18 and master).
 - Seen in Play since (solo): the eyedropper on a prop and a map face, tool presets, and a Facepunch
   cloud material applied to a prop.
 - Not verified: two players, a late joiner, footstep sounds by ear, and the real Sandbox duplicator and

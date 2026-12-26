@@ -1,4 +1,4 @@
-/// <summary>Native signal stamps and Circuit data edges share one selector binding.</summary>
+/// <summary>A stock Sandbox link into If next to Circuit wires, and a target that goes away.</summary>
 public static class CircuitSelectionLifecycleTests
 {
 	public static string Run()
@@ -7,7 +7,7 @@ public static class CircuitSelectionLifecycleTests
 		var rig = new CircuitTestRig();
 		try
 		{
-			var from = rig.Spawn( "input.constant" );
+			var from = (CircuitConstant)rig.Spawn( "input.constant" );
 			var gate = (CircuitIfGate)rig.Spawn( "gate.if" );
 			var a = rig.Keep( new GameObject( from.GameObject, true, "link" ) );
 			var b = rig.Keep( new GameObject( gate.GameObject, true, "link" ) );
@@ -18,23 +18,27 @@ public static class CircuitSelectionLifecycleTests
 			stamp.SignalOutputId = "Out";
 			stamp.SignalTarget = gate;
 			stamp.SignalInputId = "Then";
-			check.True( gate.HasNativeData(), "stamp on the partner counts as native data" );
-			check.Equal( "circuit.refuse.type_mismatch", rig.Wire( from, "Text", gate, "Else" ), "incompatible native destination refuses before bind" );
-			check.True( gate.Binding == 0 && gate.Wires.Count == 0, "failed admission has no side effects" );
-			gate.Then = 0;
-			check.True( rig.Wire( from, "Out", gate, "Else" ) is null, "compatible data alongside native" );
+
+			from.Message = "shut";
+			rig.Run( 1, 0 );
+			check.Equal( null, rig.Wire( from, "Text", gate, "Else" ), "a text wire beside a Sandbox link" );
+			gate.Then = 3;
+			rig.Run( 2, 0 );
+			check.Equal( "shut", gate.Output( "Out" ).Text, "Else while off" );
+			rig.Feed( gate, "Condition", true );
+			check.Equal( 3.0, CircuitTestRig.Number( gate ), "the Sandbox number while on" );
 			CircuitWiring.Unlink( Connection.Local, gate, "Else" );
-			check.True( !gate.Ports.FindOutput( "Out" ).Auto, "native data retains type" );
-			stamp.SignalInputId = "Condition";
-			CircuitWiring.ResetSelection( gate );
-			check.True( gate.Binding == 0 && !gate.HasNativeData(), "control stamp alone cannot retain binding" );
+			check.Equal( 3.0, gate.Input( "Then" ).Number, "removing the wire leaves the Sandbox value" );
 
 			var screen = rig.Spawn( "display.monitor" );
-			check.True( rig.Wire( gate, "Out", screen, "Camera" ) is null && gate.Output( "Out" ).Type == CircuitType.Entity,
-				"concrete output destination after native disconnect" );
-			screen.GameObject.Destroy();
-			CircuitWiring.ResetSelection( gate );
-			check.True( gate.Binding == 0, "pending-destroy destination does not retain a stale type" );
+			check.Equal( null, rig.Wire( gate, "Out", screen, "Camera" ), "an output wire to a camera input" );
+			screen.GameObject.DestroyImmediate();
+			rig.Run( 2, 0 );
+			check.Equal( 0, gate.Wires.Count, "a destroyed target leaves no wire on the gate" );
+			var next = rig.Spawn( "display.text_screen" );
+			check.Equal( null, rig.Wire( gate, "Out", next, "Text" ), "and the output wires again" );
+			rig.Run( 2, 0 );
+			check.Equal( "3", next.Input( "Text" ).Text, "and sends" );
 		}
 		finally { rig.Dispose(); }
 		return check.Result();

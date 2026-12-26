@@ -76,9 +76,9 @@ public static class CircuitDoorOccupiedUndoTests
 			source.Value = 1;
 			CircuitSystem.Step( 0f );
 			door.AdvanceFade( 0.2f );
-			check.True( door.IsOpen && !collider.Enabled && !HitsProp( root, centre, span ) && renderer.Tint.a == originalTint.a * 0.55f,
+			check.True( door.IsOpen && collider.Tags.Has( "noclip" ) && Passes( root, centre, span ) && renderer.Tint.a == originalTint.a * 0.55f,
 				"the prop is faded and passable before undo" );
-			if ( !door.IsOpen || collider.Enabled ) return check.Result();
+			if ( !door.IsOpen || !collider.Tags.Has( "noclip" ) ) return check.Result();
 
 			var obstacle = rig.Keep( new GameObject( false, "circuit_safe102_obstacle" ) );
 			obstacle.Tags.Add( "player" );
@@ -114,7 +114,7 @@ public static class CircuitDoorOccupiedUndoTests
 				!CircuitSystem.State().Live.Contains( door ), "the pending undo automatically detaches after a permitted clear check" );
 			check.True( root.IsValid() && !root.IsDestroyed && root.GetComponent<Prop>() == prop &&
 				root.GetComponent<Ownable>() == ownable && ownable.Owner == owner, "the exact original prop and owner survive" );
-			check.True( collider.Enabled && HitsProp( root, centre, span ), "the original collision is restored" );
+			check.True( !collider.Tags.Has( "noclip" ) && HitsProp( root, centre, span ), "the original collision is restored" );
 			check.True( renderer.Enabled && renderer.Tint == originalTint && prop.Tint == savedTint, "the original render and saved tint including alpha are restored" );
 			check.True( prop.Model == model && prop.IsStatic, "model and static physics remain intact" );
 			check.True( root.WorldPosition == pose.Position && root.WorldRotation == pose.Rotation && root.WorldScale == pose.Scale,
@@ -129,15 +129,16 @@ public static class CircuitDoorOccupiedUndoTests
 		return check.Result();
 	}
 
-	static bool HitsProp( GameObject root, Vector3 centre, Vector3 span )
-	{
-		var hit = root.Scene.Trace.Ray( centre - span, centre + span ).WithTag( PropTag ).Run();
-		return hit.Hit && hit.GameObject == root;
-	}
+	// Above the middle, clear of the fixture that stands in the doorway.
+	static bool HitsProp( GameObject root, Vector3 centre, Vector3 span ) =>
+		CircuitDoorWalk.Stopped( root, centre + Vector3.Up * 30, span );
+
+	static bool Passes( GameObject root, Vector3 centre, Vector3 span ) =>
+		CircuitDoorWalk.Through( root, centre + Vector3.Up * 30, span );
 
 	static void CheckPassable( CircuitCheck check, GameObject root, CircuitFadingDoor door, BoxCollider collider, Vector3 centre, Vector3 span, string phase )
 	{
 		check.True( door.IsValid() && door.Active && door.IsOpen && root.GetComponent<CircuitFadingDoor>( true ) == door &&
-			!collider.Enabled && !HitsProp( root, centre, span ), phase + " preserves the attached, open and passable prop" );
+			collider.Tags.Has( "noclip" ) && Passes( root, centre, span ), phase + " preserves the attached, open and passable prop" );
 	}
 }

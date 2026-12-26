@@ -51,14 +51,16 @@ public static class BlueprintLeftOut
 	/// <summary>
 	/// Removes from serialized <paramref name="objects"/> every joint, filter, link and wire that reaches an
 	/// object of <paramref name="scene"/> (from <see cref="SceneObjects"/>) outside <paramref name="inside"/>, and clears any other reference to
-	/// one. The world is not left out: a weld to the map stays.
+	/// one. The world is not left out: a weld to the map stays. True when a weld, rope, wire or link was cut,
+	/// which the copier should hear about.
 	/// </summary>
-	public static void Prune( JsonArray objects, HashSet<Guid> inside, Dictionary<Guid, GameObject> scene )
+	public static bool Prune( JsonArray objects, HashSet<Guid> inside, Dictionary<Guid, GameObject> scene, HashSet<GameObject> targets = null )
 	{
+		var cut = false;
 		foreach ( var node in objects )
 		{
 			if ( node is not JsonObject obj ) continue;
-			if ( obj["Children"] is JsonArray children ) Prune( children, inside, scene );
+			if ( obj["Children"] is JsonArray children ) cut |= Prune( children, inside, scene, targets );
 			if ( obj["Components"] is not JsonArray components ) continue;
 
 			for ( var i = components.Count - 1; i >= 0; i-- )
@@ -70,33 +72,45 @@ public static class BlueprintLeftOut
 				{
 					if ( component[key] is not JsonArray wires ) continue;
 					for ( var w = wires.Count - 1; w >= 0; w-- )
-						if ( wires[w] is JsonObject wire && Outside( wire["Source"], inside, scene ) ) wires.RemoveAt( w );
+						if ( wires[w] is JsonObject wire && Outside( wire["Source"], inside, scene, targets ) )
+						{
+							wires.RemoveAt( w );
+							cut = true;
+						}
 				}
 
 				var joins = type.EndsWith( "Joint" ) || type.EndsWith( "PhysicsFilter" ) || type.EndsWith( "ManualLink" );
-				if ( Clear( component, inside, scene ) && joins ) components.RemoveAt( i );
+				if ( !Clear( component, inside, scene, targets ) ) continue;
+				if ( joins )
+				{
+					components.RemoveAt( i );
+					cut = true;
+				}
+				else cut |= component["CircuitFormat"] is not null;
 			}
 		}
+
+		return cut;
 	}
 
 	// Nulls every outside reference in the node, however deep. True when there was one.
-	static bool Clear( JsonNode node, HashSet<Guid> inside, Dictionary<Guid, GameObject> scene )
+	static bool Clear( JsonNode node, HashSet<Guid> inside, Dictionary<Guid, GameObject> scene, HashSet<GameObject> targets )
 	{
 		var found = false;
 		if ( node is JsonArray array )
 		{
 			for ( var i = 0; i < array.Count; i++ )
 			{
-				if ( Outside( array[i], inside, scene ) ) { array[i] = null; found = true; }
-				else if ( array[i] is not null ) found |= Clear( array[i], inside, scene );
+				if ( Outside( array[i], inside, scene, targets ) ) { array[i] = null; found = true; }
+				else if ( array[i] is not null ) found |= Clear( array[i], inside, scene, targets );
 			}
 		}
 		else if ( node is JsonObject obj )
 		{
 			foreach ( var key in obj.Select( x => x.Key ).ToList() )
 			{
-				if ( Outside( obj[key], inside, scene ) ) { obj[key] = null; found = true; }
-				else if ( obj[key] is not null ) found |= Clear( obj[key], inside, scene );
+				if ( Outside( obj[key], inside, scene, targets ) ) { obj[key] = null; found = true; }
+				else if ( obj[key] is not null ) found |= Clear( obj[key], inside, scene, targets );
 			}
 		}
 
@@ -104,10 +118,12 @@ public static class BlueprintLeftOut
 	}
 
 	// An engine reference to an object ("gameobject" or "component") the copy does not hold.
-	static bool Outside( JsonNode node, HashSet<Guid> inside, Dictionary<Guid, GameObject> scene )
+	static bool Outside( JsonNode node, HashSet<Guid> inside, Dictionary<Guid, GameObject> scene, HashSet<GameObject> targets )
 	{
 		if ( node is not JsonObject obj || obj["_type"]?.ToString() is not ("gameobject" or "component") ) return false;
 		if ( BlueprintSanitizer.ReadGuid( obj["go"] ) is not { } text || !Guid.TryParse( text, out var id ) || inside.Contains( id ) ) return false;
-		return scene.TryGetValue( id, out var target ) && target.IsValid() && !ToolMode.IsWorldObject( target );
+		if ( !scene.TryGetValue( id, out var target ) || !target.IsValid() || ToolMode.IsWorldObject( target ) ) return false;
+		targets?.Add( target.Root );
+		return true;
 	}
 }

@@ -63,8 +63,8 @@ public sealed class CircuitFeedViewer
 
 	static CircuitFeedCamera Resolve( int page, int slot )
 	{
-		if ( page < 0 || slot < 0 || slot >= CircuitMonitorView.Limit || page > local.ids.Count / CircuitMonitorView.Limit ) return null;
-		var index = page * CircuitMonitorView.Limit + slot;
+		if ( page < 0 || slot < 0 || slot >= CircuitMonitorView.ViewerLimit || page > local.ids.Count / CircuitMonitorView.ViewerLimit ) return null;
+		var index = page * CircuitMonitorView.ViewerLimit + slot;
 		if ( index >= local.ids.Count ) return null;
 		var go = CircuitWireRegistry.Find( local.ids[index] );
 		if ( !go.IsValid() || go.IsDestroyed ) return null;

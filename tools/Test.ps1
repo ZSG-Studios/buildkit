@@ -79,6 +79,8 @@ try {
 	if ( $report.error -and -not $edited.Count ) { throw $report.error }
 
 	if ( -not $edited.Count ) {
+	# A test that throws the player about is put right for the next one, but never silently.
+	foreach ( $line in $report.'player moved' ) { Write-Host "PLAYER MOVED $line" -ForegroundColor Yellow }
 	foreach ( $addon in $selected ) {
 		$results = $report.$addon
 		if ( -not $results -or @( $results.PSObject.Properties ).Count -eq 0 ) {

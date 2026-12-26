@@ -18,6 +18,8 @@ public static class CircuitRouteActionTests
 			CheckPaints( check, source, target, "0", "5" );
 			check.Equal( source.GameObject.Id.ToString(), target.WireSources, "legacy source list stays distinct" );
 			rig.Feed( source, "A", 3.0 );
+			// A spent tick budget keeps the part queued for a later tick, so wait for it, within a limit.
+			Wait( rig, () => CircuitTestRig.Number( target ) == 6, Ticks );
 			check.Equal( 6.0, CircuitTestRig.Number( target ), "painted and default wires both carry signals" );
 
 			var snapshot = target.WirePaints;
@@ -51,14 +53,54 @@ public static class CircuitRouteActionTests
 			check.Equal( 0.0, target.Input( "A" )?.Number ?? double.NaN, "undo resets A immediately" );
 			check.Equal( 3.0, target.Input( "B" )?.Number ?? double.NaN, "undo preserves the signal on B" );
 			// Replacing A and restyling B can spend this tick's four evaluations before undo.
-			rig.Run( 1, 0 );
-			check.Equal( 3.0, CircuitTestRig.Number( target ), "the next host step publishes the remaining input" );
-			check.Equal( null, CircuitWiring.Unlink( Connection.Local, target, "B" ), "remaining wire unlinks" );
+			Wait( rig, () => CircuitTestRig.Number( target ) == 3, Ticks );
+			check.Equal( 3.0, CircuitTestRig.Number( target ), "a later host step publishes the remaining input" );			check.Equal( null, CircuitWiring.Unlink( Connection.Local, target, "B" ), "remaining wire unlinks" );
 			check.Equal( "", target.WireSources ?? "", "unlink clears the last source" );
 			check.Equal( "", target.WirePaints ?? "", "unlink leaves no paint record" );
 		}
 		finally { rig.Dispose(); }
-		return check.Result();
+		Starved( check );		return check.Result();
+	}
+
+	// Ticks a signal may take on a busy or cold host: far more than it needs, so only a lost one fails.
+	const int Ticks = 20;
+
+	static void Wait( CircuitTestRig rig, Func<bool> done, int ticks )
+	{
+		for ( var i = 0; i < ticks && !done(); i++ ) rig.Run( 1, 0 );
+	}
+
+	// With no time to spare a tick runs one evaluation; every signal must still arrive, none dropped.
+	static void Starved( CircuitCheck check )
+	{
+		var rig = new CircuitTestRig();
+		var policy = CircuitPolicy.Current();
+		var perTick = policy.MaxWorkMsPerTick;
+		var between = policy.MaxWorkMsBetweenSteps;
+		try
+		{
+			var source = rig.Spawn( "gate.add", new Vector3( 0, 80, 600 ) );
+			var targets = new List<CircuitComponent>();
+			for ( var i = 0; i < 8; i++ )
+			{
+				targets.Add( rig.Spawn( "gate.add", new Vector3( 40 + i * 30, 80, 600 ) ) );
+				check.True( rig.Wire( source, "Out", targets[i], "A" ) is null, "one source wires into each" );
+			}
+
+			rig.Run( 2, 0 );
+			policy.MaxWorkMsPerTick = 0.000001f;
+			policy.MaxWorkMsBetweenSteps = 0.000001f;
+			rig.Feed( source, "A", 7.0 );
+			check.True( targets.Any( x => CircuitTestRig.Number( x ) != 7 ), "the budget is spent before all have it" );
+			Wait( rig, () => targets.All( x => CircuitTestRig.Number( x ) == 7 ), 200 );
+			check.Equal( 8, targets.Count( x => CircuitTestRig.Number( x ) == 7 ), "and every signal still arrives" );
+		}
+		finally
+		{
+			policy.MaxWorkMsPerTick = perTick;
+			policy.MaxWorkMsBetweenSteps = between;
+			rig.Dispose();
+		}
 	}
 
 	static CircuitHostResult Link( CircuitComponent source, CircuitComponent target, string input, int group, int paint )

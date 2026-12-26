@@ -143,7 +143,7 @@ public static class CircuitHelpData
 		// A part nobody wrote help for, or that another addon never listed, still gets its name and ports.
 		var page = Exists( id ) || CircuitHelpText.Find( id ) is not null
 			? Page( id )
-			: new CircuitHelpPageView { Id = id, Title = part.GameObject.Name, Icon = "help" };
+			: new CircuitHelpPageView { Id = id, Title = CircuitNames.Of( part.GameObject ), Icon = "help" };
 		Merge( page.Inputs, part.Ports.Inputs );
 		Merge( page.Outputs, part.Ports.Outputs );
 		return page;

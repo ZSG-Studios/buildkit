@@ -12,6 +12,9 @@ public sealed class CircuitEditLoss
 	{
 		if ( part is ButtonEntity ) return "Button";
 		if ( part is PointLightEntity ) return "PointLight";
+		if ( part is SpotLightEntity ) return "SpotLight";
+		if ( part is ThrusterEntity ) return "Thruster";
+		if ( part is WheelEntity ) return "Wheel";
 		if ( part is CircuitDoorDevice ) return "control.door";
 		return part is CircuitComponent device ? CircuitCatalog.Find( device.CatalogId )?.Id : null;
 	}

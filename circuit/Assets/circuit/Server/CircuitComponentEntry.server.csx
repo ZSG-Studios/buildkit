@@ -43,6 +43,13 @@ public sealed class CircuitComponentEntry
 	/// Whether it is a chip whose program runs (counted in <see cref="CircuitSystemState.RunningByOwner"/>).
 	/// </summary>
 	public bool Running;
+
+	/// <summary>Whether it has an output that takes any value, whose kind <see cref="CircuitKindSync"/> sends.</summary>
+	public bool OpenOutputs;
+
+	/// <summary>When its kinds may be sent again, and whether its last wire went since they were.</summary>
+	public double KindsDue;
+	public bool KindsEmptied;
 }
 
 /// <summary>

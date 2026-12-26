@@ -6,6 +6,8 @@
 	{
 		.wire-names {
 			min-width: 0;
+			min-height: $ui-menu-control-height;
+			flex-shrink: 0;
 			padding: 6px 8px;
 			gap: 8px;
 			label { min-width: 0; white-space: normal; }
@@ -119,6 +121,8 @@
 				.copy-hint { color: $ui-text-label; white-space: normal; }
 			}
 		}
+		.wire-dots { flex-shrink: 0; flex-wrap: wrap; align-items: center; gap: 3px; max-width: 100%; }
+		.wire-dot { width: 10px; height: 10px; flex-shrink: 0; border-radius: 5px; &.quiet { opacity: 0.35; } }
 		.wire-mode { margin-left: auto; color: $ui-sidebar-heading-text; font-weight: 600; }
 		.wire-modes, .wire-link-actions
 		{
@@ -202,3 +206,9 @@
 }
 
 @import "/UI/Theme/Apply.scss";
+
+// How an input takes the picked output, and what it would read.
+.circuit-port-row.wire-refused { background-color: transparent; border-color: $ui-hover-fill; }
+.circuit-port-row .wire-note, .circuit-port-row .wire-becomes { width: 100%; white-space: normal; color: $ui-text-label; }
+.circuit-port-row .wire-becomes { color: $ui-text-strong; }
+.circuit-port-row .wire-unknown { display: none; }

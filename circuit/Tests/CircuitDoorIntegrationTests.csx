@@ -102,7 +102,7 @@ public static class CircuitDoorIntegrationTests
 				"installation preserves the owner" );
 			check.Near( pose.Position, root.WorldPosition, 0.001f, "installation preserves position" );
 			check.Near( pose.Rotation.Forward, root.WorldRotation.Forward, 0.001f, "installation preserves closed orientation" );
-			check.True( box.IsValid() && box.Enabled && prop.IsStatic && prop.Model == model && CircuitDoorApi.Body( root ) == model,
+			check.True( box.IsValid() && !box.Tags.Has( "noclip" ) && prop.IsStatic && prop.Model == model && CircuitDoorApi.Body( root ) == model,
 				"installation preserves the frozen stock leaf and its original collider" );
 			CheckAuthority( check, root, caller );
 			CheckClaimedLock( check, door, caller );

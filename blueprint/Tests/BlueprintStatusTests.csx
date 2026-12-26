@@ -27,7 +27,7 @@ public static class BlueprintStatusTests
 			var text = world.LastText;
 
 			check.Equal( null, tool.Use( text ), "the tool loads it" );
-			check.Equal( "2", tool.Status?.Primary, "holding shows the object count" );
+			check.True( tool.Status is null && tool.CopyCount == 2, "holding shows no bare number; the sheet says how many" );
 
 			// The first half of a download.
 			var half = (text.Length + 1) / 2;
@@ -40,7 +40,7 @@ public static class BlueprintStatusTests
 			check.Equal( "3/7", tool.Status?.Primary, "a running paste shows done/total" );
 
 			tool.PasteDone = 7;
-			check.Equal( "2", tool.Status?.Primary, "a finished paste goes back to the held count" );
+			check.True( tool.Status is null, "a finished paste leaves no status" );
 
 			tool.CopyTotal = 9;
 			tool.CopyDone = 4;
@@ -48,7 +48,7 @@ public static class BlueprintStatusTests
 			check.True( tool.IsCopying, "a copy being made is Copying" );
 
 			tool.CopyDone = 9;
-			check.Equal( "2", tool.Status?.Primary, "a finished copy goes back to the held count" );
+			check.True( tool.Status is null, "a finished copy leaves no status" );
 		}
 		finally
 		{

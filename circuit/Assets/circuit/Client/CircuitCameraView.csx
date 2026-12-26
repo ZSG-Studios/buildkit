@@ -42,11 +42,7 @@ public sealed class CircuitCameraView
 			lens.ZNear = 1f;
 			lens.ZFar = 4096f;
 			lens.EnablePostProcessing = false;
-			var excluded = new TagSet();
-			excluded.Add( "firstperson" );
-			excluded.Add( "viewmodel" );
-			excluded.Add( "circuit_monitor_surface" );
-			lens.RenderExcludeTags = excluded;
+			lens.RenderExcludeTags = CircuitMonitorView.WorldOnly();
 			var screen = holder.AddComponent<ScreenPanel>();
 			screen.ZIndex = 10000;
 			lens.Enabled = true;

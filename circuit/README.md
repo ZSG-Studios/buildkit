@@ -23,7 +23,7 @@ For components and gates, expand **Inputs and outputs** to preview the starting 
 
 ### Edit a placed device
 
-Aim Wire at a device you own or pin it, then press **Reload** (R by default) to open its settings. Enter a tag and press **Enter** or **Save label**. Use **Clear label** to remove it. Even devices with no other settings can be named. The UUID stays fixed. You can also click **Configure device** at the top of Wire. If you have no configurable target, pick one of your nearby devices by label and UUID prefix. The panel stays with that device while you move the cursor. Open **Advanced** for additional settings where available. Wait for **Changes applied** before choosing **Back to Wire**. Connections stay in place.
+Aim Wire at a device you own or pin it, then press **Reload** (R by default) to open its settings. Enter a tag and press **Enter** or **Save label**. Use **Clear label** to remove it. Even devices with no other settings can be named. The UUID stays fixed. You can also click **Configure device** at the top of Wire. If you have no configurable target, pick one of your nearby devices by label and UUID prefix. The panel stays with that device while you move the cursor. All its settings are in one list. Wait for **Changes applied** before choosing **Back to Wire**. Connections stay in place.
 
 For **Player Filter**, choose **Allow** or **Block** beside a player. Click the selected choice again to clear it. **Selected** includes saved rules for offline players. For changes that replace hardware or rearrange ports, use the placement tool and review the affected wires first.
 
@@ -34,7 +34,7 @@ Every part shows its name on a small board, and a long name scrolls. The board t
 Once a Circuit part is in the world, press **H** to open the part guide on the part you are looking at, scrolled to the port the **Wire** tool is on. Looking at nothing opens the start page, and the key closes it again. Nothing appears until you press it. The guide has search, a page for every part and port, and examples you can spawn; a part from another addon shows its name, inputs and outputs. The Circuit tools list the key with their other key hints and have a guide button on their settings, and you can rebind the key in the guide. A host game can set these keys or turn them off. You then see that key in the guide and in Wire, but cannot change it there; a key you changed yourself stays saved and works again where no game sets it.
 
 ## Tools
-In the default catalog, search **component** to list the 24 device families or **gate** to list all 66 gates. You can also search by name, such as **Delay** or **XOR**. Search **inspect** or **pin** to find **Wire**.
+In the default catalog, search **component** to list the 28 device families or **gate** to list all 73 gates. You can also search by name, such as **Delay** or **XOR**. Search **inspect** or **pin** to find **Wire**.
 
 Games can [limit available parts](Docs/Architecture.md#game-specific-catalog-restrictions). When loading a build, the host disables excluded Circuit devices and keeps their saved settings.
 
@@ -57,7 +57,7 @@ With [Access](../access/README.md#other-players-locks) enabled, other players ca
 
 Connect **Open**, **Close**, **Lock** or **Unlock** to an authorized source. Read **IsOpen**, **Locked** and **Denied** to display the result. A blocked swing leaves the door in place. Games authorize their own map doors through the [door adapter](Docs/Architecture.md#door-adapter).
 
-**Two buttons, one door.** Connect the first button’s **Out** to **Open**. Choose **Any** in **Wire → Advanced → Combine inputs** before connecting the second button to **Open**. **Single** replaces a lone single wire. **All** requires both buttons together. Use sources you own, including those currently off.
+**Two buttons, one door.** Connect the first button’s **Out** to **Open**. For the second button, click the door’s **Open** first, choose **Any** under **Combine inputs** in Wire settings, then click the button’s **Out**. **Single** replaces a lone single wire. **All** requires both buttons together. Use sources you own, including those currently off.
 
 On a Fading Door, choose **Hold** to keep the passage open while either button is held with **Any**. For a timed or toggle action, the combined signal must turn off before another press can trigger it. A held **Close** takes priority over **Open**.
 
@@ -66,7 +66,9 @@ On a Fading Door, choose **Hold** to keep the passage open while either button i
 Before placing a device, gate or chip, open **Model** and choose **Industrial**, **Residential**, **Commercial** or **Underground**. Check the housing in the preview. The district leaves the ports unchanged. Editing an installed device or uploading a program to an existing chip keeps its housing. Door hardware also has a **Model** choice. The lock and handle share one finish. Fading Doors keep the original barrier.
 
 ### Wire (`circuit_wire`)
-Choose a colour in **Wire**. Click an output and a compatible input to connect them directly. Either end can come first. On a part with a single clear choice you can click the body. Aim at a specific port when there is more than one compatible destination.
+Choose a colour in **Wire**. An **Automatic** wire takes the colour of the value it carries, in builds you saved earlier too, and the Wire tool shows the same colour. A wire you paint keeps its colour. (not yet checked in game)
+
+Click an output and a compatible input to connect them directly. Either end can come first. On a part with a single clear choice you can click the body. Aim at a specific port when there is more than one compatible destination.
 
 When devices overlap, press **middle mouse** to cycle through them without starting a connection. The visible port card takes priority over a device behind it.
 
@@ -94,32 +96,66 @@ By default, wires appear while you hold Wire. Right-click a surface during a con
 
 Choose **Match ports**, click one source, then click up to four destination devices. In Wire settings, review the matches under each device. Pick individual occupied inputs to replace or use **Replace all matches** across the preview. Select up to 64 inputs, then choose **Connect selected**. The whole selection must fit the remaining server allowance (30 connections per second by default). If it exceeds that allowance, select fewer inputs. If another player edits a destination, refresh and review the selection again. One undo restores replaced connections and preserves later edits.
 
-A dot marks a connected port. Aim at it to see what it connects to. Moving an existing wire to an occupied input is refused. Port types must match, except that numbers and on/off convert automatically. Turn off **Show port names** for compact markers.
+A dot marks a connected port. Aim at it to see what it connects to. Moving an existing wire to an occupied input is refused. Different kinds of values convert by themselves; see **What can I connect?** below. Turn off **Show port names** for compact markers.
+
+#### What can I connect?
+
+Click any output, then any input. If the two carry different values, the wire converts them, so you need no part in between.
+
+| From | To | What arrives |
+| --- | --- | --- |
+| Anything | On/off | On when there is something: a found player, a text, any number except 0 |
+| Anything | Text | Readable text. A player gives their name. |
+| Text | Number | The number it holds, otherwise 0 |
+| Player or object | Position | Where it is |
+| Player or object | Angle | Which way it faces |
+| Player or object | Number | 1 while it is there, otherwise 0 |
+| Position or direction | Number | Its length |
+| Direction | Angle | The way it points, and back again |
+| Angle | Number | Its yaw |
+| Number | Position or colour | The same value for X, Y and Z |
+| Number | Angle | The yaw |
+| List | One value | Its first entry |
+| One value | List | A list with that one entry |
+
+Refused, because nothing sensible would arrive:
+
+- A number, text, position or angle into an input that wants a player or object
+- Text into a position or angle
+- A chip’s Table into anything except on/off and text, and anything else into a Table
+
+A player’s position reaches a part only while that part can see them, unless the server allows hidden players. **Match ports** still joins only values of the same kind, so it never wires something you didn’t expect.
 
 #### Connect more than one wire
 
 **One output, several destinations.** Connect a Button’s **Out** to a Light’s **On** with **Cast Light** enabled. Start again from the same **Out** and connect a second Light. Both lights now follow the button. For an output with multiple connections, choose **Disconnect** beside the destination you want to remove.
 
-**Several outputs, one input.** For a light you can operate from either side of a room, enable **Cast Light** and open **Wire → Advanced → Combine inputs** and choose **Any**. Connect the first Button’s **Out** to the Light’s **On**, then connect the second Button to that same input. The light stays on while either button is held.
+**Several outputs, one input.** For a light you can operate from either side of a room, enable **Cast Light**. Connect the first Button’s **Out** to the Light’s **On**. Then click **On** again: **Combine inputs** appears in Wire settings. Choose **Any** and click the second Button’s **Out**. The light stays on while either button is held.
 
 | Mode | Input | Result |
 | --- | --- | --- |
 | Single | Any compatible type | Default. Connecting a new source replaces the previous single wire. |
 | Any | On/off | On when at least one source is on. |
 | All | On/off | On only when every connected source is on. |
-| Sum | Number | Adds the connected values. |
+| Sum | Number, position | Adds the connected values. |
 | Min | Number | Uses the lowest value. |
 | Max | Number | Uses the highest value. |
+| First | Anything | Uses the first source that is on or has something. |
+| Nearest | Player or object | Uses the nearest one. |
+| Join | Text | Puts the texts one after another with a space between. |
+| Append | List | Puts every entry into one list. |
 
-Choose the combining mode before adding a second source. Keep the same mode for later connections to that input. To remove just one connection, choose **Disconnect** beside its source in Wire settings. The remaining sources continue to drive the input. Remove native links with the Sandbox link tool.
+Choose the combining mode before adding a second source. It stays on for your next wires until you choose **Single** again. Keep the same mode for later connections to that input. To remove just one connection, choose **Disconnect** beside its source in Wire settings. The remaining sources continue to drive the input. Remove native links with the Sandbox link tool.
 
 ### Filter a player signal
 
-Open **Q → Circuit → Player Filter**. Choose a player by avatar or name in **Online** to allow them, or click **Block**. Click the checked option again to remove it. **Selected** shows everyone on your lists, including players who disconnected. Search by name or paste a 17-digit SteamID64 for an offline player. Place the gate with primary fire. To change an existing gate, right-click it to copy its list, change the choices, enable **Advanced → Edit**, then left-click that gate.
+Open **Q → Circuit → Player Filter**. Choose a player by avatar or name in **Online** to allow them, or click **Block**. Click the checked option again to remove it. **Selected** shows everyone on your lists, including players who disconnected. Search by name or paste a 17-digit SteamID64 for an offline player. Your picks are kept by SteamID, so they still count after a player rejoins or you load a build. Only you can change your lists. Place the gate with primary fire. To change an existing gate, right-click it to copy its list, change the choices, turn on **Edit placed device**, then left-click that gate.
 
-Wire a seat controller's **Driver** or a Ranger's **Entity** to **Player**. A saved allowlist admits only the players you selected. With only blocks, everyone else passes. Blocks win. Existing **AllowList** and **BlockList** text wires can further restrict the saved list. Each wired ID must be a SteamID64, separated by spaces or commas.
+**Let one part decide who may use another.** Wire the filter’s **Filter** output straight into the **Filter** input of a Kestrel turret, Button, Keypad, door, Target Finder, Zone, Magnet or Force Beam. **Who passes** picks the rule: your lists, only you, listed players (the ones you allowed), or everyone but listed (all except the players you blocked). Blocks always win. On your own buttons, keypads and doors you always pass. (Zone with a filter not yet checked in game)
 
-Connect **Allowed** to the device you want to trigger, or use **Blocked** for an indicator. With no player, both outputs are off. A nonempty blocklist alone allows other players. Empty lists and malformed IDs cannot grant access. Wire carries the lists as ordinary text. This gate filters a signal and grants no editing rights. It does not change normal use of doors, buttons or other controls.
+You can also check one player at a time. Wire a seat controller’s **Driver** or a Ranger's **Entity** to **Player**. A saved allowlist admits only the players you selected. With only blocks, everyone else passes. Blocks win. **AllowList** and **BlockList** take a player, a list of players, or text with SteamID64s separated by spaces or commas. A SteamID64 must be text: a number lets nobody through, because it can’t hold one exactly.
+
+Connect **Allowed** to the device you want to trigger, or use **Blocked** for an indicator. With no player, both outputs are off. A nonempty blocklist alone allows other players. Empty lists and malformed IDs cannot grant access. **Player** passes the player on while they are allowed, and **Players** lists everyone in the game who may pass. A filter grants no editing rights.
 
 ### Place a gate
 | Input | Does |
@@ -147,7 +183,7 @@ Select a device to see its settings and modes. For example, choose **Data Connec
 Code-only uploads keep the wiring. Changing a port name, direction, type, order or count requires confirmation even on an unwired chip. A reset supports up to 16 native Sandbox link pairs across both directions combined by default. This covers one link on each of the eight native inputs and eight native outputs. Each additional destination counts as another link. If cleanup is busy, the server asks you to slow down. Wait a moment and review the change again. The program and wires stay intact. Each link must still pass safety checks. Circuit wires count separately. If over the limit, disconnect excess links with the Sandbox link tool and upload again for a fresh review. To confirm, upload the same program to the same chip again within 10 seconds. This removes all remaining connections, even on unchanged ports. Reconnect any compatible links you need. **Cancel** keeps the running program and remaining wiring, but cannot restore manually removed links.
 
 ## Gates
-Arithmetic, comparison, logic, memory (latch, toggle, counter), time (timer, pulse, delay), selection (if, select), trigonometry in degrees, vectors and angles, and text. See [Docs/Architecture.md](Docs/Architecture.md#gates) for every gate and its ports. In **Select**, wire a number to **Index** to choose the input (1 selects **A**). The first data wire determines the value type. Disconnecting the last data wire clears that choice even if **Index** is still connected.
+Arithmetic, comparison, logic, memory (latch, toggle, counter), time (timer, pulse, delay, smooth, sequencer, on change), selection (if, select), lists, random numbers, remap, look at, trigonometry in degrees, vectors and angles, and text. See [Docs/Architecture.md](Docs/Architecture.md#gates) for every gate and its ports. In **Select**, wire a number to **Index** to choose the input (1 selects **A**). In **If** and **Select** you can wire each value or type it in the settings: a number, on, off or a text. The order of wiring doesn’t matter.
 
 Changing **Delay (seconds)** keeps your wires connected. Changes already in the queue keep their original timing. If you set the delay to zero, new values still wait behind any earlier changes. Once the queue is empty, the next change passes through immediately.
 
@@ -158,9 +194,33 @@ To build your first circuit, place **Button** and **Light**. Select **Wire** and
 | --- | --- |
 | Controls | Button, Keypad, Numpad, Seat Controller, Constant |
 | Media | Camera, Screen, Light, Speaker |
-| Sensors | Motion Sensor, Range Sensor, Target Finder |
-| Physics | Force Beam, Vector Thruster, Hoverball, Hydraulic Controller, Adjustable Weight, Weld Latch, Servo, Magnet, Wheel |
+| Sensors | Motion Sensor, Range Sensor, Target Finder, Zone, Player Info, Object Info |
+| Physics | Force Beam, Vector Thruster, Hoverball, Hydraulic Controller, Adjustable Weight, Weld Latch, Servo, Magnet, Wheel, Prop Control |
 | Connections | Radio, Data Connector, Notifier |
+
+### One button, one number, done
+
+Parts that do something have an **On** input, so one button runs them. Hold the button to keep the part on, or turn on **Toggle** in the part’s settings so one press starts it and the next stops it.
+
+| Part | Button’s **Out** into | A number into | What you get |
+| --- | --- | --- | --- |
+| Vector Thruster | On | Power | Pushes out of its face. 1 is full, -1 is backwards. |
+| Force Beam | On | Strength | Pushes what is in front. **Reverse** pulls. |
+| Hoverball | Up, Down | Speed | Moves the platform up and down. |
+| Hydraulic Controller | On | Speed | Goes out, and back when you let go. |
+| Servo | On | Angle | Turns to the angle, and back when you let go. |
+| Wheel | On | Top speed | Drives. **Reverse** drives back. |
+| Magnet | On | Strength | Grabs props. **Throw** throws them. |
+| Weld Latch | On | Range | Holds the prop in front. |
+| Adjustable Weight | On | Mass | Heavy while on. |
+| Prop Control | On | – | Colours a prop, hides it or lets things pass through. |
+| Light | On | Brightness | Lights up. |
+| Speaker | Play | Volume | Plays a sound. |
+| Fading Door, door hardware | Toggle | – | One press opens, the next closes. |
+
+Many settings are inputs as well, such as **Range**, **Speed**, **Colour** or **Text size**. Leave the input alone and the setting counts. Wire it and the wire counts.
+
+**Ready examples.** Press **H** for the guide and open a part’s page to place a working build: a turret with a Player Filter, a door for chosen players only, an alarm zone that shows who is there, a light that follows you and a lift on one button. Undo removes the whole build.
 
 **Edit placed device** applies the selected configuration to an existing part. Settings such as Hold and Toggle keep wires. When changing a function or mode, review the incoming and outgoing connections in tool settings. An asterisk marks a native Sandbox link. A reset supports up to 16 of these links by default. Click the same device again within 6 seconds to confirm removal of all listed connections. If the host cannot safely remove a native link, disconnect it in Sandbox before trying again.
 
@@ -170,19 +230,35 @@ To build your first circuit, place **Button** and **Light**. Select **Wire** and
 
 **Notifier** shows a short on-screen notice each time **Send** turns on. The text is the wired **Message** or the **Notice text** setting, up to 48 characters. Its owner always gets the notice. Turn on **Others can subscribe** to let another player press **Use** on it to get the notices, and press Use again to stop. The host limits how often it sends. Subscribing with **Use** has not been confirmed in game yet.
 
-**Vector Thruster** also has **Thrust** (units/s², gravity is 800) and **Push at mount point** settings. These are not yet checked in game.
+**Vector Thruster** pushes with its **Thrust** setting (units/s², gravity is 800), or with 1500 while that is 0. **Force** pushes any way you like, for experts. **Push at mount point** lets it turn the build. (not yet checked in game)
+
+**Zone** knows which players stand around it. **Inside** switches a light, and **Players** wired to a Screen’s **Text** shows their names. A Zone doesn’t look through walls: a wall or door hides a player, chairs and crates don’t, and any part of the player in view is enough. If the server allows hidden players, everybody in range counts. **Player Info** and **Object Info** give the name, health, position or owner of whatever you wire into them. (not yet checked in game)
+
+**Memory, Delay, Radio and Data Connector** carry anything: numbers, text, players and positions.
 
 Motion Sensor reports position, rotation and velocity simultaneously. Numpad has Listen and Send modes. Data Connector has Plug and Socket modes. Light can illuminate a room or act as a status indicator.
 
 Place a **Speaker** and choose one of ten sounds, such as **Vehicle horn** or **Engine stop**. Use the speaker icon to audition the selection locally for up to three seconds. Click again to stop. Wire **Play** to start the sound when the signal turns on and stop it when the signal turns off. Enable **Loop** to repeat while powered. Wired **Volume** and **Pitch** override the settings. A wired volume of zero is silent.
 
-A Speaker can also say written words. Each time **Say** turns on, it speaks the wired **Text**, or **Words to say** when Text is unwired, up to 160 characters and at most one line every two seconds. **Voice** is 0 (low), 1 (normal) or 2 (high), **Speaking speed** runs from 0.6 to 1.6, and **Mute speech** silences it for you only. It plays the recorded word clips that come with Circuit. How it sounds has not been checked by ear yet.
-
 On **Light**, a Circuit wire connected to **Level** takes priority over a Sandbox signal on the same input. Disconnect all Circuit wires from **Level** to use the Sandbox signal. A connected zero shows the low end of the gradient. **Color** overrides the gradient, including black. **On** controls room lighting when **Cast Light** is enabled.
 
 The face of a component is the side facing away from the surface it was placed on: beams, screens and thrust use it.
 
+### Set the PIN of three doors with one Constant
+
+1. Place a **Constant**, turn on **Secret** in its settings, then type four to six digits into **Text**. Text keeps a zero at the front. Players see only dots.
+2. Fit a **Keypad** to each of the three doors with the **Door** tool.
+3. With **Wire**, connect the Constant’s **Text** to **PIN** on each door.
+
+**Who can change it.** Only you or the server host can change a Constant’s **Secret**, number and text. While a part feeds a PIN, directly or through other parts, only its owner or the server host can change its settings or its wires. This does not cover Sandbox’s own links into such a part, or radio channels, so don’t send a PIN that way.
+
+Change the text and all three doors take the new PIN. The wire replaces the PIN set at the keypad for good. After you remove the wire there is no PIN until you set one again. An empty or wrong value lets nobody in by PIN. A secret value is not saved or copied, so type it again after loading a build.
+
+If you wire a Constant into a **PIN** without **Secret**, the wire turns it on and tells you. Undoing the wire puts the old setting back. If players could read the value before, choose a new PIN. You can turn **Secret** off again, which empties the Constant. Builds you saved earlier are not changed, so turn it on there yourself. **Secret** doesn’t hide a value you also send to a screen, radio or chip. (not yet checked in game)
+
 ### Turn a prop or blockout into a fading door
+
+Parts and props attached to the door stay on while it is open.
 
 1. Choose **Door → Fading Door** and left-click a prop or Build Tool blockout you own. The barrier keeps its model and position. While open, it stays visible at 55% of its original opacity. Closing restores its original tint and opacity.
 2. Choose **Circuit → Controls → Keypad**. Place it, enter four to six digits with **Use** and press **SET**. Connect **Grant** on the Keypad to **Open** on the barrier with **Wire**. Enter the PIN and press **OK** to test it.
@@ -203,12 +279,16 @@ Choose Text, Console, Pixels, Video, Gauge, Progress Bar or Graph. **Screen size
 
 For a live picture, set **Screen** to **Video**, then connect the Camera’s **Camera** output to the Screen’s **Camera** input. Wire **Position** to move the viewpoint or **Angle** to steer it. Each unwired input follows the physical lens. **Relative to itself** uses the camera’s local coordinates. Turn it off for world coordinates.
 
-To watch a feed on a Video Screen, you must own both devices. The picture appears on the Screen while you keep control of your own view. **Off** on the Screen blanks that Screen. **Off** on the Camera cuts the feed to all its Screens.
+To make the camera follow something, leave **Relative to itself** on and wire an object, or a sensor’s **Position**, into **Position**. The camera stays where it is and looks there. If you wire an angle into **Angle** too, it views from that place instead. An object wired into **Angle** is also looked at. (not yet checked in game)
 
-Wall-mounted Video Screens render up to two feeds locally, with at most one capture per update. One nearby screen can use 768 × 432 at up to 24 frames per second. Distant and secondary screens use 320 × 180 at up to 10 frames per second. Actual rates depend on your frame rate. The host sends the feed identity and camera pose. The video stays on your machine.
+The Camera and the Video Screen must have the same owner. Everyone near the Screen sees the picture, so do not show a place you want to keep private. The Camera Tablet from Access shows your feeds only to you. You keep control of your own view while watching. **Off** on the Screen blanks that Screen for everyone. **Off** on the Camera cuts the feed to all its Screens. The picture shows the world only: tool lines, port cards, readouts, ranges, ghosts and your held tool stay in your own view.
+
+You see up to 8 cameras live on Video Screens at once. Screens on the same camera share one picture and count once, and at most 32 screens are drawn. The nearest and most visible come first; the rest say **Too many cameras on screens here**. The screen you look at up close uses 768 × 432, the others 320 × 180. No picture, on a Screen or the Camera Tablet, updates more than 15 times a second. On a slow PC, the Screens you are not looking at slow down first. The Camera Tablet still shows two per page. (not yet checked in game)
+
+The host sends each player which camera to show and where it points. Every player’s own PC draws the picture.
 
 ## What parts look like
-The 66 gates share a housing with an operation symbol. Screen modes share one housing, as do both Numpad modes. A Fading Door keeps the selected prop. Use the placement preview to check the face and orientation before installing a part.
+The 73 gates share a housing with an operation symbol. Screen modes share one housing, as do both Numpad modes. A Fading Door keeps the selected prop. Use the placement preview to check the face and orientation before installing a part.
 
 - **Keypad** — Aim directly at each key and press **Use**. Enter four to six digits and press **SET** to configure your own pad. Enter the PIN and press **OK** to try it. Press **RESET** twice to clear your own PIN. The face masks your digits and leaves you in control of the player.
 - **Sensors and physics** — Use the placement preview to check which way a sensor or thruster will face.
@@ -237,7 +317,15 @@ Only current-format Circuit parts and wires can be pasted. If a build mixes supp
 The **Microphone**, the **Voice Command** gate and the Speaker's **Voice** mode are gone. Saves and dupes that hold one still load: the old part stays with its wires, is named **Removed** and does nothing. The same goes for a blueprint that holds one. A chip that used a voice or web function stops and names the function to take out.
 
 ## With Sandbox wires
-Number and on/off ports show up in Sandbox's own wiring, so you can drive a light, thruster or door from a gate, or feed a button into a gate, with the normal Sandbox link tool. The Circuit wire tool connects Circuit components to each other.
+Number and on/off ports show up in Sandbox's own wiring, so you can drive a light, thruster or door from a gate, or feed a button into a gate, with the normal Sandbox link tool.
+
+The **Wire** tool also connects Sandbox’s own lights, thrusters, wheels and buttons. Click a Circuit output, aim at the Sandbox part, right-click until the input you want is named, then click. A Sandbox button works the other way: its press goes into any Circuit input that takes on/off. The value is converted as on any other wire. These are normal Sandbox links, so remove them with undo or Sandbox’s link tool. A secret value can’t be wired to a Sandbox part, because the part would show it. (not yet checked in game)
+
+| Sandbox part | Inputs |
+| --- | --- |
+| Light | Toggle, Turn On, Turn Off |
+| Thruster | Activate, Reverse |
+| Wheel | Forward, Reverse, Brake, Turn Left, Turn Right |
 
 ## Performance and limits
 Circuit is built for busy servers (64 players and more, each with wired contraptions and chips). Every component evaluates at most a few times per tick, so a gate wired into itself carries on next tick instead of freezing the server, and each per-tick pass costs only what is active: idle gates, unlinked outputs and idle chips cost nothing per tick. Forcers, weld latches and data sockets only act on what their owner may touch: their own props, props nobody owns, never another player.
@@ -305,8 +393,8 @@ With the lanes (same machine): 2000 gates all changing at once settle over 27–
 
 ## Known limits
 Accepted trade-offs, with the reason:
-- **Combined inputs.** Only fixed on/off and number inputs support combining Circuit wires. Use Single for automatic types. Use individual connections for these inputs. Match ports cannot replace a combined input.
-- **The Circuit wire tool wires Circuit to Circuit only.** Scripts can't find stock components' signal ports (attribute reflection is blocked), so use Sandbox's own link tool between Circuit and stock entities; it works because Circuit's number and on/off ports are real signal ports.
+- **Combined inputs.** Every input can combine wires with **First**. The other modes depend on the kind of input. Match ports cannot replace a combined input.
+- **The Wire tool reaches only Sandbox's lights, thrusters, wheels and buttons.** Scripts can't find other stock components' signal ports (attribute reflection is blocked), so use Sandbox's own link tool for the rest; it works because Circuit's number and on/off ports are real signal ports.
 - **Port values aren't saved.** After a duplicate, a save or a Blueprint paste, unwired inputs start at their defaults and wired inputs are pulled fresh from their sources.
 - **Catalogue search matches English names.** Scripts can't translate text, so the search compares against English search words kept with each entry (its shown name and common synonyms, such as "join" or "concat" for Join text) and the last part of its phrase key, not the translated titles. A player searching in another language finds entries only by those English words.
 - **Secondary (copy settings) isn't rate limited.** It changes only your own tool, on your machine; nothing reaches the server until you place.
@@ -362,5 +450,5 @@ These need a person with mouse and keyboard in a real game:
 - A second player's chat reaching another player's chip (and not being hidden by it): a single-player test has one connection, so this is tested with a chip owned by nobody.
 - Save a wired Chip, a typed Select gate and a bend on a supporting prop with Blueprint. Restart the map, load the build, paste it and change the copied input. Check the output, move the copied support and undo the paste. Try a mixed unsupported build separately and confirm nothing appears.
 - With a guest watching a part in Wire, change an input on the host. Verify the guest sees the new value and that switching away ends the watch.
-- Check screen text at close range, then step beyond 500 units. Check a Video Screen as the owner and as a second player. Only the owner should see the picture. Check that disabling either endpoint clears the picture without changing the player’s view.
+- Check screen text at close range, then step beyond 500 units. Check a Video Screen as the owner and as a second player. Both should see the picture, and so should a player who joins later. Check that disabling either endpoint clears the picture for everyone without changing the player’s view.
 - Pressing a button from across the map does nothing; pressing it by hand works.

@@ -4,7 +4,7 @@ public static class CircuitHelpTextWorld
 	public static void Add( List<CircuitHelpEntry> list )
 	{
 		list.Add( new CircuitHelpEntry( "sensor.gps",
-			"Reports where the part is, how it is turned and how fast it moves. The Local setting makes Velocity relative to the part's facing.",
+			"Reports where the part is, how it is turned and how fast it moves. The Relative to itself setting makes Velocity follow the part's facing, and Show on device picks the reading on its face.",
 			"Shows the height of a flying build." )
 			.Port( "Angle", false, CircuitType.Angle, false, "degrees", "current", "The part's rotation." )
 			.Port( "Pitch", false, CircuitType.Number, false, "degrees", "current", "One part of the rotation." )
@@ -31,7 +31,7 @@ public static class CircuitHelpTextWorld
 			.Wire( "gate.greater", "Out", "display.lamp", "On" )
 		);
 		list.Add( new CircuitHelpEntry( "sensor.speedometer",
-			"Reports how fast the part moves. The Local setting makes Velocity relative to the part's facing.",
+			"Reports how fast the part moves. The Relative to itself setting makes Velocity follow the part's facing.",
 			"A speed readout for a vehicle." )
 			.Port( "Speed", false, CircuitType.Number, false, "units per second, 0 or more", "0", "Total speed." )
 			.Port( "Velocity", false, CircuitType.Vector, false, "units per second", "0, 0, 0", "Movement direction and speed." )
@@ -50,138 +50,234 @@ public static class CircuitHelpTextWorld
 			.Wire( "sensor.ranger", "Hit", "display.lamp", "On" )
 		);
 		list.Add( new CircuitHelpEntry( "sensor.target_finder",
-			"Finds the nearest player or physics prop around it. Settings: Range (1 to 4096, default 512, capped by the server), Players, Props, Through walls (needs server permission) and Trace straight ahead only.",
+			"Finds players, physics props or NPCs around it and picks one of them as the Target. Settings: Range (1 to 4096, default 512, capped by the server, normally at 2048), Find players, Find props, NPCs (off by default), Pick (the nearest, the farthest or the one with the lowest health), Through walls (needs server permission) and Trace straight ahead only.",
 			"A light and a count when players come near." )
+			.Port( "On", true, CircuitType.Bool, false, "on/off", "on", "While wired and off, it finds nothing." )
+			.Port( "Range", true, CircuitType.Number, false, "1 to 4096 units", "the Range setting", "Replaces the setting while wired." )
+			.Port( "Filter", true, CircuitType.Entity, false, "a Player Filter's Filter output", "none", "Which players count. Props and NPCs are not filtered." )
 			.Port( "Found", false, CircuitType.Bool, false, "on/off", "off", "On when something is found." )
-			.Port( "Target", false, CircuitType.Entity, false, "a player or prop", "none", "The nearest one." )
+			.Port( "Target", false, CircuitType.Entity, false, "a player, prop or NPC", "none", "The one it picked." )
 			.Port( "Position", false, CircuitType.Vector, false, "world position", "0, 0, 0", "Where the target is." )
 			.Port( "Distance", false, CircuitType.Number, false, "units", "0", "How far the target is, or 0." )
 			.Port( "Count", false, CircuitType.Number, false, "0 or more", "0", "How many were found in range." )
+			.Port( "Targets", false, CircuitType.Array, false, "up to 32 entries", "empty", "Everything found, best match first." )
 			.Wire( "sensor.target_finder", "Found", "display.lamp", "On" )
 			.Wire( "sensor.target_finder", "Count", "display.text_screen", "Value" )
 		);
+		list.Add( new CircuitHelpEntry( "sensor.zone",
+			"Knows who is standing around it. The Range setting is 1 to 4096, default 256, capped by the server, normally at 2048. It doesn't look through walls: a wall or door hides a player, chairs and crates don't, and it is enough that any part of the player is in view. If the server allows hidden players, everybody in range counts. The range is drawn around it.",
+			"Lights a lamp and shows the names while somebody is inside." )
+			.Port( "On", true, CircuitType.Bool, false, "on/off", "on", "While wired and off, it knows nobody." )
+			.Port( "Range", true, CircuitType.Number, false, "1 to 4096 units", "the Range setting", "Replaces the setting while wired." )
+			.Port( "Filter", true, CircuitType.Entity, false, "a Player Filter's Filter output", "none", "Which players count." )
+			.Port( "Inside", false, CircuitType.Bool, false, "on/off", "off", "On while somebody is inside." )
+			.Port( "Count", false, CircuitType.Number, false, "0 or more", "0", "How many players are inside." )
+			.Port( "Players", false, CircuitType.Array, false, "players", "empty", "Everyone inside. Wired to a text input it shows their names." )
+			.Port( "Entered", false, CircuitType.Bool, false, "on/off", "off", "A short pulse when somebody comes in." )
+			.Port( "Left", false, CircuitType.Bool, false, "on/off", "off", "A short pulse when somebody goes." )
+			.Port( "Entrant", false, CircuitType.Entity, false, "a player", "none", "Who came in last. Stays after they leave." )
+			.Port( "Leaver", false, CircuitType.Entity, false, "a player", "none", "Who left last." )
+			.Wire( "sensor.zone", "Inside", "display.lamp", "On" )
+			.Wire( "sensor.zone", "Players", "display.text_screen", "Text" )
+		);
+		list.Add( new CircuitHelpEntry( "sensor.player_info",
+			"Tells you about the player wired into it. Position and Aim need a clear line from this part to the player, unless the server allows hidden players.",
+			"Shows the health of whoever pressed the button last." )
+			.Port( "Player", true, CircuitType.Entity, false, "a player", "none", "Who to read, for example the Target of a Target Finder or the User of a button." )
+			.Port( "Found", false, CircuitType.Bool, false, "on/off", "off", "On while there is a player." )
+			.Port( "Name", false, CircuitType.String, false, "text", "empty", "The player's name." )
+			.Port( "SteamID", false, CircuitType.String, false, "17 digits", "empty", "Their SteamID64 as text." )
+			.Port( "Health", false, CircuitType.Number, false, "0 or more", "0", "Their health." )
+			.Port( "Position", false, CircuitType.Vector, false, "world position", "0, 0, 0", "Where they are." )
+			.Port( "Aim", false, CircuitType.Angle, false, "degrees", "0, 0, 0", "Which way they look." )
+			.Wire( "input.button", "User", "sensor.player_info", "Player" )
+			.Wire( "sensor.player_info", "Health", "display.text_screen", "Value" )
+		);
+		list.Add( new CircuitHelpEntry( "sensor.object_info",
+			"Tells you about the prop, NPC or player wired into it. A player's position and speed need a clear line from this part, unless the server allows hidden players.",
+			"Shows who owns what the ranger points at." )
+			.Port( "Object", true, CircuitType.Entity, false, "a prop, NPC or player", "none", "What to read." )
+			.Port( "Found", false, CircuitType.Bool, false, "on/off", "off", "On while there is something." )
+			.Port( "Position", false, CircuitType.Vector, false, "world position", "0, 0, 0", "Where it is." )
+			.Port( "Speed", false, CircuitType.Number, false, "units per second", "0", "How fast it moves." )
+			.Port( "Health", false, CircuitType.Number, false, "0 or more", "0", "Its health, or 0 if it has none." )
+			.Port( "Owner", false, CircuitType.Entity, false, "a player", "none", "Whose it is. For a player, the player." )
+			.Wire( "sensor.ranger", "Entity", "sensor.object_info", "Object" )
+			.Wire( "sensor.object_info", "Owner", "display.text_screen", "Text" )
+		);
 		list.Add( new CircuitHelpEntry( "physics.forcer",
-			"A force beam that pushes the first prop or entity in front of it, away when positive and towards it when negative. The push is Force times the Strength setting (1 to 10000, default 1000) in units per second squared, capped by the server. The Length setting is 1 to 4096, default 100.",
+			"A force beam that pushes the first prop or entity in front of it. On is all you need: it pushes with the Strength setting (1 to 10000, default 1000), in units per second squared and capped by the server. Force scales that, and a negative number pulls. With Toggle, one press on On starts it and the next stops it. The Beam length setting is 1 to 4096, default 100.",
 			"Hold a button to push what is in front." )
 			.Port( "Force", true, CircuitType.Number, false, "multiplies the Strength setting; negative pulls", "0", "How hard to push. 0 is off; a button sends 1, which pushes at Strength. Gravity is 800." )
-			.Port( "Length", true, CircuitType.Number, false, "above 0, up to 4096 units", "0", "Beam length. 0 or less uses the Length setting." )
+			.Port( "Length", true, CircuitType.Number, false, "above 0, up to 4096 units", "0", "Beam length. 0 or less uses the Beam length setting." )
+			.Port( "On", true, CircuitType.Bool, false, "on/off", "off", "Pushes while on. If Force is wired too, On switches it." )
+			.Port( "Reverse", true, CircuitType.Bool, false, "on/off", "off", "Pulls instead of pushing." )
+			.Port( "Strength", true, CircuitType.Number, false, "0 to 10000", "the Strength setting", "Replaces the setting while wired." )
+			.Port( "Filter", true, CircuitType.Entity, false, "a Player Filter's Filter output", "none", "Only push players it lets through, and things that belong to them." )
 			.Port( "Hit", false, CircuitType.Bool, false, "on/off", "off", "On while the beam is pushing something you may move." )
-			.Wire( "input.button", "Out", "physics.forcer", "Force" )
+			.Port( "Active", false, CircuitType.Bool, false, "on/off", "off", "On while the beam is on, even with nothing in front." )
+			.Wire( "input.button", "Out", "physics.forcer", "On" )
 		);
 		list.Add( new CircuitHelpEntry( "physics.vector_thruster",
-			"Pushes the prop it is welded to, out of its face with the Thrust setting or any way with Force. Local (on by default) reads Force relative to the part; At mount pushes where it sits, so it can turn the build. On the bare world it moves nothing.",
-			"A toggle button switches a lift thruster. Set the Constant to at least 1000." )
+			"Pushes the prop it is welded to, out of its own face. Wire a button to On and it flies: the push is the Thrust setting, or 1500 while that is 0. Power scales it. Force is for experts and pushes any way you like; Relative to itself (on by default) reads it relative to the part. Push at mount point pushes where the thruster sits, so it can turn the build. With Toggle, one press on On starts it and the next stops it. On the bare world it moves nothing.",
+			"One button makes it fly." )
 			.Port( "Force", true, CircuitType.Vector, false, "acceleration in units per second squared, capped by the server", "unwired: the Thrust setting, -10000 to 10000, default 0", "Direction and strength of the push. Unwired, Thrust pushes out of the face, negative into it. Gravity is 800." )
 			.Port( "Multiplier", true, CircuitType.Number, false, "any number", "1", "Scales Force. Once wired, 0 means off and a negative number reverses it." )
-			.Wire( "input.constant", "Out", "gate.vector_compose", "Z" )
-			.Wire( "gate.vector_compose", "Out", "physics.vector_thruster", "Force" )
-			.Wire( "input.button", "Out", "physics.vector_thruster", "Multiplier" )
+			.Port( "On", true, CircuitType.Bool, false, "on/off", "on", "Pushes while on. Unwired it is always on." )
+			.Port( "Power", true, CircuitType.Number, false, "1 is full, -1 the same backwards", "1", "How much of the push to use." )
+			.Port( "Reverse", true, CircuitType.Bool, false, "on/off", "off", "Pushes the other way." )
+			.Port( "Thrust", true, CircuitType.Number, false, "-10000 to 10000", "the Thrust setting", "Replaces the setting while wired. Gravity is 800." )
+			.Port( "AtMount", true, CircuitType.Bool, false, "on/off", "the Push at mount point setting", "Replaces the setting while wired." )
+			.Port( "Active", false, CircuitType.Bool, false, "on/off", "off", "On while it pushes." )
+			.Port( "Thrust", false, CircuitType.Number, false, "units per second squared", "0", "How hard it pushes out of its face now." )
+			.Wire( "input.button", "Out", "physics.vector_thruster", "On" )
 		);
 		list.Add( new CircuitHelpEntry( "physics.hoverball",
-			"Does nothing until On is wired: a toggle button is the usual switch. Holds the prop it is attached to, and everything joined to it, at a height. It takes the current height when switched on. Strength setting 1 to 20, default 5: higher holds harder against knocks.",
-			"A platform you switch on with one button and raise with another. Give the second button an On value of 100." )
+			"Holds the prop it is attached to, and everything joined to it, at a height. Wire a button to On, or only Up and Down. It takes the current height when switched on. Settings: Strength (1 to 20, default 5; higher holds harder against knocks), Speed for Up and Down (1 to 1000, default 100) and Toggle, where one press on On starts it and the next stops it.",
+			"Two buttons move a floating platform up and down." )
 			.Port( "On", true, CircuitType.Bool, false, "on/off", "off", "Hover while on." )
 			.Port( "ZVelocity", true, CircuitType.Number, false, "units per second, up to 1000 either way", "0", "Raises the target height when positive, lowers it when negative." )
+			.Port( "Up", true, CircuitType.Bool, false, "on/off", "off", "Moves the height at the Speed setting while on. With On unwired, wiring this is enough to switch it on." )
+			.Port( "Down", true, CircuitType.Bool, false, "on/off", "off", "Moves the height at the Speed setting while on. With On unwired, wiring this is enough to switch it on." )
+			.Port( "Height", true, CircuitType.Number, false, "world height", "the height when switched on", "The height to hold. With On unwired, wiring this is enough to switch it on." )
+			.Port( "Speed", true, CircuitType.Number, false, "0 to 1000 units per second", "the Speed setting", "How fast Up and Down move it. Replaces the setting while wired." )
+			.Port( "Strength", true, CircuitType.Number, false, "1 to 20", "the Strength setting", "Replaces the setting while wired." )
 			.Port( "TargetZ", false, CircuitType.Number, false, "world height", "0", "The height it is holding." )
 			.Port( "Z", false, CircuitType.Number, false, "world height", "0", "The height it is at now." )
-			.Wire( "input.button", "Out", "physics.hoverball", "On" )
-			.Wire( "input.button#2", "Out", "physics.hoverball", "ZVelocity" )
+			.Port( "Active", false, CircuitType.Bool, false, "on/off", "off", "On while it hovers." )
+			.Wire( "input.button", "Out", "physics.hoverball", "Up" )
+			.Wire( "input.button#2", "Out", "physics.hoverball", "Down" )
 		);
 		list.Add( new CircuitHelpEntry( "physics.hydraulic",
-			"Sets the length of hydraulics or winches you link to it with the tool. A lone one on the same build is picked up automatically. Up to 16.",
-			"Extend a hydraulic with a fixed length." )
+			"Moves the hydraulics or winches you link to it with Link mechanisms. A lone one on the same build is picked up automatically. Up to 16. Wire a button to On: it goes out all the way, and back to where it started when On goes off. The Speed setting is 0 to 10000 units per second; 0, the default, moves at once. With Toggle, one press on On sends it out and the next brings it back.",
+			"One button sends a hydraulic out and back." )
 			.Port( "Length", true, CircuitType.Number, false, "units, within each hydraulic's own limits", "0", "The wanted length. Nothing moves until this input is used." )
+			.Port( "On", true, CircuitType.Bool, false, "on/off", "off", "On goes to Length, or all the way out when Length is unwired. Off goes back to the start." )
+			.Port( "Reverse", true, CircuitType.Bool, false, "on/off", "off", "With On and no Length, goes all the way in instead of out." )
+			.Port( "Speed", true, CircuitType.Number, false, "0 to 10000 units per second", "the Speed setting", "Replaces the setting while wired." )
 			.Port( "Count", false, CircuitType.Number, false, "0 to 16", "0", "How many are linked." )
-			.Wire( "input.constant", "Out", "physics.hydraulic", "Length" )
+			.Port( "Active", false, CircuitType.Bool, false, "on/off", "off", "On while it is switched on." )
+			.Port( "Length", false, CircuitType.Number, false, "units", "0", "How long the first linked one is set now." )
+			.Wire( "input.button", "Out", "physics.hydraulic", "On" )
 		);
 		list.Add( new CircuitHelpEntry( "physics.servo",
-			"Turns hinges you link to it to an exact angle. A lone hinge on the same build is picked up automatically. Settings: speed (1 to 360 degrees per second, default 90) and torque.",
-			"Steer with the driver's view and light a lamp once on target." )
+			"Turns hinges. Link them with Link mechanisms. A lone hinge on the same build is picked up automatically. Up to 16. Wire a button to On: it turns to the hinge's limit, or 90 degrees without limits, and back when On goes off. Angle turns to an exact angle. Settings: Speed (1 to 360 degrees per second, default 90), Torque limit (1 to 100000, default 10000) and Toggle, where one press on On turns it and the next brings it back.",
+			"One button swings a hinge open and back." )
 			.Port( "Angle", true, CircuitType.Number, false, "-360 to 360 degrees, within the hinge's limits", "0", "Target angle. Only drives while wired." )
+			.Port( "On", true, CircuitType.Bool, false, "on/off", "off", "On turns to Angle, or to the limit when Angle is unwired. Off turns back to the start." )
+			.Port( "Reverse", true, CircuitType.Bool, false, "on/off", "off", "Turns the other way." )
+			.Port( "Speed", true, CircuitType.Number, false, "1 to 360 degrees per second", "the Speed setting", "Replaces the setting while wired." )
+			.Port( "Torque", true, CircuitType.Number, false, "1 to 100000", "the Torque limit setting", "Replaces the setting while wired." )
 			.Port( "AngleNow", false, CircuitType.Number, false, "degrees", "0", "Current angle of the first linked hinge." )
 			.Port( "Reached", false, CircuitType.Bool, false, "on/off", "off", "On when every hinge is within 1 degree of the target." )
 			.Port( "Count", false, CircuitType.Number, false, "0 to 16", "0", "How many hinges are linked." )
-			.Wire( "input.pod", "Aim", "gate.angle_split", "In" )
-			.Wire( "gate.angle_split", "Yaw", "physics.servo", "Angle" )
-			.Wire( "physics.servo", "Reached", "display.lamp", "On" )
+			.Port( "Active", false, CircuitType.Bool, false, "on/off", "off", "On while it is switched on and has a hinge." )
+			.Wire( "input.button", "Out", "physics.servo", "On" )
 		);
 		list.Add( new CircuitHelpEntry( "physics.magnet",
-			"Pulls loose props towards its face and holds them. It never grabs players or what it is built on. Settings: range (up to 512, default 96), strength (default 2000), several props and how many (1 to 8).",
-			"A crane magnet worked by a toggle button." )
+			"Pulls loose props towards its face and holds them. It never grabs players or what it is built on. Settings: Range (1 to 512, default 96), Strength (0 to 10000, default 2000), Throw speed (0 to 4000, default 1000), Multiple pickup, Pickup limit (1 to 8, default 4) and Toggle, where one press on On starts it and the next stops it. With Multiple pickup off it holds one prop.",
+			"One button switches the magnet, a second one throws what it holds." )
 			.Port( "On", true, CircuitType.Bool, false, "on/off", "off", "Magnet power." )
 			.Port( "Strength", true, CircuitType.Number, false, "0 to 10000, capped by the server", "2000", "Pull strength. When wired it replaces the setting." )
 			.Port( "Range", true, CircuitType.Number, false, "0 to 512 units", "96", "Reach. When wired it replaces the setting." )
+			.Port( "Release", true, CircuitType.Bool, false, "on/off", "off", "Lets go and grabs nothing while on." )
+			.Port( "Throw", true, CircuitType.Bool, false, "rising edge", "off", "Throws what it holds out of its face, then waits a second before it grabs again." )
+			.Port( "Reverse", true, CircuitType.Bool, false, "on/off", "off", "Pushes props away instead of pulling them." )
+			.Port( "Filter", true, CircuitType.Entity, false, "a Player Filter's Filter output", "none", "Only take props that belong to players it lets through. Props nobody owns are left alone." )
+			.Port( "ThrowSpeed", true, CircuitType.Number, false, "0 to 4000 units per second", "the Throw speed setting", "Replaces the setting while wired." )
+			.Port( "Multiple", true, CircuitType.Bool, false, "on/off", "the Multiple pickup setting", "Replaces the setting while wired." )
+			.Port( "Limit", true, CircuitType.Number, false, "1 to 8", "the Pickup limit setting", "Replaces the setting while wired." )
 			.Port( "Holding", false, CircuitType.Bool, false, "on/off", "off", "On while holding something." )
 			.Port( "Count", false, CircuitType.Number, false, "0 to 8", "0", "How many props are held." )
+			.Port( "Active", false, CircuitType.Bool, false, "on/off", "off", "On while the magnet has power." )
 			.Wire( "input.button", "Out", "physics.magnet", "On" )
-			.Wire( "physics.magnet", "Holding", "display.lamp", "On" )
+			.Wire( "input.button#2", "Out", "physics.magnet", "Throw" )
 		);
 		list.Add( new CircuitHelpEntry( "physics.weight",
-			"Changes the mass of the part itself, to balance or anchor a build. Base mass setting 0.1 to 50000, default 50.",
-			"Make a part heavy while a button is held." )
+			"Changes the mass of the part itself, to balance or anchor a build. Mass (kg) setting 0.1 to 50000, default 50.",
+			"Heavy while a button is held." )
 			.Port( "Mass", true, CircuitType.Number, false, "above 0, within server limits", "0", "The wanted mass. 0 or less uses the setting." )
+			.Port( "On", true, CircuitType.Bool, false, "on/off", "on", "While wired and off, it weighs the least the server allows." )
 			.Port( "Mass", false, CircuitType.Number, false, "0.1 to 50000", "50", "The mass now applied." )
-			.Wire( "input.constant", "Out", "gate.multiply", "A" )
-			.Wire( "input.button", "Out", "gate.multiply", "B" )
-			.Wire( "gate.multiply", "Out", "physics.weight", "Mass" )
+			.Port( "Active", false, CircuitType.Bool, false, "on/off", "on", "On while its weight counts." )
+			.Wire( "input.button", "Out", "physics.weight", "On" )
+		);
+		list.Add( new CircuitHelpEntry( "physics.prop_control",
+			"Changes the colour of one of your props, hides it or lets things pass through it. It works on the prop it is welded to, or on the one wired into Target. Settings: Colour (white keeps the prop's own), Visible, Solid and Toggle. The prop gets its own look back when this is switched off or removed. A prop that is not solid stays where it is.",
+			"One button hides a prop. Turn Visible off in the settings." )
+			.Port( "On", true, CircuitType.Bool, false, "on/off", "on", "Changes the prop while on. Unwired it is always on." )
+			.Port( "Target", true, CircuitType.Entity, false, "a prop of yours", "the welded prop", "Which prop to change." )
+			.Port( "Color", true, CircuitType.Vector, false, "red, green, blue, 0 to 255", "the Colour setting", "Replaces the setting while wired." )
+			.Port( "Visible", true, CircuitType.Bool, false, "on/off", "the Visible setting", "Off hides the prop. Replaces the setting while wired." )
+			.Port( "Solid", true, CircuitType.Bool, false, "on/off", "the Solid setting", "Off lets things pass through. Replaces the setting while wired." )
+			.Port( "Active", false, CircuitType.Bool, false, "on/off", "off", "On while it changes a prop." )
+			.Port( "Target", false, CircuitType.Entity, false, "a prop", "none", "The prop it is changing." )
+			.Wire( "input.button", "Out", "physics.prop_control", "On" )
 		);
 		list.Add( new CircuitHelpEntry( "physics.latch",
 			"Welds or stops collision between the build it is on and the prop in front of its face. Range setting 1 to 256, default 32.",
-			"A toggle button that docks and releases a trailer." )
+			"One button docks and releases a trailer." )
 			.Port( "Weld", true, CircuitType.Bool, false, "on/off", "off", "Joins the prop rigidly while on." )
 			.Port( "NoCollide", true, CircuitType.Bool, false, "on/off", "off", "Lets the two pass through each other while on." )
+			.Port( "On", true, CircuitType.Bool, false, "on/off", "off", "Joins the prop rigidly while on, the same as Weld. The Toggle setting works on this input." )
+			.Port( "Range", true, CircuitType.Number, false, "1 to 256 units", "the Range setting", "Replaces the setting while wired." )
 			.Port( "Welded", false, CircuitType.Bool, false, "on/off", "off", "On while welded." )
 			.Port( "NoCollided", false, CircuitType.Bool, false, "on/off", "off", "On while collision is off." )
 			.Port( "Target", false, CircuitType.Entity, false, "a prop", "none", "The prop currently held." )
-			.Wire( "input.button", "Out", "physics.latch", "Weld" )
-			.Wire( "physics.latch", "Welded", "display.lamp", "On" )
+			.Port( "Active", false, CircuitType.Bool, false, "on/off", "off", "On while it holds a prop or keeps collision off." )
+			.Wire( "input.button", "Out", "physics.latch", "On" )
+			.Wire( "physics.latch", "Active", "display.lamp", "On" )
 		);
 		list.Add( new CircuitHelpEntry( "comms.radio",
-			"Sends four numbers without wires to other Radios on the same channel. Channel 1 to 9999; only your own radios hear you unless Public is on. One radio at a time can send on each letter.",
+			"Sends four values of any kind without wires to other Radios on the same channel: numbers, text, players or positions. Channel 1 to 9999; only your own radios hear you unless Shared with everyone is on. One radio at a time can send on each letter.",
 			"A remote button: build the second radio somewhere else on the same channel." )
-			.Port( "A", true, CircuitType.Number, false, "any number", "0", "A value to send on that letter." )
-			.Port( "B", true, CircuitType.Number, false, "any number", "0", "A value to send on that letter." )
-			.Port( "C", true, CircuitType.Number, false, "any number", "0", "A value to send on that letter." )
-			.Port( "D", true, CircuitType.Number, false, "any number", "0", "A value to send on that letter." )
-			.Port( "OutA", false, CircuitType.Number, false, "any number", "0", "The value on that letter from the channel." )
-			.Port( "OutB", false, CircuitType.Number, false, "any number", "0", "The value on that letter from the channel." )
-			.Port( "OutC", false, CircuitType.Number, false, "any number", "0", "The value on that letter from the channel." )
-			.Port( "OutD", false, CircuitType.Number, false, "any number", "0", "The value on that letter from the channel." )
+			.Port( "A", true, CircuitType.Number, true, "anything", "0", "A value to send on that letter." )
+			.Port( "B", true, CircuitType.Number, true, "anything", "0", "A value to send on that letter." )
+			.Port( "C", true, CircuitType.Number, true, "anything", "0", "A value to send on that letter." )
+			.Port( "D", true, CircuitType.Number, true, "anything", "0", "A value to send on that letter." )
+			.Port( "Channel", true, CircuitType.Number, false, "1 to 9999", "the Channel setting", "Replaces the setting while wired." )
+			.Port( "Shared", true, CircuitType.Bool, false, "on/off", "the Shared with everyone setting", "Replaces the setting while wired." )
+			.Port( "OutA", false, CircuitType.Number, true, "anything", "0", "The value on that letter from the channel." )
+			.Port( "OutB", false, CircuitType.Number, true, "anything", "0", "The value on that letter from the channel." )
+			.Port( "OutC", false, CircuitType.Number, true, "anything", "0", "The value on that letter from the channel." )
+			.Port( "OutD", false, CircuitType.Number, true, "anything", "0", "The value on that letter from the channel." )
 			.Wire( "input.button", "Out", "comms.radio", "A" )
 			.Wire( "comms.radio#2", "OutA", "display.lamp", "On" )
 		);
 		list.Add( new CircuitHelpEntry( "comms.plug",
-			"A connector that exchanges four numbers when it is held near a Data socket.",
+			"A connector that exchanges four values of any kind when it is near a Data Connector in Socket mode.",
 			"A trailer that lights up when plugged in." )
-			.Port( "A", true, CircuitType.Number, false, "any number", "0", "Sent to the socket." )
-			.Port( "B", true, CircuitType.Number, false, "any number", "0", "Sent to the socket." )
-			.Port( "C", true, CircuitType.Number, false, "any number", "0", "Sent to the socket." )
-			.Port( "D", true, CircuitType.Number, false, "any number", "0", "Sent to the socket." )
-			.Port( "OutA", false, CircuitType.Number, false, "any number", "0", "Received from the socket, 0 while unplugged." )
-			.Port( "OutB", false, CircuitType.Number, false, "any number", "0", "Received from the socket, 0 while unplugged." )
-			.Port( "OutC", false, CircuitType.Number, false, "any number", "0", "Received from the socket, 0 while unplugged." )
-			.Port( "OutD", false, CircuitType.Number, false, "any number", "0", "Received from the socket, 0 while unplugged." )
+			.Port( "A", true, CircuitType.Number, true, "anything", "0", "Sent to the socket." )
+			.Port( "B", true, CircuitType.Number, true, "anything", "0", "Sent to the socket." )
+			.Port( "C", true, CircuitType.Number, true, "anything", "0", "Sent to the socket." )
+			.Port( "D", true, CircuitType.Number, true, "anything", "0", "Sent to the socket." )
+			.Port( "OutA", false, CircuitType.Number, true, "anything", "0", "Received from the socket, 0 while unplugged." )
+			.Port( "OutB", false, CircuitType.Number, true, "anything", "0", "Received from the socket, 0 while unplugged." )
+			.Port( "OutC", false, CircuitType.Number, true, "anything", "0", "Received from the socket, 0 while unplugged." )
+			.Port( "OutD", false, CircuitType.Number, true, "anything", "0", "Received from the socket, 0 while unplugged." )
 			.Port( "Connected", false, CircuitType.Bool, false, "on/off", "off", "On while in a socket." )
 			.Wire( "comms.plug", "Connected", "display.lamp", "On" )
 		);
 		list.Add( new CircuitHelpEntry( "comms.socket",
-			"Catches a nearby Data Connector and exchanges four numbers with it. Settings: range (1 to 128, default 16) and Weld to hold it in place.",
+			"The Socket mode of the Data Connector. It catches a nearby one in Plug mode and exchanges four values of any kind with it. Settings: Range (1 to 128, default 16) and Weld when connected (on by default) to hold it in place.",
 			"Send a button to whatever is docked and eject with a second button." )
-			.Port( "A", true, CircuitType.Number, false, "any number", "0", "Sent to the plug." )
-			.Port( "B", true, CircuitType.Number, false, "any number", "0", "Sent to the plug." )
-			.Port( "C", true, CircuitType.Number, false, "any number", "0", "Sent to the plug." )
-			.Port( "D", true, CircuitType.Number, false, "any number", "0", "Sent to the plug." )
+			.Port( "A", true, CircuitType.Number, true, "anything", "0", "Sent to the plug." )
+			.Port( "B", true, CircuitType.Number, true, "anything", "0", "Sent to the plug." )
+			.Port( "C", true, CircuitType.Number, true, "anything", "0", "Sent to the plug." )
+			.Port( "D", true, CircuitType.Number, true, "anything", "0", "Sent to the plug." )
 			.Port( "Eject", true, CircuitType.Bool, false, "on/off", "off", "While on, releases the plug and takes no new one." )
-			.Port( "OutA", false, CircuitType.Number, false, "any number", "0", "Received from the plug, 0 while empty." )
-			.Port( "OutB", false, CircuitType.Number, false, "any number", "0", "Received from the plug, 0 while empty." )
-			.Port( "OutC", false, CircuitType.Number, false, "any number", "0", "Received from the plug, 0 while empty." )
-			.Port( "OutD", false, CircuitType.Number, false, "any number", "0", "Received from the plug, 0 while empty." )
+			.Port( "Range", true, CircuitType.Number, false, "1 to 128 units", "the Range setting", "Replaces the setting while wired." )
+			.Port( "Weld", true, CircuitType.Bool, false, "on/off", "the Weld when connected setting", "Replaces the setting while wired." )
+			.Port( "OutA", false, CircuitType.Number, true, "anything", "0", "Received from the plug, 0 while empty." )
+			.Port( "OutB", false, CircuitType.Number, true, "anything", "0", "Received from the plug, 0 while empty." )
+			.Port( "OutC", false, CircuitType.Number, true, "anything", "0", "Received from the plug, 0 while empty." )
+			.Port( "OutD", false, CircuitType.Number, true, "anything", "0", "Received from the plug, 0 while empty." )
 			.Port( "Connected", false, CircuitType.Bool, false, "on/off", "off", "On while a plug is held." )
 			.Wire( "input.button", "Out", "comms.socket", "A" )
 			.Wire( "input.button#2", "Out", "comms.socket", "Eject" )
 		);
 		list.Add( new CircuitHelpEntry( "comms.notifier",
-			"Sends a short on-screen notice to you, and to players who pressed Use on it if you allow others. At most one every 2 seconds per device and 10 in 10 seconds for all of yours; extra ones are dropped.",
+			"Sends a short on-screen notice to you, and to players who pressed Use on it if Others can subscribe is on. At most one every 2 seconds per device and 10 in 10 seconds for all of yours; extra ones are dropped.",
 			"Get a notice when somebody comes near." )
 			.Port( "Send", true, CircuitType.Bool, false, "rising edge", "off", "Sends the notice once." )
 			.Port( "Message", true, CircuitType.String, false, "up to 48 characters", "the Notice text setting", "Text of the notice. When wired it replaces the setting." )
@@ -199,39 +295,52 @@ public static class CircuitHelpTextWorld
 			.Wire( "chip", "Count", "display.text_screen", "Value" )
 		);
 		list.Add( new CircuitHelpEntry( "physics.wheel",
-			"A driven wheel. Place it on the side of a prop, or weld it on, and it hangs there on a suspended wheel joint. Settings: top speed (0 to 3000, default 500), torque (default 0: matched to the mass of the build, so it pulls away without lifting; a number sets it exactly, and a high one can flip a light build; a wheel saved with 150000, the old default, still does, so set it to 0), brake torque, max steer (0 to 60 degrees, default 30), grip, suspension, stiffness and reversed. Placed on the world it stays frozen.",
-			"Drives forward while the Constant is 1." )
+			"A driven wheel. Place it on the side of a prop, or weld it on, and it hangs there on a suspended wheel joint. Settings: Top speed (0 to 3000, default 500), Torque limit (default 0: matched to the mass of the build, so it pulls away without lifting; a number sets it exactly, and a high one can flip a light build; a wheel saved with 150000, the old default, still does, so set it to 0), Brake torque (1 to 1000000, default 500000), Steering angle (0 to 60 degrees, default 30), Grip (0 to 4, default 1.5), Suspension travel (0 to 16, default 4), Suspension stiffness (1 to 30, default 6) and Reversed. Placed on the world it stays frozen.",
+			"One button drives the wheel, and a number sets its top speed." )
 			.Port( "Throttle", true, CircuitType.Number, false, "-1 to 1", "0", "Drives toward the prop's forward when positive and back when negative; a wheel on the front or back face drives toward its left." )
 			.Port( "Brake", true, CircuitType.Number, false, "0 to 1", "0", "Braking strength. Above 0 it overrides Throttle." )
 			.Port( "Steer", true, CircuitType.Number, false, "-1 to 1", "0", "Turns right when positive. The wheel stays straight while unwired." )
+			.Port( "On", true, CircuitType.Bool, false, "on/off", "off", "Full throttle while on. If Throttle is wired too, On switches it." )
+			.Port( "Reverse", true, CircuitType.Bool, false, "on/off", "off", "Drives the other way." )
+			.Port( "TopSpeed", true, CircuitType.Number, false, "0 to 3000 units per second", "the Top speed setting", "Replaces the setting while wired." )
+			.Port( "Torque", true, CircuitType.Number, false, "0 to 1000000", "the Torque limit setting", "Replaces the setting while wired." )
+			.Port( "BrakeTorque", true, CircuitType.Number, false, "1 to 1000000", "the Brake torque setting", "Replaces the setting while wired." )
+			.Port( "MaxSteer", true, CircuitType.Number, false, "0 to 60 degrees", "the Steering angle setting", "Replaces the setting while wired." )
+			.Port( "Grip", true, CircuitType.Number, false, "0 to 4", "the Grip setting", "Replaces the setting while wired." )
 			.Port( "Speed", false, CircuitType.Number, false, "units per second, signed", "0", "Speed along the drive direction." )
 			.Port( "Rpm", false, CircuitType.Number, false, "signed", "0", "How fast the wheel spins." )
 			.Port( "Grounded", false, CircuitType.Bool, false, "on/off", "off", "On while the wheel touches something below." )
-			.Wire( "input.constant", "Out", "physics.wheel", "Throttle" )
+			.Port( "Active", false, CircuitType.Bool, false, "on/off", "off", "On while it drives and does not brake." )
+			.Wire( "input.button", "Out", "physics.wheel", "On" )
+			.Wire( "input.constant", "Out", "physics.wheel", "TopSpeed" )
 		);
 		list.Add( new CircuitHelpEntry( "kestrel.turret",
-			"The Kestrel turret mount, from the separate turret add-on. It fires the weapon mounted on it. Arm it with Use. Wire control must be on for these inputs to drive it, and then Enable and Fire both have to be on. It only fires once locked on a target.",
-			"Mount a weapon, turn Wire control on, arm it with Use, then one button powers the turret and a second one fires." )
-			.Port( "Enable", true, CircuitType.Bool, false, "on/off", "off", "Power. With Wire control on and any input wired, nothing works unless this is on." )
-			.Port( "Fire", true, CircuitType.Bool, false, "on/off", "off", "Fire while on, once locked." )
+			"The Kestrel turret mount, from the separate Kestrel add-on. Place it from Construction in the Circuit parts list. It fires the weapon mounted on it. Mount a gun with Use. With Easy wiring on, as on every newly placed turret, a button on Fire is enough: your own wires arm it, and it finds targets itself, or uses Target, Aim, or Yaw and Pitch when you wire them. Use switches it off and on; switched off, it stays off until Use or until Enable goes off and on. Wires from another player's parts do not arm it. Turrets from older saves have Easy wiring off; arm those with Use, turn Wire control on, and keep Enable and Fire both on. Aim at the turret to see why it is not firing, such as Waiting for Fire or No target the filter lets through. It only fires once locked on a target, and never at its owner.",
+			"Mount a gun with Use. It fires at players the filter lets through while the button is on." )
+			.Port( "Enable", true, CircuitType.Bool, false, "on/off", "off", "Power. With Easy wiring, unwired counts as on, and off keeps it unarmed. Off and then on also brings back a turret you switched off with Use." )
+			.Port( "Fire", true, CircuitType.Bool, false, "on/off", "off", "Fire while on, once locked. A turret you have wired never shoots without it." )
 			.Port( "Reload", true, CircuitType.Bool, false, "rising edge", "off", "Reloads the weapon once." )
-			.Port( "Mode", true, CircuitType.Number, false, "0 to 3", "0", "0 finds targets itself, 1 follows Target, 2 aims at the point Aim, 3 uses Yaw and Pitch. Other values stop it." )
-			.Port( "Target", true, CircuitType.Entity, false, "an NPC, or a player if Target players is on", "none", "Who to shoot in Mode 1." )
-			.Port( "Aim", true, CircuitType.Vector, false, "world point within Range", "none", "Where to point in Mode 2. It locks only on a valid target there." )
-			.Port( "Yaw", true, CircuitType.Number, false, "degrees, wraps at 180", "keeps current", "Turn from the mount's forward in Mode 3." )
-			.Port( "Pitch", true, CircuitType.Number, false, "-68 to 33 degrees, negative is up", "keeps current", "Tilt in Mode 3. Outside the range it stops." )
+			.Port( "Mode", true, CircuitType.Number, false, "0 to 3", "0", "0 finds targets itself, 1 follows Target, 2 aims at the point Aim, 3 uses Yaw and Pitch. Other values stop it. With Easy wiring the other wires pick this for you." )
+			.Port( "Target", true, CircuitType.Entity, false, "an NPC, or a player if Target players is on", "none", "Who to shoot. With Easy wiring, wiring it is enough; otherwise it needs Mode 1." )
+			.Port( "Aim", true, CircuitType.Vector, false, "world point within Range", "none", "Where to point. With Easy wiring, wiring it is enough; otherwise it needs Mode 2. It locks only on a valid target there." )
+			.Port( "Yaw", true, CircuitType.Number, false, "degrees, wraps at 180", "keeps current", "Turn from the mount's forward. Without Easy wiring it needs Mode 3." )
+			.Port( "Pitch", true, CircuitType.Number, false, "-68 to 33 degrees, negative is up", "keeps current", "Tilt up or down. Outside the range it stops. Without Easy wiring it needs Mode 3." )
 			.Port( "Range", true, CircuitType.Number, false, "up to 1800", "the Range setting; 0 means 1800", "How far it looks and aims." )
+			.Port( "Filter", true, CircuitType.Entity, false, "a Player Filter's Filter output", "none", "Which players it may target, never you. Hostile NPCs stay targets. An empty or missing filter lets no player through." )
+			.Port( "HoldFire", true, CircuitType.Bool, false, "on/off", "off", "Keeps aiming but does not fire while on." )
+			.Port( "Rest", true, CircuitType.Bool, false, "on/off", "off", "Turns back to the middle and does nothing while on." )
+			.Port( "TargetPlayers", true, CircuitType.Bool, false, "on/off", "the turret's mode", "Whether players are targets at all. Wired, it decides over the mode and the Filter." )
 			.Port( "Mounted", false, CircuitType.Bool, false, "on/off", "off", "On while a weapon is mounted." )
 			.Port( "Locked", false, CircuitType.Bool, false, "on/off", "off", "On while it holds a lock." )
 			.Port( "Firing", false, CircuitType.Bool, false, "on/off", "off", "On while it shoots." )
-			.Port( "Armed", false, CircuitType.Bool, false, "on/off", "off", "On while armed with Use." )
+			.Port( "Armed", false, CircuitType.Bool, false, "on/off", "off", "On while armed, by Use or by your wires." )
 			.Port( "Health", false, CircuitType.Number, false, "0 to 250", "250", "Turret health." )
 			.Port( "Ammo", false, CircuitType.Number, false, "rounds", "0", "Rounds in the mounted weapon." )
 			.Port( "Target", false, CircuitType.Entity, false, "entity", "none", "What it is aiming at." )
 			.Port( "Position", false, CircuitType.Vector, false, "world point", "0, 0, 0", "The point it is aiming at." )
 			.Port( "Weapon", false, CircuitType.String, false, "text", "empty", "Name of the mounted weapon." )
-			.Wire( "input.button", "Out", "kestrel.turret", "Enable" )
-			.Wire( "input.button#2", "Out", "kestrel.turret", "Fire" )
+			.Wire( "gate.player_filter", "Filter", "kestrel.turret", "Filter" )
+			.Wire( "input.button", "Out", "kestrel.turret", "Fire" )
 		);
 	}
 }

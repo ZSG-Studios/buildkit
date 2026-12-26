@@ -25,6 +25,7 @@ public sealed class CircuitConsoleScreen : CircuitScreen
 		get => maxLines;
 		set
 		{
+			if ( !MayEditSettings( Rpc.Caller ) ) return;
 			var next = Math.Clamp( value, 1, 16 );
 			if ( maxLines == next ) return;
 			maxLines = next;
@@ -54,10 +55,13 @@ public sealed class CircuitConsoleScreen : CircuitScreen
 		ports.Input( "Text", CircuitType.String );
 		ports.Input( "Write", CircuitType.Bool );
 		ports.Input( "Clear", CircuitType.Bool );
+		DefineScreenPorts( ports );
+		ports.Setting( "Lines", CircuitType.Number );
 	}
 
 	protected override void Evaluate()
 	{
+		ReadScreenSettings();
 		var write = Bool( "Write" );
 		var clear = Bool( "Clear" );
 
@@ -66,7 +70,8 @@ public sealed class CircuitConsoleScreen : CircuitScreen
 		wasWrite = write;
 		wasClear = clear;
 
-		while ( lines.Count > Lines ) lines.RemoveAt( 0 );
+		var keep = (int)Math.Clamp( SettingNumber( "Lines", Lines ), 1, 16 );
+		while ( lines.Count > keep ) lines.RemoveAt( 0 );
 		Show( Newest( string.Join( "\n", lines ) ) );
 	}
 

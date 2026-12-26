@@ -14,7 +14,7 @@ public sealed class CircuitNumberToStringGate : CircuitComponent
 	public int Decimals
 	{
 		get => decimals;
-		set => decimals = Math.Clamp( value, 0, 10 );
+		set { if ( MayEditSettings( Rpc.Caller ) ) decimals = Math.Clamp( value, 0, 10 ); }
 	}
 
 	/// <summary>

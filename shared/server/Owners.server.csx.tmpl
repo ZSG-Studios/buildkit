@@ -119,10 +119,12 @@ public static class {{Prefix}}Owners
 	public static void AddConnectedIds( HashSet<Guid> into )
 	{
 		if ( into is null ) return;
-		foreach ( var connection in Connection.All )
+		var all = Connection.All;
+		for ( var i = 0; i < all.Count; i++ )
 		{
-			if ( connection is not null ) into.Add( connection.Id );
+			if ( all[i] is not null ) into.Add( all[i].Id );
 		}
+		if ( state.Simulated.Count == 0 ) return;
 		foreach ( var id in state.Simulated ) into.Add( id );
 	}
 

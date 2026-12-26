@@ -64,7 +64,7 @@ public static class CircuitDoorTargetTests
 			check.Equal( tint, prop.Tint, "attachment preserves alpha and colour" );
 			check.Near( pose.Position, root.WorldPosition, 0.001f, "no translation" );
 			check.Near( pose.Rotation.Forward, root.WorldRotation.Forward, 0.001f, "no rotation" );
-			check.True( box.Enabled && !body.MotionEnabled, "solid frozen prop" );
+			check.True( !box.Tags.Has( "noclip" ) && !body.MotionEnabled, "solid frozen prop" );
 			Player.RunUndo( caller );
 			check.True( listener.Undone is { Count: 1 } && listener.Undone[0] != root, "undo targets only a token" );
 			check.True( root.IsValid() && !root.IsDestroyed && prop.IsValid() && owner.IsValid() && owner.Owner == caller,

@@ -30,7 +30,7 @@ public sealed class CircuitSelectorUiTests
 				!sound.Descendants.OfType<TextEntry>().Any(), "named Speaker includes local audition and no raw path control" );
 			var draft = (CircuitSoundEmitterDraft)CircuitPartSettings.For( model );
 			var fields = Game.TypeLibrary.GetSerializedObject( draft ).Where( p => UISheet.PropertiesAndButtons( p ) ).ToList();
-			check.Equal( 6, fields.Count, "Speaker's standard sheet has Loop, Volume, Pitch and the three speech fields" );
+			check.Equal( 4, fields.Count, "Speaker's standard sheet has Toggle, Volume, Pitch and Loop" );
 			check.True( Find( settings, "part-fields" ) is UISheet, "remaining Speaker fields use the standard settings sheet" );
 
 			const string legacy = "sounds/ui/custom_legacy.sound";

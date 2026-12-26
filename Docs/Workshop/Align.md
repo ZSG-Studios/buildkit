@@ -3,14 +3,14 @@
 ## Change notes (release)
 
 ```text
-Clean-up: code the addon never used is gone. Nothing changes for you.
+Small clean-up of the server code. Nothing changes for you.
 ```
 
 ## Change notes (DEV)
 
 ```text
 Development build.
-Clean-up: code the addon never used is gone. Nothing changes for you.
+Small clean-up of the server code. Nothing changes for you.
 ```
 
 ## Page description (release)

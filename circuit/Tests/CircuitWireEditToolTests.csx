@@ -16,7 +16,7 @@ public static class CircuitWireEditToolTests
 			var alternate = rig.Spawn( "gate.negate", new Vector3( 0, 40, 600 ) );
 			var target = rig.Spawn( "gate.add", new Vector3( 40, 0, 600 ) );
 			var other = rig.Spawn( "gate.add", new Vector3( 40, 40, 600 ) );
-			var text = rig.Spawn( "gate.string_upper", new Vector3( 80, 40, 600 ) );
+			var info = rig.Spawn( "sensor.object_info", new Vector3( 80, 40, 600 ) );
 			tool.Aim( new ToolMode.SelectionPoint { GameObject = source.GameObject, LocalTransform = new Transform() } );
 			check.True( tool.FollowAim && tool.SheetPart == source, "Wire follows aim by default" );
 			tool.TogglePin();
@@ -48,9 +48,9 @@ public static class CircuitWireEditToolTests
 				tool.EditInput == "A" && tool.EditOutput == "Out", "open only the selected fan-out branch" );
 			var next = alternate.Ports.FindOutput( "Out" );
 			check.True( !tool.SelectPort( alternate, next ) && tool.EditFrom == source, "no implicit endpoint pick or save" );
-			check.True( tool.PickEndpoint( true ) && tool.PickingSource &&
-				!tool.SelectPort( text, text.Ports.FindOutput( "Out" ) ) && tool.PickingEndpoint, "wrong type leaves the picker armed" );
-			check.True( tool.SelectPort( alternate, next ) && tool.EditFrom == alternate && !tool.PickingEndpoint, "change source" );
+			check.True( tool.PickEndpoint( false ) &&
+				!tool.SelectPort( info, info.Ports.FindInput( "Object" ) ) && tool.PickingEndpoint, "wrong type leaves the picker armed" );
+			check.True( tool.PickEndpoint( true ) && tool.PickingSource && tool.SelectPort( alternate, next ) && tool.EditFrom == alternate && !tool.PickingEndpoint, "change source" );
 			check.True( tool.PickEndpoint( false ) && !tool.SetEndpoint( other, other.Ports.FindInput( "A" ) ) &&
 				tool.PickingEndpoint && tool.EditTo == target, "occupied input refused" );
 			check.True( tool.SelectPort( other, other.Ports.FindInput( "B" ) ) && tool.EditTo == other && tool.EditInput == "B",

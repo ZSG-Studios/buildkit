@@ -21,7 +21,7 @@ public sealed class CircuitDataSocket : CircuitComponent
 	public float Range
 	{
 		get => range;
-		set => range = Clean( value, 1, 128, 16 );
+		set { if ( MayEditSettings( Rpc.Caller ) ) range = Clean( value, 1, 128, 16 ); }
 	}
 
 	/// <summary>
@@ -31,7 +31,7 @@ public sealed class CircuitDataSocket : CircuitComponent
 	public bool Weld
 	{
 		get => weld;
-		set => weld = value;
+		set { if ( MayEditSettings( Rpc.Caller ) ) weld = value; }
 	}
 
 	/// <summary>
@@ -61,12 +61,17 @@ public sealed class CircuitDataSocket : CircuitComponent
 	/// </summary>
 	public GameObject Hold { get; set; }
 
+	// How close counts now: the wired Range, else the setting, within the setting's limits.
+	float Reach => Math.Clamp( SettingNumber( "Range", Range ), 1, 128 );
+
 	public override bool Thinks => true;
 
 	protected override void DefinePorts( CircuitPorts ports )
 	{
 		CircuitDataPlug.DefineSlots( ports );
 		ports.Input( "Eject", CircuitType.Bool );
+		ports.Setting( "Range", CircuitType.Number );
+		ports.Setting( "Weld", CircuitType.Bool );
 	}
 
 	protected override SignalOutput NativeOutput( string id )
@@ -92,7 +97,7 @@ public sealed class CircuitDataSocket : CircuitComponent
 	protected override void Think( float delta )
 	{
 		if ( Plug is not null && (!Plug.IsValid() || !Plug.Active || Plug.Socket != this || Bool( "Eject" ) ||
-			Plug.Scene != Scene || Plug.WorldPosition.Distance( WorldPosition ) > Range * 2 ||
+			Plug.Scene != Scene || Plug.WorldPosition.Distance( WorldPosition ) > Reach * 2 ||
 			!CircuitPhysics.MayTouch( this, Plug.GameObject )) ) Release();
 		if ( !Plug.IsValid() && !Bool( "Eject" ) )
 		{
@@ -114,7 +119,7 @@ public sealed class CircuitDataSocket : CircuitComponent
 	public CircuitDataPlug Nearest()
 	{
 		CircuitDataPlug best = null;
-		var bestDistance = Range;
+		var bestDistance = Reach;
 		var here = WorldPosition;
 		var root = GameObject.Root;
 
@@ -140,13 +145,13 @@ public sealed class CircuitDataSocket : CircuitComponent
 	{
 		if ( !Networking.IsHost || !Active || Bool( "Eject" ) || Plug.IsValid() || !plug.IsValid() || !plug.Active ||
 			plug.Socket.IsValid() || plug.Scene != Scene || plug.GameObject.Root == GameObject.Root ||
-			plug.WorldPosition.Distance( WorldPosition ) > Range || !CircuitPhysics.MayTouch( this, plug.GameObject ) ) return false;
+			plug.WorldPosition.Distance( WorldPosition ) > Reach || !CircuitPhysics.MayTouch( this, plug.GameObject ) ) return false;
 
 		Plug = plug;
 		plug.Socket = this;
 
 		var body = CircuitPhysics.Body( plug );
-		if ( Weld && body.IsValid() && CircuitPhysics.MayJoin( this, body.GameObject ) ) Hold = CircuitPhysics.Join( CircuitPhysics.Body( this )?.GameObject ?? GameObject, body.GameObject, true );
+		if ( SettingBool( "Weld", Weld ) && body.IsValid() && CircuitPhysics.MayJoin( this, body.GameObject ) ) Hold = CircuitPhysics.Join( CircuitPhysics.Body( this )?.GameObject ?? GameObject, body.GameObject, true );
 
 		Exchange();
 		return true;
@@ -178,7 +183,7 @@ public sealed class CircuitDataSocket : CircuitComponent
 		if ( !Networking.IsHost ) return;
 
 		var plug = Plug.IsValid() ? Plug : null;
-		foreach ( var slot in CircuitDataPlug.Slots ) Set( "Out" + slot, plug is null ? 0.0 : plug.Input( slot )?.Number ?? 0 );
+		foreach ( var slot in CircuitDataPlug.Slots ) Set( "Out" + slot, plug?.Input( slot ) ?? CircuitValue.Of( 0.0 ) );
 		Set( "Connected", plug is not null );
 		FieldText = plug is not null ? "LINK" : "";
 		plug?.Carry( this );

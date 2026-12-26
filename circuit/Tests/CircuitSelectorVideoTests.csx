@@ -14,7 +14,7 @@ public static class CircuitSelectorVideoTests
 		return check.Result();
 	}
 
-	static void Pick( CircuitTestRig rig, CircuitSelector gate, bool first )
+	static void Pick( CircuitTestRig rig, CircuitComponent gate, bool first )
 	{
 		if ( gate is CircuitIfGate ) rig.Feed( gate, "Condition", first );
 		else rig.Feed( gate, "Index", first ? 1.0 : 2.0 );
@@ -22,7 +22,7 @@ public static class CircuitSelectorVideoTests
 
 	static void CheckGate( CircuitCheck check, CircuitTestRig rig, string id, string left, string right )
 	{
-		var gate = (CircuitSelector)rig.Spawn( id );
+		var gate = rig.Spawn( id );
 		var monitor = (CircuitMonitor)rig.Spawn( "display.monitor" );
 		var first = (CircuitFeedCamera)rig.Spawn( "display.camera" );
 		var second = (CircuitFeedCamera)rig.Spawn( "display.camera" );
@@ -55,12 +55,6 @@ public static class CircuitSelectorVideoTests
 
 		check.Equal( null, CircuitWiring.Unlink( Connection.Local, gate, left ), id + " remove first input" );
 		check.Equal( null, CircuitWiring.Unlink( Connection.Local, gate, right ), id + " remove second input" );
-		check.True( !gate.Ports.FindOutput( "Out" ).Auto && gate.Output( "Out" ).Type == CircuitType.Entity,
-			id + " remaining monitor holds entity binding" );
-		monitor.GameObject.DestroyImmediate();
-		CircuitSystem.Step( 0 );
-		check.True( gate.Binding == 0 && gate.Ports.FindOutput( "Out" ).Auto &&
-			gate.Ports.FindInput( left ).Auto && gate.Ports.FindInput( right ).Auto,
-			id + " target deletion alone returns data ports to automatic" );
+		check.True( !gate.IsWired( left ) && !gate.IsWired( right ), id + " both cameras are unwired" );
 	}
 }

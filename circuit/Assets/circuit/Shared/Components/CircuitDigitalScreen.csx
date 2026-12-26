@@ -14,10 +14,19 @@ public sealed class CircuitDigitalScreen : CircuitComponent
 	/// </summary>
 	public const int MaxResolution = 32;
 
-	// Model.Plane carries a development texture. Override it with uniform white
-	// so the model tint supplies the entire colour of each cell and the backing.
+	// Model.Plane carries a development texture. Override it with uniform white, so the tint is the backing's whole
+	// colour. The picture draws with a copy of the same material, holding its own texture.
 	Material solid;
 	bool triedSolid;
+
+	// The black backing first, then the picture: one sheet and one small texture for every pixel. Kept between
+	// frames, and not drawn through DebugOverlay: cameras of ours leave that out, and a Video Screen must show it.
+	readonly List<SceneObject> planes = new();
+	Texture texture;
+	Material ink;
+	Transform drawnFace;
+	int[] drawnPixels;
+	int drawnSide;
 
 	int resolution = 16;
 	float width = 48;
@@ -38,6 +47,7 @@ public sealed class CircuitDigitalScreen : CircuitComponent
 		get => resolution;
 		set
 		{
+			if ( !MayEditSettings( Rpc.Caller ) ) return;
 			var clamped = Math.Clamp( value, 1, MaxResolution );
 			if ( clamped == resolution ) return;
 
@@ -54,8 +64,16 @@ public sealed class CircuitDigitalScreen : CircuitComponent
 	public float Width
 	{
 		get => width;
-		set => width = Clean( value, 8, 256, 48 );
+		set { if ( MayEditSettings( Rpc.Caller ) ) width = Clean( value, 8, 256, 48 ); }
 	}
+
+	/// <summary>Whether On is wired and off: nothing is drawn. Set by the host.</summary>
+	[Sync( SyncFlags.FromHost )]
+	public bool Dark { get; set; }
+
+	/// <summary>The wired Width; 0 while none is wired. Set by the host.</summary>
+	[Sync( SyncFlags.FromHost )]
+	public float WiredWidth { get; set; }
 
 	/// <summary>
 	/// Every pixel as three bytes (red, green, blue) in base64, row by row (see <see cref="Encode"/>).
@@ -101,10 +119,16 @@ public sealed class CircuitDigitalScreen : CircuitComponent
 		ports.Input( "Color", CircuitType.Vector );
 		ports.Input( "Draw", CircuitType.Bool );
 		ports.Input( "Clear", CircuitType.Bool );
+		ports.Input( "On", CircuitType.Bool );
+		ports.Setting( "Width", CircuitType.Number );
+		ports.Output( "Active", CircuitType.Bool );
 	}
 
 	protected override void Evaluate()
 	{
+		Dark = !SettingBool( "On", true );
+		WiredWidth = IsWired( "Width" ) ? (float)Math.Clamp( Number( "Width" ), 8, 256 ) : 0;
+		Set( "Active", !Dark );
 		var draw = Bool( "Draw" );
 		var clear = Bool( "Clear" );
 		var changed = false;
@@ -280,41 +304,115 @@ public sealed class CircuitDigitalScreen : CircuitComponent
 		return new Transform( corner, view, face.Scale / side );
 	}
 
-	protected override void OnUpdate()
+	/// <summary>What is drawn now: the backing, then the picture once one was sent. Empty while nothing shows.</summary>
+	public IReadOnlyList<SceneObject> Planes => planes;
+
+	/// <summary>The picture's texture, a texel for each pixel. Null while there is no picture to show.</summary>
+	public Texture PictureTexture => texture;
+
+	/// <summary>How many texels were written after the texture was made, for tests and diagnostics.</summary>
+	public int TexelsWritten { get; set; }
+
+	protected override void OnUpdate() => RefreshPlanes();
+
+	/// <summary>Brings the planes up to date with the picture, the settings and where the part is.</summary>
+	public void RefreshPlanes()
 	{
-		if ( !CircuitView.Near( WorldPosition ) ) return;
+		if ( !DrawPlanes() ) ClearPlanes();
+	}
+
+	protected override void OnDisabled()
+	{
+		ClearPlanes();
+		base.OnDisabled();
+	}
+
+	void ClearPlanes()
+	{
+		ClearPicture();
+		foreach ( var item in planes )
+			if ( item.IsValid() ) item.Delete();
+		planes.Clear();
+	}
+
+	void ClearPicture()
+	{
+		if ( planes.Count > 1 )
+		{
+			if ( planes[1].IsValid() ) planes[1].Delete();
+			planes.RemoveAt( 1 );
+		}
+		ink?.ReleaseCopy();
+		ink = null;
+		texture?.Dispose();
+		texture = null;
+		drawnPixels = null;
+		drawnSide = 0;
+	}
+
+	// Returns false when nothing may show.
+	bool DrawPlanes()
+	{
+		if ( Dark || !CircuitView.Near( WorldPosition ) ) return false;
 		var side = FrameSide();
 		var plane = Model.Plane;
-		if ( plane is null || plane.IsError ) return;
+		if ( plane is null || plane.IsError ) return false;
 		if ( !triedSolid )
 		{
 			triedSolid = true;
 			solid = Material.Load( "materials/dev/primary_white_emissive.vmat" );
 		}
-		if ( solid is null || solid.IsError ) return;
+		if ( solid is null || solid.IsError ) return false;
 
 		var housing = GetComponent<ModelRenderer>()?.Model;
-		var face = Backing( WorldTransform, housing, Width, plane );
-		if ( face.Scale.x <= 0 ) return;
-		var width = face.Scale.x * Math.Max( 1f, plane.Bounds.Size.x );
-		// Zero-duration, depth-tested, no shadows. Black pixels need no separate draw.
-		DebugOverlay.Model( plane, Color.Black, 0f, face, false, false, solid );
+		var face = Backing( WorldTransform, housing, WiredWidth > 0 ? WiredWidth : Width, plane );
+		if ( face.Scale.x <= 0 ) return false;
+		if ( planes.Count > 0 && !planes[0].IsValid() ) ClearPlanes();
+		var moved = planes.Count == 0 || drawnFace != face;
+		drawnFace = face;
+		if ( planes.Count == 0 ) planes.Add( Place( plane, face, solid, Color.Black ) );
+		else if ( moved ) planes[0].Transform = face;
 
-		if ( side <= 0 || side * side != decoded.Length ) return;
+		if ( side <= 0 || side * side != decoded.Length )
+		{
+			ClearPicture();
+			return true;
+		}
 
-		var pixel = width / side;
-		var grid = PixelGrid( face, width, side );
-		var across = grid.Rotation.Right * pixel;
-		var down = -grid.Rotation.Up * pixel;
+		// The sheet lies a quarter unit in front of the backing at every size.
+		var front = new Transform( face.Position + face.Rotation.Up * (0.25f * (1f - face.Scale.x)), face.Rotation, face.Scale );
+		if ( planes.Count < 2 || !planes[1].IsValid() || drawnSide != side )
+		{
+			ClearPicture();
+			texture = CircuitPixelSheet.Picture( decoded, side );
+			ink = solid.CreateCopy();
+			ink.Set( "g_tColor", texture );
+			planes.Add( Place( CircuitPixelSheet.Sheet( side, plane, solid ), front, ink, Color.White ) );
+			drawnPixels = decoded;
+			drawnSide = side;
+			return true;
+		}
 
+		if ( moved ) planes[1].Transform = front;
+		if ( drawnPixels == decoded ) return true;
 		for ( var i = 0; i < decoded.Length; i++ )
 		{
-			var rgb = decoded[i];
-			if ( rgb == 0 ) continue;
-
-			var position = grid.Position + across * (i % side) + down * (i / side);
-			var color = new Color( ((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f );
-			DebugOverlay.Model( plane, color, 0f, new Transform( position, face.Rotation, grid.Scale ), false, false, solid );
+			if ( decoded[i] == drawnPixels[i] ) continue;
+			texture.Update( CircuitPixelSheet.Texel( decoded[i] ), i % side, i / side );
+			TexelsWritten++;
 		}
+		drawnPixels = decoded;
+		return true;
+	}
+
+	// Depth-tested, no shadows.
+	SceneObject Place( Model model, Transform at, Material material, Color color )
+	{
+		var item = new SceneObject( Scene.SceneWorld, model, at );
+		item.Flags.CastShadows = false;
+		item.Flags.IncludeInCubemap = false;
+		item.SetMaterialOverride( material );
+		item.ColorTint = color;
+		return item;
 	}
 }

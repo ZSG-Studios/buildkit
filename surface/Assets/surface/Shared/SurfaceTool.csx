@@ -226,9 +226,14 @@ public sealed class SurfaceTool : ToolMode
 		var eye = Player.EyeTransform.Position;
 		var point = select.WorldPosition();
 		var hit = Scene.Trace.Ray( eye, point + ( point - eye ).Normal * 8f ).IgnoreGameObjectHierarchy( player.GameObject ).Run();
-		if ( !Pick( select.GameObject, hit.Collider, hit.Triangle ) )
+		if ( !Pick( select.GameObject, hit.Collider, hit.Triangle, hit.HitPosition ) )
 		{
-			Say( "block", SurfaceLook.Invalid, "#surface.pick.nothing", 3 );
+			// Map brushwork has no model and no face to ask. The engine's drawn-geometry trace would name its
+			// material, but scripts are refused it on Steam 26.12.18 and on master 5d496313 (Check-Steam's
+			// script member check): SceneWorld.Trace, MeshTraceRequest.Ray, Run and RunAll, and its Result's
+			// Material and SceneObject. SceneTrace.UseRenderMeshes is editor only.
+			var world = SurfaceTargets.Root( select.GameObject ) is null && !select.GameObject.GetComponent<ModelRenderer>().IsValid();
+			Say( "block", SurfaceLook.Invalid, world ? "#surface.pick.world" : "#surface.pick.nothing", 4 );
 			return;
 		}
 
@@ -237,15 +242,28 @@ public sealed class SurfaceTool : ToolMode
 	}
 
 	/// <summary>
-	/// Pick up the material, colour and look of what is aimed at: a prop, an entity, a model in the map
-	/// or a map face. Returns false when there is nothing that can be read there, as on terrain.
+	/// Pick up the material, colour and look of what is aimed at: a prop, an entity, a model in the map,
+	/// a face of a scene map's mesh or a layer of terrain. Returns false when there is nothing that can be
+	/// read there, as on the walls of a compiled map: scripts can't trace the drawn geometry.
 	/// </summary>
-	public bool Pick( GameObject hit, Collider collider, int triangle )
+	public bool Pick( GameObject hit, Collider collider, int triangle, Vector3 at = default )
 	{
+		if ( collider is Terrain ground )
+		{
+			// The layer that shows most where the crosshair is; a hole shows none.
+			if ( ground.GetMaterialAtWorldPosition( at ) is not { IsHole: false } there || there.GetDominantMaterial() is not { } layer ||
+				!SurfaceMaterials.Known( layer.ResourcePath ) ) return false;
+			Load( new SurfaceSettings { Material = layer.ResourcePath } );
+			SurfacePath = "";
+			return true;
+		}
+
+
 		if ( SurfaceTargets.Root( hit ) is null && collider is MeshComponent mesh )
 		{
 			var face = mesh.GetMaterial( triangle );
-			if ( face is null ) return false;
+			// The tool materials mark invisible faces; there is nothing to paste.
+			if ( face is null || face.ResourcePath.StartsWith( "materials/tools/" ) ) return false;
 			Take( face, mesh.Color );
 			return true;
 		}
@@ -296,7 +314,7 @@ public sealed class SurfaceTool : ToolMode
 
 	/// <summary>
 	/// Take only the material of a model Surface cannot change, such as one placed in the map.
-	/// Map brushwork has no model renderer, so nothing is copied from it.
+	/// A compiled map's brushwork has no model renderer, so nothing is copied from it.
 	/// </summary>
 	bool CopyMaterial( GameObject hit )
 	{

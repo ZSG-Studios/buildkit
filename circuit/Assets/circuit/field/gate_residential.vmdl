@@ -70,7 +70,14 @@
 { _class = "MaterialGroup" name = "gate_string_replace" remaps = [ { from = "circuit/field/gate_and.vmat" to = "circuit/field/gate_string_replace.vmat" } ] },
 { _class = "MaterialGroup" name = "gate_string_equal" remaps = [ { from = "circuit/field/gate_and.vmat" to = "circuit/field/gate_string_equal.vmat" } ] },
 { _class = "MaterialGroup" name = "gate_number_to_string" remaps = [ { from = "circuit/field/gate_and.vmat" to = "circuit/field/gate_number_to_string.vmat" } ] },
-{ _class = "MaterialGroup" name = "gate_string_to_number" remaps = [ { from = "circuit/field/gate_and.vmat" to = "circuit/field/gate_string_to_number.vmat" } ] }
+{ _class = "MaterialGroup" name = "gate_string_to_number" remaps = [ { from = "circuit/field/gate_and.vmat" to = "circuit/field/gate_string_to_number.vmat" } ] },
+{ _class = "MaterialGroup" name = "gate_list" remaps = [ { from = "circuit/field/gate_and.vmat" to = "circuit/field/gate_list.vmat" } ] },
+{ _class = "MaterialGroup" name = "gate_random" remaps = [ { from = "circuit/field/gate_and.vmat" to = "circuit/field/gate_random.vmat" } ] },
+{ _class = "MaterialGroup" name = "gate_remap" remaps = [ { from = "circuit/field/gate_and.vmat" to = "circuit/field/gate_remap.vmat" } ] },
+{ _class = "MaterialGroup" name = "gate_smooth" remaps = [ { from = "circuit/field/gate_and.vmat" to = "circuit/field/gate_smooth.vmat" } ] },
+{ _class = "MaterialGroup" name = "gate_look_at" remaps = [ { from = "circuit/field/gate_and.vmat" to = "circuit/field/gate_look_at.vmat" } ] },
+{ _class = "MaterialGroup" name = "gate_sequencer" remaps = [ { from = "circuit/field/gate_and.vmat" to = "circuit/field/gate_sequencer.vmat" } ] },
+{ _class = "MaterialGroup" name = "gate_on_change" remaps = [ { from = "circuit/field/gate_and.vmat" to = "circuit/field/gate_on_change.vmat" } ] }
  ] },
  { _class = "RenderMeshList" children = [
  { _class = "RenderMeshFile" name = "field" filename = "circuit/field/gate_residential.fbx" import_scale = 0.01 }

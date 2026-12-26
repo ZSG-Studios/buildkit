@@ -38,11 +38,11 @@ public static class CircuitExampleDoorTests
 			rig.Release( button );
 			check.True( door.IsOpen, "a press opens the door" );
 			var panel = door.GameObject.GetComponent<Rigidbody>();
-			check.True( panel.IsValid() && panel.PhysicsBody?.Enabled == false, "the open panel can be walked through" );
+			check.True( panel.IsValid() && panel.Tags.Has( "noclip" ), "the open panel can be walked through" );
 			rig.Press( button );
 			rig.Release( button );
 			check.True( !door.IsOpen, "the next press closes it" );
-			check.True( panel.IsValid() && panel.PhysicsBody?.Enabled == true, "the closed panel is solid again" );
+			check.True( panel.IsValid() && !panel.Tags.Has( "noclip" ), "the closed panel is solid again" );
 		}
 		finally { policy.MaxComponentsPerPlayer = most; }
 		return rig.Finish();

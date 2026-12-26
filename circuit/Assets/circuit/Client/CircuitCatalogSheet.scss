@@ -171,14 +171,30 @@
 			&:empty { display: none; }
 			.part-fields { width: 100%; min-width: 0; flex-shrink: 0; .sheet-row { padding: 6px 0; > .label { white-space: normal; } } }
 			.part-note { width: 100%; min-width: 0; flex-shrink: 0; white-space: normal; color: $ui-text; }
+			.part-wired-rows { width: 100%; flex-shrink: 0; flex-direction: column; }
+			.part-wired
+			{
+				width: 100%;
+				flex-shrink: 0;
+				align-items: center;
+				gap: 8px;
+				min-height: $ui-menu-control-height; padding: 6px 8px;
+				color: $ui-text-label;
+				.wired-name { flex-grow: 1; min-width: 0; }
+				.wired-value { color: $ui-text-strong; white-space: nowrap; }
+			.wire-dots { flex-shrink: 0; flex-wrap: wrap; align-items: center; gap: 3px; }
+			.wire-dot { width: 10px; height: 10px; flex-shrink: 0; border-radius: 5px; }
+			}
 			.part-reset
 			{
-				align-self: flex-end;
+				width: 100%;
+				flex-shrink: 0;
 				align-items: center;
 				gap: 8px;
 				min-height: $ui-menu-control-height; padding: 6px 8px;
 				border-radius: $ui-menu-radius;
-				color: $ui-sidebar-heading-text;
+				color: $ui-text-strong;
+				background-color: $ui-well;
 				cursor: pointer;
 				pointer-events: all;
 				&:hover { background-color: $ui-hover-fill; }

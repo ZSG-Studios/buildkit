@@ -25,7 +25,7 @@ public static class CircuitFaceMarkTests
 				var group = entry.Id.Replace( '.', '_' );
 				check.True( renderer.MaterialGroup == group && groups.Add( group ), entry.Id + " binds its unique operation material" );
 			}
-			check.Equal( 66, groups.Count, "all 66 gate markings bind" );
+			check.Equal( CircuitCatalog.Gates().Count(), groups.Count, "every gate marking binds" );
 
 			var view = camera.WorldRotation;
 			var centre = camera.WorldPosition + view.Forward * 90f;

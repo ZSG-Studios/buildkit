@@ -1,7 +1,7 @@
 /// <summary>
 /// Input: a button anyone can press with Use. Out is the "on" value while held (or, in toggle
 /// mode, flips between on and off with each press), else the "off" value. Out is also a Sandbox
-/// signal output.
+/// signal output. A wired Filter or Lock refuses presses; User says who tried last.
 /// </summary>
 [Title( "#circuit.component.button" ), Icon( "smart_button" )]
 public sealed class CircuitButton : CircuitComponent, Component.IPressable
@@ -22,6 +22,7 @@ public sealed class CircuitButton : CircuitComponent, Component.IPressable
 		get => toggle;
 		set
 		{
+			if ( !MayEditSettings( Rpc.Caller ) ) return;
 			if ( value == toggle ) return;
 			toggle = value;
 			// IsOn can deserialize before Toggle. Only a subsequent host edit resets a latch.
@@ -42,6 +43,7 @@ public sealed class CircuitButton : CircuitComponent, Component.IPressable
 		get => onValue;
 		set
 		{
+			if ( !MayEditSettings( Rpc.Caller ) ) return;
 			onValue = Clean( value, -1000000, 1000000, 1 );
 			Refresh();
 		}
@@ -56,6 +58,7 @@ public sealed class CircuitButton : CircuitComponent, Component.IPressable
 		get => offValue;
 		set
 		{
+			if ( !MayEditSettings( Rpc.Caller ) ) return;
 			offValue = Clean( value, -1000000, 1000000, 0 );
 			Refresh();
 		}
@@ -75,12 +78,69 @@ public sealed class CircuitButton : CircuitComponent, Component.IPressable
 
 	protected override void DefinePorts( CircuitPorts ports )
 	{
+		ports.Input( "Filter", CircuitType.Entity );
+		ports.Input( "Lock", CircuitType.Bool );
+		ports.Input( "Toggle", CircuitType.Bool );
+		ports.Input( "Reset", CircuitType.Bool );
 		ports.Output( "Out", CircuitType.Number, native: true );
+		ports.Output( "Active", CircuitType.Bool );
+		ports.Output( "Denied", CircuitType.Bool );
+		ports.Output( "User", CircuitType.Entity );
 	}
 
 	protected override SignalOutput NativeOutput( string id ) => id == "Out" ? Out : null;
 
-	protected override void Evaluate() => Set( "Out", (double)(IsOn ? OnValue : OffValue) );
+	// Level of the Toggle and Reset inputs at the last evaluation, so only a rise acts.
+	bool toggleHeld;
+	bool resetHeld;
+	float denied;
+	// Hold mode only: on because Toggle flipped it, so no released press turns it off.
+	bool latched;
+
+	// A Toggle or Reset that is on when the button arrives was already on when it was saved.
+	public void SampleRestoredInput( string input )
+	{
+		if ( !Networking.IsHost || !Bool( input ) ) return;
+		if ( input == "Toggle" ) toggleHeld = true;
+		else if ( input == "Reset" ) resetHeld = true;
+	}
+
+	protected override void Evaluate()
+	{
+		var flip = Bool( "Toggle" );
+		var reset = Bool( "Reset" );
+		var flipped = flip && !toggleHeld;
+		var cleared = reset && !resetHeld;
+		toggleHeld = flip;
+		resetHeld = reset;
+		if ( Bool( "Lock" ) && holders.Count > 0 )
+		{
+			holders.Clear();
+			if ( !Toggle ) IsOn = false;
+		}
+		if ( cleared )
+		{
+			holders.Clear();
+			IsOn = false;
+			latched = false;
+		}
+		else if ( flipped ) latched = IsOn = !IsOn;
+		Set( "Out", (double)(IsOn ? OnValue : OffValue) );
+		Set( "Active", IsOn );
+	}
+
+	/// <summary>A press by <paramref name="caller"/> that passed the build rules: false when Lock or Filter refuses it.</summary>
+	public bool Admit( Connection caller )
+	{
+		var pawn = Player.FindForConnection( caller )?.GameObject;
+		Set( "User", CircuitValue.Of( pawn ) );
+		// The owner always passes their own filter; Lock still holds.
+		var admitted = !Bool( "Lock" ) && (caller == Owner || FilterAllows( "Filter", pawn ));
+		denied = admitted ? 0f : 0.5f;
+		Set( "Denied", !admitted );
+		CircuitHost.Hooks().Thinking( this, true );
+		return admitted;
+	}
 
 	/// <summary>
 	/// A press starting (<paramref name="down"/>) or ending. Host only.
@@ -88,6 +148,7 @@ public sealed class CircuitButton : CircuitComponent, Component.IPressable
 	public void Push( bool down )
 	{
 		if ( !Networking.IsHost ) return;
+		latched = false;
 
 		if ( Toggle )
 		{
@@ -176,12 +237,11 @@ public sealed class CircuitButton : CircuitComponent, Component.IPressable
 			return;
 		}
 		var press = CircuitHost.Hooks().Press;
-		if ( CircuitHost.Hooks().Host is null || !press( this, caller ) ) return;
+		if ( CircuitHost.Hooks().Host is null || !press( this, caller ) || !Admit( caller ) ) return;
 		if ( !Toggle )
 		{
 			if ( holders.Contains( caller.Id ) ) return;
 			holders.Add( caller.Id );
-			CircuitHost.Hooks().Thinking( this, true );
 		}
 		var before = IsOn;
 		Push( true );
@@ -199,12 +259,20 @@ public sealed class CircuitButton : CircuitComponent, Component.IPressable
 	{
 		for ( int i = holders.Count - 1; i >= 0; i-- )
 			if ( Connection.Find( holders[i] ) is null ) holders.RemoveAt( i );
+		if ( denied > 0 )
+		{
+			denied = Math.Max( 0f, denied - delta );
+			if ( denied == 0 ) Set( "Denied", false );
+		}
+		// A player who left takes their pawn with them: say so down the wires.
+		var user = Output( "User" )?.Entity;
+		if ( user is not null && !user.IsValid() ) Set( "User", CircuitValue.Of( (GameObject)null ) );
 		if ( holders.Count == 0 ) EndHold();
 	}
 
 	void EndHold()
 	{
-		CircuitHost.Hooks().Thinking( this, false );
-		if ( !Toggle && IsOn ) Push( false );
+		if ( denied <= 0 && !(Output( "User" )?.Entity).IsValid() ) CircuitHost.Hooks().Thinking( this, false );
+		if ( !Toggle && IsOn && !latched ) Push( false );
 	}
 }

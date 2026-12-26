@@ -70,7 +70,7 @@ public static class CircuitHelpTextMath
 			"Squares a counter." )
 			.Port( "A", true, CircuitType.Number, false, "any number", "0", "The base." )
 			.Port( "B", true, CircuitType.Number, false, "any number", "0", "The exponent. 2 squares, 0.5 takes the square root." )
-			.Port( "Out", false, CircuitType.Number, false, "any number", "0", "A to the power B." )
+			.Port( "Out", false, CircuitType.Number, false, "any number", "1", "A to the power B. With nothing wired it is 1." )
 			.Wire( "gate.counter", "Count", "gate.power", "A" )
 			.Wire( "input.constant", "Out", "gate.power", "B" )
 			.Wire( "gate.power", "Out", "display.text_screen", "Value" )
